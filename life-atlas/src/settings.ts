@@ -9,6 +9,7 @@ export interface OuraSettings {
   redirectUri: string;
   scopes: string;
   dataFolder: string;
+  tagsFile: string;
   initialDays: number;
   overlapDays: number;
   lastSyncDay: string | null; // "YYYY-MM-DD"
@@ -21,6 +22,7 @@ export const DEFAULT_SETTINGS: OuraSettings = {
   redirectUri: "http://localhost:8723/callback",
   scopes: DEFAULT_SCOPES,
   dataFolder: "Oura/data",
+  tagsFile: "Oura/tags.json",
   initialDays: 30,
   overlapDays: 7,
   lastSyncDay: null,
@@ -148,6 +150,17 @@ export class OuraSettingTab extends PluginSettingTab {
           settings.lastSyncDay = null;
           await this.plugin.saveSettings();
           this.display();
+        }),
+      );
+
+    new Setting(containerEl).setName("Tags").setHeading();
+    new Setting(containerEl)
+      .setName("Tags file")
+      .setDesc("Your tags. Safe to edit on several devices; changes are merged.")
+      .addText((text) =>
+        text.setValue(settings.tagsFile).onChange(async (value) => {
+          settings.tagsFile = value.trim() || DEFAULT_SETTINGS.tagsFile;
+          await this.plugin.saveSettings();
         }),
       );
   }

@@ -1,0 +1,8 @@
+.oura-tag-dialog .oura-tag-editing {
+  background: var(--background-modifier-active-hover);
+  border-radius: var(--radius-s);
+}
+
+.oura-tag-dialog .setting-item-control button + button {
+  margin-left: var(--size-4-2);
+}

@@ -13,6 +13,7 @@ import Json.Encode as E
 import Oura.Day as Day
 import Oura.Store as Store
 import Oura.Sync as Sync
+import Oura.Tags as Tags
 
 
 port requests : (D.Value -> msg) -> Sub msg
@@ -72,6 +73,12 @@ handler op =
 
         "applyMonth" ->
             Just applyMonth
+
+        "loadTags" ->
+            Just loadTags
+
+        "editTags" ->
+            Just editTags
 
         _ ->
             Nothing
@@ -149,3 +156,70 @@ applyMonth =
         (D.field "existing" (D.nullable D.string))
         (D.field "window" Day.rangeDecoder)
         (D.field "fetched" (D.keyValuePairs (D.list D.value)))
+
+
+
+-- TAGS
+
+
+{-| Merge the tags file into what is in memory.
+-}
+loadTags : D.Decoder (Result String E.Value)
+loadTags =
+    D.map2
+        (\disk local ->
+            Tags.parseFile disk
+                |> Result.map (\fromDisk -> tagsResult local (Tags.merge local fromDisk))
+        )
+        (D.field "disk" D.string)
+        (D.field "local" (D.list Tags.decoder))
+
+
+{-| Apply one edit and merge with the file as it is on disk now, so changes
+from other devices are kept. `newId` names a new tag.
+-}
+editTags : D.Decoder (Result String E.Value)
+editTags =
+    D.map5
+        (\disk local edit now newId ->
+            let
+                fromDisk =
+                    Maybe.map Tags.parseFile disk |> Maybe.withDefault (Ok [])
+
+                edited =
+                    case edit of
+                        SaveTag draft ->
+                            Tags.save now (Maybe.withDefault newId draft.id) draft local
+
+                        RemoveTag id ->
+                            Tags.remove now id local
+            in
+            fromDisk |> Result.map (\tags -> tagsResult local (Tags.merge edited tags))
+        )
+        (D.field "disk" (D.nullable D.string))
+        (D.field "local" (D.list Tags.decoder))
+        (D.field "edit" editDecoder)
+        (D.field "now" D.int)
+        (D.field "newId" D.string)
+
+
+type Edit
+    = SaveTag Tags.Draft
+    | RemoveTag String
+
+
+editDecoder : D.Decoder Edit
+editDecoder =
+    D.oneOf
+        [ D.field "save" Tags.draftDecoder |> D.map SaveTag
+        , D.field "remove" D.string |> D.map RemoveTag
+        ]
+
+
+tagsResult : List Tags.Tag -> List Tags.Tag -> E.Value
+tagsResult before after =
+    E.object
+        [ ( "tags", E.list Tags.encode after )
+        , ( "text", E.string (Tags.serializeFile after) )
+        , ( "changedDays", E.list Day.encode (Tags.changedDays before after) )
+        ]

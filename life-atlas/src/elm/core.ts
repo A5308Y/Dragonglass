@@ -10,6 +10,36 @@ export interface DayRange {
   end: string;
 }
 
+/** A tag as stored in tags.json; times are "HH:MM" local wall-clock. */
+export interface TagJson {
+  id: string;
+  type: string;
+  day: string;
+  start: string | null;
+  end: string | null;
+  note: string;
+  updatedAt: number;
+  deleted: boolean;
+}
+
+/** A tag as entered in the dialog; a null id means a new tag. */
+export interface TagDraft {
+  id: string | null;
+  type: string;
+  day: string;
+  start: string | null;
+  end: string | null;
+  note: string;
+}
+
+export type TagEdit = { save: TagDraft } | { remove: string };
+
+interface TagsResult {
+  tags: TagJson[];
+  text: string;
+  changedDays: string[];
+}
+
 export interface CoreApi {
   importPlan: {
     payload: { today: string; lastSyncDay: string | null; initialDays: number; overlapDays: number };
@@ -27,6 +57,14 @@ export interface CoreApi {
       fetched: Partial<Record<CollectionName, OuraRecord[]>>;
     };
     result: { text: string; changed: boolean };
+  };
+  loadTags: {
+    payload: { disk: string; local: TagJson[] };
+    result: TagsResult;
+  };
+  editTags: {
+    payload: { disk: string | null; local: TagJson[]; edit: TagEdit; now: number; newId: string };
+    result: TagsResult;
   };
 }
 

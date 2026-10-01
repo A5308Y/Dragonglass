@@ -18,6 +18,12 @@ export interface CorePorts {
   responses: OutPort<{ id: number; ok?: unknown; error?: string }>;
 }
 
+export interface TagDialogPorts {
+  tagDialogOut: OutPort<{ save?: unknown; remove?: string }>;
+  tagDialogIn: InPort<{ tags: unknown[] } | { saved: true } | { error: string }>;
+}
+
 export declare const Elm: {
   Core: { init(options?: { flags?: unknown }): ElmApp<CorePorts> };
+  TagDialog: { init(options: { node: HTMLElement; flags: unknown }): ElmApp<TagDialogPorts> };
 };

@@ -1,4 +1,4 @@
-import { Notice, Plugin } from "obsidian";
+import { Notice, Plugin, TFile } from "obsidian";
 import { PROTOCOL_ACTION } from "./domain/oauth";
 import { OuraApi } from "./oura/api";
 import { OuraAuth } from "./oura/auth";
@@ -6,6 +6,8 @@ import { AuthorizationFlow } from "./oura/authFlow";
 import { DEFAULT_SETTINGS, OuraSettingTab, type OuraSettings } from "./settings";
 import { Core } from "./elm/core";
 import { runSync } from "./sync";
+import { TagStore } from "./tagStore";
+import { TagModal } from "./ui/tagModal";
 import { localDay } from "./vault";
 
 export default class OuraPlugin extends Plugin {
@@ -13,6 +15,7 @@ export default class OuraPlugin extends Plugin {
   auth!: OuraAuth;
   api!: OuraApi;
   core!: Core;
+  tags!: TagStore;
   private flow: AuthorizationFlow | null = null;
   private syncing = false;
 
@@ -21,6 +24,7 @@ export default class OuraPlugin extends Plugin {
     this.auth = new OuraAuth(this.app, () => this.settings, () => this.saveSettings());
     this.api = new OuraApi((force) => this.auth.accessToken(force));
     this.core = new Core();
+    this.tags = new TagStore(this.app, this.core, () => this.settings.tagsFile);
 
     this.addSettingTab(new OuraSettingTab(this.app, this));
     this.registerObsidianProtocolHandler(PROTOCOL_ACTION, (params) => {
@@ -34,10 +38,34 @@ export default class OuraPlugin extends Plugin {
       callback: () => void this.sync(),
     });
     this.addCommand({
+      id: "add-tag",
+      name: "Add tag",
+      callback: () => new TagModal(this.app, this.tags).open(),
+    });
+    this.addCommand({
       id: "connect",
       name: "Connect to Oura",
       callback: () => this.connect(),
     });
+
+    // Tags may change on disk through file sync; merge them in when they do.
+    const onFileChange = (file: unknown) => {
+      if (file instanceof TFile && this.tags.isTagFile(file)) void this.loadTags();
+    };
+    this.app.workspace.onLayoutReady(() => {
+      void this.loadTags();
+      this.registerEvent(this.app.vault.on("create", onFileChange));
+      this.registerEvent(this.app.vault.on("modify", onFileChange));
+    });
+  }
+
+  private async loadTags(): Promise<void> {
+    try {
+      await this.tags.load();
+    } catch (e) {
+      console.error("Oura: could not read tags", e);
+      new Notice(`Could not read ${this.settings.tagsFile}: ${(e as Error).message}`, 10_000);
+    }
   }
 
   override onunload(): void {

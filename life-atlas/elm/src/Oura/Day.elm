@@ -11,6 +11,7 @@ module Oura.Day exposing
     , encode
     , encodeMonth
     , encodeRange
+    , epoch
     , firstOfMonth
     , fromParts
     , fromString
@@ -54,6 +55,13 @@ type alias Range =
 
 
 -- DAYS
+
+
+{-| 1970-01-01.
+-}
+epoch : Day
+epoch =
+    Day 0
 
 
 fromParts : Int -> Int -> Int -> Maybe Day

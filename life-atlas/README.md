@@ -9,7 +9,7 @@ Imports Oura Ring data from the Oura Cloud API v2 into the vault as monthly JSON
    - `obsidian://oura-auth`, if Oura accepts custom schemes.
    - Any other URL. In that case you paste the address the browser lands on, even if that page doesn't load.
 2. Build: `npm install && npm run build`.
-3. Copy `manifest.json` and `main.js` into `<vault>/.obsidian/plugins/oura/` and enable the plugin.
+3. Copy `manifest.json`, `main.js` and `styles.css` into `<vault>/.obsidian/plugins/oura/` and enable the plugin.
 4. In the plugin settings:
    - Pick or create secrets for **Client ID** and **Client secret**.
    - Make sure **Redirect URI** matches the one in the portal.
@@ -26,6 +26,19 @@ Imports Oura Ring data from the Oura Cloud API v2 into the vault as monthly JSON
 - If one collection fails, the others are still written. The last-import day doesn't move, so the next run retries.
 
 Heart-rate samples are filed by their UTC date. Everything else uses Oura's `day` field.
+
+## Tags
+
+Command **Oura: Add tag** (bind it to a hotkey) opens a small dialog:
+
+- **Tag:** free text, autocompleted from the tags you have used. Stored lower-case.
+- **Day:** the day the activity happened. It is compared with the night after it.
+- **Time:** `now`, `19:00`, `19-22`, `22:00 to 1:00` (past midnight) or empty for all day.
+- **Note:** optional.
+
+The dialog also lists that day's tags, with edit and delete buttons.
+
+Tags are saved to `Oura/tags.json`. Every change is merged with what is on disk, keeping the newest version of each tag. Deleted tags are kept as tombstones, so editing on two devices through file sync neither loses tags nor brings deleted ones back.
 
 ## Development
 

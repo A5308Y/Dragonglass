@@ -1,0 +1,349 @@
+port module TagDialog exposing (main)
+
+{-| Add, edit and delete the tags of one day. Runs inside an Obsidian modal;
+the host saves the tags and sends the updated list back.
+-}
+
+import Browser
+import Browser.Dom as Dom
+import Html exposing (Html, button, datalist, div, form, input, option, text)
+import Html.Attributes exposing (attribute, class, classList, id, list, placeholder, type_, value)
+import Html.Events exposing (onClick, onInput, onSubmit)
+import Json.Decode as D
+import Json.Encode as E
+import Oura.Day as Day exposing (Day)
+import Oura.Tags as Tags exposing (Clock, Tag)
+import Task
+
+
+port tagDialogOut : E.Value -> Cmd msg
+
+
+port tagDialogIn : (D.Value -> msg) -> Sub msg
+
+
+main : Program D.Value Model Msg
+main =
+    Browser.element
+        { init = init
+        , update = update
+        , view = view
+        , subscriptions = \_ -> tagDialogIn FromHost
+        }
+
+
+type alias Model =
+    { day : Day
+    , tagType : String
+    , time : String
+    , note : String
+    , editing : Maybe String
+    , now : Clock
+    , tags : List Tag
+    , problem : Maybe String
+    , saving : Bool
+    }
+
+
+type Msg
+    = SetType String
+    | SetDay String
+    | SetTime String
+    | SetNote String
+    | Submit
+    | Clear
+    | Edit Tag
+    | Delete String
+    | FromHost D.Value
+    | NoOp
+
+
+type alias Flags =
+    { day : Day, time : String, now : Clock, tags : List Tag, edit : Maybe Tag }
+
+
+flagsDecoder : D.Decoder Flags
+flagsDecoder =
+    D.map5 Flags
+        (D.field "day" Day.decoder)
+        (D.field "time" D.string)
+        (D.field "now" D.string |> D.map (Tags.clockFromString >> Maybe.withDefault (Tags.clockFromMinutes 0)))
+        (D.field "tags" (D.list Tags.decoder))
+        (D.field "edit" (D.nullable Tags.decoder))
+
+
+init : D.Value -> ( Model, Cmd Msg )
+init value =
+    case D.decodeValue flagsDecoder value of
+        Ok flags ->
+            let
+                model =
+                    { day = flags.day
+                    , tagType = ""
+                    , time = flags.time
+                    , note = ""
+                    , editing = Nothing
+                    , now = flags.now
+                    , tags = flags.tags
+                    , problem = Nothing
+                    , saving = False
+                    }
+            in
+            case flags.edit of
+                Just tag ->
+                    ( startEditing tag model, focusType )
+
+                Nothing ->
+                    ( model, focusType )
+
+        Err err ->
+            -- Only reachable through a host bug; show it rather than a blank dialog.
+            ( { day = Day.epoch
+              , tagType = ""
+              , time = ""
+              , note = ""
+              , editing = Nothing
+              , now = Tags.clockFromMinutes 0
+              , tags = []
+              , problem = Just (D.errorToString err)
+              , saving = False
+              }
+            , Cmd.none
+            )
+
+
+update : Msg -> Model -> ( Model, Cmd Msg )
+update msg model =
+    case msg of
+        SetType s ->
+            ( { model | tagType = s, problem = Nothing }, Cmd.none )
+
+        SetDay s ->
+            case Day.fromString s of
+                Just day ->
+                    ( { model | day = day }, Cmd.none )
+
+                Nothing ->
+                    ( model, Cmd.none )
+
+        SetTime s ->
+            ( { model | time = s }, Cmd.none )
+
+        SetNote s ->
+            ( { model | note = s }, Cmd.none )
+
+        Submit ->
+            case validate model of
+                Ok draft ->
+                    ( { model | saving = True, problem = Nothing }, tagDialogOut (E.object [ ( "save", encodeDraft draft ) ]) )
+
+                Err problem ->
+                    ( { model | problem = Just problem }, Cmd.none )
+
+        Clear ->
+            ( reset model, focusType )
+
+        Edit tag ->
+            ( startEditing tag model, focusType )
+
+        Delete tagId ->
+            ( if model.editing == Just tagId then
+                reset model
+
+              else
+                model
+            , tagDialogOut (E.object [ ( "remove", E.string tagId ) ])
+            )
+
+        FromHost value ->
+            case D.decodeValue hostDecoder value of
+                Ok (TagsChanged tags) ->
+                    ( { model | tags = tags }, Cmd.none )
+
+                Ok Saved ->
+                    ( reset { model | saving = False }, focusType )
+
+                Ok (Failed problem) ->
+                    ( { model | saving = False, problem = Just problem }, Cmd.none )
+
+                Err _ ->
+                    ( model, Cmd.none )
+
+        NoOp ->
+            ( model, Cmd.none )
+
+
+type FromHost
+    = TagsChanged (List Tag)
+    | Saved
+    | Failed String
+
+
+hostDecoder : D.Decoder FromHost
+hostDecoder =
+    D.oneOf
+        [ D.field "tags" (D.list Tags.decoder) |> D.map TagsChanged
+        , D.field "saved" D.bool |> D.map (always Saved)
+        , D.field "error" D.string |> D.map Failed
+        ]
+
+
+validate : Model -> Result String Tags.Draft
+validate model =
+    let
+        tagType =
+            Tags.normalizeType model.tagType
+    in
+    if tagType == "" then
+        Err "Enter a tag."
+
+    else
+        Tags.parseSpan model.now model.time
+            |> Result.map
+                (\span ->
+                    { id = model.editing
+                    , tagType = tagType
+                    , day = model.day
+                    , span = span
+                    , note = String.trim model.note
+                    }
+                )
+
+
+startEditing : Tag -> Model -> Model
+startEditing tag model =
+    { model
+        | editing = Just tag.id
+        , tagType = tag.tagType
+        , day = tag.day
+        , time = Tags.spanInput tag.span
+        , note = tag.note
+        , problem = Nothing
+    }
+
+
+reset : Model -> Model
+reset model =
+    { model | editing = Nothing, tagType = "", note = "", problem = Nothing }
+
+
+focusType : Cmd Msg
+focusType =
+    Task.attempt (\_ -> NoOp) (Dom.focus "oura-tag-type")
+
+
+encodeDraft : Tags.Draft -> E.Value
+encodeDraft draft =
+    E.object
+        [ ( "id", Maybe.map E.string draft.id |> Maybe.withDefault E.null )
+        , ( "type", E.string draft.tagType )
+        , ( "day", Day.encode draft.day )
+        , ( "start", Maybe.map (Tags.clockToString >> E.string) draft.span.start |> Maybe.withDefault E.null )
+        , ( "end", Maybe.map (Tags.clockToString >> E.string) draft.span.end |> Maybe.withDefault E.null )
+        , ( "note", E.string draft.note )
+        ]
+
+
+
+-- VIEW
+
+
+view : Model -> Html Msg
+view model =
+    div [ class "oura-tag-dialog" ]
+        [ form [ onSubmit Submit ]
+            [ field "Tag"
+                model.problem
+                [ input
+                    [ id "oura-tag-type"
+                    , type_ "text"
+                    , list "oura-tag-types"
+                    , placeholder "alcohol, late meal, caffeine…"
+                    , value model.tagType
+                    , onInput SetType
+                    ]
+                    []
+                , datalist [ id "oura-tag-types" ] (List.map (\t -> option [ value t ] []) (Tags.types model.tags))
+                ]
+            , field "Day" Nothing [ input [ type_ "date", value (Day.toString model.day), onInput SetDay ] [] ]
+            , field "Time"
+                (Just (timeHint model))
+                [ input [ type_ "text", placeholder "now, 19:00, 19-22, empty = all day", value model.time, onInput SetTime ] [] ]
+            , field "Note" Nothing [ input [ type_ "text", placeholder "optional", value model.note, onInput SetNote ] [] ]
+            , div [ class "setting-item" ]
+                [ div [ class "setting-item-info" ] []
+                , div [ class "setting-item-control" ]
+                    [ button [ type_ "button", onClick Clear ] [ text "Clear" ]
+                    , button [ type_ "submit", class "mod-cta", Html.Attributes.disabled model.saving ]
+                        [ text
+                            (if model.editing == Nothing then
+                                "Add tag"
+
+                             else
+                                "Save tag"
+                            )
+                        ]
+                    ]
+                ]
+            ]
+        , Html.h6 [] [ text "Tags on this day" ]
+        , dayTags model
+        ]
+
+
+field : String -> Maybe String -> List (Html Msg) -> Html Msg
+field name description control =
+    div [ class "setting-item" ]
+        [ div [ class "setting-item-info" ]
+            [ div [ class "setting-item-name" ] [ text name ]
+            , case description of
+                Just d ->
+                    div [ class "setting-item-description" ] [ text d ]
+
+                Nothing ->
+                    text ""
+            ]
+        , div [ class "setting-item-control" ] control
+        ]
+
+
+timeHint : Model -> String
+timeHint model =
+    case Tags.parseSpan model.now model.time of
+        Ok span ->
+            Tags.formatSpan span
+
+        Err problem ->
+            problem
+
+
+dayTags : Model -> Html Msg
+dayTags model =
+    case Tags.onDay model.day model.tags of
+        [] ->
+            div [ class "setting-item-description" ] [ text "None yet." ]
+
+        tags ->
+            div [ class "oura-tag-list" ] (List.map (tagRow model) tags)
+
+
+tagRow : Model -> Tag -> Html Msg
+tagRow model tag =
+    div [ class "setting-item", classList [ ( "oura-tag-editing", model.editing == Just tag.id ) ] ]
+        [ div [ class "setting-item-info" ]
+            [ div [ class "setting-item-name" ] [ text tag.tagType ]
+            , div [ class "setting-item-description" ]
+                [ text
+                    (if tag.note == "" then
+                        Tags.formatSpan tag.span
+
+                     else
+                        Tags.formatSpan tag.span ++ " · " ++ tag.note
+                    )
+                ]
+            ]
+        , div [ class "setting-item-control" ]
+            [ button [ type_ "button", onClick (Edit tag), attribute "aria-label" ("Edit " ++ tag.tagType) ] [ text "Edit" ]
+            , button [ type_ "button", class "mod-warning", onClick (Delete tag.id), attribute "aria-label" ("Delete " ++ tag.tagType) ] [ text "Delete" ]
+            ]
+        ]
