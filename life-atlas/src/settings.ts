@@ -1,0 +1,174 @@
+import { type App, Notice, PluginSettingTab, SecretComponent, Setting } from "obsidian";
+import type { Day } from "./domain/dates";
+import { DEFAULT_SCOPES, PROTOCOL_ACTION } from "./domain/oauth";
+import type OuraPlugin from "./main";
+
+export interface OuraSettings {
+  /** Names of entries in Obsidian's secret storage, not the values. */
+  clientIdSecret: string;
+  clientSecretSecret: string;
+  redirectUri: string;
+  scopes: string;
+  dataFolder: string;
+  initialDays: number;
+  overlapDays: number;
+  lastSyncDay: Day | null;
+  tokenExpiresAt: number | null;
+}
+
+export const DEFAULT_SETTINGS: OuraSettings = {
+  clientIdSecret: "",
+  clientSecretSecret: "",
+  redirectUri: "http://localhost:8723/callback",
+  scopes: DEFAULT_SCOPES,
+  dataFolder: "Oura/data",
+  initialDays: 30,
+  overlapDays: 7,
+  lastSyncDay: null,
+  tokenExpiresAt: null,
+};
+
+export class OuraSettingTab extends PluginSettingTab {
+  constructor(
+    app: App,
+    private readonly plugin: OuraPlugin,
+  ) {
+    super(app, plugin);
+  }
+
+  override display(): void {
+    const { containerEl } = this;
+    const settings = this.plugin.settings;
+    containerEl.empty();
+
+    new Setting(containerEl).setName("Oura app").setHeading();
+    new Setting(containerEl)
+      .setName("Client ID")
+      .setDesc("From your app in the Oura developer portal. Stored in Obsidian's secret storage.")
+      .addComponent((el) =>
+        new SecretComponent(this.app, el).setValue(settings.clientIdSecret).onChange(async (value) => {
+          settings.clientIdSecret = value;
+          await this.plugin.saveSettings();
+        }),
+      );
+    new Setting(containerEl)
+      .setName("Client secret")
+      .setDesc("Stored in Obsidian's secret storage.")
+      .addComponent((el) =>
+        new SecretComponent(this.app, el).setValue(settings.clientSecretSecret).onChange(async (value) => {
+          settings.clientSecretSecret = value;
+          await this.plugin.saveSettings();
+        }),
+      );
+    new Setting(containerEl)
+      .setName("Redirect URI")
+      .setDesc(
+        createFragment((f) => {
+          f.appendText("Must match a redirect URI registered for your Oura app exactly. ");
+          f.appendText("http://localhost:<port>/… is caught by a temporary local server; ");
+          f.appendText(`obsidian://${PROTOCOL_ACTION} by Obsidian itself; `);
+          f.appendText("for anything else you paste the URL the browser lands on.");
+        }),
+      )
+      .addText((text) =>
+        text.setValue(settings.redirectUri).onChange(async (value) => {
+          settings.redirectUri = value.trim();
+          await this.plugin.saveSettings();
+        }),
+      );
+    new Setting(containerEl)
+      .setName("Scopes")
+      .setDesc("Space-separated OAuth scopes to request.")
+      .addText((text) =>
+        text.setValue(settings.scopes).onChange(async (value) => {
+          settings.scopes = value.trim() || DEFAULT_SCOPES;
+          await this.plugin.saveSettings();
+        }),
+      );
+
+    const connected = this.plugin.auth.isConnected();
+    const connection = new Setting(containerEl)
+      .setName("Connection")
+      .setDesc(connected ? "Connected." : "Not connected.");
+    if (connected) {
+      connection
+        .addButton((b) =>
+          b.setButtonText("Test").onClick(async () => {
+            try {
+              const info = await this.plugin.api.personalInfo();
+              new Notice(`Oura connection works${typeof info.email === "string" ? ` (${info.email})` : ""}.`);
+            } catch (e) {
+              new Notice(`Oura test failed: ${(e as Error).message}`, 10_000);
+            }
+          }),
+        )
+        .addButton((b) =>
+          b.setButtonText("Disconnect").onClick(async () => {
+            await this.plugin.auth.disconnect();
+            this.display();
+          }),
+        );
+    } else {
+      connection.addButton((b) =>
+        b
+          .setButtonText("Connect")
+          .setCta()
+          .onClick(() => this.plugin.connect(() => this.display())),
+      );
+    }
+
+    new Setting(containerEl).setName("Import").setHeading();
+    new Setting(containerEl)
+      .setName("Data folder")
+      .setDesc("Monthly JSON files (YYYY-MM.json) go here.")
+      .addText((text) =>
+        text.setValue(settings.dataFolder).onChange(async (value) => {
+          settings.dataFolder = value.trim().replace(/\/+$/, "") || DEFAULT_SETTINGS.dataFolder;
+          await this.plugin.saveSettings();
+        }),
+      );
+    numberSetting(containerEl, "Initial days", "How far back the first import goes.", settings.initialDays, async (n) => {
+      settings.initialDays = n;
+      await this.plugin.saveSettings();
+    });
+    numberSetting(
+      containerEl,
+      "Overlap days",
+      "Each import re-fetches this many days before the last one, since Oura revises recent data.",
+      settings.overlapDays,
+      async (n) => {
+        settings.overlapDays = n;
+        await this.plugin.saveSettings();
+      },
+    );
+    new Setting(containerEl)
+      .setName("Last import")
+      .setDesc(settings.lastSyncDay ?? "Never.")
+      .addButton((b) =>
+        b.setButtonText("Reset").onClick(async () => {
+          settings.lastSyncDay = null;
+          await this.plugin.saveSettings();
+          this.display();
+        }),
+      );
+  }
+}
+
+function numberSetting(
+  containerEl: HTMLElement,
+  name: string,
+  desc: string,
+  value: number,
+  save: (n: number) => Promise<void>,
+): void {
+  new Setting(containerEl)
+    .setName(name)
+    .setDesc(desc)
+    .addText((text) => {
+      text.inputEl.type = "number";
+      text.setValue(String(value)).onChange(async (raw) => {
+        const n = Number.parseInt(raw, 10);
+        if (Number.isFinite(n) && n >= 1) await save(n);
+      });
+    });
+}

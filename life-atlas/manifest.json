@@ -1,0 +1,9 @@
+{
+  "id": "oura",
+  "name": "Oura",
+  "version": "0.1.0",
+  "minAppVersion": "1.11.4",
+  "description": "Import Oura Ring data into your vault via the Oura Cloud API.",
+  "author": "Andreas Hellwig",
+  "isDesktopOnly": true
+}

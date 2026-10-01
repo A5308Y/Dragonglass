@@ -1,0 +1,23 @@
+{
+  "name": "obsidian-oura",
+  "version": "0.1.0",
+  "description": "Import Oura Ring data into an Obsidian vault via the Oura Cloud API v2.",
+  "main": "main.js",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc --noEmit && node esbuild.config.mjs production",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^26.6.3",
+    "builtin-modules": "^5.4.0",
+    "esbuild": "^0.28.2",
+    "obsidian": "^1.13.1",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.3"
+  }
+}
