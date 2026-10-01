@@ -13,6 +13,7 @@ module Oura.Day exposing
     , encodeRange
     , epoch
     , firstOfMonth
+    , fromInt
     , fromParts
     , fromString
     , inRange
@@ -119,6 +120,13 @@ diff (Day a) (Day b) =
 compare : Day -> Day -> Order
 compare (Day a) (Day b) =
     Basics.compare a b
+
+
+{-| Back from `toInt`.
+-}
+fromInt : Int -> Day
+fromInt =
+    Day
 
 
 {-| For use as a `Dict` key or for sorting.

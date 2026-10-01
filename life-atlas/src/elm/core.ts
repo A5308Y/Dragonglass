@@ -66,6 +66,18 @@ export interface CoreApi {
     };
     result: { day: string; changes: Record<string, unknown> }[];
   };
+  tagReport: {
+    payload: {
+      months: Record<string, string>;
+      tags: TagJson[];
+      range: DayRange;
+      excluded: string[];
+      baselineTaggedOnly: boolean;
+      minNights: number;
+      generated: string;
+    };
+    result: string;
+  };
   loadTags: {
     payload: { disk: string; local: TagJson[] };
     result: TagsResult;

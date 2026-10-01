@@ -15,6 +15,10 @@ export interface OuraSettings {
   /** Empty: use the core Daily notes plugin's folder and format. */
   dailyNoteFolder: string;
   dailyNoteFormat: string;
+  reportFile: string;
+  excludedTags: string[];
+  baselineTaggedOnly: boolean;
+  minNights: number;
   initialDays: number;
   overlapDays: number;
   lastSyncDay: string | null; // "YYYY-MM-DD"
@@ -31,6 +35,10 @@ export const DEFAULT_SETTINGS: OuraSettings = {
   dailyNotes: "existing",
   dailyNoteFolder: "",
   dailyNoteFormat: "",
+  reportFile: "Oura/Tag report.md",
+  excludedTags: [],
+  baselineTaggedOnly: false,
+  minNights: 8,
   initialDays: 30,
   overlapDays: 7,
   lastSyncDay: null,
@@ -171,6 +179,45 @@ export class OuraSettingTab extends PluginSettingTab {
           await this.plugin.saveSettings();
         }),
       );
+
+    new Setting(containerEl).setName("Tag report").setHeading();
+    new Setting(containerEl)
+      .setName("Report note")
+      .setDesc("Overwritten each time the report is created.")
+      .addText((text) =>
+        text.setValue(settings.reportFile).onChange(async (value) => {
+          settings.reportFile = value.trim() || DEFAULT_SETTINGS.reportFile;
+          await this.plugin.saveSettings();
+        }),
+      );
+    new Setting(containerEl)
+      .setName("Context tags")
+      .setDesc("Comma-separated, e.g. sick, travel. Days with these tags are left out when comparing other tags.")
+      .addText((text) =>
+        text.setValue(settings.excludedTags.join(", ")).onChange(async (value) => {
+          settings.excludedTags = value
+            .split(",")
+            .map((t) => t.trim())
+            .filter((t) => t !== "");
+          await this.plugin.saveSettings();
+        }),
+      );
+    new Setting(containerEl)
+      .setName("Compare only with tagged days")
+      .setDesc(
+        'Count a day as "without the tag" only if it has some other tag. Turn on if you tag every day, ' +
+          "so days you just didn't record don't blur the comparison.",
+      )
+      .addToggle((t) =>
+        t.setValue(settings.baselineTaggedOnly).onChange(async (value) => {
+          settings.baselineTaggedOnly = value;
+          await this.plugin.saveSettings();
+        }),
+      );
+    numberSetting(containerEl, "Minimum days", "Tags with fewer tagged days get a warning.", settings.minNights, async (n) => {
+      settings.minNights = n;
+      await this.plugin.saveSettings();
+    });
 
     new Setting(containerEl).setName("Daily notes").setHeading();
     new Setting(containerEl)

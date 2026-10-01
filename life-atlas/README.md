@@ -60,6 +60,22 @@ Sleep values are for the night *before* the day, as in the Oura app. Activity an
 - **Oura: Update daily notes from Oura data** backfills every day with data or tags.
 - Notes are only written when a value changed. Other properties are left alone.
 
+## Tag report
+
+**Oura: Create tag report** writes `Oura/Tag report.md` and opens it.
+
+For each tag type, every night metric is compared on nights after a tagged day vs. nights after untagged days. The report shows:
+- both averages, with the number of nights on each side
+- the difference, with a rough 95% interval
+- the effect size (Cohen's d)
+- the difference one night later
+
+Differences whose interval leaves out zero are shown in bold. Tags with fewer days than the minimum (8 by default) get a warning.
+
+Settings:
+- **Context tags** (e.g. `sick, travel`): days with these tags are left out of every other tag's comparison.
+- **Compare only with tagged days**: untagged days are dropped from the baseline. Useful once you tag every day.
+
 ## Development
 
 The plugin is Elm with a thin TypeScript host:

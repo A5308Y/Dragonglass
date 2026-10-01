@@ -12,6 +12,8 @@ import Dict
 import Json.Decode as D
 import Json.Encode as E
 import Oura.Day as Day
+import Oura.Report as Report
+import Oura.Stats as Stats
 import Oura.Store as Store
 import Oura.Summary as Summary
 import Oura.Sync as Sync
@@ -84,6 +86,9 @@ handler op =
 
         "dailyNoteChanges" ->
             Just dailyNoteChanges
+
+        "tagReport" ->
+            Just tagReport
 
         _ ->
             Nothing
@@ -236,6 +241,48 @@ dailyNoteChanges =
         (D.field "months" monthFiles)
         (D.field "days" (D.list (D.map2 Tuple.pair (D.field "day" Day.decoder) (D.field "frontmatter" (D.nullable D.value)))))
         (D.field "tags" (D.list Tags.decoder))
+
+
+
+-- REPORT
+
+
+{-| The tag correlation report as Markdown.
+-}
+tagReport : D.Decoder (Result String E.Value)
+tagReport =
+    D.map7
+        (\files tags range excluded baselineTaggedOnly minNights generated ->
+            files
+                |> Result.map
+                    (\parsed ->
+                        let
+                            nights =
+                                Summary.index parsed
+                                    |> Dict.filter (\_ data -> Summary.hasData data)
+                                    |> Dict.map (\_ data -> Summary.nightMetrics data)
+
+                            options =
+                                { excluded = List.map Tags.normalizeType excluded, baselineTaggedOnly = baselineTaggedOnly }
+                        in
+                        Stats.analyze options range nights tags
+                            |> Report.render
+                                { generated = generated
+                                , range = range
+                                , nights = Dict.size (Dict.filter (\day _ -> Day.inRange range (Day.fromInt day)) nights)
+                                , minNights = minNights
+                                , options = options
+                                }
+                            |> E.string
+                    )
+        )
+        (D.field "months" monthFiles)
+        (D.field "tags" (D.list Tags.decoder))
+        (D.field "range" Day.rangeDecoder)
+        (D.field "excluded" (D.list D.string))
+        (D.field "baselineTaggedOnly" D.bool)
+        (D.field "minNights" D.int)
+        (D.field "generated" D.string)
 
 
 

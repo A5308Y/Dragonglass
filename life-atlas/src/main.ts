@@ -8,6 +8,7 @@ import { DailyNotes, daysBetween } from "./dailyNotes";
 import { Core } from "./elm/core";
 import { OuraData } from "./ouraData";
 import { runSync } from "./sync";
+import { createTagReport } from "./tagReport";
 import { TagStore } from "./tagStore";
 import { TagModal } from "./ui/tagModal";
 import { localDay } from "./vault";
@@ -58,6 +59,18 @@ export default class OuraPlugin extends Plugin {
       id: "update-daily-notes",
       name: "Update daily notes from Oura data",
       callback: () => void this.updateAllDailyNotes(),
+    });
+    this.addCommand({
+      id: "tag-report",
+      name: "Create tag report",
+      callback: async () => {
+        try {
+          await createTagReport(this.app, this.core, this.settings, this.data, this.tags);
+        } catch (e) {
+          console.error("Oura: tag report failed", e);
+          new Notice(`Could not create the tag report: ${(e as Error).message}`, 10_000);
+        }
+      },
     });
     this.addCommand({
       id: "connect",

@@ -1,0 +1,272 @@
+module Oura.Report exposing (Meta, fixed, render)
+
+{-| Markdown for the tag correlation report.
+-}
+
+import Oura.Day as Day exposing (Range)
+import Oura.Stats as Stats exposing (Comparison, Options, TagAnalysis)
+
+
+type alias Meta =
+    { generated : String -- "2026-10-01 21:30"
+    , range : Range
+    , nights : Int
+    , minNights : Int
+    , options : Options
+    }
+
+
+render : Meta -> List TagAnalysis -> String
+render meta analyses =
+    let
+        intro =
+            [ "# Oura tag report"
+            , ""
+            , "Generated "
+                ++ meta.generated
+                ++ " from "
+                ++ String.fromInt meta.nights
+                ++ " nights ("
+                ++ Day.toString meta.range.start
+                ++ " to "
+                ++ Day.toString meta.range.end
+                ++ "). Regenerate with **Oura: Create tag report**; this note is overwritten."
+            , ""
+            , "> [!info] How to read this"
+            , "> A tag on a day is compared with the night after it, and in the last column with the night after that."
+            , "> **Difference** is the average with the tag minus the average without it. **95% CI** is a rough interval for that difference: if it doesn't include 0, the difference is unlikely to be chance alone, and it is shown in bold. **Effect** is the difference in standard deviations: around 0.2 is small, 0.5 medium, 0.8 large."
+            , "> This shows association, not cause. Weekends, illness and travel bunch together with many tags."
+            ]
+                ++ optionLines meta.options
+                ++ [ "" ]
+    in
+    if List.isEmpty analyses then
+        String.join "\n" (intro ++ [ "No tags in this range yet. Add some with **Oura: Add tag**.", "" ])
+
+    else
+        String.join "\n" (intro ++ overview meta analyses ++ List.concatMap (section meta) analyses)
+
+
+optionLines : Options -> List String
+optionLines options =
+    (if List.isEmpty options.excluded then
+        []
+
+     else
+        [ "> Days tagged " ++ String.join ", " options.excluded ++ " are left out of the other tags' comparisons." ]
+    )
+        ++ (if options.baselineTaggedOnly then
+                [ "> Only days with at least one tag count as days without a tag." ]
+
+            else
+                []
+           )
+
+
+overview : Meta -> List TagAnalysis -> List String
+overview meta analyses =
+    [ "## Overview", "", "| Tag | Days | Clearest difference (next night) |", "|---|---:|---|" ]
+        ++ List.map
+            (\a ->
+                "| [[#"
+                    ++ cell a.tagType
+                    ++ "]] | "
+                    ++ String.fromInt a.taggedDays
+                    ++ (if a.taggedDays < meta.minNights then
+                            " ⚠︎"
+
+                        else
+                            ""
+                       )
+                    ++ " | "
+                    ++ strongest a.nextNight
+                    ++ " |"
+            )
+            analyses
+        ++ [ "" ]
+
+
+section : Meta -> TagAnalysis -> List String
+section meta a =
+    [ "## " ++ cell a.tagType, "" ]
+        ++ (if a.taggedDays < meta.minNights then
+                [ "> [!warning] Only "
+                    ++ String.fromInt a.taggedDays
+                    ++ " tagged day"
+                    ++ (if a.taggedDays == 1 then
+                            ""
+
+                        else
+                            "s"
+                       )
+                    ++ ". Treat this as a first impression until there are at least "
+                    ++ String.fromInt meta.minNights
+                    ++ "."
+                , ""
+                ]
+
+            else
+                []
+           )
+        ++ [ "| Metric | With tag | Without | Difference | 95% CI | Effect | Night after next |"
+           , "|---|---:|---:|---:|---:|---:|---:|"
+           ]
+        ++ List.map2 row a.nextNight a.nightAfter
+        ++ [ "" ]
+
+
+row : Comparison -> Comparison -> String
+row c later =
+    let
+        label =
+            c.metric.label
+                ++ (if c.metric.unit == "" then
+                        ""
+
+                    else
+                        " (" ++ c.metric.unit ++ ")"
+                   )
+    in
+    "| "
+        ++ String.join " | "
+            [ label
+            , withN c.withMean c.withN
+            , withN c.withoutMean c.withoutN
+            , difference c
+            , interval c
+            , Maybe.map (fixed 2) c.effect |> Maybe.withDefault "–"
+            , difference later
+            ]
+        ++ " |"
+
+
+{-| The comparison with the largest effect among the clear ones.
+-}
+strongest : List Comparison -> String
+strongest comparisons =
+    let
+        clear =
+            List.filterMap
+                (\c ->
+                    case ( Stats.isClear c, c.effect, c.diff ) of
+                        ( True, Just effect, Just diff ) ->
+                            Just ( abs effect, c, diff )
+
+                        _ ->
+                            Nothing
+                )
+                comparisons
+    in
+    case List.reverse (List.sortBy (\( e, _, _ ) -> e) clear) of
+        ( _, best, diff ) :: _ ->
+            best.metric.label
+                ++ " "
+                ++ signed diff
+                ++ (if best.metric.unit == "" then
+                        ""
+
+                    else
+                        " " ++ best.metric.unit
+                   )
+                ++ (if (diff > 0) == best.metric.higherIsBetter then
+                        " (better)"
+
+                    else
+                        " (worse)"
+                   )
+
+        [] ->
+            "none clear yet"
+
+
+{-| Tag types are free text; keep them from breaking table cells and links.
+-}
+cell : String -> String
+cell =
+    String.map
+        (\c ->
+            if List.member c [ '|', '[', ']', '#', '^' ] then
+                ' '
+
+            else
+                c
+        )
+        >> String.trim
+
+
+withN : Maybe Float -> Int -> String
+withN value n =
+    case value of
+        Just v ->
+            fixed 1 v ++ " (n=" ++ String.fromInt n ++ ")"
+
+        Nothing ->
+            "–"
+
+
+difference : Comparison -> String
+difference c =
+    case c.diff of
+        Just d ->
+            if Stats.isClear c then
+                "**" ++ signed d ++ "**"
+
+            else
+                signed d
+
+        Nothing ->
+            "–"
+
+
+interval : Comparison -> String
+interval c =
+    case c.ci of
+        Just ( lo, hi ) ->
+            signed lo ++ " … " ++ signed hi
+
+        Nothing ->
+            "–"
+
+
+signed : Float -> String
+signed value =
+    let
+        text =
+            fixed 1 value
+    in
+    if value > 0 && text /= "0.0" then
+        "+" ++ text
+
+    else
+        text
+
+
+{-| Like JavaScript's `toFixed`, without a "-0.0".
+-}
+fixed : Int -> Float -> String
+fixed digits value =
+    let
+        factor =
+            10 ^ digits
+
+        scaled =
+            round (abs value * toFloat factor)
+
+        whole =
+            String.fromInt (scaled // factor)
+
+        frac =
+            String.padLeft digits '0' (String.fromInt (modBy factor scaled))
+
+        sign =
+            if value < 0 && scaled /= 0 then
+                "-"
+
+            else
+                ""
+    in
+    if digits == 0 then
+        sign ++ whole
+
+    else
+        sign ++ whole ++ "." ++ frac
