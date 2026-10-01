@@ -31,8 +31,9 @@ export class OuraAuth {
 
   credentials(): { clientId: string; clientSecret: string } {
     const s = this.settings();
-    const clientId = s.clientIdSecret ? this.secret(s.clientIdSecret) : null;
-    const clientSecret = s.clientSecretSecret ? this.secret(s.clientSecretSecret) : null;
+    // Trimmed: a pasted ID with a trailing newline makes Oura reject the request.
+    const clientId = s.clientIdSecret ? this.secret(s.clientIdSecret)?.trim() : null;
+    const clientSecret = s.clientSecretSecret ? this.secret(s.clientSecretSecret)?.trim() : null;
     if (!clientId || !clientSecret) {
       throw new OuraAuthError("Set the Oura client ID and client secret in the plugin settings first.");
     }
