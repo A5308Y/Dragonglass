@@ -40,6 +40,26 @@ The dialog also lists that day's tags, with edit and delete buttons.
 
 Tags are saved to `Oura/tags.json`. Every change is merged with what is on disk, keeping the newest version of each tag. Deleted tags are kept as tombstones, so editing on two devices through file sync neither loses tags nor brings deleted ones back.
 
+## Daily notes
+
+After each import, and whenever you change a tag, the plugin writes a few `oura_*` properties into the daily note:
+
+| Property | Meaning |
+|---|---|
+| `oura_sleep_score`, `oura_readiness` | Oura's scores |
+| `oura_hrv`, `oura_lowest_hr` | Average HRV (ms) and lowest heart rate (bpm) of the main sleep |
+| `oura_sleep_total`, `oura_sleep_deep`, `oura_sleep_rem`, `oura_sleep_latency` | Minutes |
+| `oura_bedtime` | When the main sleep started, as `HH:MM` |
+| `oura_activity`, `oura_steps` | Activity score and steps for the day |
+| `oura_tags` | Tag types of the day |
+
+Sleep values are for the night *before* the day, as in the Oura app. Activity and tags are for the day itself.
+
+- By default, only existing notes are updated. In the settings you can switch this off, or have missing notes created.
+- The folder and file-name format come from the core Daily notes plugin, unless you set them in the Oura settings.
+- **Oura: Update daily notes from Oura data** backfills every day with data or tags.
+- Notes are only written when a value changed. Other properties are left alone.
+
 ## Development
 
 The plugin is Elm with a thin TypeScript host:

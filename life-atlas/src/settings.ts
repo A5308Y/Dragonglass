@@ -1,4 +1,5 @@
 import { type App, Notice, PluginSettingTab, SecretComponent, Setting } from "obsidian";
+import type { DailyNoteMode } from "./dailyNotes";
 import { DEFAULT_SCOPES, PROTOCOL_ACTION } from "./domain/oauth";
 import type OuraPlugin from "./main";
 
@@ -10,6 +11,10 @@ export interface OuraSettings {
   scopes: string;
   dataFolder: string;
   tagsFile: string;
+  dailyNotes: DailyNoteMode;
+  /** Empty: use the core Daily notes plugin's folder and format. */
+  dailyNoteFolder: string;
+  dailyNoteFormat: string;
   initialDays: number;
   overlapDays: number;
   lastSyncDay: string | null; // "YYYY-MM-DD"
@@ -23,6 +28,9 @@ export const DEFAULT_SETTINGS: OuraSettings = {
   scopes: DEFAULT_SCOPES,
   dataFolder: "Oura/data",
   tagsFile: "Oura/tags.json",
+  dailyNotes: "existing",
+  dailyNoteFolder: "",
+  dailyNoteFormat: "",
   initialDays: 30,
   overlapDays: 7,
   lastSyncDay: null,
@@ -160,6 +168,41 @@ export class OuraSettingTab extends PluginSettingTab {
       .addText((text) =>
         text.setValue(settings.tagsFile).onChange(async (value) => {
           settings.tagsFile = value.trim() || DEFAULT_SETTINGS.tagsFile;
+          await this.plugin.saveSettings();
+        }),
+      );
+
+    new Setting(containerEl).setName("Daily notes").setHeading();
+    new Setting(containerEl)
+      .setName("Daily note properties")
+      .setDesc(
+        "Write sleep score, HRV, sleep durations, steps and the day's tags as oura_* properties. " +
+          "Sleep values are for the night before the day, as in the Oura app.",
+      )
+      .addDropdown((d) =>
+        d
+          .addOptions({ off: "Off", existing: "Existing notes only", create: "Create missing notes" })
+          .setValue(settings.dailyNotes)
+          .onChange(async (value) => {
+            settings.dailyNotes = value as DailyNoteMode;
+            await this.plugin.saveSettings();
+          }),
+      );
+    new Setting(containerEl)
+      .setName("Daily note folder")
+      .setDesc("Leave empty to use the core Daily notes settings.")
+      .addText((text) =>
+        text.setValue(settings.dailyNoteFolder).onChange(async (value) => {
+          settings.dailyNoteFolder = value.trim();
+          await this.plugin.saveSettings();
+        }),
+      );
+    new Setting(containerEl)
+      .setName("Daily note format")
+      .setDesc("Moment.js format, e.g. YYYY-MM-DD. Leave empty to use the core Daily notes settings.")
+      .addText((text) =>
+        text.setValue(settings.dailyNoteFormat).onChange(async (value) => {
+          settings.dailyNoteFormat = value.trim();
           await this.plugin.saveSettings();
         }),
       );

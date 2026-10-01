@@ -58,6 +58,14 @@ export interface CoreApi {
     };
     result: { text: string; changed: boolean };
   };
+  dailyNoteChanges: {
+    payload: {
+      months: Record<string, string>;
+      days: { day: string; frontmatter: unknown }[];
+      tags: TagJson[];
+    };
+    result: { day: string; changes: Record<string, unknown> }[];
+  };
   loadTags: {
     payload: { disk: string; local: TagJson[] };
     result: TagsResult;

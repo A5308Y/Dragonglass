@@ -8,10 +8,12 @@ network; every decision about the data is made here.
 
 -}
 
+import Dict
 import Json.Decode as D
 import Json.Encode as E
 import Oura.Day as Day
 import Oura.Store as Store
+import Oura.Summary as Summary
 import Oura.Sync as Sync
 import Oura.Tags as Tags
 
@@ -79,6 +81,9 @@ handler op =
 
         "editTags" ->
             Just editTags
+
+        "dailyNoteChanges" ->
+            Just dailyNoteChanges
 
         _ ->
             Nothing
@@ -156,6 +161,81 @@ applyMonth =
         (D.field "existing" (D.nullable D.string))
         (D.field "window" Day.rangeDecoder)
         (D.field "fetched" (D.keyValuePairs (D.list D.value)))
+
+
+
+-- MONTH FILES
+
+
+{-| `{ "2026-09": text, … }` → parsed month files.
+-}
+monthFiles : D.Decoder (Result String (List Store.MonthFile))
+monthFiles =
+    D.keyValuePairs D.string
+        |> D.map
+            (List.foldr
+                (\( name, text ) acc ->
+                    case Day.monthFromString name of
+                        Just month ->
+                            Result.map2 (::) (Store.parse month text) acc
+
+                        Nothing ->
+                            Err ("Not a month: " ++ name)
+                )
+                (Ok [])
+            )
+
+
+
+-- DAILY NOTES
+
+
+{-| For each day, the property changes its note needs. Days without Oura data
+or tags, and notes that are up to date, are left out. `frontmatter` is null
+for a note that doesn't exist yet.
+-}
+dailyNoteChanges : D.Decoder (Result String E.Value)
+dailyNoteChanges =
+    D.map3
+        (\files days tags ->
+            files
+                |> Result.map
+                    (\parsed ->
+                        let
+                            byDay =
+                                Summary.index parsed
+                        in
+                        days
+                            |> List.filterMap
+                                (\( day, frontmatter ) ->
+                                    let
+                                        data =
+                                            Dict.get (Day.toInt day) byDay |> Maybe.withDefault Summary.emptyDay
+
+                                        tagTypes =
+                                            Tags.onDay day tags |> List.map .tagType
+
+                                        changes =
+                                            Summary.propertyChanges (Maybe.withDefault (E.object []) frontmatter)
+                                                (Summary.properties data tagTypes)
+                                    in
+                                    if (not (Summary.hasData data) && List.isEmpty tagTypes) || List.isEmpty changes then
+                                        Nothing
+
+                                    else
+                                        Just
+                                            (E.object
+                                                [ ( "day", Day.encode day )
+                                                , ( "changes", E.object (List.map (Tuple.mapSecond (Maybe.withDefault E.null)) changes) )
+                                                ]
+                                            )
+                                )
+                            |> E.list identity
+                    )
+        )
+        (D.field "months" monthFiles)
+        (D.field "days" (D.list (D.map2 Tuple.pair (D.field "day" Day.decoder) (D.field "frontmatter" (D.nullable D.value)))))
+        (D.field "tags" (D.list Tags.decoder))
 
 
 

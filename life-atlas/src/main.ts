@@ -4,7 +4,9 @@ import { OuraApi } from "./oura/api";
 import { OuraAuth } from "./oura/auth";
 import { AuthorizationFlow } from "./oura/authFlow";
 import { DEFAULT_SETTINGS, OuraSettingTab, type OuraSettings } from "./settings";
+import { DailyNotes, daysBetween } from "./dailyNotes";
 import { Core } from "./elm/core";
+import { OuraData } from "./ouraData";
 import { runSync } from "./sync";
 import { TagStore } from "./tagStore";
 import { TagModal } from "./ui/tagModal";
@@ -16,6 +18,8 @@ export default class OuraPlugin extends Plugin {
   api!: OuraApi;
   core!: Core;
   tags!: TagStore;
+  data!: OuraData;
+  dailyNotes!: DailyNotes;
   private flow: AuthorizationFlow | null = null;
   private syncing = false;
 
@@ -25,6 +29,14 @@ export default class OuraPlugin extends Plugin {
     this.api = new OuraApi((force) => this.auth.accessToken(force));
     this.core = new Core();
     this.tags = new TagStore(this.app, this.core, () => this.settings.tagsFile);
+    this.data = new OuraData(this.app, () => this.settings.dataFolder);
+    this.dailyNotes = new DailyNotes(this.app, this.core, () => this.settings, this.data, this.tags);
+    // Tag edits made on another device are written to the notes by that device.
+    this.registerEvent(
+      this.tags.on("changed", (days, local) => {
+        if (local) void this.updateDailyNotes(days);
+      }),
+    );
 
     this.addSettingTab(new OuraSettingTab(this.app, this));
     this.registerObsidianProtocolHandler(PROTOCOL_ACTION, (params) => {
@@ -41,6 +53,11 @@ export default class OuraPlugin extends Plugin {
       id: "add-tag",
       name: "Add tag",
       callback: () => new TagModal(this.app, this.tags).open(),
+    });
+    this.addCommand({
+      id: "update-daily-notes",
+      name: "Update daily notes from Oura data",
+      callback: () => void this.updateAllDailyNotes(),
     });
     this.addCommand({
       id: "connect",
@@ -104,9 +121,12 @@ export default class OuraPlugin extends Plugin {
         .map(([name, n]) => `${name}: ${n}`)
         .join(", ");
       const failed = result.failed.map((f) => `\n${f.collection} failed: ${f.message}`).join("");
+      const notes = this.dailyNotes.enabled()
+        ? `\n${await this.dailyNotes.update(daysBetween(result.window.start, result.window.end))} daily note(s) updated.`
+        : "";
       new Notice(
         `Oura ${result.window.start} → ${result.window.end}\n${counts}\n` +
-          `${result.filesWritten} file(s) updated.${failed}`,
+          `${result.filesWritten} file(s) updated.${notes}${failed}`,
         failed ? 15_000 : 6_000,
       );
     } catch (e) {
@@ -115,6 +135,38 @@ export default class OuraPlugin extends Plugin {
     } finally {
       progress.hide();
       this.syncing = false;
+    }
+  }
+
+  private async updateDailyNotes(days: string[]): Promise<void> {
+    try {
+      await this.dailyNotes.update(days);
+    } catch (e) {
+      console.error("Oura: could not update daily notes", e);
+      new Notice(`Could not update daily notes: ${(e as Error).message}`, 10_000);
+    }
+  }
+
+  /** Backfill: every day from the first month with data, or the first tag, to today. */
+  private async updateAllDailyNotes(): Promise<void> {
+    if (!this.dailyNotes.enabled()) {
+      new Notice("Daily note properties are turned off in the Oura settings.");
+      return;
+    }
+    const firstMonth = this.data.months()[0];
+    const start = [firstMonth ? `${firstMonth}-01` : undefined, ...this.tags.all().map((t) => t.day)]
+      .filter((d): d is string => d !== undefined)
+      .sort()[0];
+    if (start === undefined) {
+      new Notice("No Oura data or tags yet.");
+      return;
+    }
+    try {
+      const n = await this.dailyNotes.update(daysBetween(start, localDay()));
+      new Notice(`${n} daily note(s) updated.`);
+    } catch (e) {
+      console.error("Oura: could not update daily notes", e);
+      new Notice(`Could not update daily notes: ${(e as Error).message}`, 10_000);
     }
   }
 

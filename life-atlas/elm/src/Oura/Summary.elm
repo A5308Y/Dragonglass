@@ -1,0 +1,288 @@
+module Oura.Summary exposing
+    ( DayData
+    , Metric
+    , NightMetrics
+    , bedtime
+    , emptyDay
+    , hasData
+    , index
+    , mainSleep
+    , metrics
+    , nightMetrics
+    , properties
+    , propertyChanges
+    )
+
+{-| Headline numbers per day, from the month files.
+
+Oura files a night under the day you wake up, so the sleep values for day D
+describe the night before D, while activity and tags describe D itself.
+
+-}
+
+import Dict exposing (Dict)
+import Json.Decode as D
+import Json.Encode as E
+import Oura.Day as Day exposing (Day)
+import Oura.Store as Store exposing (Collection(..), MonthFile, Record)
+
+
+type alias DayData =
+    { dailySleep : Maybe Record
+    , sleeps : List Record
+    , readiness : Maybe Record
+    , activity : Maybe Record
+    }
+
+
+emptyDay : DayData
+emptyDay =
+    { dailySleep = Nothing, sleeps = [], readiness = Nothing, activity = Nothing }
+
+
+hasData : DayData -> Bool
+hasData d =
+    d.dailySleep /= Nothing || not (List.isEmpty d.sleeps) || d.readiness /= Nothing || d.activity /= Nothing
+
+
+{-| Daily records of all files by day (`Day.toInt`).
+-}
+index : List MonthFile -> Dict Int DayData
+index files =
+    let
+        add collection setter acc =
+            files
+                |> List.concatMap (Store.records collection)
+                |> List.foldl
+                    (\record dict ->
+                        case Store.dayOf collection record of
+                            Just day ->
+                                Dict.update (Day.toInt day) (Maybe.withDefault emptyDay >> setter record >> Just) dict
+
+                            Nothing ->
+                                dict
+                    )
+                    acc
+    in
+    Dict.empty
+        |> add DailySleep (\r d -> { d | dailySleep = Just r })
+        |> add Sleep (\r d -> { d | sleeps = d.sleeps ++ [ r ] })
+        |> add DailyReadiness (\r d -> { d | readiness = Just r })
+        |> add DailyActivity (\r d -> { d | activity = Just r })
+
+
+
+-- NIGHT
+
+
+type alias NightMetrics =
+    { sleepScore : Maybe Int
+    , readiness : Maybe Int
+    , hrv : Maybe Int
+    , lowestHr : Maybe Int
+    , averageHr : Maybe Int
+    , totalSleep : Maybe Int -- minutes
+    , deepSleep : Maybe Int
+    , remSleep : Maybe Int
+    , latency : Maybe Int
+    , efficiency : Maybe Int -- percent
+    }
+
+
+{-| A night metric for the report. `get` reads it; don't compare metrics with
+`==`, compare their `key`.
+-}
+type alias Metric =
+    { key : String, label : String, unit : String, higherIsBetter : Bool, get : NightMetrics -> Maybe Int }
+
+
+{-| In report order.
+-}
+metrics : List Metric
+metrics =
+    [ Metric "sleepScore" "Sleep score" "" True .sleepScore
+    , Metric "readiness" "Readiness" "" True .readiness
+    , Metric "hrv" "HRV" "ms" True .hrv
+    , Metric "lowestHr" "Lowest HR" "bpm" False .lowestHr
+    , Metric "averageHr" "Average HR" "bpm" False .averageHr
+    , Metric "totalSleep" "Total sleep" "min" True .totalSleep
+    , Metric "deepSleep" "Deep sleep" "min" True .deepSleep
+    , Metric "remSleep" "REM sleep" "min" True .remSleep
+    , Metric "latency" "Latency" "min" False .latency
+    , Metric "efficiency" "Efficiency" "%" True .efficiency
+    ]
+
+
+{-| The night's main sleep: Oura's "long\_sleep" if there is one, otherwise the
+longest real sleep period. Naps, rest periods and deleted records don't count.
+-}
+mainSleep : List Record -> Maybe Record
+mainSleep sleeps =
+    let
+        typeOf =
+            str "type"
+
+        candidates =
+            List.filter (\s -> typeOf s == Just "long_sleep" || typeOf s == Just "sleep") sleeps
+
+        longSleeps =
+            List.filter (\s -> typeOf s == Just "long_sleep") candidates
+
+        pool =
+            if List.isEmpty longSleeps then
+                candidates
+
+            else
+                longSleeps
+    in
+    pool
+        |> List.foldl
+            (\s best ->
+                case best of
+                    Just b ->
+                        if duration s > duration b then
+                            Just s
+
+                        else
+                            best
+
+                    Nothing ->
+                        Just s
+            )
+            Nothing
+
+
+duration : Record -> Float
+duration =
+    num "total_sleep_duration" >> Maybe.withDefault 0
+
+
+nightMetrics : DayData -> NightMetrics
+nightMetrics data =
+    let
+        sleep =
+            mainSleep data.sleeps
+
+        fromSleep field =
+            sleep |> Maybe.andThen (num field) |> Maybe.map round
+
+        minutes field =
+            sleep |> Maybe.andThen (num field) |> Maybe.map (\s -> round (s / 60))
+    in
+    { sleepScore = data.dailySleep |> Maybe.andThen (num "score") |> Maybe.map round
+    , readiness = data.readiness |> Maybe.andThen (num "score") |> Maybe.map round
+    , hrv = fromSleep "average_hrv"
+    , lowestHr = fromSleep "lowest_heart_rate"
+    , averageHr = fromSleep "average_heart_rate"
+    , totalSleep = minutes "total_sleep_duration"
+    , deepSleep = minutes "deep_sleep_duration"
+    , remSleep = minutes "rem_sleep_duration"
+    , latency = minutes "latency"
+    , efficiency = fromSleep "efficiency"
+    }
+
+
+{-| "23:41" from "2026-09-30T23:41:12+02:00": the wall-clock time where you slept.
+-}
+bedtime : DayData -> Maybe String
+bedtime data =
+    mainSleep data.sleeps
+        |> Maybe.andThen (str "bedtime_start")
+        |> Maybe.andThen
+            (\s ->
+                let
+                    clock =
+                        String.slice 11 16 s
+                in
+                if String.length s >= 16 && String.slice 10 11 s == "T" && String.slice 13 14 s == ":" then
+                    Just clock
+
+                else
+                    Nothing
+            )
+
+
+
+-- NOTE PROPERTIES
+
+
+{-| Properties for a day's note. `Nothing` removes the property.
+-}
+properties : DayData -> List String -> List ( String, Maybe E.Value )
+properties data tagTypes =
+    let
+        night =
+            nightMetrics data
+
+        int =
+            Maybe.map E.int
+
+        tags =
+            tagTypes |> List.sort |> dedupe
+    in
+    [ ( "oura_sleep_score", int night.sleepScore )
+    , ( "oura_readiness", int night.readiness )
+    , ( "oura_activity", data.activity |> Maybe.andThen (num "score") |> Maybe.map (round >> E.int) )
+    , ( "oura_steps", data.activity |> Maybe.andThen (num "steps") |> Maybe.map (round >> E.int) )
+    , ( "oura_hrv", int night.hrv )
+    , ( "oura_lowest_hr", int night.lowestHr )
+    , ( "oura_sleep_total", int night.totalSleep )
+    , ( "oura_sleep_deep", int night.deepSleep )
+    , ( "oura_sleep_rem", int night.remSleep )
+    , ( "oura_sleep_latency", int night.latency )
+    , ( "oura_bedtime", bedtime data |> Maybe.map E.string )
+    , ( "oura_tags"
+      , if List.isEmpty tags then
+            Nothing
+
+        else
+            Just (E.list E.string tags)
+      )
+    ]
+
+
+{-| What to change in `current` frontmatter; empty when the note is up to date.
+-}
+propertyChanges : D.Value -> List ( String, Maybe E.Value ) -> List ( String, Maybe E.Value )
+propertyChanges current next =
+    List.filter
+        (\( key, value ) ->
+            let
+                existing =
+                    D.decodeValue (D.field key D.value) current |> Result.toMaybe
+            in
+            case ( existing, value ) of
+                ( Nothing, Nothing ) ->
+                    False
+
+                ( Just old, Just new ) ->
+                    E.encode 0 old /= E.encode 0 new
+
+                _ ->
+                    True
+        )
+        next
+
+
+dedupe : List String -> List String
+dedupe list =
+    case list of
+        a :: b :: rest ->
+            if a == b then
+                dedupe (b :: rest)
+
+            else
+                a :: dedupe (b :: rest)
+
+        _ ->
+            list
+
+
+num : String -> Record -> Maybe Float
+num field =
+    D.decodeValue (D.field field D.float) >> Result.toMaybe
+
+
+str : String -> Record -> Maybe String
+str field =
+    D.decodeValue (D.field field D.string) >> Result.toMaybe

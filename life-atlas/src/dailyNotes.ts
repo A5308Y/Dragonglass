@@ -1,0 +1,117 @@
+import { type App, moment, normalizePath, TFile } from "obsidian";
+import type { Core } from "./elm/core";
+import type { OuraData } from "./ouraData";
+import type { OuraSettings } from "./settings";
+import type { TagStore } from "./tagStore";
+import { ensureFolder, parentFolder } from "./vault";
+
+export type DailyNoteMode = "off" | "existing" | "create";
+
+interface DailyNoteLocation {
+  folder: string;
+  format: string;
+}
+
+/**
+ * Writes each day's headline numbers and tags into the daily note's
+ * properties. Which values go where is decided by the Elm core; this finds
+ * the notes and applies the changes.
+ */
+export class DailyNotes {
+  constructor(
+    private readonly app: App,
+    private readonly core: Core,
+    private readonly settings: () => OuraSettings,
+    private readonly data: OuraData,
+    private readonly tags: TagStore,
+  ) {}
+
+  enabled(): boolean {
+    return this.settings().dailyNotes !== "off";
+  }
+
+  /** Returns how many notes were changed. */
+  async update(days: readonly string[]): Promise<number> {
+    if (!this.enabled() || days.length === 0) return 0;
+    const location = this.location();
+    const create = this.settings().dailyNotes === "create";
+
+    const notes = new Map<string, { path: string; file: TFile | null }>();
+    for (const day of days) {
+      const path = notePath(day, location);
+      const file = this.app.vault.getFileByPath(path);
+      if (file || create) notes.set(day, { path, file });
+    }
+    if (notes.size === 0) return 0;
+
+    const changes = await this.core.call("dailyNoteChanges", {
+      months: await this.data.texts([...notes.keys()].map((d) => d.slice(0, 7))),
+      days: [...notes].map(([day, { file }]) => ({
+        day,
+        frontmatter: file ? (this.app.metadataCache.getFileCache(file)?.frontmatter ?? {}) : null,
+      })),
+      tags: this.tags.all(),
+    });
+
+    for (const { day, changes: properties } of changes) {
+      const note = notes.get(day)!;
+      let file = note.file;
+      if (!file) {
+        await ensureFolder(this.app, parentFolder(note.path));
+        file = await this.app.vault.create(note.path, "");
+      }
+      await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+        for (const [key, value] of Object.entries(properties)) {
+          if (value === null) delete fm[key];
+          else fm[key] = value;
+        }
+      });
+    }
+    return changes.length;
+  }
+
+  /** The day a note stands for, if it is a daily note. */
+  dayOfNote(file: TFile): string | null {
+    const { folder, format } = this.location();
+    const prefix = folder ? `${folder}/` : "";
+    if (!file.path.startsWith(prefix) || file.extension !== "md") return null;
+    const date = moment(file.path.slice(prefix.length, -".md".length), format, true);
+    return date.isValid() ? date.format("YYYY-MM-DD") : null;
+  }
+
+  /** The plugin's own settings, falling back to the core Daily notes plugin's. */
+  private location(): DailyNoteLocation {
+    const s = this.settings();
+    const core = coreDailyNoteOptions(this.app);
+    return {
+      folder: (s.dailyNoteFolder || core?.folder || "").replace(/^\/+|\/+$/g, ""),
+      format: s.dailyNoteFormat || core?.format || "YYYY-MM-DD",
+    };
+  }
+}
+
+function notePath(day: string, location: DailyNoteLocation): string {
+  const name = moment(day, "YYYY-MM-DD").format(location.format);
+  return normalizePath(location.folder ? `${location.folder}/${name}.md` : `${name}.md`);
+}
+
+/** Not public API, so read defensively. */
+function coreDailyNoteOptions(app: App): { folder?: string; format?: string } | null {
+  const internal = (app as unknown as { internalPlugins?: { getPluginById?(id: string): unknown } }).internalPlugins;
+  const plugin = internal?.getPluginById?.("daily-notes") as
+    | { enabled?: boolean; instance?: { options?: { folder?: string; format?: string } } }
+    | undefined;
+  return plugin?.enabled ? (plugin.instance?.options ?? null) : null;
+}
+
+/** Every day from `start` to `end`, both included. */
+export function daysBetween(start: string, end: string): string[] {
+  const days: string[] = [];
+  const d = new Date(`${start}T00:00:00Z`);
+  for (let day = start; day <= end; ) {
+    days.push(day);
+    d.setUTCDate(d.getUTCDate() + 1);
+    day = d.toISOString().slice(0, 10);
+  }
+  return days;
+}
