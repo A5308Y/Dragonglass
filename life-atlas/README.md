@@ -29,4 +29,15 @@ Heart-rate samples are filed by their UTC date. Everything else uses Oura's `day
 
 ## Development
 
-`npm run dev` (watch build), `npm test`, `npm run typecheck`.
+The plugin is Elm with a thin TypeScript host:
+
+- `elm/src/` holds the rules (dates, the import plan, merging month files) and, later, the views. They are tested with `elm-test` in `tests/`.
+- `elm/src/Core.elm` is a headless Elm program. The host sends it `{ id, op, payload }` through a port and gets `{ id, ok }` or `{ id, error }` back. `src/elm/core.ts` wraps this as typed async calls.
+- `src/` (TypeScript) does only what needs Obsidian, Node or the network: the plugin entry, settings, vault files, Oura HTTP calls and OAuth.
+
+Needs Elm 0.19.2 and `elm-test` on the `PATH`.
+
+- `npm run dev`: watch build, recompiling Elm on change.
+- `npm run build`: optimized build into `main.js`.
+- `npm test`: vitest for the TypeScript parts, then `elm-test`.
+- `npm run format`: `elm-format` on all Elm code.

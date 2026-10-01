@@ -1,5 +1,4 @@
 import { type App, Notice, PluginSettingTab, SecretComponent, Setting } from "obsidian";
-import type { Day } from "./domain/dates";
 import { DEFAULT_SCOPES, PROTOCOL_ACTION } from "./domain/oauth";
 import type OuraPlugin from "./main";
 
@@ -12,7 +11,7 @@ export interface OuraSettings {
   dataFolder: string;
   initialDays: number;
   overlapDays: number;
-  lastSyncDay: Day | null;
+  lastSyncDay: string | null; // "YYYY-MM-DD"
   tokenExpiresAt: number | null;
 }
 

@@ -1,16 +1,18 @@
 import { Notice, Plugin } from "obsidian";
-import { localDay } from "./domain/dates";
 import { PROTOCOL_ACTION } from "./domain/oauth";
 import { OuraApi } from "./oura/api";
 import { OuraAuth } from "./oura/auth";
 import { AuthorizationFlow } from "./oura/authFlow";
 import { DEFAULT_SETTINGS, OuraSettingTab, type OuraSettings } from "./settings";
+import { Core } from "./elm/core";
 import { runSync } from "./sync";
+import { localDay } from "./vault";
 
 export default class OuraPlugin extends Plugin {
   override settings: OuraSettings = { ...DEFAULT_SETTINGS };
   auth!: OuraAuth;
   api!: OuraApi;
+  core!: Core;
   private flow: AuthorizationFlow | null = null;
   private syncing = false;
 
@@ -18,6 +20,7 @@ export default class OuraPlugin extends Plugin {
     await this.loadSettings();
     this.auth = new OuraAuth(this.app, () => this.settings, () => this.saveSettings());
     this.api = new OuraApi((force) => this.auth.accessToken(force));
+    this.core = new Core();
 
     this.addSettingTab(new OuraSettingTab(this.app, this));
     this.registerObsidianProtocolHandler(PROTOCOL_ACTION, (params) => {
@@ -67,7 +70,7 @@ export default class OuraPlugin extends Plugin {
     this.syncing = true;
     const progress = new Notice("Importing Oura data…", 0);
     try {
-      const result = await runSync(this.app, this.api, this.settings, localDay(new Date()));
+      const result = await runSync(this.app, this.core, this.api, this.settings, localDay());
       await this.saveSettings();
       const counts = Object.entries(result.counts)
         .map(([name, n]) => `${name}: ${n}`)

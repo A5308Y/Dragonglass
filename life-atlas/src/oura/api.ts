@@ -1,11 +1,7 @@
 import { requestUrl } from "obsidian";
-import { addDays, chunk, type DayRange } from "../domain/dates";
-import type { CollectionName, OuraRecord } from "../domain/store";
+import type { CollectionName, OuraRecord } from "../elm/core";
 
 const BASE_URL = "https://api.ouraring.com/v2/usercollection";
-
-// Oura limits heart-rate queries to a 30-day span; stay well below it.
-const HEARTRATE_CHUNK_DAYS = 7;
 
 export class OuraApiError extends Error {
   constructor(
@@ -23,32 +19,12 @@ export type TokenProvider = (force: boolean) => Promise<string>;
 export class OuraApi {
   constructor(private readonly token: TokenProvider) {}
 
-  async fetchCollection(collection: CollectionName, range: DayRange): Promise<OuraRecord[]> {
-    if (collection === "heartrate") {
-      const records: OuraRecord[] = [];
-      for (const part of chunk(range, HEARTRATE_CHUNK_DAYS)) {
-        records.push(
-          ...(await this.fetchAll("heartrate", {
-            start_datetime: `${part.start}T00:00:00+00:00`,
-            end_datetime: `${addDays(part.end, 1)}T00:00:00+00:00`,
-          })),
-        );
-      }
-      return records;
-    }
-    // end_date is treated as exclusive by some endpoints; ask for one more
-    // day. Extra records are still correct data and get stored as such.
-    return this.fetchAll(collection, {
-      start_date: range.start,
-      end_date: addDays(range.end, 1),
-    });
-  }
-
   async personalInfo(): Promise<OuraRecord> {
     return (await this.get("personal_info", {})) as OuraRecord;
   }
 
-  private async fetchAll(path: string, params: Record<string, string>): Promise<OuraRecord[]> {
+  /** All pages of one collection query. */
+  async fetchAll(path: CollectionName, params: Record<string, string>): Promise<OuraRecord[]> {
     const records: OuraRecord[] = [];
     let nextToken: string | null = null;
     do {

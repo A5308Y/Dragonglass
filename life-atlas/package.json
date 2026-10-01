@@ -7,9 +7,10 @@
   "type": "module",
   "scripts": {
     "dev": "node esbuild.config.mjs",
-    "build": "tsc --noEmit && node esbuild.config.mjs production",
+    "build": "node scripts/build-elm.mjs --optimize && tsc --noEmit && node esbuild.config.mjs production",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run && elm-test",
+    "format": "elm-format --yes elm/src tests"
   },
   "license": "MIT",
   "devDependencies": {

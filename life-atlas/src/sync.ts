@@ -1,17 +1,9 @@
-import { type App, normalizePath, TFile } from "obsidian";
-import { monthsIn, syncWindow, type Day, type DayRange } from "./domain/dates";
-import {
-  COLLECTIONS,
-  applyWindow,
-  emptyMonth,
-  parseMonthFile,
-  serializeMonthFile,
-  type CollectionName,
-  type OuraRecord,
-} from "./domain/store";
+import { type App, normalizePath } from "obsidian";
+import type { CollectionName, Core, DayRange, OuraRecord } from "./elm/core";
 import type { OuraApi } from "./oura/api";
 import { OuraAuthError } from "./oura/auth";
 import type { OuraSettings } from "./settings";
+import { ensureFolder } from "./vault";
 
 export interface SyncResult {
   window: DayRange;
@@ -21,58 +13,57 @@ export interface SyncResult {
 }
 
 /**
- * Fetch the sync window for every collection and fold it into the month
- * files. A collection that fails is left untouched on disk, and the last-sync
- * day only moves forward when everything succeeded, so the next run retries.
+ * Run the core's import plan and fold the results into the month files. A
+ * collection that fails is left untouched on disk, and the last-sync day only
+ * moves forward when everything succeeded, so the next run retries.
  */
-export async function runSync(app: App, api: OuraApi, settings: OuraSettings, today: Day): Promise<SyncResult> {
-  const window = syncWindow(today, settings.lastSyncDay, settings.initialDays, settings.overlapDays);
-  const fetched = new Map<CollectionName, OuraRecord[]>();
-  const failed: SyncResult["failed"] = [];
+export async function runSync(
+  app: App,
+  core: Core,
+  api: OuraApi,
+  settings: OuraSettings,
+  today: string,
+): Promise<SyncResult> {
+  const plan = await core.call("importPlan", {
+    today,
+    lastSyncDay: settings.lastSyncDay,
+    initialDays: settings.initialDays,
+    overlapDays: settings.overlapDays,
+  });
 
-  for (const collection of COLLECTIONS) {
+  const fetched: Partial<Record<CollectionName, OuraRecord[]>> = {};
+  const failed: SyncResult["failed"] = [];
+  for (const request of plan.requests) {
+    if (failed.some((f) => f.collection === request.collection)) continue;
     try {
-      fetched.set(collection, await api.fetchCollection(collection, window));
+      const records = await api.fetchAll(request.collection, request.params);
+      fetched[request.collection] = [...(fetched[request.collection] ?? []), ...records];
     } catch (e) {
       if (e instanceof OuraAuthError) throw e;
-      failed.push({ collection, message: (e as Error).message });
+      delete fetched[request.collection];
+      failed.push({ collection: request.collection, message: (e as Error).message });
     }
   }
-  if (fetched.size === 0) throw new Error(failed[0]?.message ?? "Nothing fetched");
+  if (Object.keys(fetched).length === 0) throw new Error(failed[0]?.message ?? "Nothing fetched");
 
   await ensureFolder(app, settings.dataFolder);
   let filesWritten = 0;
-  for (const month of monthsIn(window)) {
+  for (const month of plan.months) {
     const path = normalizePath(`${settings.dataFolder}/${month}.json`);
-    const existing = app.vault.getFileByPath(path);
-    const before = existing ? await app.vault.read(existing) : null;
-
-    let file = before !== null ? parseMonthFile(before, month) : emptyMonth(month);
-    for (const [collection, records] of fetched) {
-      file = applyWindow(file, collection, window, records);
-    }
-    const after = serializeMonthFile(file);
-    if (after === before) continue;
-    if (existing) await app.vault.modify(existing, after);
-    else await app.vault.create(path, after);
+    const file = app.vault.getFileByPath(path);
+    const existing = file ? await app.vault.read(file) : null;
+    const result = await core.call("applyMonth", { month, existing, window: plan.window, fetched });
+    if (!result.changed) continue;
+    if (file) await app.vault.modify(file, result.text);
+    else await app.vault.create(path, result.text);
     filesWritten++;
   }
 
   if (failed.length === 0) settings.lastSyncDay = today;
   return {
-    window,
-    counts: Object.fromEntries([...fetched].map(([c, r]) => [c, r.length])),
+    window: plan.window,
+    counts: Object.fromEntries(Object.entries(fetched).map(([c, r]) => [c, r.length])),
     failed,
     filesWritten,
   };
-}
-
-async function ensureFolder(app: App, folder: string): Promise<void> {
-  let path = "";
-  for (const part of normalizePath(folder).split("/")) {
-    path = path ? `${path}/${part}` : part;
-    const existing = app.vault.getAbstractFileByPath(path);
-    if (existing instanceof TFile) throw new Error(`${path} is a file, expected a folder`);
-    if (!existing) await app.vault.createFolder(path);
-  }
 }
