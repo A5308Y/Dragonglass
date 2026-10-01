@@ -11,6 +11,7 @@ import { runSync } from "./sync";
 import { createTagReport } from "./tagReport";
 import { TagStore } from "./tagStore";
 import { TagModal } from "./ui/tagModal";
+import { TIMELINE_VIEW, TimelineView } from "./ui/timelineView";
 import { localDay } from "./vault";
 
 export default class OuraPlugin extends Plugin {
@@ -40,6 +41,8 @@ export default class OuraPlugin extends Plugin {
     );
 
     this.addSettingTab(new OuraSettingTab(this.app, this));
+    this.registerView(TIMELINE_VIEW, (leaf) => new TimelineView(leaf, this));
+    this.addRibbonIcon("activity", "Open Oura timeline", () => void this.openTimeline());
     this.registerObsidianProtocolHandler(PROTOCOL_ACTION, (params) => {
       if (this.flow) void this.flow.handle(params as Record<string, string>);
       else new Notice("No Oura sign-in in progress.");
@@ -54,6 +57,11 @@ export default class OuraPlugin extends Plugin {
       id: "add-tag",
       name: "Add tag",
       callback: () => new TagModal(this.app, this.tags).open(),
+    });
+    this.addCommand({
+      id: "open-timeline",
+      name: "Open timeline",
+      callback: () => void this.openTimeline(),
     });
     this.addCommand({
       id: "update-daily-notes",
@@ -78,14 +86,17 @@ export default class OuraPlugin extends Plugin {
       callback: () => this.connect(),
     });
 
-    // Tags may change on disk through file sync; merge them in when they do.
+    // Files may change on disk through file sync: merge tags, redraw timelines.
     const onFileChange = (file: unknown) => {
-      if (file instanceof TFile && this.tags.isTagFile(file)) void this.loadTags();
+      if (!(file instanceof TFile)) return;
+      if (this.tags.isTagFile(file)) void this.loadTags();
+      else if (this.data.isDataFile(file)) this.refreshTimelines();
     };
     this.app.workspace.onLayoutReady(() => {
       void this.loadTags();
       this.registerEvent(this.app.vault.on("create", onFileChange));
       this.registerEvent(this.app.vault.on("modify", onFileChange));
+      this.registerEvent(this.app.vault.on("delete", onFileChange));
     });
   }
 
@@ -148,6 +159,27 @@ export default class OuraPlugin extends Plugin {
     } finally {
       progress.hide();
       this.syncing = false;
+    }
+  }
+
+  /** Opens the timeline, at the active daily note's day if there is one. */
+  async openTimeline(): Promise<void> {
+    const active = this.app.workspace.getActiveFile();
+    const day = (active && this.dailyNotes.dayOfNote(active)) ?? localDay();
+    const existing = this.app.workspace.getLeavesOfType(TIMELINE_VIEW)[0];
+    if (existing?.view instanceof TimelineView) {
+      await existing.view.showDay(day);
+      await this.app.workspace.revealLeaf(existing);
+      return;
+    }
+    const leaf = this.app.workspace.getLeaf("tab");
+    await leaf.setViewState({ type: TIMELINE_VIEW, active: true, state: { day } });
+    await this.app.workspace.revealLeaf(leaf);
+  }
+
+  private refreshTimelines(): void {
+    for (const leaf of this.app.workspace.getLeavesOfType(TIMELINE_VIEW)) {
+      if (leaf.view instanceof TimelineView) void leaf.view.refresh();
     }
   }
 

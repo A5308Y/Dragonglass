@@ -23,7 +23,23 @@ export interface TagDialogPorts {
   tagDialogIn: InPort<{ tags: unknown[] } | { saved: true } | { error: string }>;
 }
 
+export type TimelineOut =
+  | { navigate: string }
+  | { today: null }
+  | { add: string }
+  | { edit: string }
+  | { tag: { day: string; time: string } };
+
+export interface TimelinePorts {
+  timelineOut: OutPort<TimelineOut>;
+  timelineIn: InPort<
+    | { width: number }
+    | { data: { day: string; zone: { start: number; offset: number }[]; months: Record<string, string>; tags: unknown[] } }
+  >;
+}
+
 export declare const Elm: {
   Core: { init(options?: { flags?: unknown }): ElmApp<CorePorts> };
   TagDialog: { init(options: { node: HTMLElement; flags: unknown }): ElmApp<TagDialogPorts> };
+  TimelineView: { init(options: { node: HTMLElement; flags: { width: number } }): ElmApp<TimelinePorts> };
 };

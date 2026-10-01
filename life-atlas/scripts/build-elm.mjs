@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-export const ELM_MAINS = ["elm/src/Core.elm", "elm/src/TagDialog.elm"];
+export const ELM_MAINS = ["elm/src/Core.elm", "elm/src/TagDialog.elm", "elm/src/TimelineView.elm"];
 const OUTPUT = "src/elm/compiled.js";
 
 export function buildElm({ optimize }) {

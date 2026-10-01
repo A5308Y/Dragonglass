@@ -60,6 +60,16 @@ Sleep values are for the night *before* the day, as in the Oura app. Activity an
 - **Oura: Update daily notes from Oura data** backfills every day with data or tags.
 - Notes are only written when a value changed. Other properties are left alone.
 
+## Timeline
+
+**Oura: Open timeline** (or the pulse icon in the ribbon) shows one day. When the active note is a daily note, it opens at that note's day.
+
+- **Tiles:** sleep score, readiness, HRV, lowest heart rate, total and deep sleep for the night before the day.
+- **Chart:** from 18:00 the evening before until midnight. It has a tag track, the sleep stages (hypnogram) and the heart-rate line, all in local time, DST included.
+- **Tagging:** drag across the chart to tag a span, or click to tag a moment. Click a tag to edit it.
+- **Hover:** shows heart rate, sleep stage and tags at that time.
+- **Table:** the same data as numbers per hour.
+
 ## Tag report
 
 **Oura: Create tag report** writes `Oura/Tag report.md` and opens it.

@@ -6,3 +6,242 @@
 .oura-tag-dialog .setting-item-control button + button {
   margin-left: var(--size-4-2);
 }
+
+/* Timeline ------------------------------------------------------------------
+   Colors were checked with a colorblind/contrast validator against Obsidian's
+   default surfaces (#ffffff light, #1e1e1e dark). Sleep stages are one blue
+   ramp, deeper sleep = more ink; heart rate and tags each have their own hue
+   and every tag carries a text label, so nothing depends on color alone. */
+
+.theme-light .oura-timeline {
+  --oura-stage-awake: #86b6ef;
+  --oura-stage-rem: #3987e5;
+  --oura-stage-light: #1c5cab;
+  --oura-stage-deep: #0d366b;
+  --oura-hr: #e34948;
+  --oura-tag: #1baf7a;
+}
+
+.theme-dark .oura-timeline {
+  --oura-stage-awake: #184f95;
+  --oura-stage-rem: #256abf;
+  --oura-stage-light: #5598e7;
+  --oura-stage-deep: #9ec5f4;
+  --oura-hr: #e66767;
+  --oura-tag: #199e70;
+}
+
+.oura-timeline {
+  --oura-tag-ink: #0b0b0b;
+  padding: var(--size-4-2) var(--size-4-4);
+  user-select: none;
+}
+
+.oura-timeline-header {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+}
+
+.oura-timeline-header h4 {
+  margin: 0;
+}
+
+.oura-spacer {
+  flex: 1;
+}
+
+.oura-problem {
+  color: var(--text-error);
+  margin: var(--size-4-2) 0;
+}
+
+.oura-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--size-4-4);
+  margin: var(--size-4-4) 0;
+}
+
+.oura-tile-label,
+.oura-tiles-note,
+.oura-chart-hint,
+.oura-allday-label {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.oura-tile-value {
+  font-size: var(--font-ui-larger);
+  font-weight: var(--font-semibold);
+}
+
+.oura-allday {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+  margin-bottom: var(--size-4-2);
+}
+
+.oura-chart {
+  position: relative;
+}
+
+.oura-svg {
+  display: block;
+  overflow: visible;
+}
+
+.oura-grid {
+  stroke: var(--background-modifier-border);
+  stroke-width: 1;
+}
+
+.oura-grid-midnight,
+.oura-baseline {
+  stroke: var(--text-faint);
+  stroke-width: 1;
+}
+
+.oura-axis-label,
+.oura-track-label,
+.oura-empty {
+  fill: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+}
+
+.oura-stage-awake { fill: var(--oura-stage-awake); }
+.oura-stage-rem { fill: var(--oura-stage-rem); }
+.oura-stage-light { fill: var(--oura-stage-light); }
+.oura-stage-deep { fill: var(--oura-stage-deep); }
+
+.oura-hr-line {
+  fill: none;
+  stroke: var(--oura-hr);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.oura-hr-dot {
+  fill: var(--oura-hr);
+}
+
+.oura-crosshair {
+  stroke: var(--text-muted);
+  stroke-width: 1;
+}
+
+.oura-selection {
+  fill: var(--interactive-accent);
+  opacity: 0.15;
+}
+
+.oura-hit {
+  position: absolute;
+  top: 0;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.oura-tag {
+  position: absolute;
+  z-index: 1;
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+  cursor: pointer;
+  overflow: visible;
+}
+
+.oura-tag-mark {
+  background: var(--oura-tag);
+  border-radius: 4px;
+}
+
+.oura-tag-point {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  /* Surface ring so the dot stays legible over grid lines. */
+  box-shadow: 0 0 0 2px var(--background-primary);
+}
+
+.oura-tag:hover .oura-tag-mark,
+.oura-tag:focus-visible .oura-tag-mark {
+  filter: brightness(1.15);
+}
+
+.oura-tag-label {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-normal);
+}
+
+.oura-tag-label-inside {
+  color: var(--oura-tag-ink);
+}
+
+.oura-tooltip {
+  position: absolute;
+  top: 0;
+  z-index: 2;
+  width: 180px;
+  padding: var(--size-4-2);
+  pointer-events: none;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  box-shadow: var(--shadow-s);
+  font-size: var(--font-ui-small);
+}
+
+.oura-tooltip-row {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+}
+
+.oura-tooltip-value {
+  font-weight: var(--font-semibold);
+  color: var(--text-normal);
+}
+
+.oura-tooltip-label {
+  color: var(--text-muted);
+}
+
+/* Line keys, not boxes. */
+.oura-key {
+  display: inline-block;
+  width: 12px;
+  height: 2px;
+  border-radius: 1px;
+}
+
+.oura-key-hr { background: var(--oura-hr); }
+.oura-key-tag { background: var(--oura-tag); }
+.oura-key-stage.oura-stage-awake { background: var(--oura-stage-awake); }
+.oura-key-stage.oura-stage-rem { background: var(--oura-stage-rem); }
+.oura-key-stage.oura-stage-light { background: var(--oura-stage-light); }
+.oura-key-stage.oura-stage-deep { background: var(--oura-stage-deep); }
+
+.oura-chart-hint {
+  margin-top: var(--size-4-1);
+}
+
+.oura-table {
+  margin-top: var(--size-4-4);
+}
+
+.oura-table table {
+  font-variant-numeric: tabular-nums;
+}

@@ -1,0 +1,103 @@
+import { ItemView, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
+import { Elm, type ElmApp, type TimelineOut, type TimelinePorts } from "../elm/compiled.js";
+import type OuraPlugin from "../main";
+import { localDay } from "../vault";
+import { zoneEras } from "../zone";
+import { TagModal } from "./tagModal";
+
+export const TIMELINE_VIEW = "oura-timeline";
+
+/** Hosts the Elm timeline (elm/src/TimelineView.elm) and feeds it a day's data. */
+export class TimelineView extends ItemView {
+  private day = localDay();
+  private elm: ElmApp<TimelinePorts> | null = null;
+  private loadToken = 0;
+
+  constructor(
+    leaf: WorkspaceLeaf,
+    private readonly plugin: OuraPlugin,
+  ) {
+    super(leaf);
+  }
+
+  override getViewType(): string {
+    return TIMELINE_VIEW;
+  }
+
+  override getDisplayText(): string {
+    return "Oura timeline";
+  }
+
+  override getIcon(): string {
+    return "activity";
+  }
+
+  override getState(): Record<string, unknown> {
+    return { day: this.day };
+  }
+
+  override async setState(state: unknown, result: ViewStateResult): Promise<void> {
+    const day = (state as { day?: unknown } | null)?.day;
+    if (typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day)) this.day = day;
+    await super.setState(state, result);
+    await this.refresh();
+  }
+
+  override async onOpen(): Promise<void> {
+    const node = this.contentEl.createDiv();
+    const elm = Elm.TimelineView.init({ node, flags: { width: this.contentEl.clientWidth } });
+    this.elm = elm;
+
+    const fromElm = (msg: TimelineOut) => this.handle(msg);
+    elm.ports.timelineOut.subscribe(fromElm);
+    this.register(() => elm.ports.timelineOut.unsubscribe(fromElm));
+
+    const observer = new ResizeObserver(() => elm.ports.timelineIn.send({ width: this.contentEl.clientWidth }));
+    observer.observe(this.contentEl);
+    this.register(() => observer.disconnect());
+
+    this.registerEvent(this.plugin.tags.on("changed", () => void this.refresh()));
+    await this.refresh();
+  }
+
+  async showDay(day: string): Promise<void> {
+    this.day = day;
+    this.app.workspace.requestSaveLayout();
+    await this.refresh();
+  }
+
+  /** Send the day's month files, tags and time zone; the latest call wins. */
+  async refresh(): Promise<void> {
+    const elm = this.elm;
+    if (!elm) return;
+    const token = ++this.loadToken;
+    const day = this.day;
+    const [y, m, d] = day.split("-").map(Number) as [number, number, number];
+    // Heart rate is filed by UTC date and sleeps by wake-up day, so read around the window.
+    const from = new Date(y, m - 1, d - 2);
+    const to = new Date(y, m - 1, d + 2);
+    const months = await this.plugin.data.texts([localDay(from), day, localDay(to)].map((x) => x.slice(0, 7)));
+    if (token !== this.loadToken) return;
+    const previous = localDay(new Date(y, m - 1, d - 1));
+    elm.ports.timelineIn.send({
+      data: {
+        day,
+        zone: zoneEras(from.getTime(), to.getTime()),
+        months,
+        tags: this.plugin.tags.all().filter((t) => t.day === day || t.day === previous),
+      },
+    });
+  }
+
+  private handle(msg: TimelineOut): void {
+    const tags = this.plugin.tags;
+    if ("navigate" in msg) void this.showDay(msg.navigate);
+    else if ("today" in msg) void this.showDay(localDay());
+    else if ("add" in msg) new TagModal(this.app, tags, { day: msg.add }).open();
+    else if ("tag" in msg) new TagModal(this.app, tags, msg.tag).open();
+    else if ("edit" in msg) {
+      const tag = tags.all().find((t) => t.id === msg.edit);
+      if (tag) new TagModal(this.app, tags, { edit: tag }).open();
+    }
+  }
+}
