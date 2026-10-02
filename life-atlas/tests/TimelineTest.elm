@@ -104,6 +104,17 @@ suite =
                     Timeline.runs [ { time = 0, bpm = 50 }, { time = 300000, bpm = 51 }, { time = 3000000, bpm = 60 } ]
                         |> List.map (List.map .bpm)
                         |> Expect.equal [ [ 50, 51 ], [ 60 ] ]
+            , test "smooths with a centered window, using what is there at the edges" <|
+                \_ ->
+                    -- Samples every 5 minutes; a 15-minute window covers each neighbour.
+                    Timeline.smooth 15 (List.indexedMap (\i bpm -> { time = i * 300000, bpm = bpm }) [ 60, 90, 60, 60 ])
+                        |> List.map (List.map .bpm)
+                        |> Expect.equal [ [ 75, 70, 70, 60 ] ]
+            , test "never averages across a gap" <|
+                \_ ->
+                    Timeline.smooth 60 [ { time = 0, bpm = 50 }, { time = 300000, bpm = 52 }, { time = 3000000, bpm = 90 } ]
+                        |> List.map (List.map .bpm)
+                        |> Expect.equal [ [ 51, 51 ], [ 90 ] ]
             , test "finds the nearest sample within ten minutes" <|
                 \_ ->
                     let

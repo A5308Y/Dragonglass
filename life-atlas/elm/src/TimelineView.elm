@@ -580,7 +580,7 @@ heartRateMarks layout loaded =
             Timeline.bpmScale loaded.points
 
         y bpm =
-            layout.hrTop + hrHeight - toFloat (bpm - scale.min) / toFloat (scale.max - scale.min) * hrHeight
+            layout.hrTop + hrHeight - (bpm - toFloat scale.min) / toFloat (scale.max - scale.min) * hrHeight
 
         axis =
             List.concatMap
@@ -588,13 +588,13 @@ heartRateMarks layout loaded =
                     [ Svg.line
                         [ SA.x1 (String.fromFloat layout.plotLeft)
                         , SA.x2 (String.fromFloat (layout.plotLeft + layout.plotWidth))
-                        , SA.y1 (String.fromFloat (y tick))
-                        , SA.y2 (String.fromFloat (y tick))
+                        , SA.y1 (String.fromFloat (y (toFloat tick)))
+                        , SA.y2 (String.fromFloat (y (toFloat tick)))
                         , SA.class "oura-grid"
                         ]
                         []
                     , Svg.text_
-                        [ SA.x (String.fromFloat (layout.plotLeft - 6)), SA.y (String.fromFloat (y tick + 4)), SA.class "oura-axis-label", SA.textAnchor "end" ]
+                        [ SA.x (String.fromFloat (layout.plotLeft - 6)), SA.y (String.fromFloat (y (toFloat tick) + 4)), SA.class "oura-axis-label", SA.textAnchor "end" ]
                         [ Svg.text (String.fromInt tick) ]
                     ]
                 )
@@ -607,22 +607,7 @@ heartRateMarks layout loaded =
 
                 _ ->
                     Svg.path
-                        [ SA.d
-                            (run
-                                |> List.indexedMap
-                                    (\i p ->
-                                        (if i == 0 then
-                                            "M"
-
-                                         else
-                                            "L"
-                                        )
-                                            ++ fixed 1 (layout.x p.time)
-                                            ++ ","
-                                            ++ fixed 1 (y p.bpm)
-                                    )
-                                |> String.concat
-                            )
+                        [ SA.d (curve (List.map (\p -> ( layout.x p.time, y p.bpm )) run))
                         , SA.class "oura-hr-line"
                         ]
                         []
@@ -634,8 +619,52 @@ heartRateMarks layout loaded =
                 ]
 
             else
-                List.map line (Timeline.runs loaded.points)
+                List.map line (Timeline.smooth 15 loaded.points)
            )
+
+
+{-| A smooth path through the points: Catmull-Rom segments as cubic Béziers.
+Control points are clamped to the segment's vertical range, so the curve
+doesn't overshoot the data.
+-}
+curve : List ( Float, Float ) -> String
+curve points =
+    let
+        coord ( px, py ) =
+            fixed 1 px ++ "," ++ fixed 1 py
+
+        segment p0 ( x1, y1 ) ( x2, y2 ) p3 =
+            let
+                ( x0, y0 ) =
+                    Maybe.withDefault ( x1, y1 ) p0
+
+                ( x3, y3 ) =
+                    Maybe.withDefault ( x2, y2 ) p3
+
+                within v =
+                    clamp (min y1 y2) (max y1 y2) v
+            in
+            " C"
+                ++ coord ( x1 + (x2 - x0) / 6, within (y1 + (y2 - y0) / 6) )
+                ++ " "
+                ++ coord ( x2 - (x3 - x1) / 6, within (y2 - (y3 - y1) / 6) )
+                ++ " "
+                ++ coord ( x2, y2 )
+
+        go prev list =
+            case list of
+                a :: b :: rest ->
+                    segment prev a b (List.head rest) ++ go (Just a) (b :: rest)
+
+                _ ->
+                    ""
+    in
+    case points of
+        first :: _ ->
+            "M" ++ coord first ++ go Nothing points
+
+        [] ->
+            ""
 
 
 pointerMarks : Model -> Layout -> List (Svg Msg)

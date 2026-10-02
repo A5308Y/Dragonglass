@@ -16,6 +16,7 @@ module Oura.Timeline exposing
     , runs
     , selectionToDraft
     , sleepsIn
+    , smooth
     , stageLabel
     , stages
     )
@@ -27,6 +28,7 @@ Epoch ms exceed 32 bits, so nothing here uses `//` on them.
 
 -}
 
+import Array
 import Json.Decode as D
 import Oura.Day as Day exposing (Day)
 import Oura.Store exposing (Record)
@@ -202,6 +204,62 @@ runs points =
             []
         |> List.map List.reverse
         |> List.reverse
+
+
+{-| A centered moving average over `windowMinutes`, for drawing. Each run is
+smoothed on its own, so the average never bridges a gap; near a run's ends it
+averages over the part of the window that has samples.
+-}
+smooth : Int -> List Point -> List (List { time : Int, bpm : Float })
+smooth windowMinutes points =
+    List.map (smoothRun (windowMinutes * 60000 // 2)) (runs points)
+
+
+smoothRun : Int -> List Point -> List { time : Int, bpm : Float }
+smoothRun half run =
+    let
+        times =
+            Array.fromList (List.map .time run)
+
+        -- prefix[i] is the sum of the first i readings.
+        prefix =
+            Array.fromList (List.reverse (List.foldl (\p acc -> (Maybe.withDefault 0 (List.head acc) + toFloat p.bpm) :: acc) [ 0 ] run))
+
+        n =
+            Array.length times
+
+        timeAt i =
+            Array.get i times |> Maybe.withDefault 0
+
+        sumTo i =
+            Array.get i prefix |> Maybe.withDefault 0
+
+        advance cond j =
+            if cond j then
+                advance cond (j + 1)
+
+            else
+                j
+
+        -- `lo` and `hi` only move forward, so this is linear in the run's length.
+        go i lo hi acc =
+            if i >= n then
+                List.reverse acc
+
+            else
+                let
+                    t =
+                        timeAt i
+
+                    from =
+                        advance (\j -> timeAt j < t - half) lo
+
+                    to =
+                        advance (\j -> j < n && timeAt j <= t + half) hi
+                in
+                go (i + 1) from to ({ time = t, bpm = (sumTo to - sumTo from) / toFloat (to - from) } :: acc)
+    in
+    go 0 0 0 []
 
 
 {-| The sample closest to `time`, if one is within ten minutes.
