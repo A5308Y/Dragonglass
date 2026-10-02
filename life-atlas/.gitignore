@@ -3,3 +3,5 @@ main.js
 data.json
 src/elm/compiled.js
 elm-stuff/
+.oura-vaults.json
+Test Vault/

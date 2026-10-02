@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "node esbuild.config.mjs",
     "build": "node scripts/build-elm.mjs --optimize && tsc --noEmit && node esbuild.config.mjs production",
+    "deploy": "npm run build && node scripts/deploy.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run && elm-test",
     "format": "elm-format --yes elm/src tests"

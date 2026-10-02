@@ -98,5 +98,6 @@ Needs Elm 0.19.2 and `elm-test` on the `PATH`.
 
 - `npm run dev`: watch build, recompiling Elm on change.
 - `npm run build`: optimized build into `main.js`.
+- `npm run deploy`: build, then copy `main.js`, `manifest.json` and `styles.css` into `Test Vault/` (if present) and every vault listed in `.oura-vaults.json` (`{ "vaults": ["/path/to/vault"] }`, gitignored). `node scripts/deploy.mjs --test-vault-only` skips the listed vaults.
 - `npm test`: vitest for the TypeScript parts, then `elm-test`.
 - `npm run format`: `elm-format` on all Elm code.
