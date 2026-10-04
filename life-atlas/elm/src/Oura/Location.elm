@@ -27,6 +27,7 @@ Each line is `<ISO 8601 time> arrive home` or `<ISO 8601 time> leave home`.
 import Dict exposing (Dict)
 import Json.Decode as D
 import Oura.Day as Day exposing (Day)
+import Oura.Numbers exposing (median)
 import Oura.Sun as Sun exposing (Coordinates)
 import Oura.Timeline exposing (Interval)
 import Oura.Weather as Weather
@@ -500,7 +501,7 @@ conditions input days =
             ]
 
         lights =
-            exposures |> List.filterMap (Tuple.second >> .outdoorLight) |> List.sort
+            exposures |> List.filterMap (Tuple.second >> .outdoorLight)
 
         -- Above or below your own median, so it adapts to season and habits.
         withLight =
@@ -519,19 +520,3 @@ conditions input days =
 
     else
         always_ ++ withDaylight ++ withLight
-
-
-median : List Float -> Maybe Float
-median sorted =
-    let
-        n =
-            List.length sorted
-    in
-    if n < 2 then
-        Nothing
-
-    else if modBy 2 n == 1 then
-        List.head (List.drop (n // 2) sorted)
-
-    else
-        Maybe.map2 (\a b -> (a + b) / 2) (List.head (List.drop (n // 2 - 1) sorted)) (List.head (List.drop (n // 2) sorted))

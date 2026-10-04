@@ -1,8 +1,12 @@
 module ActivityTest exposing (suite)
 
+import Dict
 import Expect
+import Helpers exposing (day)
 import Json.Encode as E
 import Oura.Activity as Activity exposing (Level(..))
+import Oura.Day as Day
+import Oura.Numbers as Numbers
 import Oura.Zone as Zone
 import Test exposing (Test, describe, test)
 
@@ -50,6 +54,43 @@ suite =
                 Activity.slotAt (Activity.slots record) (start + 12 * 60000)
                     |> Maybe.andThen .level
                     |> Expect.equal (Just Inactive)
+        , describe "conditions"
+            [ test "steps above median, 30 active minutes and evening activity, per day" <|
+                \_ ->
+                    let
+                        dayRecord d steps medium high classes =
+                            E.object
+                                [ ( "day", E.string d )
+                                , ( "steps", E.int steps )
+                                , ( "medium_activity_time", E.int medium )
+                                , ( "high_activity_time", E.int high )
+                                , ( "class_5_min", E.string classes )
+                                ]
+
+                        -- 180 slots take the day from 4:00 to 19:00.
+                        quiet =
+                            String.repeat 180 "2"
+
+                        records =
+                            [ dayRecord "2026-10-01" 4000 600 0 (quiet ++ "2222")
+                            , dayRecord "2026-10-02" 12000 1200 900 (quiet ++ "4452")
+                            , dayRecord "2026-10-03" 8000 1800 0 (String.repeat 177 "2" ++ "555" ++ "22")
+                            , dayRecord "2026-09-01" 99999 0 0 ""
+                            ]
+
+                        show c =
+                            ( c.name, Dict.toList c.days |> List.map (\( d, yes ) -> ( Day.toString (Day.fromInt d), yes )) )
+                    in
+                    Activity.conditions records [ day "2026-10-01", day "2026-10-02", day "2026-10-03" ]
+                        |> List.map show
+                        |> Expect.equal
+                            [ ( "steps above median (activity)", [ ( "2026-10-01", False ), ( "2026-10-02", True ), ( "2026-10-03", False ) ] )
+                            , ( "active 30m+ (activity)", [ ( "2026-10-01", False ), ( "2026-10-02", True ), ( "2026-10-03", True ) ] )
+                            , ( "evening activity (activity)", [ ( "2026-10-01", False ), ( "2026-10-02", True ), ( "2026-10-03", False ) ] )
+                            ]
+            , test "median needs two values" <|
+                \_ -> ( Numbers.median [ 3 ], Numbers.median [ 4, 1, 3 ], Numbers.median [ 4, 1 ] ) |> Expect.equal ( Nothing, Just 3, Just 2.5 )
+            ]
         , test "has nothing without a timestamp" <|
             \_ -> Activity.slots (E.object [ ( "class_5_min", E.string "34" ) ]) |> Expect.equal []
         ]

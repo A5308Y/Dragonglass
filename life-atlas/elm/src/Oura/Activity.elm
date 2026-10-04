@@ -1,4 +1,4 @@
-module Oura.Activity exposing (Level(..), Slot, levelLabel, meanMet, slotAt, slots)
+module Oura.Activity exposing (Level(..), Slot, conditions, levelLabel, meanMet, slotAt, slots)
 
 {-| Movement through the day, from Oura's daily\_activity records, separate
 from heart rate:
@@ -11,7 +11,10 @@ record's `timestamp`.
 
 -}
 
+import Dict exposing (Dict)
 import Json.Decode as D
+import Oura.Day as Day exposing (Day)
+import Oura.Numbers exposing (median)
 import Oura.Store exposing (Record)
 import Oura.Zone as Zone
 
@@ -155,3 +158,72 @@ meanMet values =
 slotAt : List Slot -> Int -> Maybe Slot
 slotAt list time =
     list |> List.filter (\s -> s.start <= time && time < s.start + slotMs) |> List.head
+
+
+
+-- CONDITIONS
+
+
+{-| Yes/no facts per day for the tag report, from the daily\_activity records
+of the given days:
+
+  - steps above your median day;
+  - at least 30 minutes of medium or high activity (Oura's daily totals);
+  - at least 15 minutes of medium or high activity after 19:00, from the
+    5-minute classes (the activity day starts at 4:00 local time).
+
+-}
+conditions : List Record -> List Day -> List { name : String, description : String, days : Dict Int Bool }
+conditions records days =
+    let
+        wanted =
+            List.map Day.toInt days |> List.map (\d -> ( d, () )) |> Dict.fromList
+
+        byDay =
+            records
+                |> List.filterMap
+                    (\r ->
+                        D.decodeValue (D.field "day" Day.decoder) r
+                            |> Result.toMaybe
+                            |> Maybe.map (\d -> ( Day.toInt d, r ))
+                    )
+                |> List.filter (\( d, _ ) -> Dict.member d wanted)
+
+        number name r =
+            D.decodeValue (D.field name D.float) r |> Result.toMaybe
+
+        condition name description test =
+            { name = name
+            , description = description
+            , days = byDay |> List.filterMap (\( d, r ) -> test r |> Maybe.map (Tuple.pair d)) |> Dict.fromList
+            }
+
+        stepsMedian =
+            median (List.filterMap (Tuple.second >> number "steps") byDay)
+
+        activeMinutes r =
+            Maybe.map2 (\medium high -> (medium + high) / 60) (number "medium_activity_time" r) (number "high_activity_time" r)
+
+        -- Slot 180 is 19:00: 15 hours after 4:00, twelve slots an hour.
+        eveningActiveSlots r =
+            D.decodeValue (D.field "class_5_min" D.string) r
+                |> Result.toMaybe
+                |> Maybe.map (String.dropLeft 180 >> String.filter (\c -> c == '4' || c == '5') >> String.length)
+    in
+    (case stepsMedian of
+        Just m ->
+            [ condition "steps above median (activity)"
+                ("more steps than your median day of " ++ String.fromInt (round m))
+                (number "steps" >> Maybe.map (\s -> s > m))
+            ]
+
+        Nothing ->
+            []
+    )
+        ++ [ condition "active 30m+ (activity)"
+                "at least 30 minutes of medium or high activity"
+                (activeMinutes >> Maybe.map (\m -> m >= 30))
+           , condition "evening activity (activity)"
+                "at least 15 minutes of medium or high activity after 19:00"
+                (eveningActiveSlots >> Maybe.map (\n -> n >= 3))
+           ]

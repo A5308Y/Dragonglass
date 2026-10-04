@@ -11,6 +11,7 @@ network; every decision about the data is made here.
 import Dict
 import Json.Decode as D
 import Json.Encode as E
+import Oura.Activity as Activity
 import Oura.Day as Day
 import Oura.Location as Location
 import Oura.Report as Report
@@ -278,11 +279,28 @@ tagReport =
                             options =
                                 { excluded = List.map Tags.normalizeType excluded, baselineTaggedOnly = baselineTaggedOnly }
 
-                            conditions =
+                            known =
+                                List.filter (\c -> not (Dict.isEmpty c.days))
+
+                            locationConditions =
                                 location
                                     |> Maybe.map (\l -> Location.conditions l (Day.days range))
                                     |> Maybe.withDefault []
-                                    |> List.filter (\c -> not (Dict.isEmpty c.days))
+                                    |> known
+
+                            activityConditions =
+                                Activity.conditions (List.concatMap (Store.records Store.DailyActivity) parsed) (Day.days range)
+                                    |> known
+
+                            conditions =
+                                activityConditions ++ locationConditions
+
+                            explain intro list =
+                                if List.isEmpty list then
+                                    []
+
+                                else
+                                    intro :: List.map (\c -> "- **" ++ c.name ++ "**: " ++ c.description ++ ".") list
                         in
                         (Stats.analyze options range nights tags
                             ++ Stats.analyzeConditions options range nights tags (List.map (\c -> { name = c.name, days = c.days }) conditions)
@@ -294,12 +312,8 @@ tagReport =
                                 , minNights = minNights
                                 , options = options
                                 , notes =
-                                    if List.isEmpty conditions then
-                                        []
-
-                                    else
-                                        "The (location) entries come from the iPhone's arrive/leave log, counted on days where it is complete: "
-                                            :: List.map (\c -> "- **" ++ c.name ++ "**: " ++ c.description ++ ".") conditions
+                                    explain "The (activity) entries come from Oura's daily activity, on days the ring recorded it:" activityConditions
+                                        ++ explain "The (location) entries come from the iPhone's arrive/leave log, counted on days where it is complete:" locationConditions
                                 }
                             |> E.string
                     )

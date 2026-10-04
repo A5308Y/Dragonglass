@@ -126,6 +126,11 @@ For each tag type, every night metric is compared on nights after a tagged day v
 
 The overview always lists the sleep score and total sleep differences for each tag, next to its clearest difference. Differences whose interval leaves out zero are shown in bold. Tags with fewer days than the minimum (8 by default) get a warning.
 
+Activity is compared the same way, as three extra rows from Oura's daily activity, on days the ring recorded it:
+- **steps above median:** more steps than your median day.
+- **active 30m+:** at least 30 minutes of medium or high activity.
+- **evening activity:** at least 15 minutes of medium or high activity after 19:00.
+
 Settings:
 - **Context tags** (e.g. `sick, travel`): days with these tags are left out of every other tag's comparison.
 - **Compare only with tagged days**: untagged days are dropped from the baseline. Useful once you tag every day.
