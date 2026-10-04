@@ -7,6 +7,7 @@ import { DEFAULT_SETTINGS, OuraSettingTab, type OuraSettings } from "./settings"
 import { DailyNotes, daysBetween } from "./dailyNotes";
 import { Core } from "./elm/core";
 import { LocationLog } from "./location";
+import { WeatherData } from "./weather";
 import { OuraData } from "./ouraData";
 import { runSync } from "./sync";
 import { createTagReport } from "./tagReport";
@@ -24,6 +25,7 @@ export default class OuraPlugin extends Plugin {
   data!: OuraData;
   dailyNotes!: DailyNotes;
   location!: LocationLog;
+  weather!: WeatherData;
   private flow: AuthorizationFlow | null = null;
   private syncing = false;
   /** The day an automatic sync was last attempted, so a failing one isn't retried all day. */
@@ -36,7 +38,8 @@ export default class OuraPlugin extends Plugin {
     this.core = new Core();
     this.tags = new TagStore(this.app, this.core, () => this.settings.tagsFile);
     this.data = new OuraData(this.app, () => this.settings.dataFolder);
-    this.location = new LocationLog(this.app, () => this.settings);
+    this.weather = new WeatherData(this.app, this.core, () => this.settings);
+    this.location = new LocationLog(this.app, () => this.settings, this.weather);
     this.dailyNotes = new DailyNotes(this.app, this.core, () => this.settings, this.data, this.tags, this.location);
     // Tag edits made on another device are written to the notes by that device.
     this.registerEvent(
@@ -95,7 +98,7 @@ export default class OuraPlugin extends Plugin {
     const onFileChange = (file: unknown) => {
       if (!(file instanceof TFile)) return;
       if (this.tags.isTagFile(file)) void this.loadTags();
-      else if (this.data.isDataFile(file)) this.refreshTimelines();
+      else if (this.data.isDataFile(file) || this.weather.isWeatherFile(file)) this.refreshTimelines();
       else if (this.location.isLogFile(file)) {
         // New events concern today, or yesterday right after midnight.
         this.refreshTimelines();
@@ -172,7 +175,16 @@ export default class OuraPlugin extends Plugin {
       const counts = Object.entries(result.counts)
         .map(([name, n]) => `${name}: ${n}`)
         .join(", ");
-      const failed = result.failed.map((f) => `\n${f.collection} failed: ${f.message}`).join("");
+      // Weather only feeds the light estimate; a failure there doesn't fail the import.
+      let weatherProblem = "";
+      try {
+        await this.weather.sync(localDay(), result.window);
+      } catch (e) {
+        console.error("Oura: weather fetch failed", e);
+        weatherProblem = `\nWeather failed: ${(e as Error).message}`;
+      }
+      const failed =
+        result.failed.map((f) => `\n${f.collection} failed: ${f.message}`).join("") + weatherProblem;
       const notes = this.dailyNotes.enabled()
         ? `\n${await this.dailyNotes.update(daysBetween(result.window.start, result.window.end))} daily note(s) updated.`
         : "";

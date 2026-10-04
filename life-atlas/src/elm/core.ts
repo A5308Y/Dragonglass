@@ -81,6 +81,14 @@ export interface CoreApi {
     };
     result: string;
   };
+  weatherPlan: {
+    payload: { today: string; window: DayRange; home: { latitude: number; longitude: number } };
+    result: { requests: { url: string }[]; months: string[] };
+  };
+  applyWeather: {
+    payload: { month: string; existing: string | null; responses: unknown[] };
+    result: { text: string; changed: boolean };
+  };
   loadTags: {
     payload: { disk: string; local: TagJson[] };
     result: TagsResult;

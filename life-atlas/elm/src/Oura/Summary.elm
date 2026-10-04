@@ -240,6 +240,9 @@ properties data tagTypes exposure =
             |> Maybe.andThen .firstDaylightOutside
             |> Maybe.map (Tags.clockFromMinutes >> Tags.clockToString >> E.string)
       )
+    , ( "oura_outdoor_light"
+      , exposure |> Maybe.andThen .outdoorLight |> Maybe.map (\l -> E.float (toFloat (round (l * 10)) / 10))
+      )
     , ( "oura_tags"
       , if List.isEmpty tags then
             Nothing

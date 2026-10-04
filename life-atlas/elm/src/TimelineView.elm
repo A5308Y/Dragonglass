@@ -24,6 +24,7 @@ import Oura.Store as Store exposing (Collection(..))
 import Oura.Summary as Summary exposing (NightMetrics)
 import Oura.Tags as Tags exposing (Tag)
 import Oura.Timeline as Timeline exposing (Interval, Placed, Point, Stage(..), StageSegment)
+import Oura.Weather as Weather
 import Oura.Zone as Zone exposing (Zone)
 import Svg exposing (Svg)
 import Svg.Attributes as SA
@@ -79,6 +80,9 @@ type alias LocationView =
     , nights : List Interval
     , exposure : Maybe Exposure
     , daylightKnown : Bool
+
+    -- Hourly weather over the loaded range; empty before the first weather sync.
+    , weather : List Weather.Hour
     }
 
 
@@ -485,8 +489,9 @@ locationView day range input =
     in
     { spans = Location.spans settings.now range input.events
     , nights = nights
-    , exposure = Location.exposure settings input.events day
+    , exposure = Location.exposure settings input.events input.weather day
     , daylightKnown = settings.home /= Nothing
+    , weather = Weather.hoursIn range input.weather
     }
 
 
@@ -500,6 +505,8 @@ type alias Layout =
     , plotWidth : Float
     , lanes : Int
     , hasLocation : Bool
+    , hasSky : Bool
+    , skyTop : Float
     , locationTop : Float
     , stagesTop : Float
     , hrTop : Float
@@ -546,6 +553,19 @@ locationRow =
     12
 
 
+skyRow : Float
+skyRow =
+    20
+
+
+{-| The Sky track's full height; brighter hours are clipped to it. Full summer
+sun is about 95 klx.
+-}
+skyMaxLux : Float
+skyMaxLux =
+    100000
+
+
 layoutFor : Model -> Loaded -> Layout
 layoutFor model loaded =
     let
@@ -561,9 +581,18 @@ layoutFor model loaded =
         locationTop =
             toFloat lanes * laneHeight + 4
 
+        hasSky =
+            (loaded.location |> Maybe.map (.weather >> List.isEmpty >> not)) == Just True
+
+        skyTop =
+            locationTop + locationRow + 4
+
         stagesTop =
             if loaded.location == Nothing then
                 toFloat lanes * laneHeight + gap
+
+            else if hasSky then
+                skyTop + skyRow + gap
 
             else
                 locationTop + locationRow + gap
@@ -588,6 +617,8 @@ layoutFor model loaded =
     , plotWidth = plotWidth
     , lanes = lanes
     , hasLocation = loaded.location /= Nothing
+    , hasSky = hasSky
+    , skyTop = skyTop
     , locationTop = locationTop
     , stagesTop = stagesTop
     , hrTop = hrTop
@@ -712,6 +743,7 @@ dayTiles loaded =
                     ++ (if location.daylightKnown then
                             [ tile "Daylight outside" (e |> Maybe.andThen .daylightOutside |> minutes)
                             , tile "First daylight outside" (e |> Maybe.andThen .firstDaylightOutside |> Maybe.map (Tags.clockFromMinutes >> Tags.clockToString))
+                            , tile "Outdoor light" (e |> Maybe.andThen .outdoorLight |> Maybe.map (\l -> fixed 1 l ++ " klx·h"))
                             ]
 
                         else
@@ -760,7 +792,7 @@ chart model loaded =
                 :: grid layout loaded
                 ++ trackLabels layout
                 ++ [ Svg.g [ SA.clipPath "url(#oura-plot-clip)" ]
-                        (nightMarks layout loaded ++ locationMarks layout loaded ++ stageMarks layout loaded ++ heartRateMarks layout loaded)
+                        (nightMarks layout loaded ++ locationMarks layout loaded ++ skyMarks layout loaded ++ stageMarks layout loaded ++ heartRateMarks layout loaded)
                    ]
                 ++ pointerMarks model layout
             )
@@ -846,6 +878,39 @@ nightMarks layout loaded =
             )
 
 
+{-| Estimated outdoor illuminance per hour, as a step area growing from the
+track's baseline.
+-}
+skyMarks : Layout -> Loaded -> List (Svg Msg)
+skyMarks layout loaded =
+    if not layout.hasSky then
+        []
+
+    else
+        loaded.location
+            |> Maybe.map .weather
+            |> Maybe.withDefault []
+            |> List.filter (\h -> h.radiation > 0)
+            |> List.map
+                (\h ->
+                    let
+                        height =
+                            min 1 (Weather.lux h / skyMaxLux) * skyRow
+
+                        x1 =
+                            layout.x h.start
+                    in
+                    Svg.rect
+                        [ SA.x (String.fromFloat x1)
+                        , SA.y (String.fromFloat (layout.skyTop + skyRow - height))
+                        , SA.width (String.fromFloat (max 1 (layout.x (h.start + 3600000) - x1)))
+                        , SA.height (String.fromFloat height)
+                        , SA.class "oura-sky"
+                        ]
+                        []
+                )
+
+
 {-| Outside as a bar, home as a thin line, unknown left empty.
 -}
 locationMarks : Layout -> Loaded -> List (Svg Msg)
@@ -926,7 +991,13 @@ trackLabels layout =
     in
     label 15 "Tags"
         :: (if layout.hasLocation then
-                [ label (layout.locationTop + 10) "Place" ]
+                label (layout.locationTop + 10) "Place"
+                    :: (if layout.hasSky then
+                            [ label (layout.skyTop + 14) "Sky" ]
+
+                        else
+                            []
+                       )
 
             else
                 []
@@ -1282,6 +1353,22 @@ tooltip model layout loaded =
                                         |> Maybe.withDefault []
                                         |> List.filter (\s -> s.start <= time && time < s.end)
                                         |> List.map (\s -> row (placeKey s.place) (Location.placeLabel s.place) "Location")
+                                   )
+                                ++ (loaded.location
+                                        |> Maybe.map .weather
+                                        |> Maybe.andThen (\hours -> Weather.hourAt hours time)
+                                        |> Maybe.map
+                                            (\skyHour ->
+                                                row "oura-key-sky"
+                                                    ("≈ "
+                                                        ++ String.fromInt (round (Weather.lux skyHour / 1000))
+                                                        ++ " klx"
+                                                        ++ (skyHour.cloudCover |> Maybe.map (\c -> " · " ++ String.fromInt c ++ "% cloud") |> Maybe.withDefault "")
+                                                    )
+                                                    "Outdoors"
+                                            )
+                                        |> Maybe.map List.singleton
+                                        |> Maybe.withDefault []
                                    )
                                 ++ (loaded.segments
                                         |> List.filter (\s -> s.start <= time && time < s.end)

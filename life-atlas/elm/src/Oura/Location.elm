@@ -29,6 +29,7 @@ import Json.Decode as D
 import Oura.Day as Day exposing (Day)
 import Oura.Sun as Sun exposing (Coordinates)
 import Oura.Timeline exposing (Interval)
+import Oura.Weather as Weather
 import Oura.Zone as Zone exposing (Zone)
 
 
@@ -364,6 +365,9 @@ type alias Exposure =
 
     -- Local minutes after midnight of the first daylight outside.
     , firstDaylightOutside : Maybe Int
+
+    -- Estimated light from time outside, in kilolux-hours (see Oura.Weather).
+    , outdoorLight : Maybe Float
     }
 
 
@@ -387,8 +391,8 @@ localDay zone day =
     { start = Zone.fromLocal zone day 0, end = Zone.fromLocal zone (Day.add 1 day) 0 }
 
 
-exposure : Settings -> List Event -> Day -> Maybe Exposure
-exposure settings events day =
+exposure : Settings -> List Event -> List Weather.Hour -> Day -> Maybe Exposure
+exposure settings events weather day =
     let
         whole =
             localDay settings.zone day
@@ -422,6 +426,12 @@ exposure settings events day =
             { outside = minutesWithin whole
             , daylightOutside = Maybe.map minutesWithin light
             , firstDaylightOutside = Maybe.andThen firstLight light
+            , outdoorLight =
+                if List.isEmpty weather then
+                    Nothing
+
+                else
+                    Weather.lightDose (Weather.hoursIn whole weather) (List.map (\s -> { start = s.start, end = s.end }) outsideSpans)
             }
 
     else
@@ -441,6 +451,9 @@ type alias Input =
 
     -- Lines that couldn't be read, for the timeline to point out.
     , skipped : List String
+
+    -- Hourly weather at home; empty without home coordinates or before a sync.
+    , weather : List Weather.Hour
     }
 
 
@@ -449,8 +462,9 @@ inputDecoder =
     settingsDecoder
         |> D.andThen
             (\settings ->
-                D.field "log" D.string
-                    |> D.map (parseLog settings.zone >> (\parsed -> Input settings parsed.events parsed.skipped))
+                D.map2 (\parsed weather -> Input settings parsed.events parsed.skipped weather)
+                    (D.field "log" D.string |> D.map (parseLog settings.zone))
+                    (D.oneOf [ D.field "weather" Weather.filesDecoder, D.succeed [] ])
             )
 
 
@@ -465,7 +479,7 @@ conditions : Input -> List Day -> List { name : String, description : String, da
 conditions input days =
     let
         exposures =
-            List.filterMap (\day -> exposure input.settings input.events day |> Maybe.map (Tuple.pair (Day.toInt day))) days
+            List.filterMap (\day -> exposure input.settings input.events input.weather day |> Maybe.map (Tuple.pair (Day.toInt day))) days
 
         condition name description test =
             { name = name
@@ -484,9 +498,40 @@ conditions input days =
                 "away from home in daylight before 10:00"
                 (\e -> e.daylightOutside |> Maybe.map (\_ -> Maybe.withDefault False (Maybe.map (\m -> m < 600) e.firstDaylightOutside)))
             ]
+
+        lights =
+            exposures |> List.filterMap (Tuple.second >> .outdoorLight) |> List.sort
+
+        -- Above or below your own median, so it adapts to season and habits.
+        withLight =
+            case median lights of
+                Just m ->
+                    [ condition "outdoor light above median (location + weather)"
+                        ("estimated light from time outside above your median of " ++ String.fromFloat (toFloat (round (m * 10)) / 10) ++ " klx·h")
+                        (\e -> Maybe.map (\l -> l > m) e.outdoorLight)
+                    ]
+
+                Nothing ->
+                    []
     in
     if input.settings.home == Nothing then
         always_
 
     else
-        always_ ++ withDaylight
+        always_ ++ withDaylight ++ withLight
+
+
+median : List Float -> Maybe Float
+median sorted =
+    let
+        n =
+            List.length sorted
+    in
+    if n < 2 then
+        Nothing
+
+    else if modBy 2 n == 1 then
+        List.head (List.drop (n // 2) sorted)
+
+    else
+        Maybe.map2 (\a b -> (a + b) / 2) (List.head (List.drop (n // 2 - 1) sorted)) (List.head (List.drop (n // 2) sorted))

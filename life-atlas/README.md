@@ -55,6 +55,7 @@ After each import, and whenever you change a tag, the plugin writes a few `oura_
 | `oura_tags` | Tag types of the day |
 | `oura_outside`, `oura_daylight_outside` | Minutes away from home that day, and how many of them were between sunrise and sunset (see Location) |
 | `oura_first_daylight_outside` | When you were first outside in daylight, as `HH:MM` |
+| `oura_outdoor_light` | Estimated light from time outside, in kilolux-hours (see Weather) |
 
 Sleep values are for the night *before* the day, as in the Oura app. Activity and tags are for the day itself.
 
@@ -96,7 +97,21 @@ What you get:
 - **Daily notes:** `oura_outside`, `oura_daylight_outside`, `oura_first_daylight_outside`.
 - **Tag report:** three extra rows analysed like tags, on days with a complete log: **outside 2h+**, **daylight outside 1h+** and **morning daylight outside** (before 10:00).
 
+The log may put the time before or after the action (`leave home 2026-10-04T17:29:42+02:00` works too). Under the chart, a status line says how many events were read and points out lines it couldn't read.
+
 Geofence events can come a few minutes late, and "outside" means away from home, which includes offices and trains. So "daylight outside" is time away from home while the sun is up, not measured light.
+
+## Weather and light
+
+With home coordinates set, each import also fetches hourly solar radiation and cloud cover for home from [Open-Meteo](https://open-meteo.com) (free, no account) and stores them in `Oura/weather/YYYY-MM.json`. Only the coordinates, rounded to two decimals (about a kilometre), are sent. Recent days come from the forecast API, anything older than about 80 days from the archive. If the weather fetch fails, the Oura import still counts as done.
+
+Light is estimated as about 110 lux per W/m² of radiation: an overcast noon (~150 W/m²) is about 16 klx, full summer sun (~850 W/m²) about 95 klx. Each minute outside counts with its hour's value, giving a daily dose in **kilolux-hours** (klx·h).
+
+- **Timeline:** a **Sky** track with the estimated outdoor light per hour, an **Outdoor light** tile for the day, and the value and cloud cover in the tooltip.
+- **Daily notes:** `oura_outdoor_light`.
+- **Tag report:** **outdoor light above median**, which compares days above and below your own median dose.
+
+It is an upper estimate. It assumes open sky, uses the weather at home even when you're elsewhere, and doesn't count indoor or window light.
 
 ## Tag report
 

@@ -150,7 +150,7 @@ suite =
         , describe "exposure"
             [ test "is unknown for a day with a gap" <|
                 \_ ->
-                    ( Location.exposure settings (Location.parse berlin log) (day "2026-10-02"), Location.exposure settings (Location.parse berlin log) (day "2026-10-03") )
+                    ( Location.exposure settings (Location.parse berlin log) [] (day "2026-10-02"), Location.exposure settings (Location.parse berlin log) [] (day "2026-10-03") )
                         |> Expect.equal ( Nothing, Nothing )
             , test "counts outside and daylight outside minutes for a fully known day" <|
                 \_ ->
@@ -158,18 +158,18 @@ suite =
                         events =
                             Location.parse berlin ("2026-10-01T22:00:00+02:00 arrive home\n" ++ log)
                     in
-                    Location.exposure settings events (day "2026-10-02")
+                    Location.exposure settings events [] (day "2026-10-02")
                         -- 08:00–09:30 and 17:00–19:00 outside; daylight about 07:09–18:42.
                         |> Maybe.map (\e -> ( e.outside, e.daylightOutside |> Maybe.map (\m -> abs (m - 192) <= 2), e.firstDaylightOutside ))
                         |> Expect.equal (Just ( 210, Just True, Just (8 * 60) ))
             , test "has no daylight values without home coordinates" <|
                 \_ ->
-                    Location.exposure { settings | home = Nothing } (Location.parse berlin ("2026-10-01T22:00:00+02:00 arrive home\n" ++ log)) (day "2026-10-02")
+                    Location.exposure { settings | home = Nothing } (Location.parse berlin ("2026-10-01T22:00:00+02:00 arrive home\n" ++ log)) [] (day "2026-10-02")
                         |> Maybe.map .daylightOutside
                         |> Expect.equal (Just Nothing)
             , test "a day without leaving is zero, not unknown" <|
                 \_ ->
-                    Location.exposure settings (Location.parse berlin "2026-09-30T22:00:00+02:00 arrive home") (day "2026-10-01")
-                        |> Expect.equal (Just { outside = 0, daylightOutside = Just 0, firstDaylightOutside = Nothing })
+                    Location.exposure settings (Location.parse berlin "2026-09-30T22:00:00+02:00 arrive home") [] (day "2026-10-01")
+                        |> Expect.equal (Just { outside = 0, daylightOutside = Just 0, firstDaylightOutside = Nothing, outdoorLight = Nothing })
             ]
         ]

@@ -17,8 +17,10 @@ import Oura.Report as Report
 import Oura.Stats as Stats
 import Oura.Store as Store
 import Oura.Summary as Summary
+import Oura.Sun as Sun
 import Oura.Sync as Sync
 import Oura.Tags as Tags
+import Oura.Weather as Weather
 
 
 port requests : (D.Value -> msg) -> Sub msg
@@ -90,6 +92,12 @@ handler op =
 
         "tagReport" ->
             Just tagReport
+
+        "weatherPlan" ->
+            Just weatherPlan
+
+        "applyWeather" ->
+            Just applyWeather
 
         _ ->
             Nothing
@@ -222,7 +230,7 @@ dailyNoteChanges =
                                             Tags.onDay day tags |> List.map .tagType
 
                                         exposure =
-                                            location |> Maybe.andThen (\l -> Location.exposure l.settings l.events day)
+                                            location |> Maybe.andThen (\l -> Location.exposure l.settings l.events l.weather day)
 
                                         changes =
                                             Summary.propertyChanges (Maybe.withDefault (E.object []) frontmatter)
@@ -304,6 +312,62 @@ tagReport =
         (D.field "minNights" D.int)
         (D.field "generated" D.string)
         (D.field "location" (D.nullable Location.inputDecoder))
+
+
+
+-- WEATHER
+
+
+{-| Which Open-Meteo requests cover the import window, and the month files they fill.
+-}
+weatherPlan : D.Decoder (Result String E.Value)
+weatherPlan =
+    D.map3
+        (\today window home ->
+            Ok
+                (E.object
+                    [ ( "requests", E.list Weather.encodeRequest (Weather.plan today home window) )
+                    , ( "months", E.list Day.encodeMonth (Day.monthsIn { window | start = Day.add -1 window.start }) )
+                    ]
+                )
+        )
+        (D.field "today" Day.decoder)
+        (D.field "window" Day.rangeDecoder)
+        (D.field "home" Sun.coordinatesDecoder)
+
+
+{-| Fold Open-Meteo responses into one weather month file.
+-}
+applyWeather : D.Decoder (Result String E.Value)
+applyWeather =
+    D.map3
+        (\month existing fetchedResponses ->
+            let
+                current =
+                    case existing of
+                        Just text ->
+                            Weather.parseFile month text
+
+                        Nothing ->
+                            Ok { month = month, hours = [] }
+
+                fetched =
+                    List.foldr (\r acc -> Result.map2 (++) (Weather.parseResponse r) acc) (Ok []) fetchedResponses
+            in
+            Result.map2
+                (\file hours ->
+                    let
+                        text =
+                            Weather.serializeFile (Weather.merge hours file)
+                    in
+                    E.object [ ( "text", E.string text ), ( "changed", E.bool (Just text /= existing) ) ]
+                )
+                current
+                fetched
+        )
+        (D.field "month" Day.monthDecoder)
+        (D.field "existing" (D.nullable D.string))
+        (D.field "responses" (D.list D.value))
 
 
 

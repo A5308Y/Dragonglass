@@ -12,6 +12,7 @@ export interface OuraSettings {
   dataFolder: string;
   tagsFile: string;
   locationLog: string;
+  weatherFolder: string;
   /** Home coordinates, for sunrise and sunset; null when not set. */
   homeLatitude: number | null;
   homeLongitude: number | null;
@@ -38,6 +39,7 @@ export const DEFAULT_SETTINGS: OuraSettings = {
   dataFolder: "Oura/data",
   tagsFile: "Oura/tags.json",
   locationLog: "Oura/location.log",
+  weatherFolder: "Oura/weather",
   homeLatitude: null,
   homeLongitude: null,
   dailyNotes: "existing",
@@ -214,8 +216,9 @@ export class OuraSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("Home coordinates")
       .setDesc(
-        "Latitude and longitude of home, e.g. 52.52, 13.405, for sunrise and sunset. " +
-          "A few kilometres off doesn't matter. Leave empty to skip daylight.",
+        "Latitude and longitude of home, e.g. 51.34, 12.37, for sunrise, sunset and the weather. " +
+          "Rounded to two decimals, they are sent to Open-Meteo (free, no account) on each import " +
+          "to fetch hourly sunlight. Leave empty to skip daylight and weather.",
       )
       .addText((text) =>
         text

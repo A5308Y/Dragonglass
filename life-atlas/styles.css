@@ -267,3 +267,11 @@
 .oura-key-outside { background: var(--text-muted); }
 .oura-key-home { background: var(--text-faint); }
 .oura-key-unknown { box-shadow: inset 0 0 0 1px var(--text-faint); }
+
+/* Estimated outdoor light per hour (weather), a neutral step area. */
+.oura-sky {
+  fill: var(--text-muted);
+  opacity: 0.45;
+}
+
+.oura-key-sky { background: var(--text-muted); opacity: 0.6; }

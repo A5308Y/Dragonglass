@@ -105,6 +105,7 @@ suite =
                             , ( "oura_outside", "null" )
                             , ( "oura_daylight_outside", "null" )
                             , ( "oura_first_daylight_outside", "null" )
+                            , ( "oura_outdoor_light", "null" )
                             , ( "oura_tags", "[\"alcohol\",\"sauna\"]" )
                             ]
             , test "has nothing for missing values and no tags" <|
@@ -116,10 +117,10 @@ suite =
             ]
         , test "writes location exposure when the day is known" <|
             \_ ->
-                Summary.properties data [] (Just { outside = 210, daylightOutside = Just 192, firstDaylightOutside = Just 480 })
-                    |> List.filter (\( k, _ ) -> String.contains "outside" k)
+                Summary.properties data [] (Just { outside = 210, daylightOutside = Just 192, firstDaylightOutside = Just 480, outdoorLight = Just 23.456 })
+                    |> List.filter (\( k, _ ) -> String.contains "outside" k || String.contains "light" k)
                     |> showProps
-                    |> Expect.equal [ ( "oura_outside", "210" ), ( "oura_daylight_outside", "192" ), ( "oura_first_daylight_outside", "\"08:00\"" ) ]
+                    |> Expect.equal [ ( "oura_outside", "210" ), ( "oura_daylight_outside", "192" ), ( "oura_first_daylight_outside", "\"08:00\"" ), ( "oura_outdoor_light", "23.5" ) ]
         , describe "propertyChanges"
             [ test "is empty when the note is up to date" <|
                 \_ ->

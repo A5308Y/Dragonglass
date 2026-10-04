@@ -1,5 +1,6 @@
 import { type App, normalizePath, TFile } from "obsidian";
 import type { OuraSettings } from "./settings";
+import type { WeatherData } from "./weather";
 import { zoneEras } from "./zone";
 
 /** What elm/src/Oura/Location.elm needs: see Location.inputDecoder. */
@@ -8,6 +9,8 @@ export interface LocationInput {
   home: { latitude: number; longitude: number } | null;
   zone: { start: number; offset: number }[];
   now: number;
+  /** Weather month files by "YYYY-MM", for the light estimate. */
+  weather: Record<string, string>;
 }
 
 /** The iPhone's arrive/leave log; turning it into home/outside is the Elm core's job. */
@@ -15,6 +18,7 @@ export class LocationLog {
   constructor(
     private readonly app: App,
     private readonly settings: () => OuraSettings,
+    private readonly weather: WeatherData,
   ) {}
 
   isLogFile(file: TFile): boolean {
@@ -32,6 +36,7 @@ export class LocationLog {
       // A day's margin either side for days that start or end around a DST change.
       zone: zoneEras(from - 86_400_000, to + 86_400_000),
       now: Date.now(),
+      weather: await this.weather.texts(from - 86_400_000, to + 86_400_000),
     };
   }
 }
