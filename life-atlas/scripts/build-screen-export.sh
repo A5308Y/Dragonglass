@@ -15,8 +15,13 @@ rm -rf "$app"
 osacompile -o "$app" -e \
   'do shell script "/usr/bin/ruby " & quoted form of POSIX path of (path to resource "export.rb")'
 cp screen-export/export.rb "$app/Contents/Resources/export.rb"
+plist="$app/Contents/Info.plist"
 # No Dock icon while it runs.
-/usr/libexec/PlistBuddy -c "Add :LSUIElement bool true" "$app/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :LSUIElement bool true" "$plist"
+# osacompile sets no bundle identifier; without one macOS can't match the Full
+# Disk Access grant to the running app and denies access.
+/usr/libexec/PlistBuddy -c "Delete :CFBundleIdentifier" "$plist" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :CFBundleIdentifier string local.obsidian-oura.screen-export" "$plist"
 # Adding files broke osacompile's signature; sign again (ad hoc, local only).
 codesign --force --sign - "$app"
 
