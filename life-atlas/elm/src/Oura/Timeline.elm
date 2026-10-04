@@ -480,7 +480,7 @@ type alias HourRow =
     }
 
 
-{-| Everything in the chart as numbers per hour; hours without anything are left out.
+{-| Everything in the chart as numbers per hour, for every hour of the window.
 -}
 hourRows : Interval -> List Point -> List StageSegment -> List Placed -> List Interval -> List HourRow
 hourRows window points segments placed outside =
@@ -538,7 +538,6 @@ hourRows window points segments placed outside =
     in
     List.range 0 (count - 1)
         |> List.map row
-        |> List.filter (\r -> r.avgHr /= Nothing || not (List.isEmpty r.stageMinutes) || not (List.isEmpty r.tagTypes) || r.outsideMinutes > 0)
 
 
 unique : List String -> List String

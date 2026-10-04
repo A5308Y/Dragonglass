@@ -70,6 +70,7 @@ Sleep values are for the night *before* the day, as in the Oura app. Activity an
 
 - **Tiles:** sleep score, readiness, HRV, lowest heart rate, total and deep sleep for the night before the day.
 - **Chart:** from 18:00 the evening before until midnight. It has a tag track, the sleep stages (hypnogram) and the heart-rate line, all in local time, DST included.
+- **Activity:** Oura's movement data, separate from heart rate: one bar per 5 minutes, as tall as the MET (metabolic equivalent) above resting, up to 8 MET. The tooltip adds Oura's class (rest, inactive, low, medium, high); hours without the ring stay empty. The table has an **Avg MET** column.
 - **Scrolling:** the mouse wheel or trackpad moves the chart through time, across days. The header follows the day in the middle of the chart. The day buttons jump back to a day's own window.
 - **Sync:** the button imports new data, like **Oura: Import Oura data**.
 - **Tagging:** drag across the chart to tag a span, or click to tag a moment. Click a tag to edit it.

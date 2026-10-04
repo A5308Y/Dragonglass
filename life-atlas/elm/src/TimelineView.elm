@@ -17,6 +17,7 @@ import Html.Attributes exposing (attribute, class, disabled, style, title)
 import Html.Events exposing (on, onClick, preventDefaultOn)
 import Json.Decode as D
 import Json.Encode as E
+import Oura.Activity as Activity
 import Oura.Day as Day exposing (Day)
 import Oura.Location as Location exposing (Exposure, Place(..))
 import Oura.Report exposing (fixed)
@@ -65,6 +66,9 @@ type alias Loaded =
     , allDay : List Tag
     , night : NightMetrics
     , location : Maybe LocationView
+
+    -- Oura's 5-minute activity (MET and class), separate from heart rate.
+    , activity : List Activity.Slot
 
     -- What was read from the location log, or why there is nothing.
     , locationStatus : String
@@ -397,6 +401,10 @@ load day zone months tags locationInput locationPath =
                         |> Maybe.withDefault Summary.emptyDay
                         |> Summary.nightMetrics
                 , location = Maybe.map (locationView day range) locationInput
+                , activity =
+                    List.concatMap (Store.records DailyActivity) files
+                        |> List.concatMap Activity.slots
+                        |> List.filter (\s -> s.start + 300000 > range.start && s.start < range.end)
                 , locationStatus = locationStatus locationPath locationInput
                 }
             )
@@ -507,6 +515,8 @@ type alias Layout =
     , hasLocation : Bool
     , hasSky : Bool
     , skyTop : Float
+    , hasActivity : Bool
+    , activityTop : Float
     , locationTop : Float
     , stagesTop : Float
     , hrTop : Float
@@ -558,6 +568,18 @@ skyRow =
     20
 
 
+activityRow : Float
+activityRow =
+    28
+
+
+{-| MET at the Activity track's full height; 8 is running-level effort.
+-}
+activityMaxMet : Float
+activityMaxMet =
+    8
+
+
 {-| The Sky track's full height; brighter hours are clipped to it. Full summer
 sun is about 95 klx.
 -}
@@ -578,24 +600,48 @@ layoutFor model loaded =
         lanes =
             loaded.placed |> List.map (\p -> p.lane + 1) |> List.maximum |> Maybe.withDefault 1
 
+        -- Optional tracks stack under the tags: Place, Sky, Activity.
+        afterTags =
+            toFloat lanes * laneHeight
+
         locationTop =
-            toFloat lanes * laneHeight + 4
+            afterTags + 4
+
+        afterPlace =
+            if loaded.location == Nothing then
+                afterTags
+
+            else
+                locationTop + locationRow
 
         hasSky =
             (loaded.location |> Maybe.map (.weather >> List.isEmpty >> not)) == Just True
 
         skyTop =
-            locationTop + locationRow + 4
+            afterPlace + 4
 
-        stagesTop =
-            if loaded.location == Nothing then
-                toFloat lanes * laneHeight + gap
-
-            else if hasSky then
-                skyTop + skyRow + gap
+        afterSky =
+            if hasSky then
+                skyTop + skyRow
 
             else
-                locationTop + locationRow + gap
+                afterPlace
+
+        hasActivity =
+            not (List.isEmpty loaded.activity)
+
+        activityTop =
+            afterSky + 4
+
+        afterActivity =
+            if hasActivity then
+                activityTop + activityRow
+
+            else
+                afterSky
+
+        stagesTop =
+            afterActivity + gap
 
         hrTop =
             stagesTop + toFloat (List.length Timeline.stages) * stageRow + gap
@@ -619,6 +665,8 @@ layoutFor model loaded =
     , hasLocation = loaded.location /= Nothing
     , hasSky = hasSky
     , skyTop = skyTop
+    , hasActivity = hasActivity
+    , activityTop = activityTop
     , locationTop = locationTop
     , stagesTop = stagesTop
     , hrTop = hrTop
@@ -792,7 +840,13 @@ chart model loaded =
                 :: grid layout loaded
                 ++ trackLabels layout
                 ++ [ Svg.g [ SA.clipPath "url(#oura-plot-clip)" ]
-                        (nightMarks layout loaded ++ locationMarks layout loaded ++ skyMarks layout loaded ++ stageMarks layout loaded ++ heartRateMarks layout loaded)
+                        (nightMarks layout loaded
+                            ++ locationMarks layout loaded
+                            ++ skyMarks layout loaded
+                            ++ activityMarks layout loaded
+                            ++ stageMarks layout loaded
+                            ++ heartRateMarks layout loaded
+                        )
                    ]
                 ++ pointerMarks model layout
             )
@@ -911,6 +965,46 @@ skyMarks layout loaded =
                 )
 
 
+{-| One bar per 5 minutes, as tall as the MET above resting (1 MET). Hours the
+ring wasn't worn stay empty.
+-}
+activityMarks : Layout -> Loaded -> List (Svg Msg)
+activityMarks layout loaded =
+    loaded.activity
+        |> List.filterMap
+            (\slot ->
+                case ( slot.met, slot.level ) of
+                    ( _, Just Activity.NonWear ) ->
+                        Nothing
+
+                    ( Just met, _ ) ->
+                        let
+                            height =
+                                clamp 0 1 ((met - 1) / (activityMaxMet - 1)) * activityRow
+
+                            x1 =
+                                layout.x slot.start
+                        in
+                        if height < 0.5 then
+                            Nothing
+
+                        else
+                            Just
+                                (Svg.rect
+                                    [ SA.x (String.fromFloat x1)
+                                    , SA.y (String.fromFloat (layout.activityTop + activityRow - height))
+                                    , SA.width (String.fromFloat (max 1 (layout.x (slot.start + 300000) - x1)))
+                                    , SA.height (String.fromFloat height)
+                                    , SA.class "oura-activity"
+                                    ]
+                                    []
+                                )
+
+                    _ ->
+                        Nothing
+            )
+
+
 {-| Outside as a bar, home as a thin line, unknown left empty.
 -}
 locationMarks : Layout -> Loaded -> List (Svg Msg)
@@ -998,6 +1092,12 @@ trackLabels layout =
                         else
                             []
                        )
+
+            else
+                []
+           )
+        ++ (if layout.hasActivity then
+                [ label (layout.activityTop + 18) "Activity" ]
 
             else
                 []
@@ -1370,6 +1470,21 @@ tooltip model layout loaded =
                                         |> Maybe.map List.singleton
                                         |> Maybe.withDefault []
                                    )
+                                ++ (Activity.slotAt loaded.activity time
+                                        |> Maybe.map
+                                            (\slot ->
+                                                row "oura-key-activity"
+                                                    ([ Maybe.map (\m -> fixed 1 m ++ " MET") slot.met
+                                                     , Maybe.map Activity.levelLabel slot.level
+                                                     ]
+                                                        |> List.filterMap identity
+                                                        |> String.join " · "
+                                                    )
+                                                    "Activity"
+                                            )
+                                        |> Maybe.map List.singleton
+                                        |> Maybe.withDefault []
+                                   )
                                 ++ (loaded.segments
                                         |> List.filter (\s -> s.start <= time && time < s.end)
                                         |> List.map (\s -> row (stageClass s.stage |> String.replace "oura-stage " "oura-key-stage ") (Timeline.stageLabel s.stage) "Sleep stage")
@@ -1427,6 +1542,12 @@ table layout loaded =
         withLocation =
             loaded.location /= Nothing
 
+        hourMet start =
+            loaded.activity
+                |> List.filter (\s -> s.start >= start && s.start < start + 3600000)
+                |> List.filterMap .met
+                |> Activity.meanMet
+
         onlyWithLocation list =
             if withLocation then
                 list
@@ -1437,7 +1558,7 @@ table layout loaded =
     div [ class "oura-table" ]
         [ Html.h6 [] [ text "Per hour" ]
         , Html.table []
-            [ Html.thead [] [ Html.tr [] (List.map (\h -> Html.th [] [ text h ]) ([ "Hour", "Avg HR", "Min HR", "Max HR", "Sleep", "Tags" ] ++ onlyWithLocation [ "Outside" ])) ]
+            [ Html.thead [] [ Html.tr [] (List.map (\h -> Html.th [] [ text h ]) ([ "Hour", "Avg HR", "Min HR", "Max HR", "Avg MET", "Sleep", "Tags" ] ++ onlyWithLocation [ "Outside" ])) ]
             , Html.tbody []
                 (List.map
                     (\r ->
@@ -1446,6 +1567,7 @@ table layout loaded =
                              , cell (maybeInt r.avgHr)
                              , cell (maybeInt r.minHr)
                              , cell (maybeInt r.maxHr)
+                             , cell (hourMet r.start |> Maybe.map (fixed 1) |> Maybe.withDefault "–")
                              , cell (r.stageMinutes |> List.map (\( s, m ) -> Timeline.stageLabel s ++ " " ++ String.fromInt m ++ "m") |> String.join ", ")
                              , cell (String.join ", " r.tagTypes)
                              ]
@@ -1460,7 +1582,20 @@ table layout loaded =
                                     ]
                             )
                     )
-                    (Timeline.hourRows hours loaded.points loaded.segments loaded.placed outside)
+                    (Timeline.hourRows hours loaded.points loaded.segments loaded.placed outside
+                        -- Hours without anything to show are left out.
+                        |> List.filter
+                            (\r ->
+                                r.avgHr
+                                    /= Nothing
+                                    || not (List.isEmpty r.stageMinutes)
+                                    || not (List.isEmpty r.tagTypes)
+                                    || r.outsideMinutes
+                                    > 0
+                                    || hourMet r.start
+                                    /= Nothing
+                            )
+                    )
                 )
             ]
         ]

@@ -275,3 +275,11 @@
 }
 
 .oura-key-sky { background: var(--text-muted); opacity: 0.6; }
+
+/* Activity (MET per 5 minutes), shown by bar height in its own track. */
+.oura-activity {
+  fill: var(--text-normal);
+  opacity: 0.55;
+}
+
+.oura-key-activity { background: var(--text-normal); opacity: 0.55; }
