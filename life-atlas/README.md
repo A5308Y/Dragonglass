@@ -24,6 +24,7 @@ Imports Oura Ring data from the Oura Cloud API v2 into the vault as monthly JSON
 - Writes `Oura/data/YYYY-MM.json`, one record per line. Within the fetched window, the cache is replaced, so records Oura removed disappear as well.
 - Stores tokens in Obsidian's secret storage (`oura-access-token`, `oura-refresh-token`). Refreshes them automatically.
 - If one collection fails, the others are still written. The last-import day doesn't move, so the next run retries.
+- Imports once a day on its own (setting **Sync daily**, on by default): when Obsidian starts, or later that day if it stays open. Automatic imports only show a notice when something fails.
 
 Heart-rate samples are filed by their UTC date. Everything else uses Oura's `day` field.
 
@@ -66,9 +67,11 @@ Sleep values are for the night *before* the day, as in the Oura app. Activity an
 
 - **Tiles:** sleep score, readiness, HRV, lowest heart rate, total and deep sleep for the night before the day.
 - **Chart:** from 18:00 the evening before until midnight. It has a tag track, the sleep stages (hypnogram) and the heart-rate line, all in local time, DST included.
+- **Scrolling:** the mouse wheel or trackpad moves the chart through time, across days. The header follows the day in the middle of the chart. The day buttons jump back to a day's own window.
+- **Sync:** the button imports new data, like **Oura: Import Oura data**.
 - **Tagging:** drag across the chart to tag a span, or click to tag a moment. Click a tag to edit it.
 - **Hover:** shows heart rate, sleep stage and tags at that time.
-- **Table:** the same data as numbers per hour.
+- **Table:** what the chart shows, as numbers per hour.
 
 ## Tag report
 
@@ -80,7 +83,7 @@ For each tag type, every night metric is compared on nights after a tagged day v
 - the effect size (Cohen's d)
 - the difference one night later
 
-Differences whose interval leaves out zero are shown in bold. Tags with fewer days than the minimum (8 by default) get a warning.
+The overview always lists the sleep score and total sleep differences for each tag, next to its clearest difference. Differences whose interval leaves out zero are shown in bold. Tags with fewer days than the minimum (8 by default) get a warning.
 
 Settings:
 - **Context tags** (e.g. `sick, travel`): days with these tags are left out of every other tag's comparison.

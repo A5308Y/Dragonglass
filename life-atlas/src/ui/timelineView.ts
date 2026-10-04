@@ -57,6 +57,7 @@ export class TimelineView extends ItemView {
     this.register(() => observer.disconnect());
 
     this.registerEvent(this.plugin.tags.on("changed", () => void this.refresh()));
+    this.showSyncing(this.plugin.isSyncing());
     await this.refresh();
   }
 
@@ -66,7 +67,14 @@ export class TimelineView extends ItemView {
     await this.refresh();
   }
 
-  /** Send the day's month files, tags and time zone; the latest call wins. */
+  showSyncing(syncing: boolean): void {
+    this.elm?.ports.timelineIn.send({ syncing });
+  }
+
+  /**
+   * Send the day's month files, tags and time zone; the latest call wins. The
+   * Elm side reaches about a day either side of the day's window for panning.
+   */
   async refresh(): Promise<void> {
     const elm = this.elm;
     if (!elm) return;
@@ -78,13 +86,14 @@ export class TimelineView extends ItemView {
     const to = new Date(y, m - 1, d + 2);
     const months = await this.plugin.data.texts([localDay(from), day, localDay(to)].map((x) => x.slice(0, 7)));
     if (token !== this.loadToken) return;
-    const previous = localDay(new Date(y, m - 1, d - 1));
+    const first = localDay(from);
+    const last = localDay(new Date(y, m - 1, d + 1));
     elm.ports.timelineIn.send({
       data: {
         day,
         zone: zoneEras(from.getTime(), to.getTime()),
         months,
-        tags: this.plugin.tags.all().filter((t) => t.day === day || t.day === previous),
+        tags: this.plugin.tags.all().filter((t) => t.day >= first && t.day <= last),
       },
     });
   }
@@ -92,7 +101,9 @@ export class TimelineView extends ItemView {
   private handle(msg: TimelineOut): void {
     const tags = this.plugin.tags;
     if ("navigate" in msg) void this.showDay(msg.navigate);
+    else if ("pan" in msg) void this.showDay(msg.pan);
     else if ("today" in msg) void this.showDay(localDay());
+    else if ("sync" in msg) void this.plugin.sync().finally(() => this.showSyncing(this.plugin.isSyncing()));
     else if ("add" in msg) new TagModal(this.app, tags, { day: msg.add }).open();
     else if ("tag" in msg) new TagModal(this.app, tags, msg.tag).open();
     else if ("edit" in msg) {

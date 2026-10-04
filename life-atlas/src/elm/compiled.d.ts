@@ -25,7 +25,9 @@ export interface TagDialogPorts {
 
 export type TimelineOut =
   | { navigate: string }
+  | { pan: string }
   | { today: null }
+  | { sync: null }
   | { add: string }
   | { edit: string }
   | { tag: { day: string; time: string } };
@@ -34,6 +36,7 @@ export interface TimelinePorts {
   timelineOut: OutPort<TimelineOut>;
   timelineIn: InPort<
     | { width: number }
+    | { syncing: boolean }
     | { data: { day: string; zone: { start: number; offset: number }[]; months: Record<string, string>; tags: unknown[] } }
   >;
 }

@@ -24,6 +24,8 @@ export default class OuraPlugin extends Plugin {
   dailyNotes!: DailyNotes;
   private flow: AuthorizationFlow | null = null;
   private syncing = false;
+  /** The day an automatic sync was last attempted, so a failing one isn't retried all day. */
+  private autoSyncDay: string | null = null;
 
   override async onload(): Promise<void> {
     await this.loadSettings();
@@ -97,6 +99,9 @@ export default class OuraPlugin extends Plugin {
       this.registerEvent(this.app.vault.on("create", onFileChange));
       this.registerEvent(this.app.vault.on("modify", onFileChange));
       this.registerEvent(this.app.vault.on("delete", onFileChange));
+      // Once a day: at startup, and checked every half hour for Obsidian left open overnight.
+      this.maybeAutoSync();
+      this.registerInterval(window.setInterval(() => this.maybeAutoSync(), 30 * 60_000));
     });
   }
 
@@ -127,17 +132,30 @@ export default class OuraPlugin extends Plugin {
     this.flow.start();
   }
 
-  async sync(): Promise<void> {
+  isSyncing(): boolean {
+    return this.syncing;
+  }
+
+  /** Imports once a day if enabled; quiet unless something fails. */
+  private maybeAutoSync(): void {
+    const today = localDay();
+    if (!this.settings.autoSync || !this.auth.isConnected() || this.syncing) return;
+    if (this.settings.lastSyncDay === today || this.autoSyncDay === today) return;
+    this.autoSyncDay = today;
+    void this.sync({ automatic: true });
+  }
+
+  async sync({ automatic = false }: { automatic?: boolean } = {}): Promise<void> {
     if (this.syncing) {
-      new Notice("Oura import is already running.");
+      if (!automatic) new Notice("Oura import is already running.");
       return;
     }
     if (!this.auth.isConnected()) {
-      new Notice("Not connected to Oura yet. Connect in the plugin settings.");
+      if (!automatic) new Notice("Not connected to Oura yet. Connect in the plugin settings.");
       return;
     }
-    this.syncing = true;
-    const progress = new Notice("Importing Oura data…", 0);
+    this.setSyncing(true);
+    const progress = automatic ? null : new Notice("Importing Oura data…", 0);
     try {
       const result = await runSync(this.app, this.core, this.api, this.settings, localDay());
       await this.saveSettings();
@@ -148,17 +166,26 @@ export default class OuraPlugin extends Plugin {
       const notes = this.dailyNotes.enabled()
         ? `\n${await this.dailyNotes.update(daysBetween(result.window.start, result.window.end))} daily note(s) updated.`
         : "";
-      new Notice(
-        `Oura ${result.window.start} → ${result.window.end}\n${counts}\n` +
-          `${result.filesWritten} file(s) updated.${notes}${failed}`,
-        failed ? 15_000 : 6_000,
-      );
+      if (!automatic || failed) {
+        new Notice(
+          `Oura ${result.window.start} → ${result.window.end}\n${counts}\n` +
+            `${result.filesWritten} file(s) updated.${notes}${failed}`,
+          failed ? 15_000 : 6_000,
+        );
+      }
     } catch (e) {
       console.error("Oura import failed", e);
       new Notice(`Oura import failed: ${(e as Error).message}`, 10_000);
     } finally {
-      progress.hide();
-      this.syncing = false;
+      progress?.hide();
+      this.setSyncing(false);
+    }
+  }
+
+  private setSyncing(syncing: boolean): void {
+    this.syncing = syncing;
+    for (const leaf of this.app.workspace.getLeavesOfType(TIMELINE_VIEW)) {
+      if (leaf.view instanceof TimelineView) leaf.view.showSyncing(syncing);
     }
   }
 

@@ -1,7 +1,8 @@
 port module TimelineView exposing (main)
 
 {-| One day: the evening before, the night's sleep stages and heart rate, and
-the day's tags. Drag across the chart to tag a span.
+the day's tags. Drag across the chart to tag a span; scroll to pan through
+time, across days.
 
 The host sends the month files, tags and time zone for the day; this program
 does the rest and asks the host to navigate or open the tag dialog.
@@ -12,8 +13,8 @@ import Browser
 import Browser.Events
 import Dict
 import Html exposing (Html, button, div, h4, span, text)
-import Html.Attributes exposing (attribute, class, style, title)
-import Html.Events exposing (on, onClick)
+import Html.Attributes exposing (attribute, class, disabled, style, title)
+import Html.Events exposing (on, onClick, preventDefaultOn)
 import Json.Decode as D
 import Json.Encode as E
 import Oura.Day as Day exposing (Day)
@@ -21,7 +22,7 @@ import Oura.Report exposing (fixed)
 import Oura.Store as Store exposing (Collection(..))
 import Oura.Summary as Summary exposing (NightMetrics)
 import Oura.Tags as Tags exposing (Tag)
-import Oura.Timeline as Timeline exposing (HourRow, Interval, Placed, Point, Stage(..), StageSegment)
+import Oura.Timeline as Timeline exposing (Interval, Placed, Point, Stage(..), StageSegment)
 import Oura.Zone as Zone exposing (Zone)
 import Svg exposing (Svg)
 import Svg.Attributes as SA
@@ -50,14 +51,26 @@ main =
 type alias Loaded =
     { day : Day
     , zone : Zone
-    , window : Interval
+
+    -- The day's own window: 18:00 the evening before until midnight.
+    , base : Interval
+
+    -- What the data below covers: the base window and margin either side to pan into.
+    , range : Interval
     , points : List Point
     , segments : List StageSegment
     , placed : List Placed
     , allDay : List Tag
     , night : NightMetrics
-    , rows : List HourRow
     }
+
+
+{-| How far past the day's window the data reaches, so panning has something
+to show while the neighbouring day loads.
+-}
+margin : Int
+margin =
+    18 * 3600000
 
 
 type alias Model =
@@ -68,6 +81,13 @@ type alias Model =
     -- Pointer position over the plot, in px from its left edge.
     , hover : Maybe Float
     , drag : Maybe { from : Float, to : Float }
+
+    -- Start of the visible window after panning (epoch ms); Nothing: the day's own window.
+    , viewStart : Maybe Int
+
+    -- The day panning asked the host for; its data keeps the panned position.
+    , pendingDay : Maybe Day
+    , syncing : Bool
     }
 
 
@@ -81,6 +101,8 @@ type Msg
     | Today
     | AddTag
     | EditTag Tag
+    | Wheel Float
+    | Sync
 
 
 init : D.Value -> ( Model, Cmd Msg )
@@ -90,6 +112,9 @@ init flags =
       , problem = Nothing
       , hover = Nothing
       , drag = Nothing
+      , viewStart = Nothing
+      , pendingDay = Nothing
+      , syncing = False
       }
     , Cmd.none
     )
@@ -121,11 +146,38 @@ update msg model =
                 Ok (Width w) ->
                     ( { model | width = w }, Cmd.none )
 
+                Ok (Syncing syncing) ->
+                    ( { model | syncing = syncing }, Cmd.none )
+
                 Ok (Data result) ->
                     case result of
                         Ok loaded ->
+                            let
+                                -- A refresh of the same day, or the day panning reached,
+                                -- keeps the position; anything else starts at the day's window.
+                                keep =
+                                    Maybe.map .day model.loaded == Just loaded.day || model.pendingDay == Just loaded.day
+                            in
                             -- The previous day stays on screen until the new one is here.
-                            ( { model | loaded = Just loaded, problem = Nothing, hover = Nothing, drag = Nothing }, Cmd.none )
+                            ( { model
+                                | loaded = Just loaded
+                                , problem = Nothing
+                                , drag = Nothing
+                                , viewStart =
+                                    if keep then
+                                        model.viewStart
+
+                                    else
+                                        Nothing
+                                , pendingDay =
+                                    if model.pendingDay == Just loaded.day then
+                                        Nothing
+
+                                    else
+                                        model.pendingDay
+                              }
+                            , Cmd.none
+                            )
 
                         Err problem ->
                             ( { model | problem = Just problem }, Cmd.none )
@@ -171,10 +223,21 @@ update msg model =
                     ( { model | drag = Nothing }, Cmd.none )
 
         Navigate day ->
-            ( model, send "navigate" (Day.encode day) )
+            ( { model | pendingDay = Nothing }, send "navigate" (Day.encode day) )
 
         Today ->
-            ( model, send "today" E.null )
+            ( { model | pendingDay = Nothing }, send "today" E.null )
+
+        Sync ->
+            ( { model | syncing = True }, send "sync" E.null )
+
+        Wheel delta ->
+            case model.loaded of
+                Just loaded ->
+                    pan delta model loaded
+
+                Nothing ->
+                    ( model, Cmd.none )
 
         AddTag ->
             case model.loaded of
@@ -188,6 +251,53 @@ update msg model =
             ( model, send "edit" (E.string tag.id) )
 
 
+{-| Move the visible window by `delta` pixels' worth of time. When the day under
+it changes, ask the host for that day; the data loaded so far covers the gap.
+-}
+pan : Float -> Model -> Loaded -> ( Model, Cmd Msg )
+pan delta model loaded =
+    let
+        layout =
+            layoutFor model loaded
+
+        length =
+            layout.visible.end - layout.visible.start
+
+        start =
+            clamp loaded.range.start (loaded.range.end - length) (layout.visible.start + round (delta * panSpeed / layout.plotWidth * toFloat length))
+
+        -- The day under the middle of the window; for a day's own window that's its morning.
+        dayInView =
+            (Zone.toLocal loaded.zone (start + length // 2)).day
+
+        request =
+            dayInView /= loaded.day && model.pendingDay /= Just dayInView
+    in
+    ( { model
+        | viewStart = Just start
+        , hover = Nothing
+        , pendingDay =
+            if request then
+                Just dayInView
+
+            else
+                model.pendingDay
+      }
+    , if request then
+        send "pan" (Day.encode dayInView)
+
+      else
+        Cmd.none
+    )
+
+
+{-| Scrolled pixels per pixel of panning; one mouse-wheel notch moves about 1.5 hours.
+-}
+panSpeed : Float
+panSpeed =
+    0.5
+
+
 send : String -> E.Value -> Cmd Msg
 send kind value =
     timelineOut (E.object [ ( kind, value ) ])
@@ -195,6 +305,7 @@ send kind value =
 
 type FromHost
     = Width Int
+    | Syncing Bool
     | Data (Result String Loaded)
 
 
@@ -202,6 +313,7 @@ hostDecoder : D.Decoder FromHost
 hostDecoder =
     D.oneOf
         [ D.field "width" D.int |> D.map Width
+        , D.field "syncing" D.bool |> D.map Syncing
         , D.field "data" dataDecoder |> D.map Data
         ]
 
@@ -231,23 +343,27 @@ load day zone months tags =
         |> Result.map
             (\files ->
                 let
-                    window =
+                    base =
                         Timeline.dayWindow zone day
 
+                    range =
+                        { start = base.start - margin, end = base.end + margin }
+
                     points =
-                        Timeline.heartRate window (List.concatMap (Store.records HeartRate) files)
+                        Timeline.heartRate range (List.concatMap (Store.records HeartRate) files)
 
                     segments =
                         List.concatMap (Store.records Sleep) files
-                            |> Timeline.sleepsIn window
+                            |> Timeline.sleepsIn range
                             |> List.concatMap Timeline.hypnogram
 
                     placed =
-                        Timeline.placeTags zone window tags
+                        Timeline.placeTags zone range tags
                 in
                 { day = day
                 , zone = zone
-                , window = window
+                , base = base
+                , range = range
                 , points = points
                 , segments = segments
                 , placed = placed
@@ -257,7 +373,6 @@ load day zone months tags =
                         |> Dict.get (Day.toInt day)
                         |> Maybe.withDefault Summary.emptyDay
                         |> Summary.nightMetrics
-                , rows = Timeline.hourRows window points segments placed
                 }
             )
 
@@ -275,6 +390,7 @@ type alias Layout =
     , hrTop : Float
     , axisTop : Float
     , height : Float
+    , visible : Interval
     , x : Int -> Float
     , timeAt : Float -> Int
     }
@@ -331,8 +447,14 @@ layoutFor model loaded =
         axisTop =
             hrTop + hrHeight
 
+        length =
+            loaded.base.end - loaded.base.start
+
+        visibleStart =
+            Maybe.withDefault loaded.base.start model.viewStart
+
         span =
-            toFloat (loaded.window.end - loaded.window.start)
+            toFloat length
     in
     { width = width
     , plotLeft = left
@@ -342,8 +464,9 @@ layoutFor model loaded =
     , hrTop = hrTop
     , axisTop = axisTop
     , height = axisTop + 22
-    , x = \t -> left + toFloat (t - loaded.window.start) / span * plotWidth
-    , timeAt = \px -> loaded.window.start + round (clamp 0 plotWidth px / plotWidth * span)
+    , visible = { start = visibleStart, end = visibleStart + length }
+    , x = \t -> left + toFloat (t - visibleStart) / span * plotWidth
+    , timeAt = \px -> visibleStart + round (clamp 0 plotWidth px / plotWidth * span)
     }
 
 
@@ -356,13 +479,13 @@ view model =
     div [ class "oura-timeline" ]
         (case model.loaded of
             Just loaded ->
-                [ header loaded
+                [ header model loaded
                 , problemLine model
                 , tiles loaded.night
                 , allDay loaded
                 , chart model loaded
-                , div [ class "oura-chart-hint" ] [ text "Drag across the chart to tag a span, click to tag a moment, click a tag to edit it." ]
-                , table loaded
+                , div [ class "oura-chart-hint" ] [ text "Scroll to move through time. Drag across the chart to tag a span, click to tag a moment, click a tag to edit it." ]
+                , table (layoutFor model loaded) loaded
                 ]
 
             Nothing ->
@@ -380,13 +503,22 @@ problemLine model =
             text ""
 
 
-header : Loaded -> Html Msg
-header loaded =
+header : Model -> Loaded -> Html Msg
+header model loaded =
     div [ class "oura-timeline-header" ]
         [ button [ class "clickable-icon", attribute "aria-label" "Previous day", onClick (Navigate (Day.add -1 loaded.day)) ] [ text "‹" ]
         , h4 [] [ text (longDate loaded.day) ]
         , button [ class "clickable-icon", attribute "aria-label" "Next day", onClick (Navigate (Day.add 1 loaded.day)) ] [ text "›" ]
         , div [ class "oura-spacer" ] []
+        , button [ onClick Sync, disabled model.syncing ]
+            [ text
+                (if model.syncing then
+                    "Syncing…"
+
+                 else
+                    "Sync"
+                )
+            ]
         , button [ onClick Today ] [ text "Today" ]
         , button [ class "mod-cta", onClick AddTag ] [ text "Add tag" ]
         ]
@@ -440,7 +572,7 @@ chart model loaded =
         layout =
             layoutFor model loaded
     in
-    div [ class "oura-chart", style "height" (pixels layout.height) ]
+    div [ class "oura-chart", style "height" (pixels layout.height), preventDefaultOn "wheel" wheelDecoder ]
         ([ Svg.svg
             [ SA.width (String.fromFloat layout.width)
             , SA.height (String.fromFloat layout.height)
@@ -448,17 +580,72 @@ chart model loaded =
             , attribute "role" "img"
             , attribute "aria-label" ("Sleep stages, heart rate and tags for " ++ Day.toString loaded.day)
             ]
-            (grid layout loaded
+            (plotClip layout
+                :: grid layout loaded
                 ++ trackLabels layout
-                ++ stageMarks layout loaded
-                ++ heartRateMarks layout loaded
+                ++ [ Svg.g [ SA.clipPath "url(#oura-plot-clip)" ] (stageMarks layout loaded ++ heartRateMarks layout loaded) ]
                 ++ pointerMarks model layout
             )
          , overlay layout
          ]
-            ++ List.map (tagMark layout) loaded.placed
+            ++ List.map (tagMark layout) (List.filter (inView layout.visible) loaded.placed)
             ++ [ tooltip model layout loaded ]
         )
+
+
+{-| Vertical or horizontal scrolling, whichever is larger, in pixels.
+-}
+wheelDecoder : D.Decoder ( Msg, Bool )
+wheelDecoder =
+    D.map3
+        (\dx dy mode ->
+            let
+                delta =
+                    if abs dx > abs dy then
+                        dx
+
+                    else
+                        dy
+
+                -- Line and page modes come from some mice; make them roughly pixels.
+                scale =
+                    case mode of
+                        1 ->
+                            16
+
+                        2 ->
+                            400
+
+                        _ ->
+                            1
+            in
+            ( Wheel (delta * scale), True )
+        )
+        (D.field "deltaX" D.float)
+        (D.field "deltaY" D.float)
+        (D.field "deltaMode" D.int)
+
+
+{-| Marks are clipped to the plot area so panned data doesn't spill into the labels.
+-}
+plotClip : Layout -> Svg Msg
+plotClip layout =
+    Svg.defs []
+        [ Svg.clipPath [ SA.id "oura-plot-clip" ]
+            [ Svg.rect
+                [ SA.x (String.fromFloat layout.plotLeft)
+                , SA.y "0"
+                , SA.width (String.fromFloat layout.plotWidth)
+                , SA.height (String.fromFloat layout.axisTop)
+                ]
+                []
+            ]
+        ]
+
+
+inView : Interval -> Placed -> Bool
+inView visible placed =
+    Maybe.withDefault placed.start placed.end >= visible.start && placed.start <= visible.end
 
 
 pixels : Float -> String
@@ -470,7 +657,7 @@ grid : Layout -> Loaded -> List (Svg Msg)
 grid layout loaded =
     let
         ticks =
-            Timeline.hourTicks loaded.zone loaded.window 3
+            Timeline.hourTicks loaded.zone layout.visible 3
     in
     List.concatMap
         (\( t, label ) ->
@@ -870,8 +1057,10 @@ tooltip model layout loaded =
             div [ class "oura-tooltip", style "left" (pixels (max boxLeft 0)) ] content
 
 
-table : Loaded -> Html Msg
-table loaded =
+{-| The visible window per hour, starting at the full hour.
+-}
+table : Layout -> Loaded -> Html Msg
+table layout loaded =
     let
         cell s =
             Html.td [] [ text s ]
@@ -885,9 +1074,15 @@ table loaded =
                     Zone.toLocal loaded.zone ms
             in
             Zone.weekdayName local.day ++ " " ++ Tags.clockToString (Tags.clockFromMinutes local.minutes)
+
+        first =
+            Zone.toLocal loaded.zone layout.visible.start
+
+        hours =
+            { start = Zone.fromLocal loaded.zone first.day ((first.minutes // 60) * 60), end = layout.visible.end }
     in
-    Html.details [ class "oura-table" ]
-        [ Html.summary [] [ text "Table" ]
+    div [ class "oura-table" ]
+        [ Html.h6 [] [ text "Per hour" ]
         , Html.table []
             [ Html.thead [] [ Html.tr [] (List.map (\h -> Html.th [] [ text h ]) [ "Hour", "Avg HR", "Min HR", "Max HR", "Sleep", "Tags" ]) ]
             , Html.tbody []
@@ -902,7 +1097,7 @@ table loaded =
                             , cell (String.join ", " r.tagTypes)
                             ]
                     )
-                    loaded.rows
+                    (Timeline.hourRows hours loaded.points loaded.segments loaded.placed)
                 )
             ]
         ]

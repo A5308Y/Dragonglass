@@ -65,25 +65,45 @@ optionLines options =
 
 overview : Meta -> List TagAnalysis -> List String
 overview meta analyses =
-    [ "## Overview", "", "| Tag | Days | Clearest difference (next night) |", "|---|---:|---|" ]
+    [ "## Overview"
+    , ""
+    , "Differences for the next night: average with the tag minus average without it."
+    , ""
+    , "| Tag | Days | Sleep score | Total sleep (min) | Clearest difference |"
+    , "|---|---:|---:|---:|---|"
+    ]
         ++ List.map
             (\a ->
-                "| [[#"
-                    ++ cell a.tagType
-                    ++ "]] | "
-                    ++ String.fromInt a.taggedDays
-                    ++ (if a.taggedDays < meta.minNights then
-                            " ⚠︎"
+                "| "
+                    ++ String.join " | "
+                        [ "[[#" ++ cell a.tagType ++ "]]"
+                        , String.fromInt a.taggedDays
+                            ++ (if a.taggedDays < meta.minNights then
+                                    " ⚠︎"
 
-                        else
-                            ""
-                       )
-                    ++ " | "
-                    ++ strongest a.nextNight
+                                else
+                                    ""
+                               )
+                        , metricDifference "sleepScore" a.nextNight
+                        , metricDifference "totalSleep" a.nextNight
+                        , strongest a.nextNight
+                        ]
                     ++ " |"
             )
             analyses
         ++ [ "" ]
+
+
+{-| The difference for one metric, bold when clear, "–" without data.
+-}
+metricDifference : String -> List Comparison -> String
+metricDifference key comparisons =
+    case List.filter (\c -> c.metric.key == key) comparisons of
+        c :: _ ->
+            difference c
+
+        [] ->
+            "–"
 
 
 section : Meta -> TagAnalysis -> List String

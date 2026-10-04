@@ -19,6 +19,7 @@ export interface OuraSettings {
   excludedTags: string[];
   baselineTaggedOnly: boolean;
   minNights: number;
+  autoSync: boolean;
   initialDays: number;
   overlapDays: number;
   lastSyncDay: string | null; // "YYYY-MM-DD"
@@ -39,6 +40,7 @@ export const DEFAULT_SETTINGS: OuraSettings = {
   excludedTags: [],
   baselineTaggedOnly: false,
   minNights: 8,
+  autoSync: true,
   initialDays: 30,
   overlapDays: 7,
   lastSyncDay: null,
@@ -141,6 +143,15 @@ export class OuraSettingTab extends PluginSettingTab {
       .addText((text) =>
         text.setValue(settings.dataFolder).onChange(async (value) => {
           settings.dataFolder = value.trim().replace(/\/+$/, "") || DEFAULT_SETTINGS.dataFolder;
+          await this.plugin.saveSettings();
+        }),
+      );
+    new Setting(containerEl)
+      .setName("Sync daily")
+      .setDesc("Import automatically once a day: when Obsidian starts, or later that day if it stays open.")
+      .addToggle((t) =>
+        t.setValue(settings.autoSync).onChange(async (value) => {
+          settings.autoSync = value;
           await this.plugin.saveSettings();
         }),
       );

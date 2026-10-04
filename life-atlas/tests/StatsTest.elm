@@ -198,7 +198,7 @@ suite =
                                 [ tag "alcohol" "2026-09-03", tag "alcohol" "2026-09-06", tag "a|b" "2026-09-03" ]
                                 |> Report.render (meta [ "sick" ])
                     in
-                    [ "| [[#alcohol]] | 2 ⚠︎ |"
+                    [ "| [[#alcohol]] | 2 ⚠︎ | **-20.0** | – |"
                     , "## alcohol"
                     , "## a b"
                     , "Only 2 tagged days"
