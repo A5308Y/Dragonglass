@@ -11,6 +11,7 @@ module Oura.Location exposing
     , exposure
     , inputDecoder
     , parse
+    , parseLog
     , placeLabel
     , settingsDecoder
     , spans
@@ -40,33 +41,206 @@ type alias Event =
     { time : Int, kind : Kind }
 
 
-{-| Events in time order. Lines that aren't events (blank, edited by hand,
-another place) are skipped.
--}
-parse : String -> List Event
-parse text =
-    String.lines text
-        |> List.filterMap
-            (\line ->
-                case String.words (String.toLower line) of
-                    [ time, action, "home" ] ->
-                        Maybe.map2 Event
-                            (Zone.isoToMillis (String.toUpper time))
-                            (case action of
-                                "arrive" ->
-                                    Just Arrive
+{-| Events in time order, with the lines that couldn't be read (blank lines
+aside), so the timeline can say what went wrong.
 
-                                "leave" ->
-                                    Just Leave
+Lenient about the format Shortcuts produces: the time before or after the
+action, "left"/"arrived" as well as "leave"/"arrive", "home" optional, a space
+instead of the "T", no seconds, and a missing UTC offset (then the time is
+local).
+
+-}
+parseLog : Zone -> String -> { events : List Event, skipped : List String }
+parseLog zone text =
+    let
+        lines =
+            text
+                |> String.replace "\u{FEFF}" ""
+                |> String.lines
+                |> List.map String.trim
+                |> List.filter (not << String.isEmpty)
+
+        results =
+            List.map (\line -> ( line, parseLine zone line )) lines
+    in
+    { events = results |> List.filterMap Tuple.second |> List.sortBy .time
+    , skipped =
+        results
+            |> List.filterMap
+                (\( line, event ) ->
+                    if event == Nothing then
+                        Just line
+
+                    else
+                        Nothing
+                )
+    }
+
+
+parse : Zone -> String -> List Event
+parse zone =
+    parseLog zone >> .events
+
+
+{-| The action word ("leave", "arrive", …) and an optional "home" may come
+before or after the time: both `<time> leave home` and `leave home <time>` work.
+-}
+parseLine : Zone -> String -> Maybe Event
+parseLine zone line =
+    let
+        words =
+            String.words line
+
+        kindOf word =
+            case String.toLower word of
+                "leave" ->
+                    Just Leave
+
+                "left" ->
+                    Just Leave
+
+                "arrive" ->
+                    Just Arrive
+
+                "arrived" ->
+                    Just Arrive
+
+                _ ->
+                    Nothing
+
+        kinds =
+            List.filterMap kindOf words
+
+        timeWords =
+            List.filter (\w -> kindOf w == Nothing && String.toLower w /= "home") words
+
+        mentionsOtherPlace =
+            -- Anything besides the time, the action and "home", e.g. "leave work".
+            List.any (\w -> not (String.any Char.isDigit w)) timeWords
+    in
+    case kinds of
+        [ kind ] ->
+            if mentionsOtherPlace then
+                Nothing
+
+            else
+                timestamp zone (String.join " " timeWords) |> Maybe.map (\ms -> { time = ms, kind = kind })
+
+        _ ->
+            Nothing
+
+
+{-| "2026-10-04T08:12:31+02:00", "2026-10-04 08:12 +0200", "2026-10-04T08:12Z",
+"2026-10-04 08:12:31" (local) → epoch ms.
+-}
+timestamp : Zone -> String -> Maybe Int
+timestamp zone raw =
+    let
+        s =
+            String.toUpper (String.trim raw)
+
+        date =
+            Day.fromString (String.left 10 s)
+
+        separatorOk =
+            String.slice 10 11 s == "T" || String.slice 10 11 s == " "
+
+        rest =
+            String.dropLeft 11 s
+
+        -- The clock runs up to the first offset sign, "Z" or space.
+        clockEnd =
+            String.toList rest
+                |> List.indexedMap Tuple.pair
+                |> List.filter (\( i, c ) -> i >= 5 && List.member c [ '+', '-', 'Z', ' ' ])
+                |> List.head
+                |> Maybe.map Tuple.first
+                |> Maybe.withDefault (String.length rest)
+
+        clockMinutes =
+            case String.split ":" (String.left clockEnd rest) of
+                h :: m :: secondsAndFraction ->
+                    let
+                        seconds =
+                            case secondsAndFraction of
+                                [ sec ] ->
+                                    String.toFloat sec
+
+                                [] ->
+                                    Just 0
 
                                 _ ->
                                     Nothing
-                            )
+                    in
+                    Maybe.map3 (\hh mm ss -> ( hh * 60 + mm, round (ss * 1000) ))
+                        (String.toInt h |> Maybe.andThen (bounded 0 23))
+                        (String.toInt m |> Maybe.andThen (bounded 0 59))
+                        seconds
 
-                    _ ->
-                        Nothing
+                _ ->
+                    Nothing
+
+        zonePart =
+            String.trim (String.dropLeft clockEnd rest)
+
+        offset =
+            if zonePart == "" then
+                Just Nothing
+
+            else if zonePart == "Z" then
+                Just (Just 0)
+
+            else
+                let
+                    sign =
+                        if String.startsWith "-" zonePart then
+                            -1
+
+                        else
+                            1
+
+                    digits =
+                        String.dropLeft 1 zonePart |> String.replace ":" ""
+                in
+                if not (String.startsWith "+" zonePart || String.startsWith "-" zonePart) then
+                    Nothing
+
+                else
+                    case String.length digits of
+                        2 ->
+                            String.toInt digits |> Maybe.map (\h -> Just (sign * h * 60))
+
+                        4 ->
+                            Maybe.map2 (\h m -> Just (sign * (h * 60 + m))) (String.toInt (String.left 2 digits)) (String.toInt (String.right 2 digits))
+
+                        _ ->
+                            Nothing
+    in
+    if not separatorOk then
+        Nothing
+
+    else
+        Maybe.map3
+            (\d ( minutes, millis ) off ->
+                case off of
+                    Just o ->
+                        Day.toInt d * 86400000 + (minutes - o) * 60000 + millis
+
+                    Nothing ->
+                        Zone.fromLocal zone d minutes + millis
             )
-        |> List.sortBy .time
+            date
+            clockMinutes
+            offset
+
+
+bounded : Int -> Int -> Int -> Maybe Int
+bounded lo hi n =
+    if n >= lo && n <= hi then
+        Just n
+
+    else
+        Nothing
 
 
 
@@ -262,14 +436,22 @@ exposure settings events day =
 set), the time zone over the period of interest, and the current time.
 -}
 type alias Input =
-    { settings : Settings, events : List Event }
+    { settings : Settings
+    , events : List Event
+
+    -- Lines that couldn't be read, for the timeline to point out.
+    , skipped : List String
+    }
 
 
 inputDecoder : D.Decoder Input
 inputDecoder =
-    D.map2 Input
-        settingsDecoder
-        (D.field "log" D.string |> D.map parse)
+    settingsDecoder
+        |> D.andThen
+            (\settings ->
+                D.field "log" D.string
+                    |> D.map (parseLog settings.zone >> (\parsed -> Input settings parsed.events parsed.skipped))
+            )
 
 
 

@@ -64,6 +64,9 @@ type alias Loaded =
     , allDay : List Tag
     , night : NightMetrics
     , location : Maybe LocationView
+
+    -- What was read from the location log, or why there is nothing.
+    , locationStatus : String
     }
 
 
@@ -334,16 +337,17 @@ hostDecoder =
 
 dataDecoder : D.Decoder (Result String Loaded)
 dataDecoder =
-    D.map5 load
+    D.map6 load
         (D.field "day" Day.decoder)
         (D.field "zone" Zone.decoder)
         (D.field "months" (D.keyValuePairs D.string))
         (D.field "tags" (D.list Tags.decoder))
         (D.field "location" (D.nullable Location.inputDecoder))
+        (D.field "locationPath" D.string)
 
 
-load : Day -> Zone -> List ( String, String ) -> List Tag -> Maybe Location.Input -> Result String Loaded
-load day zone months tags locationInput =
+load : Day -> Zone -> List ( String, String ) -> List Tag -> Maybe Location.Input -> String -> Result String Loaded
+load day zone months tags locationInput locationPath =
     months
         |> List.foldr
             (\( name, text ) acc ->
@@ -389,8 +393,72 @@ load day zone months tags locationInput =
                         |> Maybe.withDefault Summary.emptyDay
                         |> Summary.nightMetrics
                 , location = Maybe.map (locationView day range) locationInput
+                , locationStatus = locationStatus locationPath locationInput
                 }
             )
+
+
+{-| One line on what the location log contained, so a log that doesn't parse
+or isn't where the plugin looks doesn't fail silently.
+-}
+locationStatus : String -> Maybe Location.Input -> String
+locationStatus path input =
+    case input of
+        Nothing ->
+            "No location log at " ++ path ++ "."
+
+        Just { settings, events, skipped } ->
+            let
+                count n word =
+                    String.fromInt n
+                        ++ " "
+                        ++ word
+                        ++ (if n == 1 then
+                                ""
+
+                            else
+                                "s"
+                           )
+
+                last =
+                    case List.reverse events of
+                        e :: _ ->
+                            let
+                                local =
+                                    Zone.toLocal settings.zone e.time
+                            in
+                            ", last "
+                                ++ (case e.kind of
+                                        Location.Leave ->
+                                            "left"
+
+                                        Location.Arrive ->
+                                            "arrived"
+                                   )
+                                ++ " "
+                                ++ longDate local.day
+                                ++ " "
+                                ++ Tags.clockToString (Tags.clockFromMinutes local.minutes)
+
+                        [] ->
+                            ""
+
+                problems =
+                    case skipped of
+                        first :: _ ->
+                            " " ++ count (List.length skipped) "line" ++ " not understood, e.g. “" ++ first ++ "”."
+
+                        [] ->
+                            ""
+
+                daylight =
+                    if settings.home == Nothing then
+                        " Set home coordinates in the settings to see daylight."
+
+                    else
+                        ""
+            in
+            "Location log: " ++ count (List.length events) "event" ++ last ++ "." ++ problems ++ daylight
 
 
 locationView : Day -> Interval -> Location.Input -> LocationView
@@ -547,6 +615,7 @@ view model =
                 , allDay loaded
                 , chart model loaded
                 , div [ class "oura-chart-hint" ] [ text "Scroll to move through time. Drag across the chart to tag a span, click to tag a moment, click a tag to edit it." ]
+                , div [ class "oura-chart-hint" ] [ text loaded.locationStatus ]
                 , table (layoutFor model loaded) loaded
                 ]
 

@@ -97,6 +97,7 @@ export class TimelineView extends ItemView {
         months,
         tags: this.plugin.tags.all().filter((t) => t.day >= first && t.day <= last),
         location,
+        locationPath: this.plugin.settings.locationLog,
       },
     });
   }

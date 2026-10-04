@@ -99,12 +99,35 @@ suite =
                     [ Sun.daylight { latitude = 78.2, longitude = 15.6 } (day "2026-06-21"), Sun.daylight { latitude = 78.2, longitude = 15.6 } (day "2026-12-21") ]
                         |> Expect.equal [ Sun.PolarDay, Sun.PolarNight ]
             ]
+        , describe "parseLog"
+            [ test "accepts the variants Shortcuts can produce" <|
+                \_ ->
+                    [ "2026-10-02T08:00:00+02:00 leave home"
+                    , "2026-10-02 08:00 +0200 left home"
+                    , "2026-10-02T06:00Z leave"
+                    , "\u{FEFF}2026-10-02T08:00:00.000+02:00 Leave Home"
+                    , "2026-10-02 08:00:00 leave home"
+                    , "leave home 2026-10-02T08:00:00+02:00"
+                    ]
+                        |> List.map (Location.parse berlin >> List.map .time)
+                        |> Expect.equal (List.repeat 6 [ iso "2026-10-02T06:00:00Z" ])
+            , test "reads the log as the shortcut writes it" <|
+                \_ ->
+                    Location.parse berlin "arrive home 2026-10-04T15:05:17+02:00\nleave home 2026-10-04T15:05:24+02:00\narrive home 2026-10-04T15:05:30+02:00\n\nleave home 2026-10-04T17:29:42+02:00\narrive home 2026-10-04T20:21:02+02:00\n"
+                        |> List.map .kind
+                        |> Expect.equal [ Arrive, Leave, Arrive, Leave, Arrive ]
+            , test "reports lines it can't read, ignoring blank ones" <|
+                \_ ->
+                    Location.parseLog berlin "4 Oct 2026 at 08:12 leave home\n\n2026-10-02T08:00:00+02:00 leave work\n2026-10-02T08:00:00+02:00 arrive home"
+                        |> (\p -> ( List.length p.events, p.skipped ))
+                        |> Expect.equal ( 1, [ "4 Oct 2026 at 08:12 leave home", "2026-10-02T08:00:00+02:00 leave work" ] )
+            ]
         , test "parse skips lines that aren't events" <|
-            \_ -> Location.parse log |> List.map .kind |> Expect.equal [ Leave, Arrive, Leave, Arrive, Leave, Leave, Arrive ]
+            \_ -> Location.parse berlin log |> List.map .kind |> Expect.equal [ Leave, Arrive, Leave, Arrive, Leave, Leave, Arrive ]
         , describe "spans"
             [ test "home after arriving, outside after leaving, unknown before the first event" <|
                 \_ ->
-                    Location.spans settings.now { start = iso "2026-10-02T07:00:00+02:00", end = iso "2026-10-02T20:00:00+02:00" } (Location.parse log)
+                    Location.spans settings.now { start = iso "2026-10-02T07:00:00+02:00", end = iso "2026-10-02T20:00:00+02:00" } (Location.parse berlin log)
                         |> List.map (\s -> ( clock s.start, clock s.end, s.place ))
                         |> Expect.equal
                             [ ( "07:00", "08:00", Unknown )
@@ -115,25 +138,25 @@ suite =
                             ]
             , test "a missed arrival makes the stretch unknown" <|
                 \_ ->
-                    Location.spans settings.now { start = iso "2026-10-03T11:00:00+02:00", end = iso "2026-10-03T16:00:00+02:00" } (Location.parse log)
+                    Location.spans settings.now { start = iso "2026-10-03T11:00:00+02:00", end = iso "2026-10-03T16:00:00+02:00" } (Location.parse berlin log)
                         |> List.map (\s -> ( clock s.start, clock s.end, s.place ))
                         |> Expect.equal [ ( "11:00", "12:00", Home ), ( "12:00", "13:00", Unknown ), ( "13:00", "15:00", Outside ), ( "15:00", "16:00", Home ) ]
             , test "stops at now" <|
                 \_ ->
-                    Location.spans (iso "2026-10-02T18:00:00+02:00") { start = iso "2026-10-02T17:30:00+02:00", end = iso "2026-10-02T20:00:00+02:00" } (Location.parse log)
+                    Location.spans (iso "2026-10-02T18:00:00+02:00") { start = iso "2026-10-02T17:30:00+02:00", end = iso "2026-10-02T20:00:00+02:00" } (Location.parse berlin log)
                         |> List.map (\s -> ( clock s.start, clock s.end, s.place ))
                         |> Expect.equal [ ( "17:30", "18:00", Outside ) ]
             ]
         , describe "exposure"
             [ test "is unknown for a day with a gap" <|
                 \_ ->
-                    ( Location.exposure settings (Location.parse log) (day "2026-10-02"), Location.exposure settings (Location.parse log) (day "2026-10-03") )
+                    ( Location.exposure settings (Location.parse berlin log) (day "2026-10-02"), Location.exposure settings (Location.parse berlin log) (day "2026-10-03") )
                         |> Expect.equal ( Nothing, Nothing )
             , test "counts outside and daylight outside minutes for a fully known day" <|
                 \_ ->
                     let
                         events =
-                            Location.parse ("2026-10-01T22:00:00+02:00 arrive home\n" ++ log)
+                            Location.parse berlin ("2026-10-01T22:00:00+02:00 arrive home\n" ++ log)
                     in
                     Location.exposure settings events (day "2026-10-02")
                         -- 08:00–09:30 and 17:00–19:00 outside; daylight about 07:09–18:42.
@@ -141,12 +164,12 @@ suite =
                         |> Expect.equal (Just ( 210, Just True, Just (8 * 60) ))
             , test "has no daylight values without home coordinates" <|
                 \_ ->
-                    Location.exposure { settings | home = Nothing } (Location.parse ("2026-10-01T22:00:00+02:00 arrive home\n" ++ log)) (day "2026-10-02")
+                    Location.exposure { settings | home = Nothing } (Location.parse berlin ("2026-10-01T22:00:00+02:00 arrive home\n" ++ log)) (day "2026-10-02")
                         |> Maybe.map .daylightOutside
                         |> Expect.equal (Just Nothing)
             , test "a day without leaving is zero, not unknown" <|
                 \_ ->
-                    Location.exposure settings (Location.parse "2026-09-30T22:00:00+02:00 arrive home") (day "2026-10-01")
+                    Location.exposure settings (Location.parse berlin "2026-09-30T22:00:00+02:00 arrive home") (day "2026-10-01")
                         |> Expect.equal (Just { outside = 0, daylightOutside = Just 0, firstDaylightOutside = Nothing })
             ]
         ]

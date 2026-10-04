@@ -44,6 +44,7 @@ export interface TimelinePorts {
           months: Record<string, string>;
           tags: unknown[];
           location: unknown;
+          locationPath: string;
         };
       }
   >;
