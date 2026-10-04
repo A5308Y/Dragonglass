@@ -24,7 +24,9 @@ import Dict exposing (Dict)
 import Json.Decode as D
 import Json.Encode as E
 import Oura.Day as Day exposing (Day)
+import Oura.Location exposing (Exposure)
 import Oura.Store as Store exposing (Collection(..), MonthFile, Record)
+import Oura.Tags as Tags
 
 
 type alias DayData =
@@ -208,8 +210,8 @@ bedtime data =
 
 {-| Properties for a day's note. `Nothing` removes the property.
 -}
-properties : DayData -> List String -> List ( String, Maybe E.Value )
-properties data tagTypes =
+properties : DayData -> List String -> Maybe Exposure -> List ( String, Maybe E.Value )
+properties data tagTypes exposure =
     let
         night =
             nightMetrics data
@@ -231,6 +233,13 @@ properties data tagTypes =
     , ( "oura_sleep_rem", int night.remSleep )
     , ( "oura_sleep_latency", int night.latency )
     , ( "oura_bedtime", bedtime data |> Maybe.map E.string )
+    , ( "oura_outside", Maybe.map (.outside >> E.int) exposure )
+    , ( "oura_daylight_outside", exposure |> Maybe.andThen .daylightOutside |> Maybe.map E.int )
+    , ( "oura_first_daylight_outside"
+      , exposure
+            |> Maybe.andThen .firstDaylightOutside
+            |> Maybe.map (Tags.clockFromMinutes >> Tags.clockToString >> E.string)
+      )
     , ( "oura_tags"
       , if List.isEmpty tags then
             Nothing

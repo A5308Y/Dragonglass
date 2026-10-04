@@ -6,6 +6,7 @@ import { AuthorizationFlow } from "./oura/authFlow";
 import { DEFAULT_SETTINGS, OuraSettingTab, type OuraSettings } from "./settings";
 import { DailyNotes, daysBetween } from "./dailyNotes";
 import { Core } from "./elm/core";
+import { LocationLog } from "./location";
 import { OuraData } from "./ouraData";
 import { runSync } from "./sync";
 import { createTagReport } from "./tagReport";
@@ -22,6 +23,7 @@ export default class OuraPlugin extends Plugin {
   tags!: TagStore;
   data!: OuraData;
   dailyNotes!: DailyNotes;
+  location!: LocationLog;
   private flow: AuthorizationFlow | null = null;
   private syncing = false;
   /** The day an automatic sync was last attempted, so a failing one isn't retried all day. */
@@ -34,7 +36,8 @@ export default class OuraPlugin extends Plugin {
     this.core = new Core();
     this.tags = new TagStore(this.app, this.core, () => this.settings.tagsFile);
     this.data = new OuraData(this.app, () => this.settings.dataFolder);
-    this.dailyNotes = new DailyNotes(this.app, this.core, () => this.settings, this.data, this.tags);
+    this.location = new LocationLog(this.app, () => this.settings);
+    this.dailyNotes = new DailyNotes(this.app, this.core, () => this.settings, this.data, this.tags, this.location);
     // Tag edits made on another device are written to the notes by that device.
     this.registerEvent(
       this.tags.on("changed", (days, local) => {
@@ -75,7 +78,7 @@ export default class OuraPlugin extends Plugin {
       name: "Create tag report",
       callback: async () => {
         try {
-          await createTagReport(this.app, this.core, this.settings, this.data, this.tags);
+          await createTagReport(this.app, this.core, this.settings, this.data, this.tags, this.location);
         } catch (e) {
           console.error("Oura: tag report failed", e);
           new Notice(`Could not create the tag report: ${(e as Error).message}`, 10_000);
@@ -93,6 +96,13 @@ export default class OuraPlugin extends Plugin {
       if (!(file instanceof TFile)) return;
       if (this.tags.isTagFile(file)) void this.loadTags();
       else if (this.data.isDataFile(file)) this.refreshTimelines();
+      else if (this.location.isLogFile(file)) {
+        // New events concern today, or yesterday right after midnight.
+        this.refreshTimelines();
+        const now = new Date();
+        const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+        void this.updateDailyNotes([localDay(yesterday), localDay(now)]);
+      }
     };
     this.app.workspace.onLayoutReady(() => {
       void this.loadTags();

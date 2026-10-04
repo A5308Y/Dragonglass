@@ -11,6 +11,10 @@ export interface OuraSettings {
   scopes: string;
   dataFolder: string;
   tagsFile: string;
+  locationLog: string;
+  /** Home coordinates, for sunrise and sunset; null when not set. */
+  homeLatitude: number | null;
+  homeLongitude: number | null;
   dailyNotes: DailyNoteMode;
   /** Empty: use the core Daily notes plugin's folder and format. */
   dailyNoteFolder: string;
@@ -33,6 +37,9 @@ export const DEFAULT_SETTINGS: OuraSettings = {
   scopes: DEFAULT_SCOPES,
   dataFolder: "Oura/data",
   tagsFile: "Oura/tags.json",
+  locationLog: "Oura/location.log",
+  homeLatitude: null,
+  homeLongitude: null,
   dailyNotes: "existing",
   dailyNoteFolder: "",
   dailyNoteFormat: "",
@@ -191,6 +198,39 @@ export class OuraSettingTab extends PluginSettingTab {
         }),
       );
 
+    new Setting(containerEl).setName("Location").setHeading();
+    new Setting(containerEl)
+      .setName("Location log")
+      .setDesc(
+        "Written by iPhone Shortcuts automations: one line per event, " +
+          "like 2026-10-04T08:12:31+02:00 leave home or … arrive home.",
+      )
+      .addText((text) =>
+        text.setValue(settings.locationLog).onChange(async (value) => {
+          settings.locationLog = value.trim() || DEFAULT_SETTINGS.locationLog;
+          await this.plugin.saveSettings();
+        }),
+      );
+    new Setting(containerEl)
+      .setName("Home coordinates")
+      .setDesc(
+        "Latitude and longitude of home, e.g. 52.52, 13.405, for sunrise and sunset. " +
+          "A few kilometres off doesn't matter. Leave empty to skip daylight.",
+      )
+      .addText((text) =>
+        text
+          .setPlaceholder("52.52, 13.405")
+          .setValue(settings.homeLatitude !== null ? `${settings.homeLatitude}, ${settings.homeLongitude}` : "")
+          .onChange(async (value) => {
+            const coordinates = parseCoordinates(value);
+            text.inputEl.toggleClass("mod-warning", value.trim() !== "" && coordinates === null);
+            if (value.trim() !== "" && coordinates === null) return;
+            settings.homeLatitude = coordinates?.latitude ?? null;
+            settings.homeLongitude = coordinates?.longitude ?? null;
+            await this.plugin.saveSettings();
+          }),
+      );
+
     new Setting(containerEl).setName("Tag report").setHeading();
     new Setting(containerEl)
       .setName("Report note")
@@ -265,6 +305,16 @@ export class OuraSettingTab extends PluginSettingTab {
         }),
       );
   }
+}
+
+/** "52.52, 13.405" → coordinates, or null if that isn't a valid pair. */
+function parseCoordinates(value: string): { latitude: number; longitude: number } | null {
+  const parts = value.split(",").map((p) => Number.parseFloat(p.trim()));
+  if (parts.length !== 2) return null;
+  const [latitude, longitude] = parts as [number, number];
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+  if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
+  return { latitude, longitude };
 }
 
 function numberSetting(

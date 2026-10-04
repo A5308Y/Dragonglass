@@ -12,6 +12,7 @@ import Dict
 import Json.Decode as D
 import Json.Encode as E
 import Oura.Day as Day
+import Oura.Location as Location
 import Oura.Report as Report
 import Oura.Stats as Stats
 import Oura.Store as Store
@@ -201,8 +202,8 @@ for a note that doesn't exist yet.
 -}
 dailyNoteChanges : D.Decoder (Result String E.Value)
 dailyNoteChanges =
-    D.map3
-        (\files days tags ->
+    D.map4
+        (\files days tags location ->
             files
                 |> Result.map
                     (\parsed ->
@@ -220,11 +221,14 @@ dailyNoteChanges =
                                         tagTypes =
                                             Tags.onDay day tags |> List.map .tagType
 
+                                        exposure =
+                                            location |> Maybe.andThen (\l -> Location.exposure l.settings l.events day)
+
                                         changes =
                                             Summary.propertyChanges (Maybe.withDefault (E.object []) frontmatter)
-                                                (Summary.properties data tagTypes)
+                                                (Summary.properties data tagTypes exposure)
                                     in
-                                    if (not (Summary.hasData data) && List.isEmpty tagTypes) || List.isEmpty changes then
+                                    if (not (Summary.hasData data) && List.isEmpty tagTypes && exposure == Nothing) || List.isEmpty changes then
                                         Nothing
 
                                     else
@@ -241,6 +245,7 @@ dailyNoteChanges =
         (D.field "months" monthFiles)
         (D.field "days" (D.list (D.map2 Tuple.pair (D.field "day" Day.decoder) (D.field "frontmatter" (D.nullable D.value)))))
         (D.field "tags" (D.list Tags.decoder))
+        (D.field "location" (D.nullable Location.inputDecoder))
 
 
 
@@ -251,8 +256,8 @@ dailyNoteChanges =
 -}
 tagReport : D.Decoder (Result String E.Value)
 tagReport =
-    D.map7
-        (\files tags range excluded baselineTaggedOnly minNights generated ->
+    D.map8
+        (\files tags range excluded baselineTaggedOnly minNights generated location ->
             files
                 |> Result.map
                     (\parsed ->
@@ -264,14 +269,29 @@ tagReport =
 
                             options =
                                 { excluded = List.map Tags.normalizeType excluded, baselineTaggedOnly = baselineTaggedOnly }
+
+                            conditions =
+                                location
+                                    |> Maybe.map (\l -> Location.conditions l (Day.days range))
+                                    |> Maybe.withDefault []
+                                    |> List.filter (\c -> not (Dict.isEmpty c.days))
                         in
-                        Stats.analyze options range nights tags
+                        (Stats.analyze options range nights tags
+                            ++ Stats.analyzeConditions options range nights tags (List.map (\c -> { name = c.name, days = c.days }) conditions)
+                        )
                             |> Report.render
                                 { generated = generated
                                 , range = range
                                 , nights = Dict.size (Dict.filter (\day _ -> Day.inRange range (Day.fromInt day)) nights)
                                 , minNights = minNights
                                 , options = options
+                                , notes =
+                                    if List.isEmpty conditions then
+                                        []
+
+                                    else
+                                        "The (location) entries come from the iPhone's arrive/leave log, counted on days where it is complete: "
+                                            :: List.map (\c -> "- **" ++ c.name ++ "**: " ++ c.description ++ ".") conditions
                                 }
                             |> E.string
                     )
@@ -283,6 +303,7 @@ tagReport =
         (D.field "baselineTaggedOnly" D.bool)
         (D.field "minNights" D.int)
         (D.field "generated" D.string)
+        (D.field "location" (D.nullable Location.inputDecoder))
 
 
 

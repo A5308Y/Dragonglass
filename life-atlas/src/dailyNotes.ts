@@ -1,5 +1,6 @@
 import { type App, moment, normalizePath, TFile } from "obsidian";
 import type { Core } from "./elm/core";
+import { type LocationLog, startOfDay } from "./location";
 import type { OuraData } from "./ouraData";
 import type { OuraSettings } from "./settings";
 import type { TagStore } from "./tagStore";
@@ -24,6 +25,7 @@ export class DailyNotes {
     private readonly settings: () => OuraSettings,
     private readonly data: OuraData,
     private readonly tags: TagStore,
+    private readonly locationLog: LocationLog,
   ) {}
 
   enabled(): boolean {
@@ -43,6 +45,7 @@ export class DailyNotes {
       if (file || create) notes.set(day, { path, file });
     }
     if (notes.size === 0) return 0;
+    const sorted = [...notes.keys()].sort();
 
     const changes = await this.core.call("dailyNoteChanges", {
       months: await this.data.texts([...notes.keys()].map((d) => d.slice(0, 7))),
@@ -51,6 +54,7 @@ export class DailyNotes {
         frontmatter: file ? (this.app.metadataCache.getFileCache(file)?.frontmatter ?? {}) : null,
       })),
       tags: this.tags.all(),
+      location: await this.locationLog.input(startOfDay(sorted[0]!), startOfDay(sorted[sorted.length - 1]!) + 86_400_000),
     });
 
     for (const { day, changes: properties } of changes) {

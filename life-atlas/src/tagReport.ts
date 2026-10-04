@@ -1,5 +1,6 @@
 import { type App, moment, normalizePath } from "obsidian";
 import type { Core } from "./elm/core";
+import { type LocationLog, startOfDay } from "./location";
 import type { OuraData } from "./ouraData";
 import type { OuraSettings } from "./settings";
 import type { TagStore } from "./tagStore";
@@ -12,18 +13,21 @@ export async function createTagReport(
   settings: OuraSettings,
   data: OuraData,
   tags: TagStore,
+  location: LocationLog,
 ): Promise<void> {
   const months = data.months();
   if (months.length === 0) throw new Error("No Oura data yet. Run Import Oura data first.");
 
+  const range = { start: `${months[0]}-01`, end: localDay() };
   const markdown = await core.call("tagReport", {
     months: await data.texts(months),
     tags: tags.all(),
-    range: { start: `${months[0]}-01`, end: localDay() },
+    range,
     excluded: settings.excludedTags,
     baselineTaggedOnly: settings.baselineTaggedOnly,
     minNights: settings.minNights,
     generated: moment().format("YYYY-MM-DD HH:mm"),
+    location: await location.input(startOfDay(range.start), startOfDay(range.end) + 86_400_000),
   });
 
   const path = normalizePath(settings.reportFile);

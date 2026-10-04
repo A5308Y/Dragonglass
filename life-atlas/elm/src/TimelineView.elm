@@ -18,6 +18,7 @@ import Html.Events exposing (on, onClick, preventDefaultOn)
 import Json.Decode as D
 import Json.Encode as E
 import Oura.Day as Day exposing (Day)
+import Oura.Location as Location exposing (Exposure, Place(..))
 import Oura.Report exposing (fixed)
 import Oura.Store as Store exposing (Collection(..))
 import Oura.Summary as Summary exposing (NightMetrics)
@@ -62,6 +63,19 @@ type alias Loaded =
     , placed : List Placed
     , allDay : List Tag
     , night : NightMetrics
+    , location : Maybe LocationView
+    }
+
+
+{-| Home vs. outside and daylight, when the location log is set up.
+-}
+type alias LocationView =
+    { spans : List Location.Span
+
+    -- Between sunset and sunrise; empty without home coordinates.
+    , nights : List Interval
+    , exposure : Maybe Exposure
+    , daylightKnown : Bool
     }
 
 
@@ -320,15 +334,16 @@ hostDecoder =
 
 dataDecoder : D.Decoder (Result String Loaded)
 dataDecoder =
-    D.map4 load
+    D.map5 load
         (D.field "day" Day.decoder)
         (D.field "zone" Zone.decoder)
         (D.field "months" (D.keyValuePairs D.string))
         (D.field "tags" (D.list Tags.decoder))
+        (D.field "location" (D.nullable Location.inputDecoder))
 
 
-load : Day -> Zone -> List ( String, String ) -> List Tag -> Result String Loaded
-load day zone months tags =
+load : Day -> Zone -> List ( String, String ) -> List Tag -> Maybe Location.Input -> Result String Loaded
+load day zone months tags locationInput =
     months
         |> List.foldr
             (\( name, text ) acc ->
@@ -373,8 +388,38 @@ load day zone months tags =
                         |> Dict.get (Day.toInt day)
                         |> Maybe.withDefault Summary.emptyDay
                         |> Summary.nightMetrics
+                , location = Maybe.map (locationView day range) locationInput
                 }
             )
+
+
+locationView : Day -> Interval -> Location.Input -> LocationView
+locationView day range input =
+    let
+        settings =
+            input.settings
+
+        nights =
+            case settings.home of
+                Just home ->
+                    List.range -3 2
+                        |> List.map (\offset -> Day.add offset day)
+                        |> List.map
+                            (\d ->
+                                { start = (Location.daylightOn home settings.zone d).end
+                                , end = (Location.daylightOn home settings.zone (Day.add 1 d)).start
+                                }
+                            )
+                        |> List.filter (\n -> n.end > n.start && n.end > range.start && n.start < range.end)
+
+                Nothing ->
+                    []
+    in
+    { spans = Location.spans settings.now range input.events
+    , nights = nights
+    , exposure = Location.exposure settings input.events day
+    , daylightKnown = settings.home /= Nothing
+    }
 
 
 
@@ -386,6 +431,8 @@ type alias Layout =
     , plotLeft : Float
     , plotWidth : Float
     , lanes : Int
+    , hasLocation : Bool
+    , locationTop : Float
     , stagesTop : Float
     , hrTop : Float
     , axisTop : Float
@@ -426,6 +473,11 @@ hrHeight =
     120
 
 
+locationRow : Float
+locationRow =
+    12
+
+
 layoutFor : Model -> Loaded -> Layout
 layoutFor model loaded =
     let
@@ -438,8 +490,15 @@ layoutFor model loaded =
         lanes =
             loaded.placed |> List.map (\p -> p.lane + 1) |> List.maximum |> Maybe.withDefault 1
 
+        locationTop =
+            toFloat lanes * laneHeight + 4
+
         stagesTop =
-            toFloat lanes * laneHeight + gap
+            if loaded.location == Nothing then
+                toFloat lanes * laneHeight + gap
+
+            else
+                locationTop + locationRow + gap
 
         hrTop =
             stagesTop + toFloat (List.length Timeline.stages) * stageRow + gap
@@ -460,6 +519,8 @@ layoutFor model loaded =
     , plotLeft = left
     , plotWidth = plotWidth
     , lanes = lanes
+    , hasLocation = loaded.location /= Nothing
+    , locationTop = locationTop
     , stagesTop = stagesTop
     , hrTop = hrTop
     , axisTop = axisTop
@@ -482,6 +543,7 @@ view model =
                 [ header model loaded
                 , problemLine model
                 , tiles loaded.night
+                , dayTiles loaded
                 , allDay loaded
                 , chart model loaded
                 , div [ class "oura-chart-hint" ] [ text "Scroll to move through time. Drag across the chart to tag a span, click to tag a moment, click a tag to edit it." ]
@@ -554,6 +616,51 @@ tiles n =
         ]
 
 
+{-| The day's time outside, when the location log is set up.
+-}
+dayTiles : Loaded -> Html Msg
+dayTiles loaded =
+    case loaded.location of
+        Nothing ->
+            text ""
+
+        Just location ->
+            let
+                tile label value =
+                    div [ class "oura-tile" ]
+                        [ div [ class "oura-tile-label" ] [ text label ]
+                        , div [ class "oura-tile-value" ] [ text (Maybe.withDefault "–" value) ]
+                        ]
+
+                minutes =
+                    Maybe.map (\m -> String.fromInt m ++ " min")
+
+                e =
+                    location.exposure
+            in
+            div [ class "oura-tiles" ]
+                ([ tile "Outside" (e |> Maybe.map .outside |> minutes) ]
+                    ++ (if location.daylightKnown then
+                            [ tile "Daylight outside" (e |> Maybe.andThen .daylightOutside |> minutes)
+                            , tile "First daylight outside" (e |> Maybe.andThen .firstDaylightOutside |> Maybe.map (Tags.clockFromMinutes >> Tags.clockToString))
+                            ]
+
+                        else
+                            []
+                       )
+                    ++ [ div [ class "oura-tiles-note" ]
+                            [ text
+                                (if e == Nothing then
+                                    "This day · location log incomplete"
+
+                                 else
+                                    "This day"
+                                )
+                            ]
+                       ]
+                )
+
+
 allDay : Loaded -> Html Msg
 allDay loaded =
     if List.isEmpty loaded.allDay then
@@ -583,7 +690,9 @@ chart model loaded =
             (plotClip layout
                 :: grid layout loaded
                 ++ trackLabels layout
-                ++ [ Svg.g [ SA.clipPath "url(#oura-plot-clip)" ] (stageMarks layout loaded ++ heartRateMarks layout loaded) ]
+                ++ [ Svg.g [ SA.clipPath "url(#oura-plot-clip)" ]
+                        (nightMarks layout loaded ++ locationMarks layout loaded ++ stageMarks layout loaded ++ heartRateMarks layout loaded)
+                   ]
                 ++ pointerMarks model layout
             )
          , overlay layout
@@ -648,6 +757,54 @@ inView visible placed =
     Maybe.withDefault placed.start placed.end >= visible.start && placed.start <= visible.end
 
 
+{-| Shade between sunset and sunrise, behind everything else.
+-}
+nightMarks : Layout -> Loaded -> List (Svg Msg)
+nightMarks layout loaded =
+    loaded.location
+        |> Maybe.map .nights
+        |> Maybe.withDefault []
+        |> List.map
+            (\n ->
+                Svg.rect
+                    [ SA.x (String.fromFloat (layout.x n.start))
+                    , SA.y "0"
+                    , SA.width (String.fromFloat (max 0 (layout.x n.end - layout.x n.start)))
+                    , SA.height (String.fromFloat layout.axisTop)
+                    , SA.class "oura-night"
+                    ]
+                    []
+            )
+
+
+{-| Outside as a bar, home as a thin line, unknown left empty.
+-}
+locationMarks : Layout -> Loaded -> List (Svg Msg)
+locationMarks layout loaded =
+    loaded.location
+        |> Maybe.map .spans
+        |> Maybe.withDefault []
+        |> List.filterMap
+            (\s ->
+                let
+                    x1 =
+                        layout.x s.start
+
+                    w =
+                        String.fromFloat (max 1 (layout.x s.end - x1))
+                in
+                case s.place of
+                    Outside ->
+                        Just (Svg.rect [ SA.x (String.fromFloat x1), SA.y (String.fromFloat layout.locationTop), SA.width w, SA.height (String.fromFloat locationRow), SA.rx "2", SA.class "oura-outside" ] [])
+
+                    Home ->
+                        Just (Svg.rect [ SA.x (String.fromFloat x1), SA.y (String.fromFloat (layout.locationTop + locationRow / 2 - 1)), SA.width w, SA.height "2", SA.class "oura-home" ] [])
+
+                    Unknown ->
+                        Nothing
+            )
+
+
 pixels : Float -> String
 pixels v =
     String.fromFloat v ++ "px"
@@ -699,7 +856,13 @@ trackLabels layout =
             Svg.text_ [ SA.x "0", SA.y (String.fromFloat y), SA.class "oura-track-label" ] [ Svg.text t ]
     in
     label 15 "Tags"
-        :: List.indexedMap (\i stage -> label (layout.stagesTop + toFloat i * stageRow + 11) (Timeline.stageLabel stage)) Timeline.stages
+        :: (if layout.hasLocation then
+                [ label (layout.locationTop + 10) "Place" ]
+
+            else
+                []
+           )
+        ++ List.indexedMap (\i stage -> label (layout.stagesTop + toFloat i * stageRow + 11) (Timeline.stageLabel stage)) Timeline.stages
         ++ [ label (layout.hrTop + 11) "HR" ]
 
 
@@ -1045,7 +1208,13 @@ tooltip model layout loaded =
                                 :: row "oura-key-hr"
                                     (Timeline.nearest loaded.points time |> Maybe.map (\p -> String.fromInt p.bpm ++ " bpm") |> Maybe.withDefault "–")
                                     "Heart rate"
-                                :: (loaded.segments
+                                :: (loaded.location
+                                        |> Maybe.map .spans
+                                        |> Maybe.withDefault []
+                                        |> List.filter (\s -> s.start <= time && time < s.end)
+                                        |> List.map (\s -> row (placeKey s.place) (Location.placeLabel s.place) "Location")
+                                   )
+                                ++ (loaded.segments
                                         |> List.filter (\s -> s.start <= time && time < s.end)
                                         |> List.map (\s -> row (stageClass s.stage |> String.replace "oura-stage " "oura-key-stage ") (Timeline.stageLabel s.stage) "Sleep stage")
                                    )
@@ -1055,6 +1224,19 @@ tooltip model layout loaded =
                                    )
             in
             div [ class "oura-tooltip", style "left" (pixels (max boxLeft 0)) ] content
+
+
+placeKey : Place -> String
+placeKey place =
+    case place of
+        Outside ->
+            "oura-key-outside"
+
+        Home ->
+            "oura-key-home"
+
+        Unknown ->
+            "oura-key-unknown"
 
 
 {-| The visible window per hour, starting at the full hour.
@@ -1080,24 +1262,49 @@ table layout loaded =
 
         hours =
             { start = Zone.fromLocal loaded.zone first.day ((first.minutes // 60) * 60), end = layout.visible.end }
+
+        outside =
+            loaded.location
+                |> Maybe.map (.spans >> List.filter (\s -> s.place == Outside) >> List.map (\s -> { start = s.start, end = s.end }))
+                |> Maybe.withDefault []
+
+        withLocation =
+            loaded.location /= Nothing
+
+        onlyWithLocation list =
+            if withLocation then
+                list
+
+            else
+                []
     in
     div [ class "oura-table" ]
         [ Html.h6 [] [ text "Per hour" ]
         , Html.table []
-            [ Html.thead [] [ Html.tr [] (List.map (\h -> Html.th [] [ text h ]) [ "Hour", "Avg HR", "Min HR", "Max HR", "Sleep", "Tags" ]) ]
+            [ Html.thead [] [ Html.tr [] (List.map (\h -> Html.th [] [ text h ]) ([ "Hour", "Avg HR", "Min HR", "Max HR", "Sleep", "Tags" ] ++ onlyWithLocation [ "Outside" ])) ]
             , Html.tbody []
                 (List.map
                     (\r ->
                         Html.tr []
-                            [ cell (hourLabel r.start)
-                            , cell (maybeInt r.avgHr)
-                            , cell (maybeInt r.minHr)
-                            , cell (maybeInt r.maxHr)
-                            , cell (r.stageMinutes |> List.map (\( s, m ) -> Timeline.stageLabel s ++ " " ++ String.fromInt m ++ "m") |> String.join ", ")
-                            , cell (String.join ", " r.tagTypes)
-                            ]
+                            ([ cell (hourLabel r.start)
+                             , cell (maybeInt r.avgHr)
+                             , cell (maybeInt r.minHr)
+                             , cell (maybeInt r.maxHr)
+                             , cell (r.stageMinutes |> List.map (\( s, m ) -> Timeline.stageLabel s ++ " " ++ String.fromInt m ++ "m") |> String.join ", ")
+                             , cell (String.join ", " r.tagTypes)
+                             ]
+                                ++ onlyWithLocation
+                                    [ cell
+                                        (if r.outsideMinutes > 0 then
+                                            String.fromInt r.outsideMinutes ++ "m"
+
+                                         else
+                                            ""
+                                        )
+                                    ]
+                            )
                     )
-                    (Timeline.hourRows hours loaded.points loaded.segments loaded.placed)
+                    (Timeline.hourRows hours loaded.points loaded.segments loaded.placed outside)
                 )
             ]
         ]

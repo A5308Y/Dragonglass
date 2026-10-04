@@ -37,7 +37,15 @@ export interface TimelinePorts {
   timelineIn: InPort<
     | { width: number }
     | { syncing: boolean }
-    | { data: { day: string; zone: { start: number; offset: number }[]; months: Record<string, string>; tags: unknown[] } }
+    | {
+        data: {
+          day: string;
+          zone: { start: number; offset: number }[];
+          months: Record<string, string>;
+          tags: unknown[];
+          location: unknown;
+        };
+      }
   >;
 }
 

@@ -182,6 +182,15 @@ suite =
                         |> List.map .tagType
                         |> Expect.equal [ "alcohol", "sauna" ]
             ]
+        , test "analyses a condition only on days where it is known" <|
+            \_ ->
+                Stats.analyzeConditions options
+                    range
+                    baseNights
+                    [ tag "sick" "2026-09-06" ]
+                    [ { name = "outside", days = Dict.fromList [ ( Day.toInt (day "2026-09-03"), True ), ( Day.toInt (day "2026-09-04"), False ), ( Day.toInt (day "2026-09-05"), False ) ] } ]
+                    |> List.map (\a -> ( a.tagType, sleepScore a ))
+                    |> Expect.equal [ ( "outside", { withMean = Just 60, withN = 1, withoutMean = Just 80, withoutN = 2, diff = Just -20 } ) ]
         , describe "report"
             [ test "explains an empty report" <|
                 \_ ->
@@ -222,4 +231,5 @@ meta excluded =
     , nights = 10
     , minNights = 8
     , options = { excluded = excluded, baselineTaggedOnly = False }
+    , notes = []
     }

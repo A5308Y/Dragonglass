@@ -245,3 +245,25 @@
 .oura-table table {
   font-variant-numeric: tabular-nums;
 }
+
+/* Location: neutral tones, so they don't compete with the data hues above.
+   Night is a light wash behind everything; outside is a bar in its own
+   labelled "Place" track, home a thin line, unknown left empty. Outside time
+   in daylight is where a bar sits on an unshaded stretch. */
+
+.oura-night {
+  fill: var(--text-normal);
+  opacity: 0.06;
+}
+
+.oura-outside {
+  fill: var(--text-muted);
+}
+
+.oura-home {
+  fill: var(--text-faint);
+}
+
+.oura-key-outside { background: var(--text-muted); }
+.oura-key-home { background: var(--text-faint); }
+.oura-key-unknown { box-shadow: inset 0 0 0 1px var(--text-faint); }

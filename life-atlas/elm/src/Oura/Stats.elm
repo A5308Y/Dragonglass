@@ -1,8 +1,10 @@
 module Oura.Stats exposing
     ( Comparison
+    , Condition
     , Options
     , TagAnalysis
     , analyze
+    , analyzeConditions
     , compare
     , isClear
     , mean
@@ -94,21 +96,65 @@ analyze options range nights tags =
 
                 ( tagged, untagged ) =
                     List.filter usable days |> List.partition hasTag
-
-                compareAt lag =
-                    List.map
-                        (\metric -> compare metric (values nights metric lag tagged) (values nights metric lag untagged))
-                        Summary.metrics
             in
-            { tagType = tagType
-            , taggedDays = List.length tagged
-            , nextNight = compareAt 1
-            , nightAfter = compareAt 2
-            }
+            analysis nights tagType tagged untagged
     in
     allTypes
         |> List.map analyzeType
         |> List.sortBy (\a -> ( -a.taggedDays, a.tagType ))
+
+
+{-| A yes/no fact about a day that isn't a tag, e.g. "outside in daylight for
+an hour". Days missing from `days` are unknown and left out of both sides.
+-}
+type alias Condition =
+    { name : String, days : Dict Int Bool }
+
+
+{-| Like `analyze`, for conditions. Days with a context tag are left out, as
+for tags.
+-}
+analyzeConditions : Options -> Range -> Dict Int NightMetrics -> List Tag -> List Condition -> List TagAnalysis
+analyzeConditions options range nights tags conditions =
+    let
+        excluded =
+            Set.fromList options.excluded
+
+        contextDays =
+            Tags.live tags
+                |> List.filter (\t -> Set.member t.tagType excluded)
+                |> List.map (.day >> Day.toInt)
+                |> Set.fromList
+
+        analyzeCondition condition =
+            Day.days range
+                |> List.filterMap
+                    (\day ->
+                        if Set.member (Day.toInt day) contextDays then
+                            Nothing
+
+                        else
+                            Dict.get (Day.toInt day) condition.days |> Maybe.map (Tuple.pair day)
+                    )
+                |> List.partition Tuple.second
+                |> (\( yes, no ) -> analysis nights condition.name (List.map Tuple.first yes) (List.map Tuple.first no))
+    in
+    List.map analyzeCondition conditions
+
+
+analysis : Dict Int NightMetrics -> String -> List Day -> List Day -> TagAnalysis
+analysis nights name tagged untagged =
+    let
+        compareAt lag =
+            List.map
+                (\metric -> compare metric (values nights metric lag tagged) (values nights metric lag untagged))
+                Summary.metrics
+    in
+    { tagType = name
+    , taggedDays = List.length tagged
+    , nextNight = compareAt 1
+    , nightAfter = compareAt 2
+    }
 
 
 values : Dict Int NightMetrics -> Metric -> Int -> List Day -> List Float

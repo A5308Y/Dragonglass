@@ -88,12 +88,15 @@ export class TimelineView extends ItemView {
     if (token !== this.loadToken) return;
     const first = localDay(from);
     const last = localDay(new Date(y, m - 1, d + 1));
+    const location = await this.plugin.location.input(from.getTime(), to.getTime());
+    if (token !== this.loadToken) return;
     elm.ports.timelineIn.send({
       data: {
         day,
         zone: zoneEras(from.getTime(), to.getTime()),
         months,
         tags: this.plugin.tags.all().filter((t) => t.day >= first && t.day <= last),
+        location,
       },
     });
   }

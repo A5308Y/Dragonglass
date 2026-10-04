@@ -88,7 +88,7 @@ suite =
         , describe "properties"
             [ test "collects headline numbers and sorted, unique tags" <|
                 \_ ->
-                    Summary.properties data [ "sauna", "alcohol", "sauna" ]
+                    Summary.properties data [ "sauna", "alcohol", "sauna" ] Nothing
                         |> showProps
                         |> Expect.equal
                             [ ( "oura_sleep_score", "82" )
@@ -102,15 +102,24 @@ suite =
                             , ( "oura_sleep_rem", "90" )
                             , ( "oura_sleep_latency", "10" )
                             , ( "oura_bedtime", "\"23:41\"" )
+                            , ( "oura_outside", "null" )
+                            , ( "oura_daylight_outside", "null" )
+                            , ( "oura_first_daylight_outside", "null" )
                             , ( "oura_tags", "[\"alcohol\",\"sauna\"]" )
                             ]
             , test "has nothing for missing values and no tags" <|
                 \_ ->
-                    Summary.properties { data | activity = Nothing } []
+                    Summary.properties { data | activity = Nothing } [] Nothing
                         |> List.filter (\( k, _ ) -> k == "oura_steps" || k == "oura_tags")
                         |> showProps
                         |> Expect.equal [ ( "oura_steps", "null" ), ( "oura_tags", "null" ) ]
             ]
+        , test "writes location exposure when the day is known" <|
+            \_ ->
+                Summary.properties data [] (Just { outside = 210, daylightOutside = Just 192, firstDaylightOutside = Just 480 })
+                    |> List.filter (\( k, _ ) -> String.contains "outside" k)
+                    |> showProps
+                    |> Expect.equal [ ( "oura_outside", "210" ), ( "oura_daylight_outside", "192" ), ( "oura_first_daylight_outside", "\"08:00\"" ) ]
         , describe "propertyChanges"
             [ test "is empty when the note is up to date" <|
                 \_ ->

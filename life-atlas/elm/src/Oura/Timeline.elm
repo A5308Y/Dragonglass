@@ -476,13 +476,14 @@ type alias HourRow =
     , maxHr : Maybe Int
     , stageMinutes : List ( Stage, Int )
     , tagTypes : List String
+    , outsideMinutes : Int
     }
 
 
 {-| Everything in the chart as numbers per hour; hours without anything are left out.
 -}
-hourRows : Interval -> List Point -> List StageSegment -> List Placed -> List HourRow
-hourRows window points segments placed =
+hourRows : Interval -> List Point -> List StageSegment -> List Placed -> List Interval -> List HourRow
+hourRows window points segments placed outside =
     let
         hour =
             3600000
@@ -528,11 +529,16 @@ hourRows window points segments placed =
             , maxHr = List.maximum bpm
             , stageMinutes = stageMinutes
             , tagTypes = tagTypes
+            , outsideMinutes =
+                outside
+                    |> List.map (\s -> max 0 (min s.end to - max s.start from))
+                    |> List.sum
+                    |> (\ms -> round (toFloat ms / 60000))
             }
     in
     List.range 0 (count - 1)
         |> List.map row
-        |> List.filter (\r -> r.avgHr /= Nothing || not (List.isEmpty r.stageMinutes) || not (List.isEmpty r.tagTypes))
+        |> List.filter (\r -> r.avgHr /= Nothing || not (List.isEmpty r.stageMinutes) || not (List.isEmpty r.tagTypes) || r.outsideMinutes > 0)
 
 
 unique : List String -> List String

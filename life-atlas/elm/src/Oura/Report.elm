@@ -13,6 +13,9 @@ type alias Meta =
     , nights : Int
     , minNights : Int
     , options : Options
+
+    -- Explanations of non-tag conditions in the report, e.g. location ones.
+    , notes : List String
     }
 
 
@@ -38,6 +41,7 @@ render meta analyses =
             , "> This shows association, not cause. Weekends, illness and travel bunch together with many tags."
             ]
                 ++ optionLines meta.options
+                ++ List.map (\note -> "> " ++ note) meta.notes
                 ++ [ "" ]
     in
     if List.isEmpty analyses then

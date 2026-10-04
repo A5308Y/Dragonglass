@@ -1,3 +1,4 @@
+import type { LocationInput } from "../location";
 import { Elm, type CorePorts, type ElmApp } from "./compiled.js";
 
 // JSON shapes exchanged with elm/src/Core.elm. Days are "YYYY-MM-DD", months "YYYY-MM".
@@ -63,6 +64,7 @@ export interface CoreApi {
       months: Record<string, string>;
       days: { day: string; frontmatter: unknown }[];
       tags: TagJson[];
+      location: LocationInput | null;
     };
     result: { day: string; changes: Record<string, unknown> }[];
   };
@@ -75,6 +77,7 @@ export interface CoreApi {
       baselineTaggedOnly: boolean;
       minNights: number;
       generated: string;
+      location: LocationInput | null;
     };
     result: string;
   };

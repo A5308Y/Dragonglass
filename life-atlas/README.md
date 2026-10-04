@@ -53,6 +53,8 @@ After each import, and whenever you change a tag, the plugin writes a few `oura_
 | `oura_bedtime` | When the main sleep started, as `HH:MM` |
 | `oura_activity`, `oura_steps` | Activity score and steps for the day |
 | `oura_tags` | Tag types of the day |
+| `oura_outside`, `oura_daylight_outside` | Minutes away from home that day, and how many of them were between sunrise and sunset (see Location) |
+| `oura_first_daylight_outside` | When you were first outside in daylight, as `HH:MM` |
 
 Sleep values are for the night *before* the day, as in the Oura app. Activity and tags are for the day itself.
 
@@ -72,6 +74,29 @@ Sleep values are for the night *before* the day, as in the Oura app. Activity an
 - **Tagging:** drag across the chart to tag a span, or click to tag a moment. Click a tag to edit it.
 - **Hover:** shows heart rate, sleep stage and tags at that time.
 - **Table:** what the chart shows, as numbers per hour.
+
+## Location
+
+An iPhone Shortcuts automation logs when you leave and arrive home, and the plugin turns that into time at home vs. outside, and outside in daylight.
+
+1. In Shortcuts, add two personal automations, **Leave** and **Arrive** at your home address, both set to **Run Immediately**. Each one runs **Append to Text File** with:
+   - **Folder:** iCloud Drive › Obsidian › your vault
+   - **File path:** `Oura/location.log`
+   - **Text:** `Current Date` (Date Format **ISO 8601**, with time), a space, then `leave home` or `arrive home`
+   - **Make New Line:** on
+2. In the plugin settings under **Location**, enter your **Home coordinates** (e.g. `52.52, 13.405`). They're only used for sunrise and sunset, so a few kilometres off doesn't matter.
+
+How the log is read:
+- After leaving you're outside until the next arrival, and vice versa.
+- Two departures or two arrivals in a row mean an event was missed (phone off, geofence glitch), so that stretch counts as unknown rather than guessed.
+- A day only gets location values when the whole day is known.
+
+What you get:
+- **Timeline:** a **Place** track (bar: outside, thin line: home, empty: unknown), night shaded between sunset and sunrise, tiles with the day's outside, daylight-outside and first-daylight-outside values, and an **Outside** column in the table.
+- **Daily notes:** `oura_outside`, `oura_daylight_outside`, `oura_first_daylight_outside`.
+- **Tag report:** three extra rows analysed like tags, on days with a complete log: **outside 2h+**, **daylight outside 1h+** and **morning daylight outside** (before 10:00).
+
+Geofence events can come a few minutes late, and "outside" means away from home, which includes offices and trains. So "daylight outside" is time away from home while the sun is up, not measured light.
 
 ## Tag report
 
