@@ -6,7 +6,10 @@ import type { OuraSettings } from "./settings";
 import type { TagStore } from "./tagStore";
 import { ensureFolder, localDay, parentFolder } from "./vault";
 
-/** Has the core build the report from all stored data and tags, writes the note and opens it. */
+/**
+ * Has the core build the report from all stored data and tags, writes the note
+ * and opens it: in the current tab, or in a new one (from the timeline).
+ */
 export async function createTagReport(
   app: App,
   core: Core,
@@ -14,6 +17,7 @@ export async function createTagReport(
   data: OuraData,
   tags: TagStore,
   location: LocationLog,
+  newTab = false,
 ): Promise<void> {
   const months = data.months();
   if (months.length === 0) throw new Error("No Oura data yet. Run Import Oura data first.");
@@ -38,5 +42,5 @@ export async function createTagReport(
     await ensureFolder(app, parentFolder(path));
     file = await app.vault.create(path, markdown);
   }
-  await app.workspace.getLeaf(false).openFile(file);
+  await app.workspace.getLeaf(newTab ? "tab" : false).openFile(file);
 }

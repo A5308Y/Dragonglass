@@ -73,6 +73,7 @@ Sleep values are for the night *before* the day, as in the Oura app. Activity an
 - **Activity:** Oura's movement data, separate from heart rate: one bar per 5 minutes, as tall as the MET (metabolic equivalent) above resting, up to 8 MET. The tooltip adds Oura's class (rest, inactive, low, medium, high); hours without the ring stay empty. The table has an **Avg MET** column.
 - **Scrolling:** the mouse wheel or trackpad moves the chart through time, across days. The header follows the day in the middle of the chart. The day buttons jump back to a day's own window.
 - **Sync:** the button imports new data, like **Oura: Import Oura data**.
+- **Tag report:** the button regenerates the tag report and opens it in a new tab.
 - **Tagging:** drag across the chart to tag a span, or click to tag a moment. Click a tag to edit it.
 - **Hover:** shows heart rate, sleep stage and tags at that time.
 - **Table:** what the chart shows, as numbers per hour.

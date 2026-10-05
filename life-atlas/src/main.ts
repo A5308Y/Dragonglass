@@ -79,14 +79,7 @@ export default class OuraPlugin extends Plugin {
     this.addCommand({
       id: "tag-report",
       name: "Create tag report",
-      callback: async () => {
-        try {
-          await createTagReport(this.app, this.core, this.settings, this.data, this.tags, this.location);
-        } catch (e) {
-          console.error("Oura: tag report failed", e);
-          new Notice(`Could not create the tag report: ${(e as Error).message}`, 10_000);
-        }
-      },
+      callback: () => void this.openTagReport(),
     });
     this.addCommand({
       id: "connect",
@@ -143,6 +136,16 @@ export default class OuraPlugin extends Plugin {
       return;
     }
     this.flow.start();
+  }
+
+  /** Regenerates the tag report and opens it; `newTab` keeps the current view open. */
+  async openTagReport(newTab = false): Promise<void> {
+    try {
+      await createTagReport(this.app, this.core, this.settings, this.data, this.tags, this.location, newTab);
+    } catch (e) {
+      console.error("Oura: tag report failed", e);
+      new Notice(`Could not create the tag report: ${(e as Error).message}`, 10_000);
+    }
   }
 
   isSyncing(): boolean {

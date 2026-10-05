@@ -28,6 +28,7 @@ export type TimelineOut =
   | { pan: string }
   | { today: null }
   | { sync: null }
+  | { report: null }
   | { add: string }
   | { edit: string }
   | { tag: { day: string; time: string } };

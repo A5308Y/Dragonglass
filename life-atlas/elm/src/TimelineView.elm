@@ -128,6 +128,7 @@ type Msg
     | EditTag Tag
     | Wheel Float
     | Sync
+    | Report
 
 
 init : D.Value -> ( Model, Cmd Msg )
@@ -255,6 +256,9 @@ update msg model =
 
         Sync ->
             ( { model | syncing = True }, send "sync" E.null )
+
+        Report ->
+            ( model, send "report" E.null )
 
         Wheel delta ->
             case model.loaded of
@@ -729,6 +733,7 @@ header model loaded =
                     "Sync"
                 )
             ]
+        , button [ onClick Report, attribute "aria-label" "Create the tag report and open it in a new tab" ] [ text "Tag report" ]
         , button [ onClick Today ] [ text "Today" ]
         , button [ class "mod-cta", onClick AddTag ] [ text "Add tag" ]
         ]

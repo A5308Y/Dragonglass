@@ -108,6 +108,7 @@ export class TimelineView extends ItemView {
     else if ("pan" in msg) void this.showDay(msg.pan);
     else if ("today" in msg) void this.showDay(localDay());
     else if ("sync" in msg) void this.plugin.sync().finally(() => this.showSyncing(this.plugin.isSyncing()));
+    else if ("report" in msg) void this.plugin.openTagReport(true);
     else if ("add" in msg) new TagModal(this.app, tags, { day: msg.add }).open();
     else if ("tag" in msg) new TagModal(this.app, tags, msg.tag).open();
     else if ("edit" in msg) {
