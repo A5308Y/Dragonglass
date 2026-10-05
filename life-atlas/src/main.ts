@@ -146,28 +146,34 @@ export default class OuraPlugin extends Plugin {
   }
 
   /**
-   * Once a day, from the reminder time on: if today has no tag yet, a notice in
-   * Obsidian and a system notification, both opening the tag dialog.
+   * Once a day, from the reminder time in the morning on: if yesterday has no
+   * tag, a notice in Obsidian and a system notification, both opening the tag
+   * dialog for yesterday.
    */
   private maybeRemind(): void {
     const s = this.settings;
     const now = new Date();
     const today = localDay(now);
     if (!s.tagReminder || s.lastReminderDay === today) return;
-    const [hours, minutes] = s.tagReminderTime.split(":").map(Number) as [number, number];
+    const [hours, minutes] = s.yesterdayReminderTime.split(":").map(Number) as [number, number];
     if (now.getHours() * 60 + now.getMinutes() < hours * 60 + minutes) return;
-    if (this.tags.all().some((t) => t.day === today)) return;
+    const yesterday = localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+    if (this.tags.all().some((t) => t.day === yesterday)) return;
 
     s.lastReminderDay = today;
     void this.saveSettings();
-    const notice = new Notice("Nothing tagged today yet. Click here to add tags.", 0);
+    const weekday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).toLocaleDateString(undefined, {
+      weekday: "long",
+    });
+    const message = `Nothing tagged for yesterday (${weekday}) yet.`;
+    const notice = new Notice(`${message} Click here to add tags.`, 0);
     const open = () => {
       notice.hide();
-      this.openTagDialog({ day: today });
+      this.openTagDialog({ day: yesterday });
     };
     notice.messageEl.addEventListener("click", open);
     try {
-      const notification = new Notification("Oura: tag your day", { body: "Nothing tagged today yet." });
+      const notification = new Notification("Oura: tag yesterday", { body: message });
       notification.onclick = () => {
         window.focus();
         open();

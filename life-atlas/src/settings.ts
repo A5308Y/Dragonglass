@@ -14,7 +14,8 @@ export interface OuraSettings {
   /** Marks a day as reviewed when nothing happened; no row of its own in the report. */
   checkInTag: string;
   tagReminder: boolean;
-  tagReminderTime: string; // "HH:MM"
+  /** Morning time for the reminder about yesterday, "HH:MM". */
+  yesterdayReminderTime: string;
   lastReminderDay: string | null;
   locationLog: string;
   weatherFolder: string;
@@ -45,7 +46,7 @@ export const DEFAULT_SETTINGS: OuraSettings = {
   tagsFile: "Oura/tags.json",
   checkInTag: "nothing notable",
   tagReminder: true,
-  tagReminderTime: "21:30",
+  yesterdayReminderTime: "09:00",
   lastReminderDay: null,
   locationLog: "Oura/location.log",
   weatherFolder: "Oura/weather",
@@ -223,7 +224,10 @@ export class OuraSettingTab extends PluginSettingTab {
       );
     new Setting(containerEl)
       .setName("Daily tag reminder")
-      .setDesc("If today has no tag by this time: a notice in Obsidian and a system notification. Once a day.")
+      .setDesc(
+        "From this time in the morning: if yesterday has no tag, a notice in Obsidian and a system notification. " +
+          "Once a day; clicking it opens the tag dialog for yesterday.",
+      )
       .addToggle((t) =>
         t.setValue(settings.tagReminder).onChange(async (value) => {
           settings.tagReminder = value;
@@ -232,9 +236,9 @@ export class OuraSettingTab extends PluginSettingTab {
       )
       .addText((text) => {
         text.inputEl.type = "time";
-        text.setValue(settings.tagReminderTime).onChange(async (value) => {
+        text.setValue(settings.yesterdayReminderTime).onChange(async (value) => {
           if (!/^\d{2}:\d{2}$/.test(value)) return;
-          settings.tagReminderTime = value;
+          settings.yesterdayReminderTime = value;
           await this.plugin.saveSettings();
         });
       });

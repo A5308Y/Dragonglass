@@ -39,7 +39,7 @@ Command **Oura: Add tag** (bind it to a hotkey) opens a small dialog:
 
 The dialog also lists that day's tags, with edit and delete buttons. On a day where nothing notable happened, the **Nothing notable** button marks it as reviewed with an all-day check-in tag (`nothing notable`; adjustable in the settings). That tag counts as a tagged day but gets no row in the report.
 
-**Daily reminder:** if today has no tag by 21:30 (adjustable, or off), a notice in Obsidian and a system notification remind you, once a day. Clicking either opens the tag dialog.
+**Daily reminder:** each morning from 09:00 (adjustable, or off), if yesterday has no tag, a notice in Obsidian and a system notification remind you. Clicking either opens the tag dialog for yesterday. If Obsidian isn't open at 09:00, the reminder comes when you open it later that day.
 
 Tags are saved to `Oura/tags.json`. Every change is merged with what is on disk, keeping the newest version of each tag. Deleted tags are kept as tombstones, so editing on two devices through file sync neither loses tags nor brings deleted ones back.
 
