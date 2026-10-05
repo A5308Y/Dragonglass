@@ -50,7 +50,27 @@ render meta analyses =
         String.join "\n" (intro ++ [ "No tags in this range yet. Add some with **Oura: Add tag**.", "" ])
 
     else
-        String.join "\n" (intro ++ overview meta analyses ++ List.concatMap (section meta) analyses)
+        let
+            ranked =
+                byImpact analyses
+        in
+        String.join "\n" (intro ++ overview meta ranked ++ List.concatMap (section meta) ranked)
+
+
+{-| Largest sleep score difference (next night) first, better or worse alike;
+rows without one last, then by tagged days.
+-}
+byImpact : List TagAnalysis -> List TagAnalysis
+byImpact =
+    List.sortBy
+        (\a ->
+            case List.filter (\c -> c.metric.key == "sleepScore") a.nextNight |> List.head |> Maybe.andThen .diff of
+                Just d ->
+                    ( 0, -(abs d), -a.taggedDays )
+
+                Nothing ->
+                    ( 1, 0, -a.taggedDays )
+        )
 
 
 optionLines : Options -> List String
@@ -73,7 +93,7 @@ overview : Meta -> List TagAnalysis -> List String
 overview meta analyses =
     [ "## Overview"
     , ""
-    , "Differences for the next night: average with the tag minus average without it."
+    , "Differences for the next night: average with the tag minus average without it. Sorted by the size of the sleep score difference."
     , ""
     , "| Tag | Days | Sleep score | Total sleep | Clearest difference |"
     , "|---|---:|---:|---:|---|"

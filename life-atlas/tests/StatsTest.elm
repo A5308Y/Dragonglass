@@ -224,6 +224,19 @@ suite =
                     ]
                         |> List.filter (\s -> not (String.contains s md))
                         |> Expect.equal []
+            , test "orders tags by the size of their sleep score difference" <|
+                \_ ->
+                    let
+                        md =
+                            Stats.analyze options range baseNights (tag "nap" "2026-09-08" :: baseTags)
+                                |> Report.render (meta [])
+
+                        position name =
+                            String.indexes ("| [[#" ++ name ++ "]]") md |> List.head |> Maybe.withDefault -1
+                    in
+                    -- alcohol about −19, sauna about −18, nap only about +5.
+                    ( position "alcohol" < position "sauna", position "sauna" < position "nap" )
+                        |> Expect.equal ( True, True )
             , test "fixed rounds like toFixed without negative zero" <|
                 \_ ->
                     [ Report.fixed 1 -0.04, Report.fixed 1 2.25, Report.fixed 2 -1.005, Report.fixed 1 -20 ]
