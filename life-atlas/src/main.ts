@@ -312,8 +312,11 @@ export default class OuraPlugin extends Plugin {
     }
   }
 
+  /** Known settings only, so renamed or removed ones drop out of data.json on the next save. */
   async loadSettings(): Promise<void> {
-    this.settings = { ...DEFAULT_SETTINGS, ...((await this.loadData()) as Partial<OuraSettings> | null) };
+    const saved = ((await this.loadData()) ?? {}) as Record<string, unknown>;
+    const known = Object.fromEntries(Object.entries(saved).filter(([key]) => key in DEFAULT_SETTINGS));
+    this.settings = { ...DEFAULT_SETTINGS, ...(known as Partial<OuraSettings>) };
   }
 
   async saveSettings(): Promise<void> {
