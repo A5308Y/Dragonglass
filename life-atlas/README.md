@@ -58,6 +58,7 @@ After each import, and whenever you change a tag, the plugin writes a few `oura_
 | `oura_outside`, `oura_daylight_outside` | Minutes away from home that day, and how many of them were between sunrise and sunset (see Location) |
 | `oura_first_daylight_outside` | When you were first outside in daylight, as `HH:MM` |
 | `oura_outdoor_light` | Estimated light from time outside, in kilolux-hours (see Weather) |
+| `oura_screen_mac`, `oura_screen_after_21`, `oura_screen_before_bed` | Minutes this Mac's display was on: all day, after 21:00 (until 4:00), and in the hour before bed (see Mac screen time) |
 
 Sleep values are for the night *before* the day, as in the Oura app. Activity and tags are for the day itself.
 
@@ -116,6 +117,17 @@ Light is estimated as about 110 lux per W/m² of radiation: an overcast noon (~1
 - **Tag report:** **outdoor light above median**, which compares days above and below your own median dose.
 
 It is an upper estimate. It assumes open sky, uses the weather at home even when you're elsewhere, and doesn't count indoor or window light.
+
+## Mac screen time
+
+On a Mac, the plugin reads when the display was on from macOS's power log (`pmset -g log`), which needs no special permissions. It runs when Obsidian starts, on each sync, when the tag report is created, and when the timeline opens, but at most once an hour unless forced.
+
+- macOS keeps only about a week, so the plugin copies the display events into `Oura/screen-mac.log`. That log also records which periods it is complete for. A stretch the plugin never saw (Obsidian not running for more than a week) counts as unknown, not as "screen off".
+- **Timeline:** a **Screen** track (bars while the display was on), tiles for the day (total, after 21:00, hour before bed), and a **Screen** column in the table.
+- **Daily notes:** see the table above.
+- **Tag report:** **screen after 22:00 (Mac)** and **screen in the hour before bed (Mac)**, each meaning at least 15 minutes.
+
+It only knows that the display was on, not which apps or whether you were there. A display that switches off by itself after the display-sleep timer counts as on until then; locking or closing the lid ends a session at once. Turn it off under **Mac screen time** in the settings; an existing log is still shown.
 
 ## Tag report
 

@@ -314,3 +314,11 @@
   color: var(--text-normal);
   border-color: var(--text-muted);
 }
+
+/* This Mac's display on, in the Screen track: neutral, lighter than Place. */
+.oura-screen {
+  fill: var(--text-muted);
+  opacity: 0.6;
+}
+
+.oura-key-screen { background: var(--text-muted); opacity: 0.6; }

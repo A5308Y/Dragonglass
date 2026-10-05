@@ -7,6 +7,7 @@ import { DEFAULT_SETTINGS, OuraSettingTab, type OuraSettings } from "./settings"
 import { DailyNotes, daysBetween } from "./dailyNotes";
 import { Core } from "./elm/core";
 import { LocationLog } from "./location";
+import { ScreenLog } from "./screen";
 import { WeatherData } from "./weather";
 import { OuraData } from "./ouraData";
 import { runSync } from "./sync";
@@ -25,6 +26,7 @@ export default class OuraPlugin extends Plugin {
   data!: OuraData;
   dailyNotes!: DailyNotes;
   location!: LocationLog;
+  screen!: ScreenLog;
   weather!: WeatherData;
   private flow: AuthorizationFlow | null = null;
   private syncing = false;
@@ -40,7 +42,16 @@ export default class OuraPlugin extends Plugin {
     this.data = new OuraData(this.app, () => this.settings.dataFolder);
     this.weather = new WeatherData(this.app, this.core, () => this.settings);
     this.location = new LocationLog(this.app, () => this.settings, this.weather);
-    this.dailyNotes = new DailyNotes(this.app, this.core, () => this.settings, this.data, this.tags, this.location);
+    this.screen = new ScreenLog(this.app, this.core, () => this.settings);
+    this.dailyNotes = new DailyNotes(
+      this.app,
+      this.core,
+      () => this.settings,
+      this.data,
+      this.tags,
+      this.location,
+      this.screen,
+    );
     // Tag edits made on another device are written to the notes by that device.
     this.registerEvent(
       this.tags.on("changed", (days, local) => {
@@ -92,7 +103,7 @@ export default class OuraPlugin extends Plugin {
       if (!(file instanceof TFile)) return;
       if (this.tags.isTagFile(file)) void this.loadTags();
       else if (this.data.isDataFile(file) || this.weather.isWeatherFile(file)) this.refreshTimelines();
-      else if (this.location.isLogFile(file)) {
+      else if (this.location.isLogFile(file) || this.screen.isLogFile(file)) {
         // New events concern today, or yesterday right after midnight.
         this.refreshTimelines();
         const now = new Date();
@@ -107,6 +118,7 @@ export default class OuraPlugin extends Plugin {
       this.registerEvent(this.app.vault.on("delete", onFileChange));
       // Once a day: at startup, and checked every half hour for Obsidian left open overnight.
       this.maybeAutoSync();
+      void this.refreshScreen(true);
       this.registerInterval(window.setInterval(() => this.maybeAutoSync(), 30 * 60_000));
       // The tag reminder: checked every minute, shown at most once a day.
       this.maybeRemind();
@@ -186,10 +198,20 @@ export default class OuraPlugin extends Plugin {
   /** Regenerates the tag report and opens it; `newTab` keeps the current view open. */
   async openTagReport(newTab = false): Promise<void> {
     try {
-      await createTagReport(this.app, this.core, this.settings, this.data, this.tags, this.location, newTab);
+      await this.refreshScreen(true);
+      await createTagReport(this.app, this.core, this.settings, this.data, this.tags, this.location, this.screen, newTab);
     } catch (e) {
       console.error("Oura: tag report failed", e);
       new Notice(`Could not create the tag report: ${(e as Error).message}`, 10_000);
+    }
+  }
+
+  /** Copies new display events from macOS's power log; at most hourly unless forced. */
+  async refreshScreen(force = false): Promise<void> {
+    try {
+      await this.screen.refresh(force);
+    } catch (e) {
+      console.error("Oura: could not read the Mac's power log", e);
     }
   }
 
@@ -223,6 +245,7 @@ export default class OuraPlugin extends Plugin {
       const counts = Object.entries(result.counts)
         .map(([name, n]) => `${name}: ${n}`)
         .join(", ");
+      await this.refreshScreen(true);
       // Weather only feeds the light estimate; a failure there doesn't fail the import.
       let weatherProblem = "";
       try {

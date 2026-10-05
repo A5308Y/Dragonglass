@@ -1,4 +1,5 @@
 import type { LocationInput } from "../location";
+import type { ScreenInput } from "../screen";
 import { Elm, type CorePorts, type ElmApp } from "./compiled.js";
 
 // JSON shapes exchanged with elm/src/Core.elm. Days are "YYYY-MM-DD", months "YYYY-MM".
@@ -65,6 +66,7 @@ export interface CoreApi {
       days: { day: string; frontmatter: unknown }[];
       tags: TagJson[];
       location: LocationInput | null;
+      screen: ScreenInput | null;
     };
     result: { day: string; changes: Record<string, unknown> }[];
   };
@@ -79,8 +81,13 @@ export interface CoreApi {
       minNights: number;
       generated: string;
       location: LocationInput | null;
+      screen: ScreenInput | null;
     };
     result: string;
+  };
+  mergeScreenLog: {
+    payload: { existing: string | null; pmset: string; zone: { start: number; offset: number }[]; now: number };
+    result: { text: string; changed: boolean };
   };
   weatherPlan: {
     payload: { today: string; window: DayRange; home: { latitude: number; longitude: number } };

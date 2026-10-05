@@ -3,6 +3,7 @@ module Oura.Summary exposing
     , Metric
     , NightMetrics
     , bedtime
+    , bedtimeMillis
     , emptyDay
     , hasData
     , index
@@ -25,8 +26,10 @@ import Json.Decode as D
 import Json.Encode as E
 import Oura.Day as Day exposing (Day)
 import Oura.Location exposing (Exposure)
+import Oura.Screen as Screen
 import Oura.Store as Store exposing (Collection(..), MonthFile, Record)
 import Oura.Tags as Tags
+import Oura.Zone as Zone
 
 
 type alias DayData =
@@ -184,6 +187,15 @@ nightMetrics data =
     }
 
 
+{-| When the main sleep started, in epoch ms.
+-}
+bedtimeMillis : DayData -> Maybe Int
+bedtimeMillis data =
+    mainSleep data.sleeps
+        |> Maybe.andThen (str "bedtime_start")
+        |> Maybe.andThen Zone.isoToMillis
+
+
 {-| "23:41" from "2026-09-30T23:41:12+02:00": the wall-clock time where you slept.
 -}
 bedtime : DayData -> Maybe String
@@ -210,8 +222,8 @@ bedtime data =
 
 {-| Properties for a day's note. `Nothing` removes the property.
 -}
-properties : DayData -> List String -> Maybe Exposure -> List ( String, Maybe E.Value )
-properties data tagTypes exposure =
+properties : DayData -> List String -> Maybe Exposure -> Maybe Screen.DayStats -> List ( String, Maybe E.Value )
+properties data tagTypes exposure screen =
     let
         night =
             nightMetrics data
@@ -243,6 +255,9 @@ properties data tagTypes exposure =
     , ( "oura_outdoor_light"
       , exposure |> Maybe.andThen .outdoorLight |> Maybe.map (\l -> E.float (toFloat (round (l * 10)) / 10))
       )
+    , ( "oura_screen_mac", screen |> Maybe.andThen .total |> Maybe.map E.int )
+    , ( "oura_screen_after_21", screen |> Maybe.andThen .after21 |> Maybe.map E.int )
+    , ( "oura_screen_before_bed", screen |> Maybe.andThen .beforeBed |> Maybe.map E.int )
     , ( "oura_tags"
       , if List.isEmpty tags then
             Nothing

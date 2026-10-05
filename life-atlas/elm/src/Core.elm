@@ -15,6 +15,7 @@ import Oura.Activity as Activity
 import Oura.Day as Day
 import Oura.Location as Location
 import Oura.Report as Report
+import Oura.Screen as Screen
 import Oura.Stats as Stats
 import Oura.Store as Store
 import Oura.Summary as Summary
@@ -22,6 +23,7 @@ import Oura.Sun as Sun
 import Oura.Sync as Sync
 import Oura.Tags as Tags
 import Oura.Weather as Weather
+import Oura.Zone as Zone
 
 
 port requests : (D.Value -> msg) -> Sub msg
@@ -93,6 +95,9 @@ handler op =
 
         "tagReport" ->
             Just tagReport
+
+        "mergeScreenLog" ->
+            Just mergeScreenLog
 
         "weatherPlan" ->
             Just weatherPlan
@@ -211,8 +216,8 @@ for a note that doesn't exist yet.
 -}
 dailyNoteChanges : D.Decoder (Result String E.Value)
 dailyNoteChanges =
-    D.map4
-        (\files days tags location ->
+    D.map5
+        (\files days tags location screen ->
             files
                 |> Result.map
                     (\parsed ->
@@ -233,11 +238,22 @@ dailyNoteChanges =
                                         exposure =
                                             location |> Maybe.andThen (\l -> Location.exposure l.settings l.events l.weather day)
 
+                                        screenStats =
+                                            screen |> Maybe.map (\s -> Screen.dayStats s (bedtimeAfter byDay day) day)
+
                                         changes =
                                             Summary.propertyChanges (Maybe.withDefault (E.object []) frontmatter)
-                                                (Summary.properties data tagTypes exposure)
+                                                (Summary.properties data tagTypes exposure screenStats)
+
+                                        nothingToWrite =
+                                            not (Summary.hasData data)
+                                                && List.isEmpty tagTypes
+                                                && exposure
+                                                == Nothing
+                                                && Maybe.andThen .total screenStats
+                                                == Nothing
                                     in
-                                    if (not (Summary.hasData data) && List.isEmpty tagTypes && exposure == Nothing) || List.isEmpty changes then
+                                    if nothingToWrite || List.isEmpty changes then
                                         Nothing
 
                                     else
@@ -255,6 +271,14 @@ dailyNoteChanges =
         (D.field "days" (D.list (D.map2 Tuple.pair (D.field "day" Day.decoder) (D.field "frontmatter" (D.nullable D.value)))))
         (D.field "tags" (D.list Tags.decoder))
         (D.field "location" (D.nullable Location.inputDecoder))
+        (D.field "screen" (D.nullable Screen.inputDecoder))
+
+
+{-| The bedtime of the night after a day; Oura files that night under the next day.
+-}
+bedtimeAfter : Dict.Dict Int Summary.DayData -> Day.Day -> Maybe Int
+bedtimeAfter byDay day =
+    Dict.get (Day.toInt (Day.add 1 day)) byDay |> Maybe.andThen Summary.bedtimeMillis
 
 
 
@@ -266,7 +290,7 @@ dailyNoteChanges =
 tagReport : D.Decoder (Result String E.Value)
 tagReport =
     D.map8
-        (\files tags range ( excluded, checkInTag ) baselineTaggedOnly minNights generated location ->
+        (\files tags range ( excluded, checkInTag ) baselineTaggedOnly minNights generated ( location, screen ) ->
             files
                 |> Result.map
                     (\parsed ->
@@ -295,8 +319,14 @@ tagReport =
                                 Activity.conditions (List.concatMap (Store.records Store.DailyActivity) parsed) (Day.days range)
                                     |> known
 
+                            screenConditions =
+                                screen
+                                    |> Maybe.map (\s -> Screen.conditions s (bedtimeAfter (Summary.index parsed)) (Day.days range))
+                                    |> Maybe.withDefault []
+                                    |> known
+
                             conditions =
-                                activityConditions ++ locationConditions
+                                activityConditions ++ locationConditions ++ screenConditions
 
                             explain intro list =
                                 if List.isEmpty list then
@@ -317,6 +347,7 @@ tagReport =
                                 , notes =
                                     explain "The (activity) entries come from Oura's daily activity, on days the ring recorded it:" activityConditions
                                         ++ explain "The (location) entries come from the iPhone's arrive/leave log, counted on days where it is complete:" locationConditions
+                                        ++ explain "The (Mac) entries come from this Mac's display on/off log, on days it is complete for:" screenConditions
                                 }
                             |> E.string
                     )
@@ -328,7 +359,41 @@ tagReport =
         (D.field "baselineTaggedOnly" D.bool)
         (D.field "minNights" D.int)
         (D.field "generated" D.string)
-        (D.field "location" (D.nullable Location.inputDecoder))
+        (D.map2 Tuple.pair (D.field "location" (D.nullable Location.inputDecoder)) (D.field "screen" (D.nullable Screen.inputDecoder)))
+
+
+
+-- SCREEN
+
+
+{-| Fold new pmset output into the vault's screen log. The log counts as
+complete from pmset's first entry until now.
+-}
+mergeScreenLog : D.Decoder (Result String E.Value)
+mergeScreenLog =
+    D.map4
+        (\existing pmset zone now ->
+            let
+                fresh =
+                    { events = Screen.parsePmset zone pmset
+                    , covered =
+                        Screen.pmsetStart zone pmset
+                            |> Maybe.map (\start -> [ { start = start, end = now } ])
+                            |> Maybe.withDefault []
+                    }
+
+                current =
+                    Maybe.map Screen.parseLog existing |> Maybe.withDefault Screen.emptyLog
+
+                text =
+                    Screen.serialize (Screen.merge current fresh)
+            in
+            Ok (E.object [ ( "text", E.string text ), ( "changed", E.bool (Just text /= existing) ) ])
+        )
+        (D.field "existing" (D.nullable D.string))
+        (D.field "pmset" D.string)
+        (D.field "zone" Zone.decoder)
+        (D.field "now" D.int)
 
 
 

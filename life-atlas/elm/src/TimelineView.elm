@@ -22,6 +22,7 @@ import Oura.Day as Day exposing (Day)
 import Oura.Location as Location exposing (Exposure, Place(..))
 import Oura.Numbers as Numbers
 import Oura.Report exposing (fixed)
+import Oura.Screen as Screen
 import Oura.Store as Store exposing (Collection(..))
 import Oura.Summary as Summary exposing (NightMetrics)
 import Oura.Tags as Tags exposing (Tag)
@@ -77,8 +78,17 @@ type alias Loaded =
     -- Oura's 5-minute activity (MET and class), separate from heart rate.
     , activity : List Activity.Slot
 
+    -- This Mac's display-on stretches, and the day's screen minutes.
+    , screen : Maybe ScreenView
+
     -- What was read from the location log, or why there is nothing.
     , locationStatus : String
+    }
+
+
+type alias ScreenView =
+    { sessions : List Interval
+    , stats : Screen.DayStats
     }
 
 
@@ -360,7 +370,7 @@ hostDecoder =
 
 dataDecoder : D.Decoder (Result String Loaded)
 dataDecoder =
-    D.map7 load
+    D.map8 load
         (D.field "day" Day.decoder)
         (D.field "today" Day.decoder)
         (D.field "zone" Zone.decoder)
@@ -368,10 +378,11 @@ dataDecoder =
         (D.field "tags" (D.list Tags.decoder))
         (D.field "location" (D.nullable Location.inputDecoder))
         (D.field "locationPath" D.string)
+        (D.field "screen" (D.nullable Screen.inputDecoder))
 
 
-load : Day -> Day -> Zone -> List ( String, String ) -> List Tag -> Maybe Location.Input -> String -> Result String Loaded
-load day today zone months tags locationInput locationPath =
+load : Day -> Day -> Zone -> List ( String, String ) -> List Tag -> Maybe Location.Input -> String -> Maybe Screen.Input -> Result String Loaded
+load day today zone months tags locationInput locationPath screenInput =
     months
         |> List.foldr
             (\( name, text ) acc ->
@@ -424,6 +435,19 @@ load day today zone months tags locationInput locationPath =
                         |> List.concatMap Activity.slots
                         |> List.filter (\s -> s.start + 300000 > range.start && s.start < range.end)
                 , locationStatus = locationStatus locationPath locationInput
+                , screen =
+                    screenInput
+                        |> Maybe.map
+                            (\input ->
+                                { sessions =
+                                    Screen.sessions input.now input.log.events
+                                        |> List.filter (\s -> s.end > range.start && s.start < range.end)
+                                , stats =
+                                    Screen.dayStats input
+                                        (Summary.index files |> Dict.get (Day.toInt (Day.add 1 day)) |> Maybe.andThen Summary.bedtimeMillis)
+                                        day
+                                }
+                            )
                 }
             )
 
@@ -533,6 +557,8 @@ type alias Layout =
     , hasLocation : Bool
     , hasSky : Bool
     , skyTop : Float
+    , hasScreen : Bool
+    , screenTop : Float
     , hasActivity : Bool
     , activityTop : Float
     , locationTop : Float
@@ -656,18 +682,31 @@ layoutFor model loaded =
             else
                 afterPlace
 
+        hasScreen =
+            loaded.screen /= Nothing
+
+        screenTop =
+            afterSky + 4
+
+        afterScreen =
+            if hasScreen then
+                screenTop + locationRow
+
+            else
+                afterSky
+
         hasActivity =
             not (List.isEmpty loaded.activity)
 
         activityTop =
-            afterSky + 4
+            afterScreen + 4
 
         afterActivity =
             if hasActivity then
                 activityTop + activityRow
 
             else
-                afterSky
+                afterScreen
 
         stagesTop =
             afterActivity + gap
@@ -691,6 +730,8 @@ layoutFor model loaded =
     , hasLocation = loaded.location /= Nothing
     , hasSky = hasSky
     , skyTop = skyTop
+    , hasScreen = hasScreen
+    , screenTop = screenTop
     , hasActivity = hasActivity
     , activityTop = activityTop
     , locationTop = locationTop
@@ -798,46 +839,71 @@ tiles n =
 -}
 dayTiles : Loaded -> Html Msg
 dayTiles loaded =
-    case loaded.location of
-        Nothing ->
-            text ""
+    let
+        tile label value =
+            div [ class "oura-tile" ]
+                [ div [ class "oura-tile-label" ] [ text label ]
+                , div [ class "oura-tile-value" ] [ text (Maybe.withDefault "–" value) ]
+                ]
 
-        Just location ->
-            let
-                tile label value =
-                    div [ class "oura-tile" ]
-                        [ div [ class "oura-tile-label" ] [ text label ]
-                        , div [ class "oura-tile-value" ] [ text (Maybe.withDefault "–" value) ]
-                        ]
+        minutes =
+            Maybe.map (toFloat >> Numbers.duration)
 
-                minutes =
-                    Maybe.map (toFloat >> Numbers.duration)
+        locationTiles =
+            case loaded.location of
+                Just location ->
+                    let
+                        e =
+                            location.exposure
+                    in
+                    tile "Outside" (e |> Maybe.map .outside |> minutes)
+                        :: (if location.daylightKnown then
+                                [ tile "Daylight outside" (e |> Maybe.andThen .daylightOutside |> minutes)
+                                , tile "First daylight outside" (e |> Maybe.andThen .firstDaylightOutside |> Maybe.map (Tags.clockFromMinutes >> Tags.clockToString))
+                                , tile "Outdoor light" (e |> Maybe.andThen .outdoorLight |> Maybe.map (\l -> fixed 1 l ++ " klx·h"))
+                                ]
 
-                e =
-                    location.exposure
-            in
-            div [ class "oura-tiles" ]
-                ([ tile "Outside" (e |> Maybe.map .outside |> minutes) ]
-                    ++ (if location.daylightKnown then
-                            [ tile "Daylight outside" (e |> Maybe.andThen .daylightOutside |> minutes)
-                            , tile "First daylight outside" (e |> Maybe.andThen .firstDaylightOutside |> Maybe.map (Tags.clockFromMinutes >> Tags.clockToString))
-                            , tile "Outdoor light" (e |> Maybe.andThen .outdoorLight |> Maybe.map (\l -> fixed 1 l ++ " klx·h"))
-                            ]
+                            else
+                                []
+                           )
 
-                        else
-                            []
-                       )
-                    ++ [ div [ class "oura-tiles-note" ]
-                            [ text
-                                (if e == Nothing then
-                                    "This day · location log incomplete"
+                Nothing ->
+                    []
 
-                                 else
-                                    "This day"
-                                )
-                            ]
-                       ]
-                )
+        screenTiles =
+            case loaded.screen of
+                Just screen ->
+                    [ tile "Mac screen" (minutes screen.stats.total)
+                    , tile "Screen after 21:00" (minutes screen.stats.after21)
+                    , tile "Screen hour before bed" (minutes screen.stats.beforeBed)
+                    ]
+
+                Nothing ->
+                    []
+
+        incomplete =
+            List.filterMap identity
+                [ if loaded.location /= Nothing && Maybe.andThen .exposure loaded.location == Nothing then
+                    Just "location log incomplete"
+
+                  else
+                    Nothing
+                , if loaded.screen /= Nothing && Maybe.andThen (.stats >> .total) loaded.screen == Nothing then
+                    Just "screen log incomplete"
+
+                  else
+                    Nothing
+                ]
+    in
+    if List.isEmpty locationTiles && List.isEmpty screenTiles then
+        text ""
+
+    else
+        div [ class "oura-tiles" ]
+            (locationTiles
+                ++ screenTiles
+                ++ [ div [ class "oura-tiles-note" ] [ text (String.join " · " ("This day" :: incomplete)) ] ]
+            )
 
 
 allDay : Loaded -> Html Msg
@@ -873,6 +939,7 @@ chart model loaded =
                         (nightMarks layout loaded
                             ++ locationMarks layout loaded
                             ++ skyMarks layout loaded
+                            ++ screenMarks layout loaded
                             ++ activityMarks layout loaded
                             ++ stageMarks layout loaded
                             ++ heartRateMarks layout loaded
@@ -1036,6 +1103,27 @@ skyMarks layout loaded =
                 )
 
 
+{-| When this Mac's display was on, as bars in the Screen track.
+-}
+screenMarks : Layout -> Loaded -> List (Svg Msg)
+screenMarks layout loaded =
+    loaded.screen
+        |> Maybe.map .sessions
+        |> Maybe.withDefault []
+        |> List.map
+            (\s ->
+                Svg.rect
+                    [ SA.x (String.fromFloat (layout.x s.start))
+                    , SA.y (String.fromFloat layout.screenTop)
+                    , SA.width (String.fromFloat (max 1 (layout.x s.end - layout.x s.start)))
+                    , SA.height (String.fromFloat locationRow)
+                    , SA.rx "2"
+                    , SA.class "oura-screen"
+                    ]
+                    []
+            )
+
+
 {-| One bar per 5 minutes, as tall as the MET above resting (1 MET). Hours the
 ring wasn't worn stay empty.
 -}
@@ -1163,6 +1251,12 @@ trackLabels layout =
                         else
                             []
                        )
+
+            else
+                []
+           )
+        ++ (if layout.hasScreen then
+                [ label (layout.screenTop + 10) "Screen" ]
 
             else
                 []
@@ -1584,6 +1678,13 @@ tooltip model layout loaded =
                                         |> Maybe.map List.singleton
                                         |> Maybe.withDefault []
                                    )
+                                ++ (loaded.screen
+                                        |> Maybe.map .sessions
+                                        |> Maybe.withDefault []
+                                        |> List.filter (\s -> s.start <= time && time < s.end)
+                                        |> List.take 1
+                                        |> List.map (\_ -> row "oura-key-screen" "On" "Mac screen")
+                                   )
                                 ++ (Activity.slotAt loaded.activity time
                                         |> Maybe.map
                                             (\slot ->
@@ -1668,11 +1769,24 @@ table layout loaded =
 
             else
                 []
+
+        screenSessions =
+            loaded.screen |> Maybe.map .sessions
+
+        onlyWithScreen list =
+            if screenSessions == Nothing then
+                []
+
+            else
+                list
+
+        hourScreen start =
+            Screen.minutesIn (Maybe.withDefault [] screenSessions) { start = start, end = start + 3600000 }
     in
     div [ class "oura-table" ]
         [ Html.h6 [] [ text "Per hour" ]
         , Html.table []
-            [ Html.thead [] [ Html.tr [] (List.map (\h -> Html.th [] [ text h ]) ([ "Hour", "Avg HR", "Min HR", "Max HR", "Avg MET", "Sleep", "Tags" ] ++ onlyWithLocation [ "Outside" ])) ]
+            [ Html.thead [] [ Html.tr [] (List.map (\h -> Html.th [] [ text h ]) ([ "Hour", "Avg HR", "Min HR", "Max HR", "Avg MET", "Sleep", "Tags" ] ++ onlyWithLocation [ "Outside" ] ++ onlyWithScreen [ "Screen" ])) ]
             , Html.tbody []
                 (List.map
                     (\r ->
@@ -1694,6 +1808,15 @@ table layout loaded =
                                             ""
                                         )
                                     ]
+                                ++ onlyWithScreen
+                                    [ cell
+                                        (if hourScreen r.start > 0 then
+                                            String.fromInt (hourScreen r.start) ++ "m"
+
+                                         else
+                                            ""
+                                        )
+                                    ]
                             )
                     )
                     (Timeline.hourRows hours loaded.points loaded.segments layout.placed outside
@@ -1708,6 +1831,8 @@ table layout loaded =
                                     > 0
                                     || hourMet r.start
                                     /= Nothing
+                                    || hourScreen r.start
+                                    > 0
                             )
                     )
                 )

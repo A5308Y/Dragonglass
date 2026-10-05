@@ -5,6 +5,7 @@ module Oura.Zone exposing
     , fromLocal
     , isoToMillis
     , monthName
+    , parseTimestamp
     , toLocal
     , utc
     , weekdayName
@@ -240,3 +241,116 @@ monthName m =
 
         _ ->
             "Dec"
+
+
+{-| "2026-10-04T08:12:31+02:00", "2026-10-04 08:12 +0200", "2026-10-04T08:12Z",
+"2026-10-04 08:12:31" (local) → epoch ms.
+-}
+parseTimestamp : Zone -> String -> Maybe Int
+parseTimestamp zone raw =
+    let
+        s =
+            String.toUpper (String.trim raw)
+
+        date =
+            Day.fromString (String.left 10 s)
+
+        separatorOk =
+            String.slice 10 11 s == "T" || String.slice 10 11 s == " "
+
+        rest =
+            String.dropLeft 11 s
+
+        -- The clock runs up to the first offset sign, "Z" or space.
+        clockEnd =
+            String.toList rest
+                |> List.indexedMap Tuple.pair
+                |> List.filter (\( i, c ) -> i >= 5 && List.member c [ '+', '-', 'Z', ' ' ])
+                |> List.head
+                |> Maybe.map Tuple.first
+                |> Maybe.withDefault (String.length rest)
+
+        clockMinutes =
+            case String.split ":" (String.left clockEnd rest) of
+                h :: m :: secondsAndFraction ->
+                    let
+                        seconds =
+                            case secondsAndFraction of
+                                [ sec ] ->
+                                    String.toFloat sec
+
+                                [] ->
+                                    Just 0
+
+                                _ ->
+                                    Nothing
+                    in
+                    Maybe.map3 (\hh mm ss -> ( hh * 60 + mm, round (ss * 1000) ))
+                        (String.toInt h |> Maybe.andThen (bounded 0 23))
+                        (String.toInt m |> Maybe.andThen (bounded 0 59))
+                        seconds
+
+                _ ->
+                    Nothing
+
+        zonePart =
+            String.trim (String.dropLeft clockEnd rest)
+
+        offset =
+            if zonePart == "" then
+                Just Nothing
+
+            else if zonePart == "Z" then
+                Just (Just 0)
+
+            else
+                let
+                    sign =
+                        if String.startsWith "-" zonePart then
+                            -1
+
+                        else
+                            1
+
+                    digits =
+                        String.dropLeft 1 zonePart |> String.replace ":" ""
+                in
+                if not (String.startsWith "+" zonePart || String.startsWith "-" zonePart) then
+                    Nothing
+
+                else
+                    case String.length digits of
+                        2 ->
+                            String.toInt digits |> Maybe.map (\h -> Just (sign * h * 60))
+
+                        4 ->
+                            Maybe.map2 (\h m -> Just (sign * (h * 60 + m))) (String.toInt (String.left 2 digits)) (String.toInt (String.right 2 digits))
+
+                        _ ->
+                            Nothing
+    in
+    if not separatorOk then
+        Nothing
+
+    else
+        Maybe.map3
+            (\d ( minutes, millis ) off ->
+                case off of
+                    Just o ->
+                        Day.toInt d * 86400000 + (minutes - o) * 60000 + millis
+
+                    Nothing ->
+                        fromLocal zone d minutes + millis
+            )
+            date
+            clockMinutes
+            offset
+
+
+bounded : Int -> Int -> Int -> Maybe Int
+bounded lo hi n =
+    if n >= lo && n <= hi then
+        Just n
+
+    else
+        Nothing

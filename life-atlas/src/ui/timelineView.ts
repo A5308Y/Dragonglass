@@ -87,7 +87,9 @@ export class TimelineView extends ItemView {
     if (token !== this.loadToken) return;
     const first = localDay(from);
     const last = localDay(new Date(y, m - 1, d + 1));
+    await this.plugin.refreshScreen();
     const location = await this.plugin.location.input(from.getTime(), to.getTime());
+    const screen = await this.plugin.screen.input(from.getTime(), to.getTime());
     if (token !== this.loadToken) return;
     elm.ports.timelineIn.send({
       data: {
@@ -98,6 +100,7 @@ export class TimelineView extends ItemView {
         tags: this.plugin.tags.all().filter((t) => t.day >= first && t.day <= last),
         location,
         locationPath: this.plugin.settings.locationLog,
+        screen,
       },
     });
   }

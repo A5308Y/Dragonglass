@@ -18,6 +18,8 @@ export interface OuraSettings {
   yesterdayReminderTime: string;
   lastReminderDay: string | null;
   locationLog: string;
+  trackScreen: boolean;
+  screenLog: string;
   weatherFolder: string;
   /** Home coordinates, for sunrise and sunset; null when not set. */
   homeLatitude: number | null;
@@ -49,6 +51,8 @@ export const DEFAULT_SETTINGS: OuraSettings = {
   yesterdayReminderTime: "09:00",
   lastReminderDay: null,
   locationLog: "Oura/location.log",
+  trackScreen: true,
+  screenLog: "Oura/screen-mac.log",
   weatherFolder: "Oura/weather",
   homeLatitude: null,
   homeLongitude: null,
@@ -275,6 +279,26 @@ export class OuraSettingTab extends PluginSettingTab {
             await this.plugin.saveSettings();
           }),
       );
+
+    new Setting(containerEl).setName("Mac screen time").setHeading();
+    new Setting(containerEl)
+      .setName("Track this Mac's screen time")
+      .setDesc(
+        "Reads when the display was on from macOS's power log (pmset), at most hourly, " +
+          "and keeps it in the screen log below. macOS only keeps about a week, so the history starts now.",
+      )
+      .addToggle((t) =>
+        t.setValue(settings.trackScreen).onChange(async (value) => {
+          settings.trackScreen = value;
+          await this.plugin.saveSettings();
+        }),
+      );
+    new Setting(containerEl).setName("Screen log").addText((text) =>
+      text.setValue(settings.screenLog).onChange(async (value) => {
+        settings.screenLog = value.trim() || DEFAULT_SETTINGS.screenLog;
+        await this.plugin.saveSettings();
+      }),
+    );
 
     new Setting(containerEl).setName("Tag report").setHeading();
     new Setting(containerEl)

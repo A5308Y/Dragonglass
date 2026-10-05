@@ -4,8 +4,8 @@
 // so the files have exactly the format the plugin writes.
 //
 // A few effects are planted so the tag report has something to find: alcohol
-// costs sleep score, HRV and sleep time; late coffee lengthens latency;
-// morning daylight outside helps.
+// costs sleep score, HRV and sleep time; late coffee and late screen time
+// lengthen latency; morning daylight outside helps.
 //
 // Rebuilds Oura/ and Daily/ on every run; the plugin files in .obsidian are kept.
 // Usage: npm run test-vault
@@ -78,6 +78,7 @@ const life = Object.fromEntries(
         lateCoffee: chance(0.25),
         tennis: chance(0.3),
         morningWalk: chance(weekend ? 0.6 : 0.35),
+        lateScreen: chance(0.35),
         sunny: chance(0.45),
       },
     ];
@@ -123,6 +124,27 @@ for (const day of days.slice(0, -1)) {
 events.sort((a, b) => a.time - b.time);
 const locationLog = events.map((e) => `${e.kind} home ${localIso(e.time)}`).join("\n") + "\n";
 
+// ---- Mac screen: pmset-style display events, so they go through the plugin's own parser.
+const pmsetTime = (d) => {
+  const offset = -d.getTimezoneOffset();
+  const sign = offset >= 0 ? "+" : "-";
+  return `${dayString(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())} ${sign}${pad(Math.floor(Math.abs(offset) / 60))}${pad(Math.abs(offset) % 60)}`;
+};
+const pmsetLines = [`${pmsetTime(at(days[0], 0))} Assertions          \tlog starts`];
+const screenOn = (day, from, to) => {
+  pmsetLines.push(`${pmsetTime(at(day, from))} Notification        \tDisplay is turned on`);
+  pmsetLines.push(`${pmsetTime(at(day, to))} Notification        \tDisplay is turned off`);
+};
+for (const day of days.slice(0, -1)) {
+  const l = life[day];
+  if (!l.weekend) {
+    screenOn(day, between(9, 9.5), between(12, 12.8));
+    screenOn(day, between(13.3, 14), between(17, 17.6));
+  } else if (chance(0.5)) screenOn(day, between(10, 14), between(15, 16));
+  if (l.lateScreen) screenOn(day, between(21, 21.8), between(23, 23.9));
+  else if (chance(0.5)) screenOn(day, between(19.5, 20), between(20.3, 21));
+}
+
 // ---- Weather: hourly radiation, sunny or overcast days.
 const weatherHours = { time: [], shortwave_radiation: [], cloud_cover: [] };
 for (const day of [addDays(days[0], -1), ...days]) {
@@ -142,9 +164,11 @@ const records = { sleep: [], daily_sleep: [], daily_readiness: [], daily_activit
 for (const day of days) {
   const before = life[addDays(day, -1)] ?? { alcohol: false, lateCoffee: false, tennis: false, morningWalk: false };
   // The night ending on `day`, after the activities of the day before.
-  const latency = Math.round(between(5, 15) + (before.lateCoffee ? 18 : 0));
+  const latency = Math.round(between(5, 15) + (before.lateCoffee ? 18 : 0) + (before.lateScreen ? 12 : 0));
   const total = Math.round(between(400, 460) - (before.alcohol ? 35 : 0) - (before.lateCoffee ? 15 : 0) + (before.morningWalk ? 10 : 0));
-  const score = Math.round(between(74, 84) - (before.alcohol ? 9 : 0) + (before.morningWalk ? 4 : 0) + (before.tennis ? 2 : 0));
+  const score = Math.round(
+    between(74, 84) - (before.alcohol ? 9 : 0) - (before.lateScreen ? 3 : 0) + (before.morningWalk ? 4 : 0) + (before.tennis ? 2 : 0),
+  );
   const hrv = Math.round(between(38, 50) - (before.alcohol ? 9 : 0));
   const lowest = Math.round(between(50, 55) + (before.alcohol ? 4 : 0));
   const bedtime = at(addDays(day, -1), between(22.5, 23.6));
@@ -245,6 +269,13 @@ for (const month of weatherMonths) {
 }
 write("Oura/tags.json", tagsText);
 write("Oura/location.log", locationLog);
+const screenLog = await call("mergeScreenLog", {
+  existing: null,
+  pmset: pmsetLines.join("\n"),
+  zone: [{ start: Date.parse(`${days[0]}T00:00:00Z`) - 86_400_000, offset: -new Date().getTimezoneOffset() }],
+  now: Date.now(),
+});
+write("Oura/screen-mac.log", screenLog.text);
 for (const day of days) write(`Daily/${day}.md`, `# ${day}\n`);
 
 write(".obsidian/community-plugins.json", JSON.stringify(["oura"], null, 2));
@@ -259,6 +290,8 @@ write(
       // No network from the test vault: no Oura account, no daily sync.
       autoSync: false,
       tagReminder: false,
+      // Shows the made-up screen log without mixing in this Mac's real one.
+      trackScreen: false,
     },
     null,
     2,
