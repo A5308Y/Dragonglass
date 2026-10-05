@@ -283,3 +283,9 @@
 }
 
 .oura-key-activity { background: var(--text-normal); opacity: 0.55; }
+
+/* Where the ring recorded no heart rate: a thin neutral bridge, not data. */
+.oura-hr-gap {
+  stroke: var(--text-faint);
+  stroke-width: 1;
+}

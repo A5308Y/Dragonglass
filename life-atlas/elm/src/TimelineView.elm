@@ -836,19 +836,19 @@ chart model loaded =
             , attribute "role" "img"
             , attribute "aria-label" ("Sleep stages, heart rate and tags for " ++ Day.toString loaded.day)
             ]
-            (plotClip layout
-                :: grid layout loaded
+            (grid layout loaded
                 ++ trackLabels layout
-                ++ [ Svg.g [ SA.clipPath "url(#oura-plot-clip)" ]
+                ++ heartRateAxis layout loaded
+                ++ [ plotArea layout
                         (nightMarks layout loaded
                             ++ locationMarks layout loaded
                             ++ skyMarks layout loaded
                             ++ activityMarks layout loaded
                             ++ stageMarks layout loaded
                             ++ heartRateMarks layout loaded
+                            ++ pointerMarks model layout
                         )
                    ]
-                ++ pointerMarks model layout
             )
          , overlay layout
          ]
@@ -890,21 +890,26 @@ wheelDecoder =
         (D.field "deltaMode" D.int)
 
 
-{-| Marks are clipped to the plot area so panned data doesn't spill into the labels.
+{-| The plotted marks, in an inner SVG covering exactly the plot area. An inner
+SVG clips to its own box, so panned data never spills into the labels; its
+viewBox keeps the outer coordinates. (A clipPath referenced by id doesn't clip
+inside Obsidian.)
 -}
-plotClip : Layout -> Svg Msg
-plotClip layout =
-    Svg.defs []
-        [ Svg.clipPath [ SA.id "oura-plot-clip" ]
-            [ Svg.rect
-                [ SA.x (String.fromFloat layout.plotLeft)
-                , SA.y "0"
-                , SA.width (String.fromFloat layout.plotWidth)
-                , SA.height (String.fromFloat layout.axisTop)
-                ]
-                []
-            ]
+plotArea : Layout -> List (Svg Msg) -> Svg Msg
+plotArea layout marks =
+    Svg.svg
+        [ SA.x (String.fromFloat layout.plotLeft)
+        , SA.y "0"
+        , SA.width (String.fromFloat layout.plotWidth)
+        , SA.height (String.fromFloat layout.axisTop)
+        , SA.viewBox
+            (String.join " "
+                (List.map String.fromFloat [ layout.plotLeft, 0, layout.plotWidth, layout.axisTop ])
+            )
+        , SA.overflow "hidden"
+        , attribute "style" "overflow: hidden"
         ]
+        marks
 
 
 inView : Interval -> Placed -> Bool
@@ -1163,32 +1168,54 @@ stageMarks layout loaded =
                 )
 
 
-heartRateMarks : Layout -> Loaded -> List (Svg Msg)
-heartRateMarks layout loaded =
+heartRateScale : Layout -> Loaded -> { y : Float -> Float, ticks : List Int }
+heartRateScale layout loaded =
     let
         scale =
             Timeline.bpmScale loaded.points
+    in
+    { y = \bpm -> layout.hrTop + hrHeight - (bpm - toFloat scale.min) / toFloat (scale.max - scale.min) * hrHeight
+    , ticks = scale.ticks
+    }
 
-        y bpm =
-            layout.hrTop + hrHeight - (bpm - toFloat scale.min) / toFloat (scale.max - scale.min) * hrHeight
 
-        axis =
-            List.concatMap
-                (\tick ->
-                    [ Svg.line
-                        [ SA.x1 (String.fromFloat layout.plotLeft)
-                        , SA.x2 (String.fromFloat (layout.plotLeft + layout.plotWidth))
-                        , SA.y1 (String.fromFloat (y (toFloat tick)))
-                        , SA.y2 (String.fromFloat (y (toFloat tick)))
-                        , SA.class "oura-grid"
-                        ]
-                        []
-                    , Svg.text_
-                        [ SA.x (String.fromFloat (layout.plotLeft - 6)), SA.y (String.fromFloat (y (toFloat tick) + 4)), SA.class "oura-axis-label", SA.textAnchor "end" ]
-                        [ Svg.text (String.fromInt tick) ]
-                    ]
-                )
-                scale.ticks
+{-| Grid lines and tick labels; the labels sit left of the plot area.
+-}
+heartRateAxis : Layout -> Loaded -> List (Svg Msg)
+heartRateAxis layout loaded =
+    let
+        { y, ticks } =
+            heartRateScale layout loaded
+    in
+    List.concatMap
+        (\tick ->
+            [ Svg.line
+                [ SA.x1 (String.fromFloat layout.plotLeft)
+                , SA.x2 (String.fromFloat (layout.plotLeft + layout.plotWidth))
+                , SA.y1 (String.fromFloat (y (toFloat tick)))
+                , SA.y2 (String.fromFloat (y (toFloat tick)))
+                , SA.class "oura-grid"
+                ]
+                []
+            , Svg.text_
+                [ SA.x (String.fromFloat (layout.plotLeft - 6)), SA.y (String.fromFloat (y (toFloat tick) + 4)), SA.class "oura-axis-label", SA.textAnchor "end" ]
+                [ Svg.text (String.fromInt tick) ]
+            ]
+        )
+        ticks
+
+
+{-| The smoothed line, and a faint straight line across each gap where the ring
+recorded nothing, so a gap reads as "no reading" rather than a broken chart.
+-}
+heartRateMarks : Layout -> Loaded -> List (Svg Msg)
+heartRateMarks layout loaded =
+    let
+        { y } =
+            heartRateScale layout loaded
+
+        runs =
+            Timeline.smooth 15 loaded.points
 
         line run =
             case run of
@@ -1201,16 +1228,30 @@ heartRateMarks layout loaded =
                         , SA.class "oura-hr-line"
                         ]
                         []
-    in
-    axis
-        ++ (if List.isEmpty loaded.points then
-                [ Svg.text_ [ SA.x (String.fromFloat (layout.plotLeft + 4)), SA.y (String.fromFloat (layout.hrTop + hrHeight / 2)), SA.class "oura-empty" ]
-                    [ Svg.text "No heart-rate data" ]
-                ]
 
-            else
-                List.map line (Timeline.smooth 15 loaded.points)
-           )
+        bridge before after =
+            Maybe.map2
+                (\a b ->
+                    Svg.line
+                        [ SA.x1 (String.fromFloat (layout.x a.time))
+                        , SA.y1 (String.fromFloat (y a.bpm))
+                        , SA.x2 (String.fromFloat (layout.x b.time))
+                        , SA.y2 (String.fromFloat (y b.bpm))
+                        , SA.class "oura-hr-gap"
+                        ]
+                        []
+                )
+                (List.head (List.reverse before))
+                (List.head after)
+    in
+    if List.isEmpty loaded.points then
+        [ Svg.text_ [ SA.x (String.fromFloat (layout.plotLeft + 4)), SA.y (String.fromFloat (layout.hrTop + hrHeight / 2)), SA.class "oura-empty" ]
+            [ Svg.text "No heart-rate data" ]
+        ]
+
+    else
+        List.filterMap identity (List.map2 bridge runs (List.drop 1 runs))
+            ++ List.map line runs
 
 
 {-| A smooth path through the points: Catmull-Rom segments as cubic Béziers.
