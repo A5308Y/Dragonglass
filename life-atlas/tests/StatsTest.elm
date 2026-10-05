@@ -77,7 +77,7 @@ baseTags =
 
 options : Stats.Options
 options =
-    { excluded = [], baselineTaggedOnly = False }
+    { excluded = [], baselineTaggedOnly = False, checkInTag = "nothing notable" }
 
 
 sleepScore : TagAnalysis -> { withMean : Maybe Float, withN : Int, withoutMean : Maybe Float, withoutN : Int, diff : Maybe Float }
@@ -191,6 +191,14 @@ suite =
                     [ { name = "outside", days = Dict.fromList [ ( Day.toInt (day "2026-09-03"), True ), ( Day.toInt (day "2026-09-04"), False ), ( Day.toInt (day "2026-09-05"), False ) ] } ]
                     |> List.map (\a -> ( a.tagType, sleepScore a ))
                     |> Expect.equal [ ( "outside", { withMean = Just 60, withN = 1, withoutMean = Just 80, withoutN = 2, diff = Just -20 } ) ]
+        , test "the check-in tag counts as a tagged day but gets no row" <|
+            \_ ->
+                Stats.analyze { options | baselineTaggedOnly = True }
+                    range
+                    baseNights
+                    (tag "nothing notable" "2026-09-01" :: tag "nothing notable" "2026-09-02" :: baseTags)
+                    |> (\analyses -> ( List.map .tagType analyses, (sleepScore (find "alcohol" analyses)).withoutN ))
+                    |> Expect.equal ( [ "alcohol", "sauna" ], 2 )
         , describe "report"
             [ test "explains an empty report" <|
                 \_ ->
@@ -230,6 +238,6 @@ meta excluded =
     , range = range
     , nights = 10
     , minNights = 8
-    , options = { excluded = excluded, baselineTaggedOnly = False }
+    , options = { excluded = excluded, baselineTaggedOnly = False, checkInTag = "nothing notable" }
     , notes = []
     }

@@ -60,7 +60,7 @@ optionLines options =
         [ "> Days tagged " ++ String.join ", " options.excluded ++ " are left out of the other tags' comparisons." ]
     )
         ++ (if options.baselineTaggedOnly then
-                [ "> Only days with at least one tag count as days without a tag." ]
+                [ "> Only days with at least one tag (including **" ++ options.checkInTag ++ "**) count as days without a tag." ]
 
             else
                 []

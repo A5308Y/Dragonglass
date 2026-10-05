@@ -74,6 +74,7 @@ export interface CoreApi {
       tags: TagJson[];
       range: DayRange;
       excluded: string[];
+      checkInTag: string;
       baselineTaggedOnly: boolean;
       minNights: number;
       generated: string;

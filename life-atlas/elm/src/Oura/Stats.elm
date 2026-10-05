@@ -55,6 +55,10 @@ type alias Options =
 
     -- Compare only with days that have at least one tag, since untagged days may just be unrecorded.
     , baselineTaggedOnly : Bool
+
+    -- The tag that only marks a day as reviewed ("nothing notable"): it makes the
+    -- day count as tagged, but gets no row of its own.
+    , checkInTag : String
     }
 
 
@@ -76,7 +80,10 @@ analyze options range nights tags =
             Set.fromList options.excluded
 
         allTypes =
-            Dict.values typesByDay |> List.foldl Set.union Set.empty |> Set.toList
+            Dict.values typesByDay
+                |> List.foldl Set.union Set.empty
+                |> Set.remove options.checkInTag
+                |> Set.toList
 
         days =
             Day.days range

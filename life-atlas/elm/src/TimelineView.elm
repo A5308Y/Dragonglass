@@ -64,6 +64,9 @@ type alias Loaded =
     , segments : List StageSegment
     , placed : List Placed
     , allDay : List Tag
+
+    -- Days up to today, around the shown one, without any tag yet.
+    , untagged : List Day
     , night : NightMetrics
     , location : Maybe LocationView
 
@@ -126,6 +129,7 @@ type Msg
     | Today
     | AddTag
     | EditTag Tag
+    | AddTagFor Day
     | Wheel Float
     | Sync
     | Report
@@ -276,6 +280,9 @@ update msg model =
                 Nothing ->
                     ( model, Cmd.none )
 
+        AddTagFor day ->
+            ( model, send "add" (Day.encode day) )
+
         EditTag tag ->
             ( model, send "edit" (E.string tag.id) )
 
@@ -349,8 +356,9 @@ hostDecoder =
 
 dataDecoder : D.Decoder (Result String Loaded)
 dataDecoder =
-    D.map6 load
+    D.map7 load
         (D.field "day" Day.decoder)
+        (D.field "today" Day.decoder)
         (D.field "zone" Zone.decoder)
         (D.field "months" (D.keyValuePairs D.string))
         (D.field "tags" (D.list Tags.decoder))
@@ -358,8 +366,8 @@ dataDecoder =
         (D.field "locationPath" D.string)
 
 
-load : Day -> Zone -> List ( String, String ) -> List Tag -> Maybe Location.Input -> String -> Result String Loaded
-load day zone months tags locationInput locationPath =
+load : Day -> Day -> Zone -> List ( String, String ) -> List Tag -> Maybe Location.Input -> String -> Result String Loaded
+load day today zone months tags locationInput locationPath =
     months
         |> List.foldr
             (\( name, text ) acc ->
@@ -399,6 +407,11 @@ load day zone months tags locationInput locationPath =
                 , segments = segments
                 , placed = placed
                 , allDay = Tags.onDay day tags |> List.filter (\t -> t.span.start == Nothing)
+                , untagged =
+                    -- The host sends the tags of these days, so "no tags" is known for them.
+                    List.range -2 1
+                        |> List.map (\offset -> Day.add offset day)
+                        |> List.filter (\d -> Day.toInt d <= Day.toInt today && List.isEmpty (Tags.onDay d tags))
                 , night =
                     Summary.index files
                         |> Dict.get (Day.toInt day)
@@ -858,6 +871,7 @@ chart model loaded =
          , overlay layout
          ]
             ++ List.map (tagMark layout) (List.filter (inView layout.visible) loaded.placed)
+            ++ List.filterMap (untaggedMark layout loaded) loaded.untagged
             ++ [ tooltip model layout loaded ]
         )
 
@@ -915,6 +929,41 @@ plotArea layout marks =
         , attribute "style" "overflow: hidden"
         ]
         marks
+
+
+{-| A quiet "no tags" button in the Tags track of a day without any tag, at
+noon or wherever the day's waking hours (8:00–22:00) are in view.
+-}
+untaggedMark : Layout -> Loaded -> Day -> Maybe (Html Msg)
+untaggedMark layout loaded day =
+    let
+        from =
+            max (Zone.fromLocal loaded.zone day (8 * 60)) layout.visible.start
+
+        to =
+            min (Zone.fromLocal loaded.zone day (22 * 60)) layout.visible.end
+
+        noon =
+            clamp from to (Zone.fromLocal loaded.zone day (12 * 60))
+
+        label =
+            "No tags on " ++ Zone.weekdayName day ++ " · add"
+    in
+    if to - from < 2 * 3600000 then
+        Nothing
+
+    else
+        Just
+            (button
+                [ class "oura-untagged"
+                , style "left" (pixels (layout.x noon))
+                , style "top" "3px"
+                , style "height" (pixels (laneHeight - 6))
+                , attribute "aria-label" ("Add tags for " ++ longDate day)
+                , onClick (AddTagFor day)
+                ]
+                [ text label ]
+            )
 
 
 inView : Interval -> Placed -> Bool

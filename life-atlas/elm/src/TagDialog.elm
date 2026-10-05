@@ -40,6 +40,9 @@ type alias Model =
     , editing : Maybe String
     , now : Clock
     , tags : List Tag
+
+    -- The tag that marks a day as reviewed when nothing happened.
+    , checkInTag : String
     , problem : Maybe String
     , saving : Bool
     }
@@ -52,6 +55,7 @@ type Msg
     | SetNote String
     | Submit
     | Clear
+    | CheckIn
     | Edit Tag
     | Delete String
     | FromHost D.Value
@@ -59,17 +63,18 @@ type Msg
 
 
 type alias Flags =
-    { day : Day, time : String, now : Clock, tags : List Tag, edit : Maybe Tag }
+    { day : Day, time : String, now : Clock, tags : List Tag, edit : Maybe Tag, checkInTag : String }
 
 
 flagsDecoder : D.Decoder Flags
 flagsDecoder =
-    D.map5 Flags
+    D.map6 Flags
         (D.field "day" Day.decoder)
         (D.field "time" D.string)
         (D.field "now" D.string |> D.map (Tags.clockFromString >> Maybe.withDefault (Tags.clockFromMinutes 0)))
         (D.field "tags" (D.list Tags.decoder))
         (D.field "edit" (D.nullable Tags.decoder))
+        (D.field "checkInTag" D.string)
 
 
 init : D.Value -> ( Model, Cmd Msg )
@@ -87,6 +92,7 @@ init value =
                     , tags = flags.tags
                     , problem = Nothing
                     , saving = False
+                    , checkInTag = Tags.normalizeType flags.checkInTag
                     }
             in
             case flags.edit of
@@ -107,6 +113,7 @@ init value =
               , tags = []
               , problem = Just (D.errorToString err)
               , saving = False
+              , checkInTag = "nothing notable"
               }
             , Cmd.none
             )
@@ -139,6 +146,23 @@ update msg model =
 
                 Err problem ->
                     ( { model | problem = Just problem }, Cmd.none )
+
+        CheckIn ->
+            ( { model | saving = True, problem = Nothing }
+            , tagDialogOut
+                (E.object
+                    [ ( "save"
+                      , encodeDraft
+                            { id = Nothing
+                            , tagType = model.checkInTag
+                            , day = model.day
+                            , span = { start = Nothing, end = Nothing }
+                            , note = ""
+                            }
+                      )
+                    ]
+                )
+            )
 
         Clear ->
             ( reset model, focusType )
@@ -273,7 +297,17 @@ view model =
             , div [ class "setting-item" ]
                 [ div [ class "setting-item-info" ] []
                 , div [ class "setting-item-control" ]
-                    [ button [ type_ "button", onClick Clear ] [ text "Clear" ]
+                    [ if List.any (\t -> t.tagType == model.checkInTag) (Tags.onDay model.day model.tags) then
+                        text ""
+
+                      else
+                        button
+                            [ type_ "button"
+                            , onClick CheckIn
+                            , attribute "aria-label" ("Mark " ++ Day.toString model.day ++ " as reviewed: " ++ model.checkInTag)
+                            ]
+                            [ text (capitalize model.checkInTag) ]
+                    , button [ type_ "button", onClick Clear ] [ text "Clear" ]
                     , button [ type_ "submit", class "mod-cta", Html.Attributes.disabled model.saving ]
                         [ text
                             (if model.editing == Nothing then
@@ -347,3 +381,8 @@ tagRow model tag =
             , button [ type_ "button", class "mod-warning", onClick (Delete tag.id), attribute "aria-label" ("Delete " ++ tag.tagType) ] [ text "Delete" ]
             ]
         ]
+
+
+capitalize : String -> String
+capitalize s =
+    String.toUpper (String.left 1 s) ++ String.dropLeft 1 s

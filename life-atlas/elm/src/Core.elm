@@ -266,7 +266,7 @@ dailyNoteChanges =
 tagReport : D.Decoder (Result String E.Value)
 tagReport =
     D.map8
-        (\files tags range excluded baselineTaggedOnly minNights generated location ->
+        (\files tags range ( excluded, checkInTag ) baselineTaggedOnly minNights generated location ->
             files
                 |> Result.map
                     (\parsed ->
@@ -277,7 +277,10 @@ tagReport =
                                     |> Dict.map (\_ data -> Summary.nightMetrics data)
 
                             options =
-                                { excluded = List.map Tags.normalizeType excluded, baselineTaggedOnly = baselineTaggedOnly }
+                                { excluded = List.map Tags.normalizeType excluded
+                                , baselineTaggedOnly = baselineTaggedOnly
+                                , checkInTag = Tags.normalizeType checkInTag
+                                }
 
                             known =
                                 List.filter (\c -> not (Dict.isEmpty c.days))
@@ -321,7 +324,7 @@ tagReport =
         (D.field "months" monthFiles)
         (D.field "tags" (D.list Tags.decoder))
         (D.field "range" Day.rangeDecoder)
-        (D.field "excluded" (D.list D.string))
+        (D.map2 Tuple.pair (D.field "excluded" (D.list D.string)) (D.field "checkInTag" D.string))
         (D.field "baselineTaggedOnly" D.bool)
         (D.field "minNights" D.int)
         (D.field "generated" D.string)

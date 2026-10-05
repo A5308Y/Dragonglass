@@ -28,6 +28,7 @@ export async function createTagReport(
     tags: tags.all(),
     range,
     excluded: settings.excludedTags,
+    checkInTag: settings.checkInTag,
     baselineTaggedOnly: settings.baselineTaggedOnly,
     minNights: settings.minNights,
     generated: moment().format("YYYY-MM-DD HH:mm"),

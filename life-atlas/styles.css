@@ -289,3 +289,24 @@
   stroke: var(--text-faint);
   stroke-width: 1;
 }
+
+/* A day without any tag: a quiet prompt in the Tags track. */
+.oura-untagged {
+  position: absolute;
+  z-index: 1;
+  transform: translateX(-50%);
+  padding: 0 var(--size-4-2);
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  background: none;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 4px;
+  box-shadow: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.oura-untagged:hover {
+  color: var(--text-normal);
+  border-color: var(--text-muted);
+}

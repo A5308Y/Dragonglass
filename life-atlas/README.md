@@ -37,7 +37,9 @@ Command **Oura: Add tag** (bind it to a hotkey) opens a small dialog:
 - **Time:** `now`, `19:00`, `19-22`, `22:00 to 1:00` (past midnight) or empty for all day.
 - **Note:** optional.
 
-The dialog also lists that day's tags, with edit and delete buttons.
+The dialog also lists that day's tags, with edit and delete buttons. On a day where nothing notable happened, the **Nothing notable** button marks it as reviewed with an all-day check-in tag (`nothing notable`; adjustable in the settings). That tag counts as a tagged day but gets no row in the report.
+
+**Daily reminder:** if today has no tag by 21:30 (adjustable, or off), a notice in Obsidian and a system notification remind you, once a day. Clicking either opens the tag dialog.
 
 Tags are saved to `Oura/tags.json`. Every change is merged with what is on disk, keeping the newest version of each tag. Deleted tags are kept as tombstones, so editing on two devices through file sync neither loses tags nor brings deleted ones back.
 
@@ -74,7 +76,7 @@ Sleep values are for the night *before* the day, as in the Oura app. Activity an
 - **Scrolling:** the mouse wheel or trackpad moves the chart through time, across days. The header follows the day in the middle of the chart. The day buttons jump back to a day's own window.
 - **Sync:** the button imports new data, like **Oura: Import Oura data**.
 - **Tag report:** the button regenerates the tag report and opens it in a new tab.
-- **Tagging:** drag across the chart to tag a span, or click to tag a moment. Click a tag to edit it.
+- **Tagging:** drag across the chart to tag a span, or click to tag a moment. Click a tag to edit it. Past days without any tag show a **No tags · add** marker in the Tags track.
 - **Hover:** shows heart rate, sleep stage and tags at that time.
 - **Table:** what the chart shows, as numbers per hour.
 
@@ -134,7 +136,7 @@ Activity is compared the same way, as three extra rows from Oura's daily activit
 
 Settings:
 - **Context tags** (e.g. `sick, travel`): days with these tags are left out of every other tag's comparison.
-- **Compare only with tagged days**: untagged days are dropped from the baseline. Useful once you tag every day.
+- **Compare only with tagged days**: days without any tag are dropped from the comparison, so days you forgot to tag don't count as "nothing happened". Works best with the check-in tag on uneventful days.
 
 ## Development
 

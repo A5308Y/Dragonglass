@@ -12,7 +12,7 @@ import { OuraData } from "./ouraData";
 import { runSync } from "./sync";
 import { createTagReport } from "./tagReport";
 import { TagStore } from "./tagStore";
-import { TagModal } from "./ui/tagModal";
+import { TagModal, type TagDialogOptions } from "./ui/tagModal";
 import { TIMELINE_VIEW, TimelineView } from "./ui/timelineView";
 import { localDay } from "./vault";
 
@@ -64,7 +64,7 @@ export default class OuraPlugin extends Plugin {
     this.addCommand({
       id: "add-tag",
       name: "Add tag",
-      callback: () => new TagModal(this.app, this.tags).open(),
+      callback: () => this.openTagDialog(),
     });
     this.addCommand({
       id: "open-timeline",
@@ -108,6 +108,9 @@ export default class OuraPlugin extends Plugin {
       // Once a day: at startup, and checked every half hour for Obsidian left open overnight.
       this.maybeAutoSync();
       this.registerInterval(window.setInterval(() => this.maybeAutoSync(), 30 * 60_000));
+      // The tag reminder: checked every minute, shown at most once a day.
+      this.maybeRemind();
+      this.registerInterval(window.setInterval(() => this.maybeRemind(), 60_000));
     });
   }
 
@@ -136,6 +139,42 @@ export default class OuraPlugin extends Plugin {
       return;
     }
     this.flow.start();
+  }
+
+  openTagDialog(options: TagDialogOptions = {}): void {
+    new TagModal(this.app, this.tags, this.settings.checkInTag, options).open();
+  }
+
+  /**
+   * Once a day, from the reminder time on: if today has no tag yet, a notice in
+   * Obsidian and a system notification, both opening the tag dialog.
+   */
+  private maybeRemind(): void {
+    const s = this.settings;
+    const now = new Date();
+    const today = localDay(now);
+    if (!s.tagReminder || s.lastReminderDay === today) return;
+    const [hours, minutes] = s.tagReminderTime.split(":").map(Number) as [number, number];
+    if (now.getHours() * 60 + now.getMinutes() < hours * 60 + minutes) return;
+    if (this.tags.all().some((t) => t.day === today)) return;
+
+    s.lastReminderDay = today;
+    void this.saveSettings();
+    const notice = new Notice("Nothing tagged today yet. Click here to add tags.", 0);
+    const open = () => {
+      notice.hide();
+      this.openTagDialog({ day: today });
+    };
+    notice.messageEl.addEventListener("click", open);
+    try {
+      const notification = new Notification("Oura: tag your day", { body: "Nothing tagged today yet." });
+      notification.onclick = () => {
+        window.focus();
+        open();
+      };
+    } catch {
+      // No system notifications here; the notice in Obsidian is enough.
+    }
   }
 
   /** Regenerates the tag report and opens it; `newTab` keeps the current view open. */

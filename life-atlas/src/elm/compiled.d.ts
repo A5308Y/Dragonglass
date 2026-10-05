@@ -41,6 +41,7 @@ export interface TimelinePorts {
     | {
         data: {
           day: string;
+          today: string;
           zone: { start: number; offset: number }[];
           months: Record<string, string>;
           tags: unknown[];

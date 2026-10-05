@@ -11,6 +11,11 @@ export interface OuraSettings {
   scopes: string;
   dataFolder: string;
   tagsFile: string;
+  /** Marks a day as reviewed when nothing happened; no row of its own in the report. */
+  checkInTag: string;
+  tagReminder: boolean;
+  tagReminderTime: string; // "HH:MM"
+  lastReminderDay: string | null;
   locationLog: string;
   weatherFolder: string;
   /** Home coordinates, for sunrise and sunset; null when not set. */
@@ -38,6 +43,10 @@ export const DEFAULT_SETTINGS: OuraSettings = {
   scopes: DEFAULT_SCOPES,
   dataFolder: "Oura/data",
   tagsFile: "Oura/tags.json",
+  checkInTag: "nothing notable",
+  tagReminder: true,
+  tagReminderTime: "21:30",
+  lastReminderDay: null,
   locationLog: "Oura/location.log",
   weatherFolder: "Oura/weather",
   homeLatitude: null,
@@ -200,6 +209,35 @@ export class OuraSettingTab extends PluginSettingTab {
         }),
       );
 
+    new Setting(containerEl)
+      .setName("Check-in tag")
+      .setDesc(
+        "One click in the tag dialog marks a day as reviewed when nothing notable happened. " +
+          "It counts as a tagged day but gets no row in the report.",
+      )
+      .addText((text) =>
+        text.setValue(settings.checkInTag).onChange(async (value) => {
+          settings.checkInTag = value.trim() || DEFAULT_SETTINGS.checkInTag;
+          await this.plugin.saveSettings();
+        }),
+      );
+    new Setting(containerEl)
+      .setName("Daily tag reminder")
+      .setDesc("If today has no tag by this time: a notice in Obsidian and a system notification. Once a day.")
+      .addToggle((t) =>
+        t.setValue(settings.tagReminder).onChange(async (value) => {
+          settings.tagReminder = value;
+          await this.plugin.saveSettings();
+        }),
+      )
+      .addText((text) => {
+        text.inputEl.type = "time";
+        text.setValue(settings.tagReminderTime).onChange(async (value) => {
+          if (!/^\d{2}:\d{2}$/.test(value)) return;
+          settings.tagReminderTime = value;
+          await this.plugin.saveSettings();
+        });
+      });
     new Setting(containerEl).setName("Location").setHeading();
     new Setting(containerEl)
       .setName("Location log")
@@ -259,8 +297,8 @@ export class OuraSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("Compare only with tagged days")
       .setDesc(
-        'Count a day as "without the tag" only if it has some other tag. Turn on if you tag every day, ' +
-          "so days you just didn't record don't blur the comparison.",
+        'Count a day as "without the tag" only if it has some tag, so days you forgot to tag don\'t blur ' +
+          "the comparison. Use the check-in tag on days where nothing notable happened.",
       )
       .addToggle((t) =>
         t.setValue(settings.baselineTaggedOnly).onChange(async (value) => {

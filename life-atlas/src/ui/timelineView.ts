@@ -3,7 +3,6 @@ import { Elm, type ElmApp, type TimelineOut, type TimelinePorts } from "../elm/c
 import type OuraPlugin from "../main";
 import { localDay } from "../vault";
 import { zoneEras } from "../zone";
-import { TagModal } from "./tagModal";
 
 export const TIMELINE_VIEW = "oura-timeline";
 
@@ -93,6 +92,7 @@ export class TimelineView extends ItemView {
     elm.ports.timelineIn.send({
       data: {
         day,
+        today: localDay(),
         zone: zoneEras(from.getTime(), to.getTime()),
         months,
         tags: this.plugin.tags.all().filter((t) => t.day >= first && t.day <= last),
@@ -109,11 +109,11 @@ export class TimelineView extends ItemView {
     else if ("today" in msg) void this.showDay(localDay());
     else if ("sync" in msg) void this.plugin.sync().finally(() => this.showSyncing(this.plugin.isSyncing()));
     else if ("report" in msg) void this.plugin.openTagReport(true);
-    else if ("add" in msg) new TagModal(this.app, tags, { day: msg.add }).open();
-    else if ("tag" in msg) new TagModal(this.app, tags, msg.tag).open();
+    else if ("add" in msg) this.plugin.openTagDialog({ day: msg.add });
+    else if ("tag" in msg) this.plugin.openTagDialog(msg.tag);
     else if ("edit" in msg) {
       const tag = tags.all().find((t) => t.id === msg.edit);
-      if (tag) new TagModal(this.app, tags, { edit: tag }).open();
+      if (tag) this.plugin.openTagDialog({ edit: tag });
     }
   }
 }

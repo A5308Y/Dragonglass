@@ -18,6 +18,8 @@ export class TagModal extends Modal {
   constructor(
     app: App,
     private readonly store: TagStore,
+    /** The tag that marks a day as reviewed when nothing happened. */
+    private readonly checkInTag: string,
     private readonly options: TagDialogOptions = {},
   ) {
     super(app);
@@ -34,6 +36,7 @@ export class TagModal extends Modal {
         now: `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`,
         tags: this.store.all(),
         edit: this.options.edit ?? null,
+        checkInTag: this.checkInTag,
       },
     });
 
