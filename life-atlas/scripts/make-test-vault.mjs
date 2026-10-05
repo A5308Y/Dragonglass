@@ -1,0 +1,269 @@
+// Builds "Test Vault/" with four weeks of made-up data, for trying the plugin
+// without a real Oura account: sleep, heart rate, activity, tags, a location
+// log, weather and daily notes. The data goes through the plugin's own Elm core,
+// so the files have exactly the format the plugin writes.
+//
+// A few effects are planted so the tag report has something to find: alcohol
+// costs sleep score, HRV and sleep time; late coffee lengthens latency;
+// morning daylight outside helps.
+//
+// Rebuilds Oura/ and Daily/ on every run; the plugin files in .obsidian are kept.
+// Usage: npm run test-vault
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { buildElm } from "./build-elm.mjs";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const vault = join(root, "Test Vault");
+const DAYS = 28;
+const HOME = { latitude: 51.34, longitude: 12.37 }; // Leipzig
+
+buildElm({ optimize: false });
+const { Elm } = await import(join(root, "src/elm/compiled.js"));
+const core = Elm.Core.init();
+const pending = new Map();
+let nextId = 1;
+core.ports.responses.subscribe(({ id, ok, error }) => pending.get(id)(error ? Promise.reject(new Error(error)) : ok));
+const call = (op, payload) =>
+  new Promise((resolve) => {
+    const id = nextId++;
+    pending.set(id, resolve);
+    core.ports.requests.send({ id, op, payload });
+  });
+
+// Seeded, so every run makes the same vault.
+let seed = 42;
+const random = () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+const between = (lo, hi) => lo + random() * (hi - lo);
+const chance = (p) => random() < p;
+
+// Local wall-clock helpers.
+const pad = (n) => String(n).padStart(2, "0");
+const dayString = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const at = (day, hours) => {
+  const d = new Date(`${day}T00:00:00`);
+  d.setMinutes(Math.round(hours * 60));
+  return d;
+};
+const localIso = (d) => {
+  const offset = -d.getTimezoneOffset();
+  const sign = offset >= 0 ? "+" : "-";
+  return `${dayString(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}${sign}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`;
+};
+const utcIso = (d) => d.toISOString().replace(/\.\d{3}Z$/, "+00:00");
+const addDays = (day, n) => {
+  const d = new Date(`${day}T12:00:00`);
+  d.setDate(d.getDate() + n);
+  return dayString(d);
+};
+
+const today = dayString(new Date());
+const days = Array.from({ length: DAYS }, (_, i) => addDays(today, i - DAYS + 1));
+
+// What happened on each day.
+const life = Object.fromEntries(
+  days.map((day) => {
+    const weekend = [0, 6].includes(new Date(`${day}T12:00:00`).getDay());
+    return [
+      day,
+      {
+        weekend,
+        alcohol: chance(weekend ? 0.55 : 0.15),
+        lateCoffee: chance(0.25),
+        tennis: chance(0.3),
+        morningWalk: chance(weekend ? 0.6 : 0.35),
+        sunny: chance(0.45),
+      },
+    ];
+  }),
+);
+
+// ---- Tags (the last day is left untagged, to show the "No tags" marker).
+let tagsText = null;
+let tags = [];
+let tagNumber = 1;
+const addTag = async (day, type, start, end, note = "") => {
+  const result = await call("editTags", {
+    disk: tagsText,
+    local: tags,
+    edit: { save: { id: null, type, day, start, end, note } },
+    now: Date.now() + tagNumber,
+    newId: `test${tagNumber++}`,
+  });
+  tagsText = result.text;
+  tags = result.tags;
+};
+for (const day of days.slice(0, -1)) {
+  const l = life[day];
+  if (l.alcohol) await addTag(day, "alcohol", "19:30", "22:30", l.weekend ? "a few beers" : "one glass of wine");
+  if (l.lateCoffee) await addTag(day, "coffee after 15:00", "16:00", null);
+  if (l.tennis) await addTag(day, "tennis", "18:00", "19:00");
+  if (!l.alcohol && !l.lateCoffee && !l.tennis) await addTag(day, "nothing notable", null, null);
+}
+
+// ---- Location: a weekday commute, weekend outings, morning walks.
+const events = [{ time: at(addDays(days[0], -1), 21), kind: "arrive" }];
+const outside = (day, from, to) => {
+  events.push({ time: at(day, from), kind: "leave" }, { time: at(day, to), kind: "arrive" });
+};
+for (const day of days.slice(0, -1)) {
+  const l = life[day];
+  if (l.morningWalk) outside(day, between(7, 8), between(8.5, 9.5));
+  // The commute starts after 10:00, so only morning walks count as morning daylight.
+  if (!l.weekend) outside(day, between(10.2, 10.6), between(17, 18));
+  else if (chance(0.7)) outside(day, between(11, 13), between(14, 17));
+  if (l.tennis) outside(day, 17.75, 19.5);
+}
+events.sort((a, b) => a.time - b.time);
+const locationLog = events.map((e) => `${e.kind} home ${localIso(e.time)}`).join("\n") + "\n";
+
+// ---- Weather: hourly radiation, sunny or overcast days.
+const weatherHours = { time: [], shortwave_radiation: [], cloud_cover: [] };
+for (const day of [addDays(days[0], -1), ...days]) {
+  const sunny = life[day]?.sunny ?? false;
+  for (let h = 0; h < 24; h++) {
+    const end = new Date(Date.parse(`${day}T00:00:00Z`) + (h + 1) * 3600000);
+    const solarHour = end.getUTCHours() + 0.8; // ~local solar time in Leipzig
+    const height = Math.sin(((solarHour - 6.5) / 12) * Math.PI);
+    weatherHours.time.push(end.toISOString().slice(0, 16));
+    weatherHours.shortwave_radiation.push(height > 0 ? Math.round((sunny ? 520 : 140) * height * between(0.85, 1.1)) : 0);
+    weatherHours.cloud_cover.push(sunny ? Math.round(between(5, 30)) : Math.round(between(85, 100)));
+  }
+}
+
+// ---- Oura: nights, activity, heart rate.
+const records = { sleep: [], daily_sleep: [], daily_readiness: [], daily_activity: [], heartrate: [] };
+for (const day of days) {
+  const before = life[addDays(day, -1)] ?? { alcohol: false, lateCoffee: false, tennis: false, morningWalk: false };
+  // The night ending on `day`, after the activities of the day before.
+  const latency = Math.round(between(5, 15) + (before.lateCoffee ? 18 : 0));
+  const total = Math.round(between(400, 460) - (before.alcohol ? 35 : 0) - (before.lateCoffee ? 15 : 0) + (before.morningWalk ? 10 : 0));
+  const score = Math.round(between(74, 84) - (before.alcohol ? 9 : 0) + (before.morningWalk ? 4 : 0) + (before.tennis ? 2 : 0));
+  const hrv = Math.round(between(38, 50) - (before.alcohol ? 9 : 0));
+  const lowest = Math.round(between(50, 55) + (before.alcohol ? 4 : 0));
+  const bedtime = at(addDays(day, -1), between(22.5, 23.6));
+  const slots = Math.round((total + latency + 20) / 5);
+  const phases = Array.from({ length: slots }, (_, i) => {
+    if (i < latency / 5) return "4";
+    const cycle = (i * 5) % 90;
+    if (chance(0.04)) return "4";
+    return cycle < 20 && i < slots * 0.5 ? "1" : cycle > 70 ? "3" : "2";
+  }).join("");
+  const count = (c) => [...phases].filter((x) => x === c).length * 300;
+  const bedtimeEnd = new Date(bedtime.getTime() + slots * 300000);
+  records.sleep.push({
+    id: `sleep-${day}`,
+    day,
+    type: "long_sleep",
+    bedtime_start: localIso(bedtime),
+    bedtime_end: localIso(bedtimeEnd),
+    sleep_phase_5_min: phases,
+    total_sleep_duration: total * 60,
+    deep_sleep_duration: count("1"),
+    rem_sleep_duration: count("3"),
+    light_sleep_duration: count("2"),
+    awake_time: count("4"),
+    latency: latency * 60,
+    efficiency: Math.round((total / (slots * 5)) * 100),
+    average_hrv: hrv,
+    lowest_heart_rate: lowest,
+    average_heart_rate: lowest + 4,
+  });
+  records.daily_sleep.push({ id: `ds-${day}`, day, score });
+  records.daily_readiness.push({ id: `dr-${day}`, day, score: Math.round(score - 6 + between(-4, 4)) });
+
+  // The day itself: activity from 4:00, heart rate every 5 minutes.
+  if (day === today) continue;
+  const l = life[day];
+  const met = [];
+  const classes = [];
+  for (let m = 0; m < 1440; m++) {
+    const h = 4 + m / 60;
+    let value;
+    if (h < 7.2 || h >= 23.2) value = 0.9;
+    else if (l.tennis && h >= 18 && h < 19) value = between(6, 8.5);
+    else if (l.morningWalk && h >= 7.5 && h < 8.6) value = between(2.5, 3.5);
+    else value = chance(0.12) ? between(2, 3) : between(1.1, 1.6);
+    met.push(Math.round(value * 10) / 10);
+    if (m % 5 === 0) classes.push(value >= 6 ? "5" : value >= 3 ? "4" : value >= 2 ? "3" : value < 1 ? "1" : "2");
+  }
+  const activeSeconds = classes.filter((c) => c === "4" || c === "5").length * 300;
+  records.daily_activity.push({
+    id: `da-${day}`,
+    day,
+    timestamp: localIso(at(day, 4)),
+    score: Math.round(between(70, 92)),
+    steps: Math.round(between(4000, 9000) + (l.morningWalk ? 3000 : 0) + (l.tennis ? 4000 : 0)),
+    medium_activity_time: Math.round(activeSeconds * 0.7),
+    high_activity_time: Math.round(activeSeconds * 0.3),
+    class_5_min: classes.join(""),
+    met: { interval: 60, items: met, timestamp: localIso(at(day, 4)) },
+  });
+  const gapStart = between(11, 16); // the ring off for a while, e.g. while charging
+  for (let m = 7 * 60; m < 23 * 60; m += 5) {
+    const h = m / 60;
+    if (h >= gapStart && h < gapStart + 0.7) continue;
+    const exercise = (l.tennis && h >= 18 && h < 19) || (l.morningWalk && h >= 7.5 && h < 8.6);
+    records.heartrate.push({ timestamp: utcIso(at(day, h)), bpm: Math.round(between(64, 82) + (exercise ? between(30, 55) : 0)), source: "awake" });
+  }
+}
+// Sleeping heart rate, from the sleep records.
+for (const s of records.sleep) {
+  for (let t = Date.parse(s.bedtime_start); t < Date.parse(s.bedtime_end); t += 300000) {
+    records.heartrate.push({ timestamp: utcIso(new Date(t)), bpm: Math.round(s.lowest_heart_rate + between(0, 8)), source: "sleep" });
+  }
+}
+
+// ---- Write the vault.
+const guard = (path) => {
+  if (!resolve(path).startsWith(vault + "/")) throw new Error(`Refusing to touch ${path}`);
+  return path;
+};
+const write = (path, text) => {
+  mkdirSync(dirname(guard(join(vault, path))), { recursive: true });
+  writeFileSync(join(vault, path), text);
+};
+rmSync(guard(join(vault, "Oura")), { recursive: true, force: true });
+rmSync(guard(join(vault, "Daily")), { recursive: true, force: true });
+
+const window = { start: addDays(days[0], -1), end: today };
+const months = [...new Set([window.start, ...days].map((d) => d.slice(0, 7)))];
+for (const month of months) {
+  const data = await call("applyMonth", { month, existing: null, window, fetched: records });
+  write(`Oura/data/${month}.json`, data.text);
+}
+const weatherMonths = [...new Set(weatherHours.time.map((t) => t.slice(0, 7)))];
+for (const month of weatherMonths) {
+  const weather = await call("applyWeather", { month, existing: null, responses: [{ hourly: weatherHours }] });
+  write(`Oura/weather/${month}.json`, weather.text);
+}
+write("Oura/tags.json", tagsText);
+write("Oura/location.log", locationLog);
+for (const day of days) write(`Daily/${day}.md`, `# ${day}\n`);
+
+write(".obsidian/community-plugins.json", JSON.stringify(["oura"], null, 2));
+write(
+  ".obsidian/plugins/oura/data.json",
+  JSON.stringify(
+    {
+      homeLatitude: HOME.latitude,
+      homeLongitude: HOME.longitude,
+      dailyNoteFolder: "Daily",
+      lastSyncDay: today,
+      // No network from the test vault: no Oura account, no daily sync.
+      autoSync: false,
+      tagReminder: false,
+    },
+    null,
+    2,
+  ),
+);
+
+console.log(`Built ${vault}: ${days.length} days from ${days[0]} to ${today}, ${tags.filter((t) => !t.deleted).length} tags, ${events.length} location events.`);
+process.exit(0);

@@ -9,6 +9,7 @@
     "dev": "node esbuild.config.mjs",
     "build": "node scripts/build-elm.mjs --optimize && tsc --noEmit && node esbuild.config.mjs production",
     "deploy": "npm run build && node scripts/deploy.mjs",
+    "test-vault": "node scripts/make-test-vault.mjs && npm run build && node scripts/deploy.mjs --test-vault-only",
     "typecheck": "tsc --noEmit",
     "test": "vitest run && elm-test",
     "format": "elm-format --yes elm/src tests"
