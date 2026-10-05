@@ -315,13 +315,6 @@
   border-color: var(--text-muted);
 }
 
-/* This Mac's display on, in the Screen track: neutral, lighter than Place. */
-.oura-screen {
-  fill: var(--text-muted);
-  opacity: 0.6;
-}
-
-.oura-key-screen { background: var(--text-muted); opacity: 0.6; }
 
 
 /* Colors by meaning, checked for color-blind separation and contrast against
@@ -330,7 +323,7 @@
      (same tag, same color); the label inside a bar uses dark or white ink,
      whichever reads better on that color;
    - activity: one green ramp by Oura's class, light (inactive) to dark (high);
-   - screen: a single violet, in its own labelled track;
+   - screen: a light purple, in its own labelled track;
    - outside (Place track): dark green, lighter in dark mode to stay visible. */
 
 .theme-light {
@@ -346,7 +339,7 @@
   --oura-activity-2: #43a047;
   --oura-activity-3: #2e7d32;
   --oura-activity-4: #1b5e20;
-  --oura-screen: #4a3aa7;
+  --oura-screen: #9b8ae0;
   --oura-outside: #1f6b2a;
 }
 
@@ -398,5 +391,5 @@
 .oura-activity-high { fill: var(--oura-activity-4); }
 .oura-key-activity { background: var(--oura-activity-3); opacity: 1; }
 
-.oura-screen { fill: var(--oura-screen); opacity: 0.85; }
-.oura-key-screen { background: var(--oura-screen); opacity: 0.85; }
+.oura-screen { fill: var(--oura-screen); }
+.oura-key-screen { background: var(--oura-screen); }
