@@ -365,7 +365,10 @@ tagRow : Model -> Tag -> Html Msg
 tagRow model tag =
     div [ class "setting-item", classList [ ( "oura-tag-editing", model.editing == Just tag.id ) ] ]
         [ div [ class "setting-item-info" ]
-            [ div [ class "setting-item-name" ] [ text tag.tagType ]
+            [ div [ class "setting-item-name" ]
+                [ Html.span [ class ("oura-tag-swatch oura-tag-color-" ++ String.fromInt (Tags.colorSlot tag.tagType)) ] []
+                , text tag.tagType
+                ]
             , div [ class "setting-item-description" ]
                 [ text
                     (if tag.note == "" then

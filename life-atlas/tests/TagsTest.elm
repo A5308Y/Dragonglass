@@ -142,6 +142,32 @@ suite =
                         |> List.map Day.toString
                         |> Expect.equal [ "2026-09-30", "2026-10-01" ]
             ]
+        , describe "colorSlot"
+            [ test "is the same for the same tag, however it is typed" <|
+                \_ -> ( Tags.colorSlot "alcohol", Tags.colorSlot "  Alcohol " ) |> (\( a, b ) -> Expect.equal a b)
+            , test "stays within the eight colors and spreads common tags" <|
+                \_ ->
+                    let
+                        slots =
+                            List.map Tags.colorSlot [ "alcohol", "tennis", "coffee after 15:00", "sauna", "late meal", "nothing notable", "sick", "travel" ]
+                    in
+                    ( List.all (\s -> s >= 1 && s <= 8) slots
+                    , List.length
+                        (List.foldl
+                            (\s acc ->
+                                if List.member s acc then
+                                    acc
+
+                                else
+                                    s :: acc
+                            )
+                            []
+                            slots
+                        )
+                        >= 5
+                    )
+                        |> Expect.equal ( True, True )
+            ]
         , describe "file"
             [ test "round-trips, including tombstones" <|
                 \_ ->

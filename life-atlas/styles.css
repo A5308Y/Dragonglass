@@ -322,3 +322,78 @@
 }
 
 .oura-key-screen { background: var(--text-muted); opacity: 0.6; }
+
+
+/* Colors by meaning, checked for color-blind separation and contrast against
+   Obsidian's default surfaces in both themes:
+   - tags: the eight categorical colors, picked by a hash of the tag name
+     (same tag, same color); the label inside a bar uses dark or white ink,
+     whichever reads better on that color;
+   - activity: one orange ramp by Oura's class, light (inactive) to dark (high);
+   - screen: a single violet, in its own labelled track. */
+
+.theme-light {
+  --oura-cat-1: #2a78d6; --oura-cat-ink-1: #ffffff;
+  --oura-cat-2: #eb6834; --oura-cat-ink-2: #0b0b0b;
+  --oura-cat-3: #1baf7a; --oura-cat-ink-3: #0b0b0b;
+  --oura-cat-4: #eda100; --oura-cat-ink-4: #0b0b0b;
+  --oura-cat-5: #e87ba4; --oura-cat-ink-5: #0b0b0b;
+  --oura-cat-6: #008300; --oura-cat-ink-6: #ffffff;
+  --oura-cat-7: #4a3aa7; --oura-cat-ink-7: #ffffff;
+  --oura-cat-8: #e34948; --oura-cat-ink-8: #0b0b0b;
+  --oura-activity-1: #f29a6b;
+  --oura-activity-2: #e2622c;
+  --oura-activity-3: #b84514;
+  --oura-activity-4: #84300b;
+  --oura-screen: #4a3aa7;
+}
+
+.theme-dark {
+  --oura-cat-1: #3987e5; --oura-cat-ink-1: #0b0b0b;
+  --oura-cat-2: #d95926; --oura-cat-ink-2: #0b0b0b;
+  --oura-cat-3: #199e70; --oura-cat-ink-3: #0b0b0b;
+  --oura-cat-4: #c98500; --oura-cat-ink-4: #0b0b0b;
+  --oura-cat-5: #d55181; --oura-cat-ink-5: #0b0b0b;
+  --oura-cat-6: #008300; --oura-cat-ink-6: #ffffff;
+  --oura-cat-7: #9085e9; --oura-cat-ink-7: #0b0b0b;
+  --oura-cat-8: #e66767; --oura-cat-ink-8: #0b0b0b;
+  --oura-activity-1: #9c3b0f;
+  --oura-activity-2: #c94f1c;
+  --oura-activity-3: #e8733f;
+  --oura-activity-4: #f5a77c;
+  --oura-screen: #9085e9;
+}
+
+/* A tag's color slot sets the variables its marks, chips and keys use. */
+.oura-tag-color-1 { --oura-tag: var(--oura-cat-1); --oura-tag-ink: var(--oura-cat-ink-1); }
+.oura-tag-color-2 { --oura-tag: var(--oura-cat-2); --oura-tag-ink: var(--oura-cat-ink-2); }
+.oura-tag-color-3 { --oura-tag: var(--oura-cat-3); --oura-tag-ink: var(--oura-cat-ink-3); }
+.oura-tag-color-4 { --oura-tag: var(--oura-cat-4); --oura-tag-ink: var(--oura-cat-ink-4); }
+.oura-tag-color-5 { --oura-tag: var(--oura-cat-5); --oura-tag-ink: var(--oura-cat-ink-5); }
+.oura-tag-color-6 { --oura-tag: var(--oura-cat-6); --oura-tag-ink: var(--oura-cat-ink-6); }
+.oura-tag-color-7 { --oura-tag: var(--oura-cat-7); --oura-tag-ink: var(--oura-cat-ink-7); }
+.oura-tag-color-8 { --oura-tag: var(--oura-cat-8); --oura-tag-ink: var(--oura-cat-ink-8); }
+
+.oura-chip[class*="oura-tag-color-"] {
+  box-shadow: inset 4px 0 0 var(--oura-tag);
+  padding-left: 12px;
+}
+
+.oura-tag-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 3px;
+  background: var(--oura-tag);
+  vertical-align: baseline;
+}
+
+.oura-activity { fill: var(--oura-activity-1); opacity: 1; }
+.oura-activity-low { fill: var(--oura-activity-2); }
+.oura-activity-medium { fill: var(--oura-activity-3); }
+.oura-activity-high { fill: var(--oura-activity-4); }
+.oura-key-activity { background: var(--oura-activity-3); opacity: 1; }
+
+.oura-screen { fill: var(--oura-screen); opacity: 0.85; }
+.oura-key-screen { background: var(--oura-screen); opacity: 0.85; }

@@ -8,6 +8,7 @@ module Oura.Tags exposing
     , clockFromString
     , clockMinutes
     , clockToString
+    , colorSlot
     , decoder
     , draftDecoder
     , encode
@@ -505,3 +506,17 @@ serializeFile tags =
                     "[\n    " ++ String.join ",\n    " (List.map (encode >> E.encode 0) sorted) ++ "\n  ]"
     in
     "{\n  \"schema\": 1,\n  \"tags\": " ++ body ++ "\n}\n"
+
+
+{-| A color slot 1–8 for a tag type, always the same for the same name, so a tag
+looks the same everywhere. Different tags usually differ; with more than eight
+some share a color, which their labels tell apart.
+-}
+colorSlot : String -> Int
+colorSlot tagType =
+    String.foldl (\c h -> modBy 2147483647 (h * 31 + Char.toCode c)) 7 (normalizeType tagType)
+        -- The high bits: the low ones depend mostly on the last letters, so
+        -- similar names would collide.
+        |> (\h -> h // 65536)
+        |> modBy 8
+        |> (+) 1

@@ -914,7 +914,7 @@ allDay loaded =
     else
         div [ class "oura-allday" ]
             (span [ class "oura-allday-label" ] [ text "All day" ]
-                :: List.map (\t -> button [ class "oura-chip", onClick (EditTag t) ] [ text t.tagType ]) loaded.allDay
+                :: List.map (\t -> button [ class ("oura-chip " ++ tagColor t.tagType), onClick (EditTag t) ] [ text t.tagType ]) loaded.allDay
             )
 
 
@@ -1154,7 +1154,7 @@ activityMarks layout loaded =
                                     , SA.y (String.fromFloat (layout.activityTop + activityRow - height))
                                     , SA.width (String.fromFloat (max 1 (layout.x (slot.start + 300000) - x1)))
                                     , SA.height (String.fromFloat height)
-                                    , SA.class "oura-activity"
+                                    , SA.class ("oura-activity " ++ activityClass slot.level)
                                     ]
                                     []
                                 )
@@ -1516,6 +1516,31 @@ overlay layout =
         []
 
 
+{-| The CSS class giving a tag its color (styles.css: .oura-tag-color-1 … 8).
+-}
+tagColor : String -> String
+tagColor tagType =
+    "oura-tag-color-" ++ String.fromInt (Tags.colorSlot tagType)
+
+
+{-| Activity bars are colored by Oura's class, light to dark orange.
+-}
+activityClass : Maybe Activity.Level -> String
+activityClass level =
+    case level of
+        Just Activity.High ->
+            "oura-activity-high"
+
+        Just Activity.Medium ->
+            "oura-activity-medium"
+
+        Just Activity.Low ->
+            "oura-activity-low"
+
+        _ ->
+            "oura-activity-inactive"
+
+
 {-| Estimated width of a tag label in pixels (small UI font).
 -}
 labelWidth : String -> Float
@@ -1598,7 +1623,7 @@ tagMark layout placed =
                     )
     in
     button
-        [ class "oura-tag"
+        [ class ("oura-tag " ++ tagColor placed.tag.tagType)
         , style "left" (pixels x1)
         , style "top" (pixels top)
         , style "height" (pixels h)
@@ -1706,7 +1731,7 @@ tooltip model layout loaded =
                                    )
                                 ++ (layout.placed
                                         |> List.filter (\p -> p.start <= time && time < Maybe.withDefault (p.start + 15 * 60000) p.end)
-                                        |> List.map (\p -> row "oura-key-tag" p.tag.tagType (Tags.formatSpan p.tag.span))
+                                        |> List.map (\p -> row ("oura-key-tag " ++ tagColor p.tag.tagType) p.tag.tagType (Tags.formatSpan p.tag.span))
                                    )
             in
             div [ class "oura-tooltip", style "left" (pixels (max boxLeft 0)) ] content
