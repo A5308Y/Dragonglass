@@ -20,6 +20,7 @@
   --oura-stage-deep: #0d366b;
   --oura-hr: #e34948;
   --oura-tag: #1baf7a;
+  --oura-sky: #eda100;
 }
 
 .theme-dark .oura-timeline {
@@ -29,6 +30,7 @@
   --oura-stage-deep: #9ec5f4;
   --oura-hr: #e66767;
   --oura-tag: #199e70;
+  --oura-sky: #c98500;
 }
 
 .oura-timeline {
@@ -268,13 +270,15 @@
 .oura-key-home { background: var(--text-faint); }
 .oura-key-unknown { box-shadow: inset 0 0 0 1px var(--text-faint); }
 
-/* Estimated outdoor light per hour (weather), a neutral step area. */
+/* Estimated outdoor light per hour (weather): a soft yellow step area. As a
+   wash in its own labelled track it doesn't need to be told apart from the
+   red heart-rate line by color; height carries the value. */
 .oura-sky {
-  fill: var(--text-muted);
+  fill: var(--oura-sky);
   opacity: 0.45;
 }
 
-.oura-key-sky { background: var(--text-muted); opacity: 0.6; }
+.oura-key-sky { background: var(--oura-sky); opacity: 0.7; }
 
 /* Activity (MET per 5 minutes), shown by bar height in its own track. */
 .oura-activity {
