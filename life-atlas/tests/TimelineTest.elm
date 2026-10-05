@@ -137,6 +137,7 @@ suite =
                 \_ ->
                     Timeline.placeTags berlin
                         (Timeline.dayWindow berlin (day "2026-10-02"))
+                        (\_ -> 0)
                         [ tag "a" "2026-10-02" (Just "19:00") (Just "22:00")
                         , tag "b" "2026-10-02" (Just "20:00") Nothing
                         , tag "c" "2026-10-02" (Just "22:30") (Just "23:00")
@@ -145,9 +146,29 @@ suite =
                         ]
                         |> List.map (\p -> ( p.tag.id, p.lane ))
                         |> Expect.equal [ ( "a", 0 ), ( "b", 1 ), ( "c", 0 ) ]
+            , test "keeps a short tag's label clear of the next tag" <|
+                \_ ->
+                    let
+                        place room =
+                            Timeline.placeTags berlin
+                                (Timeline.dayWindow berlin (day "2026-10-02"))
+                                (\_ -> room)
+                                [ tag "tennis" "2026-10-02" (Just "18:00") (Just "18:40")
+                                , tag "alcohol" "2026-10-02" (Just "18:45") (Just "19:00")
+                                , tag "late" "2026-10-02" (Just "21:00") (Just "23:00")
+                                ]
+                                |> List.map (\p -> ( p.tag.id, p.lane ))
+                    in
+                    -- With labels needing an hour, tennis's label (18:40–19:40) blocks alcohol,
+                    -- and alcohol's (19:00–20:00) still leaves room for "late" at 21:00.
+                    ( place 0, place (60 * 60000) )
+                        |> Expect.equal
+                            ( [ ( "tennis", 0 ), ( "alcohol", 0 ), ( "late", 0 ) ]
+                            , [ ( "tennis", 0 ), ( "alcohol", 1 ), ( "late", 0 ) ]
+                            )
             , test "runs a span past midnight when it ends before it starts" <|
                 \_ ->
-                    Timeline.placeTags berlin (Timeline.dayWindow berlin (day "2026-10-02")) [ tag "late" "2026-10-01" (Just "22:00") (Just "01:00") ]
+                    Timeline.placeTags berlin (Timeline.dayWindow berlin (day "2026-10-02")) (\_ -> 0) [ tag "late" "2026-10-01" (Just "22:00") (Just "01:00") ]
                         |> List.map (\p -> ( clockAt berlin p.start, Maybe.map (clockAt berlin) p.end ))
                         |> Expect.equal [ ( "2026-10-01 22:00", Just "2026-10-02 01:00" ) ]
             ]

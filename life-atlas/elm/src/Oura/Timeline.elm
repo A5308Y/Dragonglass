@@ -305,11 +305,11 @@ type alias Placed =
     }
 
 
-{-| Timed tags in the window, in lanes so overlapping ones don't cover each
-other. Points take 30 minutes of room for that.
+{-| Timed tags in the window, in lanes so neither bars nor labels overlap.
+`labelRoom` is how much time a tag's label covers at the current zoom.
 -}
-placeTags : Zone -> Interval -> List Tag -> List Placed
-placeTags zone window tags =
+placeTags : Zone -> Interval -> (Tag -> Int) -> List Tag -> List Placed
+placeTags zone window labelRoom tags =
     let
         timed =
             Tags.live tags
@@ -341,8 +341,17 @@ placeTags zone window tags =
 
         place ( tag, start, end ) ( laneEnds, placed ) =
             let
+                barEnd =
+                    Maybe.withDefault start end
+
+                -- A label that doesn't fit inside the bar is drawn after it, so its
+                -- lane stays taken until the label ends, not just the bar.
                 footprint =
-                    max (Maybe.withDefault start end) (start + 30 * 60000)
+                    if barEnd - start >= labelRoom tag then
+                        barEnd
+
+                    else
+                        barEnd + labelRoom tag
 
                 free =
                     laneEnds |> List.indexedMap Tuple.pair |> List.filter (\( _, e ) -> e <= start) |> List.head |> Maybe.map Tuple.first

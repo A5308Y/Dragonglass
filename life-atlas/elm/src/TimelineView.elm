@@ -62,7 +62,10 @@ type alias Loaded =
     , range : Interval
     , points : List Point
     , segments : List StageSegment
-    , placed : List Placed
+
+    -- Tags of the loaded range; they are put in lanes per render, since how
+    -- much room a label needs depends on the zoom.
+    , rangeTags : List Tag
     , allDay : List Tag
 
     -- Days up to today, around the shown one, without any tag yet.
@@ -395,9 +398,6 @@ load day today zone months tags locationInput locationPath =
                         List.concatMap (Store.records Sleep) files
                             |> Timeline.sleepsIn range
                             |> List.concatMap Timeline.hypnogram
-
-                    placed =
-                        Timeline.placeTags zone range tags
                 in
                 { day = day
                 , zone = zone
@@ -405,7 +405,7 @@ load day today zone months tags locationInput locationPath =
                 , range = range
                 , points = points
                 , segments = segments
-                , placed = placed
+                , rangeTags = tags
                 , allDay = Tags.onDay day tags |> List.filter (\t -> t.span.start == Nothing)
                 , untagged =
                     -- The host sends the tags of these days, so "no tags" is known for them.
@@ -540,6 +540,7 @@ type alias Layout =
     , axisTop : Float
     , height : Float
     , visible : Interval
+    , placed : List Placed
     , x : Int -> Float
     , timeAt : Float -> Int
     }
@@ -614,8 +615,18 @@ layoutFor model loaded =
         plotWidth =
             width - left - right
 
+        span =
+            toFloat (loaded.base.end - loaded.base.start)
+
+        -- The time a tag's label covers at this zoom, plus a little air.
+        labelRoom tag =
+            round ((labelWidth tag.tagType + 12) / plotWidth * span)
+
+        placed =
+            Timeline.placeTags loaded.zone loaded.range labelRoom loaded.rangeTags
+
         lanes =
-            loaded.placed |> List.map (\p -> p.lane + 1) |> List.maximum |> Maybe.withDefault 1
+            placed |> List.map (\p -> p.lane + 1) |> List.maximum |> Maybe.withDefault 1
 
         -- Optional tracks stack under the tags: Place, Sky, Activity.
         afterTags =
@@ -671,9 +682,6 @@ layoutFor model loaded =
 
         visibleStart =
             Maybe.withDefault loaded.base.start model.viewStart
-
-        span =
-            toFloat length
     in
     { width = width
     , plotLeft = left
@@ -690,6 +698,7 @@ layoutFor model loaded =
     , axisTop = axisTop
     , height = axisTop + 22
     , visible = { start = visibleStart, end = visibleStart + length }
+    , placed = placed
     , x = \t -> left + toFloat (t - visibleStart) / span * plotWidth
     , timeAt = \px -> visibleStart + round (clamp 0 plotWidth px / plotWidth * span)
     }
@@ -870,7 +879,7 @@ chart model loaded =
             )
          , overlay layout
          ]
-            ++ List.map (tagMark layout) (List.filter (inView layout.visible) loaded.placed)
+            ++ List.map (tagMark layout) (List.filter (inView layout.visible) layout.placed)
             ++ List.filterMap (untaggedMark layout loaded) loaded.untagged
             ++ [ tooltip model layout loaded ]
         )
@@ -1410,6 +1419,13 @@ overlay layout =
         []
 
 
+{-| Estimated width of a tag label in pixels (small UI font).
+-}
+labelWidth : String -> Float
+labelWidth text =
+    toFloat (String.length text) * 6.5 + 8
+
+
 tagMark : Layout -> Placed -> Html Msg
 tagMark layout placed =
     let
@@ -1422,8 +1438,8 @@ tagMark layout placed =
         x1 =
             max (layout.x placed.start) layout.plotLeft
 
-        labelWidth =
-            toFloat (String.length placed.tag.tagType) * 6.5 + 8
+        labelPx =
+            labelWidth placed.tag.tagType
 
         description =
             placed.tag.tagType
@@ -1440,7 +1456,7 @@ tagMark layout placed =
             layout.plotLeft + layout.plotWidth + right
 
         label lx inside =
-            if lx + labelWidth <= limit then
+            if lx + labelPx <= limit then
                 [ span
                     [ class
                         (if inside then
@@ -1474,7 +1490,7 @@ tagMark layout placed =
 
                         -- Inside the bar if it fits with padding, otherwise just after it.
                         inside =
-                            w >= labelWidth
+                            w >= labelPx
                     in
                     ( div [ class "oura-tag-mark", style "width" (pixels w), style "height" (pixels h) ] []
                     , if inside then
@@ -1584,7 +1600,7 @@ tooltip model layout loaded =
                                         |> List.filter (\s -> s.start <= time && time < s.end)
                                         |> List.map (\s -> row (stageClass s.stage |> String.replace "oura-stage " "oura-key-stage ") (Timeline.stageLabel s.stage) "Sleep stage")
                                    )
-                                ++ (loaded.placed
+                                ++ (layout.placed
                                         |> List.filter (\p -> p.start <= time && time < Maybe.withDefault (p.start + 15 * 60000) p.end)
                                         |> List.map (\p -> row "oura-key-tag" p.tag.tagType (Tags.formatSpan p.tag.span))
                                    )
@@ -1677,7 +1693,7 @@ table layout loaded =
                                     ]
                             )
                     )
-                    (Timeline.hourRows hours loaded.points loaded.segments loaded.placed outside
+                    (Timeline.hourRows hours loaded.points loaded.segments layout.placed outside
                         -- Hours without anything to show are left out.
                         |> List.filter
                             (\r ->
