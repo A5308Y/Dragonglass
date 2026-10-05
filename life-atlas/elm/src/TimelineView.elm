@@ -1523,7 +1523,7 @@ tagColor tagType =
     "oura-tag-color-" ++ String.fromInt (Tags.colorSlot tagType)
 
 
-{-| Activity bars are colored by Oura's class, light to dark orange.
+{-| Activity bars are colored by Oura's class, light to dark green.
 -}
 activityClass : Maybe Activity.Level -> String
 activityClass level =

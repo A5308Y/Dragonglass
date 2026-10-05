@@ -259,14 +259,14 @@
 }
 
 .oura-outside {
-  fill: var(--text-muted);
+  fill: var(--oura-outside);
 }
 
 .oura-home {
   fill: var(--text-faint);
 }
 
-.oura-key-outside { background: var(--text-muted); }
+.oura-key-outside { background: var(--oura-outside); }
 .oura-key-home { background: var(--text-faint); }
 .oura-key-unknown { box-shadow: inset 0 0 0 1px var(--text-faint); }
 
@@ -329,8 +329,9 @@
    - tags: the eight categorical colors, picked by a hash of the tag name
      (same tag, same color); the label inside a bar uses dark or white ink,
      whichever reads better on that color;
-   - activity: one orange ramp by Oura's class, light (inactive) to dark (high);
-   - screen: a single violet, in its own labelled track. */
+   - activity: one green ramp by Oura's class, light (inactive) to dark (high);
+   - screen: a single violet, in its own labelled track;
+   - outside (Place track): dark green, lighter in dark mode to stay visible. */
 
 .theme-light {
   --oura-cat-1: #2a78d6; --oura-cat-ink-1: #ffffff;
@@ -341,11 +342,12 @@
   --oura-cat-6: #008300; --oura-cat-ink-6: #ffffff;
   --oura-cat-7: #4a3aa7; --oura-cat-ink-7: #ffffff;
   --oura-cat-8: #e34948; --oura-cat-ink-8: #0b0b0b;
-  --oura-activity-1: #f29a6b;
-  --oura-activity-2: #e2622c;
-  --oura-activity-3: #b84514;
-  --oura-activity-4: #84300b;
+  --oura-activity-1: #6fbf6a;
+  --oura-activity-2: #43a047;
+  --oura-activity-3: #2e7d32;
+  --oura-activity-4: #1b5e20;
   --oura-screen: #4a3aa7;
+  --oura-outside: #1f6b2a;
 }
 
 .theme-dark {
@@ -357,11 +359,12 @@
   --oura-cat-6: #008300; --oura-cat-ink-6: #ffffff;
   --oura-cat-7: #9085e9; --oura-cat-ink-7: #0b0b0b;
   --oura-cat-8: #e66767; --oura-cat-ink-8: #0b0b0b;
-  --oura-activity-1: #9c3b0f;
-  --oura-activity-2: #c94f1c;
-  --oura-activity-3: #e8733f;
-  --oura-activity-4: #f5a77c;
+  --oura-activity-1: #1e5e22;
+  --oura-activity-2: #2e7d32;
+  --oura-activity-3: #4caf50;
+  --oura-activity-4: #8fd18a;
   --oura-screen: #9085e9;
+  --oura-outside: #4a9d4f;
 }
 
 /* A tag's color slot sets the variables its marks, chips and keys use. */
