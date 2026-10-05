@@ -20,6 +20,7 @@ import Json.Encode as E
 import Oura.Activity as Activity
 import Oura.Day as Day exposing (Day)
 import Oura.Location as Location exposing (Exposure, Place(..))
+import Oura.Numbers as Numbers
 import Oura.Report exposing (fixed)
 import Oura.Store as Store exposing (Collection(..))
 import Oura.Summary as Summary exposing (NightMetrics)
@@ -774,10 +775,12 @@ tiles : NightMetrics -> Html Msg
 tiles n =
     let
         tile label value unit =
+            durationTile label (Maybe.map (\v -> String.fromInt v ++ unit) value)
+
+        durationTile label value =
             div [ class "oura-tile" ]
                 [ div [ class "oura-tile-label" ] [ text label ]
-                , div [ class "oura-tile-value" ]
-                    [ text (Maybe.map (\v -> String.fromInt v ++ unit) value |> Maybe.withDefault "–") ]
+                , div [ class "oura-tile-value" ] [ text (Maybe.withDefault "–" value) ]
                 ]
     in
     div [ class "oura-tiles" ]
@@ -785,8 +788,8 @@ tiles n =
         , tile "Readiness" n.readiness ""
         , tile "HRV" n.hrv " ms"
         , tile "Lowest HR" n.lowestHr " bpm"
-        , tile "Total sleep" n.totalSleep " min"
-        , tile "Deep sleep" n.deepSleep " min"
+        , durationTile "Total sleep" (Maybe.map (toFloat >> Numbers.duration) n.totalSleep)
+        , durationTile "Deep sleep" (Maybe.map (toFloat >> Numbers.duration) n.deepSleep)
         , div [ class "oura-tiles-note" ] [ text "Night before this day" ]
         ]
 
@@ -808,7 +811,7 @@ dayTiles loaded =
                         ]
 
                 minutes =
-                    Maybe.map (\m -> String.fromInt m ++ " min")
+                    Maybe.map (toFloat >> Numbers.duration)
 
                 e =
                     location.exposure

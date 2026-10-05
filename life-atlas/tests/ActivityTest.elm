@@ -88,6 +88,10 @@ suite =
                             , ( "active 30m+ (activity)", [ ( "2026-10-01", False ), ( "2026-10-02", True ), ( "2026-10-03", True ) ] )
                             , ( "evening activity (activity)", [ ( "2026-10-01", False ), ( "2026-10-02", True ), ( "2026-10-03", False ) ] )
                             ]
+            , test "durations read as hours and minutes" <|
+                \_ ->
+                    [ Numbers.duration 391, Numbers.duration 45.4, Numbers.duration 60, Numbers.signedDuration 23.4, Numbers.signedDuration -65, Numbers.signedDuration 0.2 ]
+                        |> Expect.equal [ "6 h 31 min", "45 min", "1 h 00 min", "+23 min", "−1 h 05 min", "0 min" ]
             , test "median needs two values" <|
                 \_ -> ( Numbers.median [ 3 ], Numbers.median [ 4, 1, 3 ], Numbers.median [ 4, 1 ] ) |> Expect.equal ( Nothing, Just 3, Just 2.5 )
             ]

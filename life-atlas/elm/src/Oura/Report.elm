@@ -4,7 +4,9 @@ module Oura.Report exposing (Meta, fixed, render)
 -}
 
 import Oura.Day as Day exposing (Range)
+import Oura.Numbers as Numbers
 import Oura.Stats as Stats exposing (Comparison, Options, TagAnalysis)
+import Oura.Summary exposing (Metric)
 
 
 type alias Meta =
@@ -73,7 +75,7 @@ overview meta analyses =
     , ""
     , "Differences for the next night: average with the tag minus average without it."
     , ""
-    , "| Tag | Days | Sleep score | Total sleep (min) | Clearest difference |"
+    , "| Tag | Days | Sleep score | Total sleep | Clearest difference |"
     , "|---|---:|---:|---:|---|"
     ]
         ++ List.map
@@ -144,7 +146,7 @@ row c later =
     let
         label =
             c.metric.label
-                ++ (if c.metric.unit == "" then
+                ++ (if c.metric.unit == "" || c.metric.unit == "min" then
                         ""
 
                     else
@@ -154,8 +156,8 @@ row c later =
     "| "
         ++ String.join " | "
             [ label
-            , withN c.withMean c.withN
-            , withN c.withoutMean c.withoutN
+            , withN c.metric c.withMean c.withN
+            , withN c.metric c.withoutMean c.withoutN
             , difference c
             , interval c
             , Maybe.map (fixed 2) c.effect |> Maybe.withDefault "–"
@@ -185,8 +187,8 @@ strongest comparisons =
         ( _, best, diff ) :: _ ->
             best.metric.label
                 ++ " "
-                ++ signed diff
-                ++ (if best.metric.unit == "" then
+                ++ signedAmount best.metric diff
+                ++ (if best.metric.unit == "" || best.metric.unit == "min" then
                         ""
 
                     else
@@ -218,11 +220,11 @@ cell =
         >> String.trim
 
 
-withN : Maybe Float -> Int -> String
-withN value n =
+withN : Metric -> Maybe Float -> Int -> String
+withN metric value n =
     case value of
         Just v ->
-            fixed 1 v ++ " (n=" ++ String.fromInt n ++ ")"
+            amount metric v ++ " (n=" ++ String.fromInt n ++ ")"
 
         Nothing ->
             "–"
@@ -233,10 +235,10 @@ difference c =
     case c.diff of
         Just d ->
             if Stats.isClear c then
-                "**" ++ signed d ++ "**"
+                "**" ++ signedAmount c.metric d ++ "**"
 
             else
-                signed d
+                signedAmount c.metric d
 
         Nothing ->
             "–"
@@ -246,10 +248,30 @@ interval : Comparison -> String
 interval c =
     case c.ci of
         Just ( lo, hi ) ->
-            signed lo ++ " … " ++ signed hi
+            signedAmount c.metric lo ++ " … " ++ signedAmount c.metric hi
 
         Nothing ->
             "–"
+
+
+{-| Durations in hours and minutes, everything else to one decimal.
+-}
+amount : Metric -> Float -> String
+amount metric value =
+    if metric.unit == "min" then
+        Numbers.duration value
+
+    else
+        fixed 1 value
+
+
+signedAmount : Metric -> Float -> String
+signedAmount metric value =
+    if metric.unit == "min" then
+        Numbers.signedDuration value
+
+    else
+        signed value
 
 
 signed : Float -> String
