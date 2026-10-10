@@ -11,7 +11,6 @@ module Calories.Format exposing
     )
 
 import Calories.CalendarDate as CalendarDate exposing (Date)
-import Calories.Food as Food
 import Calories.Types exposing (Entry)
 
 
@@ -26,7 +25,7 @@ unit lives in the column header.
 -}
 formatEntryGrams : Entry -> String
 formatEntryGrams entry =
-    if entry.food == Food.manualEntry then
+    if entry.manual then
         ""
 
     else

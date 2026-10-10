@@ -54,7 +54,20 @@ Tags are saved to `Oura/tags.json`. Every change is merged with what is on disk,
 
 The log is saved to `Oura/calories.json` (setting **Calorie log**). Like the tags file it is merged on every change, keeping the newest version of each entry and of each day's weight, active calories and comment, with deleted entries kept as tombstones. That way, logging on the phone and on the Mac through iCloud neither loses entries nor brings deleted ones back.
 
-Foods and presets are still built in (`elm/src/Calories/Food.elm`, `Preset.elm`). Entries refer to foods by name, so renaming a food orphans its entries.
+### Foods and presets
+
+Foods and presets are two notes in the vault, so you can change them in Obsidian, on the phone too. The first time the calorie log opens, it creates both from the lists the Lamdera app had built in. The calorie log picks up changes as soon as a note is saved.
+
+- **`Oura/Foods.md`** (setting **Foods**): a table with one food per row, `| Food | kcal per 100 g | Categories |`. Drinks are weighed too, in grams. Categories are optional and comma-separated:
+  - `caffeine` and `alcohol` are there for the sleep analysis to come.
+  - `manual` marks a food whose amount is entered in kcal (**Manueller Eintrag**).
+- **`Oura/Presets.md`** (setting **Presets**): one `## Heading` per preset, with its foods below as `- Food: 150 g`. `#favorite` in the heading makes the preset a one-tap favorite. Favorites appear in the order they have in the note.
+
+Picking a preset logs each of its foods as an ordinary entry, so editing a preset never changes what's already logged. Entries refer to foods by name. If you rename a food, its earlier entries keep their grams but lose their calories until the old name is back in the table.
+
+Lines that can't be read are skipped, and so are duplicate names (the first one counts). The calorie log lists them under **problems with the foods or presets**, together with preset items and logged entries whose food isn't in the table.
+
+The built-in lists gained a **Kaffee** food (2 kcal per 100 g, `caffeine`), which the **Milchkaffee** preset now includes. Without it, a milk coffee would have been logged as milk only.
 
 **Moving over from the Lamdera app:** its settings page has **Daten exportieren**, which downloads `calories-export.json`. Run **Oura: Import calories from the Lamdera export** and pick that file. Importing it again changes nothing, and entries you've since edited or deleted stay that way.
 

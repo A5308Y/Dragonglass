@@ -4,6 +4,7 @@ import { OuraApi } from "./oura/api";
 import { OuraAuth } from "./oura/auth";
 import { AuthorizationFlow } from "./oura/authFlow";
 import { DEFAULT_SETTINGS, OuraSettingTab, type OuraSettings } from "./settings";
+import { CalorieCatalog } from "./calorieCatalog";
 import { CalorieStore } from "./calorieStore";
 import { DailyNotes, daysBetween } from "./dailyNotes";
 import { Core } from "./elm/core";
@@ -26,6 +27,7 @@ export default class OuraPlugin extends Plugin {
   core!: Core;
   tags!: TagStore;
   calories!: CalorieStore;
+  calorieCatalog!: CalorieCatalog;
   data!: OuraData;
   dailyNotes!: DailyNotes;
   location!: LocationLog;
@@ -43,6 +45,7 @@ export default class OuraPlugin extends Plugin {
     this.core = new Core();
     this.tags = new TagStore(this.app, this.core, () => this.settings.tagsFile);
     this.calories = new CalorieStore(this.app, this.core, () => this.settings.caloriesFile);
+    this.calorieCatalog = new CalorieCatalog(this.app, this.core, () => this.settings);
     this.data = new OuraData(this.app, () => this.settings.dataFolder);
     this.weather = new WeatherData(this.app, this.core, () => this.settings);
     this.location = new LocationLog(this.app, () => this.settings, this.weather);
@@ -119,9 +122,10 @@ export default class OuraPlugin extends Plugin {
       if (!(file instanceof TFile)) return;
       if (this.tags.isTagFile(file)) void this.loadTags();
       else if (this.calories.isLogFile(file)) void this.loadCalories();
+      else if (this.calorieCatalog.isCatalogFile(file)) this.refreshCalorieViews("catalog");
       else if (this.data.isDataFile(file)) {
         this.refreshTimelines();
-        this.refreshCalorieViews();
+        this.refreshCalorieViews("oura");
       } else if (this.weather.isWeatherFile(file)) this.refreshTimelines();
       else if (this.location.isLogFile(file) || this.screen.isLogFile(file)) {
         // New events concern today, or yesterday right after midnight.
@@ -194,9 +198,10 @@ export default class OuraPlugin extends Plugin {
     input.click();
   }
 
-  private refreshCalorieViews(): void {
+  private refreshCalorieViews(what: "oura" | "catalog"): void {
     for (const leaf of this.app.workspace.getLeavesOfType(CALORIES_VIEW)) {
-      if (leaf.view instanceof CaloriesView) void leaf.view.refreshOura();
+      if (!(leaf.view instanceof CaloriesView)) continue;
+      void (what === "oura" ? leaf.view.refreshOura() : leaf.view.refreshCatalog());
     }
   }
 

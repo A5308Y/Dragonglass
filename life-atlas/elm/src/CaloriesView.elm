@@ -7,7 +7,8 @@ backend, it now asks the host to edit the log file; the host answers by sending
 the whole log again, which is also how edits from another device arrive.
 
 In: `{ log }` (as `Calories.Log.encode` writes it), `{ months }` (Oura month
-files, for the active calories) or `{ error }` (a failed save).
+files, for the active calories), `{ catalog: { foods, presets } }` (each a
+`{ path, text }` of the foods and presets notes) or `{ error }` (a failed save).
 Out: `{ add: [draft] }`, `{ remove: id }` or `{ set: { day, field, value } }`.
 
 -}
@@ -17,6 +18,7 @@ import Browser.Dom
 import Browser.Events
 import Calories.Analysis as Analysis
 import Calories.CalendarDate as CalendarDate exposing (Date)
+import Calories.Catalog as Catalog exposing (Catalog)
 import Calories.DateMap as DateMap exposing (DateMap)
 import Calories.Entry as Entry
     exposing
@@ -31,10 +33,8 @@ import Calories.Entry as Entry
         , validate
         , viewedDate
         )
-import Calories.Food as Food
 import Calories.Log as Log
 import Calories.Measurements as Measurements
-import Calories.Preset as Preset
 import Calories.Svg as Svg
 import Calories.Types exposing (..)
 import Dict
@@ -98,6 +98,7 @@ init =
       , hoveredOffset = Nothing
       , analysisRange = RecentThirtyDays
       , source = { days = [], ouraActive = [] }
+      , catalog = Catalog.empty
       , error = Nothing
       }
     , Task.perform TodayReceived CalendarDate.today
@@ -124,8 +125,20 @@ hostDecoder =
         [ D.field "log" Log.decoder |> D.map (logDays >> LogReceived)
         , D.field "months" (D.dict D.string)
             |> D.map (Dict.toList >> List.concatMap ouraActiveCalories >> OuraReceived)
+        , D.field "catalog"
+            (D.map2 (\foods presets -> CatalogReceived (Catalog.fromFiles { foods = foods, presets = presets }))
+                (D.field "foods" pathAndText)
+                (D.field "presets" pathAndText)
+            )
         , D.field "error" D.string |> D.map SaveFailed
         ]
+
+
+pathAndText : D.Decoder ( String, String )
+pathAndText =
+    D.map2 Tuple.pair
+        (D.field "path" D.string)
+        (D.field "text" (D.nullable D.string) |> D.map (Maybe.withDefault ""))
 
 
 logDays : Log.Log -> List ( Date, StoredDay )
@@ -176,6 +189,10 @@ logDays log =
             , grams = e.grams
             , enteredOn = Maybe.map dateOf e.loggedOn
             , enteredAtMinute = Maybe.map Tags.clockMinutes e.loggedAt
+
+            -- Filled in from the foods file by `buildDays`.
+            , kcal = Nothing
+            , manual = False
             }
     in
     Dict.toList stored |> List.map (Tuple.mapFirst CalendarDate.Date)
@@ -211,9 +228,20 @@ ouraActiveCalories ( monthName, text ) =
 for every other date in the analysis window, so the views can tell a day with
 nothing logged from one not loaded yet.
 -}
-buildDays : Maybe Date -> Source -> DateMap Day
-buildDays today source =
+buildDays : Maybe Date -> Catalog -> Source -> DateMap Day
+buildDays today catalog source =
     let
+        withCalories entry =
+            case Catalog.food catalog entry.food of
+                Just food ->
+                    { entry
+                        | kcal = Just (food.kcalPer100g * toFloat entry.grams / 100)
+                        , manual = Catalog.isManual food
+                    }
+
+                Nothing ->
+                    { entry | kcal = Nothing, manual = False }
+
         window =
             case today of
                 Just t ->
@@ -231,7 +259,7 @@ buildDays today source =
         dayFrom date stored =
             case Dict.get (CalendarDate.toKey date) oura |> Maybe.andThen Measurements.activeCalories of
                 Just active ->
-                    { entries = stored.entries
+                    { entries = List.map withCalories stored.entries
                     , activeCalories = Just active
                     , activeFromOura = True
                     , bodyWeight = stored.bodyWeight
@@ -239,7 +267,7 @@ buildDays today source =
                     }
 
                 Nothing ->
-                    { entries = stored.entries
+                    { entries = List.map withCalories stored.entries
                     , activeCalories = stored.activeCalories
                     , activeFromOura = False
                     , bodyWeight = stored.bodyWeight
@@ -338,6 +366,9 @@ update msg model =
 
         OuraReceived ouraActive ->
             ( sourceReceived (\source -> { source | ouraActive = ouraActive }) model, Cmd.none )
+
+        CatalogReceived catalog ->
+            ( { model | catalog = catalog, days = buildDays model.today catalog model.source }, Cmd.none )
 
         HostMessageInvalid message ->
             ( { model | error = Just message }, Cmd.none )
@@ -472,7 +503,7 @@ update msg model =
         PresetHighlightMoved delta ->
             let
                 count =
-                    List.length (Preset.search model.presetInput)
+                    List.length (Catalog.searchPresets model.catalog model.presetInput)
             in
             if count == 0 then
                 ( { model | presetSuggestionsOpen = True }, Cmd.none )
@@ -495,7 +526,7 @@ update msg model =
 
         PresetHighlightedPicked ->
             case
-                Preset.search model.presetInput
+                Catalog.searchPresets model.catalog model.presetInput
                     |> List.drop model.presetHighlighted
                     |> List.head
             of
@@ -506,7 +537,7 @@ update msg model =
                     ( model, Cmd.none )
 
         PresetSubmitted ->
-            case Preset.byName model.presetInput of
+            case Catalog.preset model.catalog model.presetInput of
                 Just preset ->
                     pickPreset preset.name model.presetMultiplier model
 
@@ -522,26 +553,28 @@ update msg model =
             pickPreset name multiplier model
 
         PresetStamped name multiplier now minute ->
-            case Preset.byName name of
+            case Catalog.preset model.catalog name of
                 Just preset ->
                     let
                         ( date, viewed ) =
                             targetDay model now
                     in
                     ( { model | today = Just now, dayOffset = viewed, error = Nothing }
+                      -- Items whose food isn't in the foods file are logged
+                      -- too; they show up without calories rather than
+                      -- vanishing silently.
                     , preset.items
-                        |> List.filterMap
+                        |> List.map
                             (\item ->
-                                Food.byId item.food
-                                    |> Maybe.map
-                                        (\food ->
-                                            { date = date
-                                            , food = food.name
-                                            , grams = item.grams * multiplier
-                                            , enteredOn = now
-                                            , enteredAtMinute = validEnteredAtMinute minute
-                                            }
-                                        )
+                                { date = date
+                                , food =
+                                    Catalog.food model.catalog item.food
+                                        |> Maybe.map .name
+                                        |> Maybe.withDefault item.food
+                                , grams = item.grams * multiplier
+                                , enteredOn = now
+                                , enteredAtMinute = validEnteredAtMinute minute
+                                }
                             )
                         |> addEntries
                     )
@@ -695,7 +728,7 @@ todayReceived date model =
                         model.days
 
                     else
-                        buildDays (Just date) model.source
+                        buildDays (Just date) model.catalog model.source
             }
     in
     if previousViewed /= viewedDate dated then
@@ -715,7 +748,7 @@ sourceReceived change model =
             change model.source
 
         days =
-            buildDays model.today source
+            buildDays model.today model.catalog source
 
         viewedDay =
             viewedDate model |> Maybe.andThen (\date -> DateMap.get date days)
@@ -847,6 +880,7 @@ view model =
 
             Nothing ->
                 Html.text ""
+        , viewProblems model
         , case model.page of
             EntryPage ->
                 Entry.view model
@@ -914,3 +948,55 @@ viewNavigationIcon page =
 
         AnalysisPage ->
             icon [ path "M4 19V5M4 19h16M7 15l4-4 3 2 5-6" ]
+
+
+{-| What couldn't be read from the foods and presets notes, and logged foods
+that aren't in the foods file (usually renamed), so a typo doesn't go unnoticed.
+Folded away, since it can be long and the log still works.
+-}
+viewProblems : Model -> Html Msg
+viewProblems model =
+    let
+        orphans =
+            model.source.days
+                |> List.concatMap (Tuple.second >> .entries)
+                |> List.map .food
+                |> List.filter (\name -> Catalog.food model.catalog name == Nothing)
+                |> List.foldl (\name acc -> Dict.update name (Maybe.map ((+) 1) >> Maybe.withDefault 1 >> Just) acc) Dict.empty
+                |> Dict.toList
+                |> List.map
+                    (\( name, count ) ->
+                        "“"
+                            ++ name
+                            ++ "” isn't in the foods file; "
+                            ++ String.fromInt count
+                            ++ (if count == 1 then
+                                    " entry has"
+
+                                else
+                                    " entries have"
+                               )
+                            ++ " no calories."
+                    )
+
+        problems =
+            model.catalog.problems ++ orphans
+    in
+    if List.isEmpty problems || List.isEmpty model.catalog.foods && List.isEmpty model.catalog.presets then
+        Html.text ""
+
+    else
+        Html.details [ Attr.class "oura-calories__problems" ]
+            [ Html.summary []
+                [ Html.text
+                    (String.fromInt (List.length problems)
+                        ++ (if List.length problems == 1 then
+                                " problem with the foods or presets"
+
+                            else
+                                " problems with the foods or presets"
+                           )
+                    )
+                ]
+            , Html.ul [] (List.map (\p -> Html.li [] [ Html.text p ]) problems)
+            ]

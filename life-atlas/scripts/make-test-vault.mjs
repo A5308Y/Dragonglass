@@ -317,6 +317,9 @@ for (const month of weatherMonths) {
 }
 write("Oura/tags.json", tagsText);
 write("Oura/calories.json", calorieText);
+const catalog = await call("calorieCatalogSeed", null);
+write("Oura/Foods.md", catalog.foods);
+write("Oura/Presets.md", catalog.presets);
 write("Oura/location.log", locationLog);
 const screenLog = await call("mergeScreenLog", {
   existing: null,

@@ -9,7 +9,6 @@ module Calories.Totals exposing
     , totalKcal
     )
 
-import Calories.Food as Food
 import Calories.Measurements as Measurements
 import Calories.Types exposing (Day, Entry)
 
@@ -24,9 +23,8 @@ dailyTargetKcal =
 
 
 kcalOf : Entry -> Maybe Float
-kcalOf entry =
-    Food.byName entry.food
-        |> Maybe.map (\food -> food.kcalPer100g * toFloat entry.grams / 100)
+kcalOf =
+    .kcal
 
 
 totalKcal : List Entry -> Float

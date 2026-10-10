@@ -12,6 +12,8 @@ export interface OuraSettings {
   dataFolder: string;
   tagsFile: string;
   caloriesFile: string;
+  foodsFile: string;
+  presetsFile: string;
   /** Marks a day as reviewed when nothing happened; no row of its own in the report. */
   checkInTag: string;
   tagReminder: boolean;
@@ -48,6 +50,8 @@ export const DEFAULT_SETTINGS: OuraSettings = {
   dataFolder: "Oura/data",
   tagsFile: "Oura/tags.json",
   caloriesFile: "Oura/calories.json",
+  foodsFile: "Oura/Foods.md",
+  presetsFile: "Oura/Presets.md",
   checkInTag: "nothing notable",
   tagReminder: true,
   yesterdayReminderTime: "09:00",
@@ -255,6 +259,24 @@ export class OuraSettingTab extends PluginSettingTab {
       .addText((text) =>
         text.setValue(settings.caloriesFile).onChange(async (value) => {
           settings.caloriesFile = value.trim() || DEFAULT_SETTINGS.caloriesFile;
+          await this.plugin.saveSettings();
+        }),
+      );
+    new Setting(containerEl)
+      .setName("Foods")
+      .setDesc("A note with a table of foods and their calories. Created with the built-in list if it's missing.")
+      .addText((text) =>
+        text.setValue(settings.foodsFile).onChange(async (value) => {
+          settings.foodsFile = value.trim() || DEFAULT_SETTINGS.foodsFile;
+          await this.plugin.saveSettings();
+        }),
+      );
+    new Setting(containerEl)
+      .setName("Presets")
+      .setDesc("A note with your meal presets and favorites. Created with the built-in list if it's missing.")
+      .addText((text) =>
+        text.setValue(settings.presetsFile).onChange(async (value) => {
+          settings.presetsFile = value.trim() || DEFAULT_SETTINGS.presetsFile;
           await this.plugin.saveSettings();
         }),
       );

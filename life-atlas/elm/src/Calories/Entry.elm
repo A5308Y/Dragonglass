@@ -13,11 +13,10 @@ module Calories.Entry exposing
     )
 
 import Calories.CalendarDate as CalendarDate exposing (Date)
+import Calories.Catalog as Catalog exposing (Food, Preset)
 import Calories.DateMap as DateMap
-import Calories.Food as Food exposing (Food)
 import Calories.Format exposing (..)
 import Calories.Measurements as Measurements
-import Calories.Preset as Preset exposing (Preset)
 import Calories.Totals exposing (..)
 import Calories.Types exposing (..)
 import Html exposing (Html)
@@ -62,7 +61,7 @@ presetInputId =
 
 suggestions : Model -> List Food
 suggestions model =
-    Food.search model.foodInput
+    Catalog.searchFoods model.catalog model.foodInput
 
 
 highlightedSuggestion : Model -> Maybe Food
@@ -202,13 +201,13 @@ parseWeight text =
             )
 
 
-{-| An entry is only valid for a food that exists in the database. The date is
+{-| An entry is only valid for a food that is in the foods file. The date is
 not part of this — it is stamped from the clock at submit time.
 -}
 validate : Model -> Maybe { food : String, grams : Int }
 validate model =
     Maybe.map2 (\food grams -> { food = food.name, grams = grams })
-        (Food.byName model.foodInput)
+        (Catalog.food model.catalog model.foodInput)
         (parseGrams model.gramsInput)
 
 
@@ -255,7 +254,7 @@ viewOwnerApp model =
                         [ viewForm model day
                         , viewPresetPicker model
                         ]
-                    , viewFavorites
+                    , viewFavorites model
                     , case day of
                         Nothing ->
                             Html.p [ Attr.class "empty" ] [ Html.text "Loading…" ]
@@ -348,8 +347,8 @@ viewForm model _ =
             entryPreviewKcal model
 
         manualEntrySelected =
-            Food.byName model.foodInput
-                |> Maybe.map (\food -> food.name == Food.manualEntry)
+            Catalog.food model.catalog model.foodInput
+                |> Maybe.map Catalog.isManual
                 |> Maybe.withDefault False
 
         submitLabel =
@@ -793,14 +792,14 @@ viewPresetPicker : Model -> Html Msg
 viewPresetPicker model =
     let
         matches =
-            Preset.search model.presetInput
+            Catalog.searchPresets model.catalog model.presetInput
 
         selected =
-            Preset.byName model.presetInput
+            Catalog.preset model.catalog model.presetInput
 
         preview =
             selected
-                |> Maybe.andThen presetKcal
+                |> Maybe.andThen (presetKcal model)
                 |> Maybe.map ((*) (toFloat model.presetMultiplier))
 
         submitLabel =
@@ -843,7 +842,7 @@ viewPresetPicker model =
                     Html.ul
                         [ Attr.class "suggestions", Attr.attribute "role" "listbox" ]
                         (List.indexedMap
-                            (viewPresetSuggestion model.presetHighlighted model.presetMultiplier)
+                            (viewPresetSuggestion model model.presetHighlighted model.presetMultiplier)
                             matches
                         )
 
@@ -897,8 +896,8 @@ viewPresetMultiplier multiplier =
         ]
 
 
-viewPresetSuggestion : Int -> Int -> Int -> Preset -> Html Msg
-viewPresetSuggestion highlighted multiplier index preset =
+viewPresetSuggestion : Model -> Int -> Int -> Int -> Preset -> Html Msg
+viewPresetSuggestion model highlighted multiplier index preset =
     Html.li
         [ Attr.classList [ ( "suggestion", True ), ( "suggestion--active", index == highlighted ) ]
         , Attr.attribute "role" "option"
@@ -915,24 +914,28 @@ viewPresetSuggestion highlighted multiplier index preset =
         ]
         [ Html.span [ Attr.class "suggestion__name" ] [ Html.text preset.name ]
         , Html.span [ Attr.class "suggestion__kcal" ]
-            [ Html.text (presetKcalText multiplier preset) ]
+            [ Html.text (presetKcalText model multiplier preset) ]
         ]
 
 
-viewFavorites : Html Msg
-viewFavorites =
-    if List.isEmpty Preset.favorites then
+viewFavorites : Model -> Html Msg
+viewFavorites model =
+    let
+        favorites =
+            Catalog.favorites model.catalog
+    in
+    if List.isEmpty favorites then
         Html.text ""
 
     else
         Html.section [ Attr.class "favorites" ]
             [ Html.p [ Attr.class "favorites__label" ] [ Html.text "Favorites" ]
-            , Html.ul [ Attr.class "presets__list" ] (List.map viewFavorite Preset.favorites)
+            , Html.ul [ Attr.class "presets__list" ] (List.map (viewFavorite model) favorites)
             ]
 
 
-viewFavorite : Preset -> Html Msg
-viewFavorite preset =
+viewFavorite : Model -> Preset -> Html Msg
+viewFavorite model preset =
     Html.li []
         [ Html.button
             [ Attr.type_ "button"
@@ -943,7 +946,7 @@ viewFavorite preset =
             [ Html.span [] [ Html.text preset.name ]
             , Html.span [ Attr.class "preset__kcal" ]
                 [ Html.text
-                    (case presetKcal preset of
+                    (case presetKcal model preset of
                         Just kcal ->
                             formatKcal kcal ++ " kcal"
 
@@ -955,9 +958,9 @@ viewFavorite preset =
         ]
 
 
-presetKcalText : Int -> Preset -> String
-presetKcalText multiplier preset =
-    case presetKcal preset of
+presetKcalText : Model -> Int -> Preset -> String
+presetKcalText model multiplier preset =
+    case presetKcal model preset of
         Just kcal ->
             formatKcal (toFloat multiplier * kcal) ++ " kcal"
 
@@ -965,24 +968,18 @@ presetKcalText multiplier preset =
             "—"
 
 
-itemLabel : Preset.Item -> String
+itemLabel : Catalog.Item -> String
 itemLabel item =
-    Food.byId item.food
-        |> Maybe.map (\food -> String.fromInt item.grams ++ " g " ++ food.name)
-        |> Maybe.withDefault "Unknown food"
+    String.fromInt item.grams ++ " g " ++ item.food
 
 
-{-| `Nothing` as soon as one item's typed id is missing from the catalog: a
+{-| `Nothing` as soon as one item's food is missing from the foods file: a
 partial total would be worse than none, since it would look like a real number.
 -}
-presetKcal : Preset -> Maybe Float
-presetKcal preset =
+presetKcal : Model -> Preset -> Maybe Float
+presetKcal model preset =
     preset.items
-        |> List.map
-            (\item ->
-                Food.byId item.food
-                    |> Maybe.map (\food -> food.kcalPer100g * toFloat item.grams / 100)
-            )
+        |> List.map (\item -> Catalog.kcalOf model.catalog item.food item.grams)
         |> List.foldr (Maybe.map2 (+)) (Just 0)
 
 
@@ -1109,7 +1106,7 @@ presetKeyDecoder open =
 
 entryPreviewKcal : Model -> Maybe Float
 entryPreviewKcal model =
-    case ( Food.byName model.foodInput, parseGrams model.gramsInput ) of
+    case ( Catalog.food model.catalog model.foodInput, parseGrams model.gramsInput ) of
         ( Just food, Just grams ) ->
             Just (food.kcalPer100g * toFloat grams / 100)
 

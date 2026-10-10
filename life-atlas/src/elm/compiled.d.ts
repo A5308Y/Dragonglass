@@ -53,11 +53,21 @@ export interface TimelinePorts {
   >;
 }
 
+export interface CatalogFile {
+  path: string;
+  text: string | null;
+}
+
 export type CaloriesOut = { add: unknown[] } | { remove: string } | { set: unknown };
 
 export interface CaloriesPorts {
   caloriesOut: OutPort<CaloriesOut>;
-  caloriesIn: InPort<{ log: unknown } | { months: Record<string, string> } | { error: string }>;
+  caloriesIn: InPort<
+    | { log: unknown }
+    | { months: Record<string, string> }
+    | { catalog: { foods: CatalogFile; presets: CatalogFile } }
+    | { error: string }
+  >;
 }
 
 export declare const Elm: {

@@ -414,6 +414,22 @@
   font-size: 0.875rem;
 }
 
+.oura-calories .oura-calories__problems {
+  margin-bottom: 1rem;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.oura-calories .oura-calories__problems summary {
+  color: var(--text-warning);
+  cursor: pointer;
+}
+
+.oura-calories .oura-calories__problems ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.2rem;
+}
+
 .oura-calories .daily-form__label {
   font-size: 0.75rem;
   text-transform: uppercase;

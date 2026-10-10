@@ -136,6 +136,10 @@ export interface CoreApi {
     payload: { disk: string; local: CalorieLogJson };
     result: CaloriesResult;
   };
+  calorieCatalogSeed: {
+    payload: null;
+    result: { foods: string; presets: string };
+  };
   editCalories: {
     payload: { disk: string | null; local: CalorieLogJson; edit: CalorieEdit; now: number; newId: string };
     result: CaloriesResult;

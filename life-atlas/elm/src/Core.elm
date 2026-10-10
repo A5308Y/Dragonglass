@@ -8,6 +8,7 @@ network; every decision about the data is made here.
 
 -}
 
+import Calories.Catalog as Catalog
 import Calories.Log as Log
 import Dict
 import Json.Decode as D
@@ -111,6 +112,9 @@ handler op =
 
         "editCalories" ->
             Just editCalories
+
+        "calorieCatalogSeed" ->
+            Just calorieCatalogSeed
 
         _ ->
             Nothing
@@ -575,6 +579,20 @@ editCalories =
         (D.field "edit" calorieEditDecoder)
         (D.field "now" D.int)
         (D.field "newId" D.string)
+
+
+{-| The foods and presets notes for a vault that has none yet.
+-}
+calorieCatalogSeed : D.Decoder (Result String E.Value)
+calorieCatalogSeed =
+    D.succeed
+        (Ok
+            (E.object
+                [ ( "foods", E.string Catalog.seed.foods )
+                , ( "presets", E.string Catalog.seed.presets )
+                ]
+            )
+        )
 
 
 type CalorieEdit

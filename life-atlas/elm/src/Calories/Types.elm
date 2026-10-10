@@ -7,6 +7,7 @@ view talks to it through the host.
 -}
 
 import Calories.CalendarDate exposing (Date)
+import Calories.Catalog exposing (Catalog)
 import Calories.DateMap exposing (DateMap)
 import Calories.Measurements exposing (ActiveCalories, BodyWeight)
 
@@ -17,6 +18,9 @@ list can change without touching the log.
 `enteredOn` and `enteredAtMinute` are the local date and minute of day when the
 entry was logged; both are missing on some entries from the Lamdera app.
 
+`kcal` and `manual` come from the food's row in the foods file; `kcal` is
+`Nothing` for a food that isn't (or is no longer) in it.
+
 -}
 type alias Entry =
     { id : EntryId
@@ -25,6 +29,8 @@ type alias Entry =
     , grams : Int
     , enteredOn : Maybe Date
     , enteredAtMinute : Maybe Int
+    , kcal : Maybe Float
+    , manual : Bool
     }
 
 
@@ -108,6 +114,7 @@ type alias Model =
 
     -- What the host last sent, kept to rebuild `days` when today changes.
     , source : Source
+    , catalog : Catalog
     , error : Maybe String
     }
 
@@ -141,6 +148,7 @@ type Msg
     | TodayCheckRequested
     | LogReceived (List ( Date, StoredDay ))
     | OuraReceived (List ( Date, Int ))
+    | CatalogReceived Catalog
     | HostMessageInvalid String
     | SaveFailed String
     | DayShifted Int

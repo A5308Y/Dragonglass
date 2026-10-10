@@ -1,6 +1,8 @@
-module Calories.Food exposing (Food, FoodId(..), all, byId, byName, manualEntry, search)
+module Calories.Food exposing (Food, FoodId(..), all, byId, manualEntry)
 
-{-| The hardcoded food database.
+{-| The food database the Lamdera app had built in. It is now only the seed
+for Oura/Foods.md (see `Calories.Catalog.seed`), written when a vault has no
+foods file yet; after that the file is what counts.
 
 Energy values are kcal per 100 g, uniformly — including for drinks, which are
 normally labelled per 100 ml. Those were converted by dividing by the liquid's
@@ -447,43 +449,3 @@ byId id =
     all
         |> List.filter (\candidate -> candidate.id == id)
         |> List.head
-
-
-{-| Exact lookup, ignoring case and surrounding whitespace.
--}
-byName : String -> Maybe Food
-byName name =
-    let
-        needle =
-            normalize name
-    in
-    all
-        |> List.filter (\candidate -> normalize candidate.name == needle)
-        |> List.head
-
-
-{-| Substring search for the autocomplete, prefix matches first.
-An empty query lists the whole database.
--}
-search : String -> List Food
-search query =
-    let
-        needle =
-            normalize query
-    in
-    if needle == "" then
-        all
-
-    else
-        let
-            ( prefixMatches, otherMatches ) =
-                all
-                    |> List.filter (\candidate -> String.contains needle (normalize candidate.name))
-                    |> List.partition (\candidate -> String.startsWith needle (normalize candidate.name))
-        in
-        prefixMatches ++ otherMatches
-
-
-normalize : String -> String
-normalize =
-    String.trim >> String.toLower

@@ -13,6 +13,7 @@ const OURA_MONTHS_BACK = 7;
 export class CaloriesView extends ItemView {
   private elm: ElmApp<CaloriesPorts> | null = null;
   private monthsToken = 0;
+  private catalogToken = 0;
 
   constructor(
     leaf: ConstructorParameters<typeof ItemView>[0],
@@ -45,7 +46,23 @@ export class CaloriesView extends ItemView {
 
     this.registerEvent(this.plugin.calories.on("changed", () => this.sendLog()));
     this.sendLog();
+    try {
+      await this.plugin.calorieCatalog.ensure();
+    } catch (e) {
+      console.error("Oura: could not create the foods and presets notes", e);
+      new Notice(`Could not create the foods and presets notes: ${(e as Error).message}`, 10_000);
+    }
+    await this.refreshCatalog();
     await this.refreshOura();
+  }
+
+  /** The foods and presets notes; the latest call wins. */
+  async refreshCatalog(): Promise<void> {
+    const elm = this.elm;
+    if (!elm) return;
+    const token = ++this.catalogToken;
+    const catalog = await this.plugin.calorieCatalog.read();
+    if (token === this.catalogToken) elm.ports.caloriesIn.send({ catalog });
   }
 
   sendLog(): void {
