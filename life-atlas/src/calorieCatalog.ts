@@ -1,5 +1,5 @@
 import { type App, normalizePath, type TFile } from "obsidian";
-import type { Core } from "./elm/core";
+import type { CalorieLogJson, Core, FoodInput } from "./elm/core";
 import type { CatalogFile } from "./elm/compiled.js";
 import type { OuraSettings } from "./settings";
 import { ensureFolder, parentFolder } from "./vault";
@@ -35,6 +35,12 @@ export class CalorieCatalog {
       await ensureFolder(this.app, parentFolder(path));
       await this.app.vault.create(path, texts[i]!);
     }
+  }
+
+  /** For the timeline, notes and report; null without anything logged. */
+  async foodInput(log: CalorieLogJson): Promise<FoodInput | null> {
+    if (log.entries.length === 0) return null;
+    return { log, foods: await this.file(this.settings().foodsFile) };
   }
 
   async read(): Promise<{ foods: CatalogFile; presets: CatalogFile }> {

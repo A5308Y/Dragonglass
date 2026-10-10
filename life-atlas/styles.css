@@ -341,6 +341,9 @@
   --oura-activity-4: #1b5e20;
   --oura-screen: #9b8ae0;
   --oura-outside: #1f6b2a;
+  --oura-food: #b8875a;
+  --oura-food-caffeine: #4e342e;
+  --oura-food-alcohol: #c2185b;
 }
 
 .theme-dark {
@@ -358,6 +361,9 @@
   --oura-activity-4: #8fd18a;
   --oura-screen: #9085e9;
   --oura-outside: #4a9d4f;
+  --oura-food: #9c7048;
+  --oura-food-caffeine: #e0c4a4;
+  --oura-food-alcohol: #ec6f9e;
 }
 
 /* A tag's color slot sets the variables its marks, chips and keys use. */
@@ -393,6 +399,13 @@
 
 .oura-screen { fill: var(--oura-screen); }
 .oura-key-screen { background: var(--oura-screen); }
+
+/* Meals are bars as tall as their size; caffeine and alcohol entries add a
+   full-height tick in their own colour, so they show without hovering. */
+.oura-food { fill: var(--oura-food); }
+.oura-food-caffeine { fill: var(--oura-food-caffeine); }
+.oura-food-alcohol { fill: var(--oura-food-alcohol); }
+.oura-key-food { background: var(--oura-food); }
 
 /* Calorie log ---------------------------------------------------------------
    Carried over from the Lamdera app (calories, Frontend/Styles.elm), scoped to

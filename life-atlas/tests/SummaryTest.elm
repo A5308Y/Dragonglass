@@ -83,12 +83,16 @@ suite =
             , test "is empty without data" <|
                 \_ -> Summary.nightMetrics Summary.emptyDay |> .sleepScore |> Expect.equal Nothing
             ]
+        , test "bedtime minutes run past midnight" <|
+            \_ ->
+                ( Summary.bedtimeMinutes data, Summary.bedtimeMinutes { data | sleeps = [] } )
+                    |> Expect.equal ( Just (23 * 60 + 41), Nothing )
         , test "bedtime uses the wall-clock time Oura recorded" <|
             \_ -> ( Summary.bedtime data, Summary.bedtime { data | sleeps = [] } ) |> Expect.equal ( Just "23:41", Nothing )
         , describe "properties"
             [ test "collects headline numbers and sorted, unique tags" <|
                 \_ ->
-                    Summary.properties data [ "sauna", "alcohol", "sauna" ] Nothing Nothing
+                    Summary.properties data [ "sauna", "alcohol", "sauna" ] Nothing Nothing Nothing
                         |> showProps
                         |> Expect.equal
                             [ ( "oura_sleep_score", "82" )
@@ -109,18 +113,21 @@ suite =
                             , ( "oura_screen_mac", "null" )
                             , ( "oura_screen_after_21", "null" )
                             , ( "oura_screen_before_bed", "null" )
+                            , ( "oura_kcal", "null" )
+                            , ( "oura_last_meal", "null" )
+                            , ( "oura_last_caffeine", "null" )
                             , ( "oura_tags", "[\"alcohol\",\"sauna\"]" )
                             ]
             , test "has nothing for missing values and no tags" <|
                 \_ ->
-                    Summary.properties { data | activity = Nothing } [] Nothing Nothing
+                    Summary.properties { data | activity = Nothing } [] Nothing Nothing Nothing
                         |> List.filter (\( k, _ ) -> k == "oura_steps" || k == "oura_tags")
                         |> showProps
                         |> Expect.equal [ ( "oura_steps", "null" ), ( "oura_tags", "null" ) ]
             ]
         , test "writes location exposure when the day is known" <|
             \_ ->
-                Summary.properties data [] (Just { outside = 210, daylightOutside = Just 192, firstDaylightOutside = Just 480, outdoorLight = Just 23.456 }) Nothing
+                Summary.properties data [] (Just { outside = 210, daylightOutside = Just 192, firstDaylightOutside = Just 480, outdoorLight = Just 23.456 }) Nothing Nothing
                     |> List.filter (\( k, _ ) -> String.contains "outside" k || String.contains "light" k)
                     |> showProps
                     |> Expect.equal [ ( "oura_outside", "210" ), ( "oura_daylight_outside", "192" ), ( "oura_first_daylight_outside", "\"08:00\"" ), ( "oura_outdoor_light", "23.5" ) ]

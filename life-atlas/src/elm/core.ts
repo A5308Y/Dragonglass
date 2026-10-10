@@ -57,6 +57,12 @@ export type CalorieEdit =
   | { set: { day: string; field: "weight" | "active"; value: number | null } | { day: string; field: "comment"; value: string } }
   | { import: string };
 
+/** What the analyses need from the calorie log: the log and the foods note. */
+export interface FoodInput {
+  log: CalorieLogJson;
+  foods: { path: string; text: string | null };
+}
+
 interface CaloriesResult {
   log: CalorieLogJson;
   text: string;
@@ -94,6 +100,7 @@ export interface CoreApi {
       tags: TagJson[];
       location: LocationInput | null;
       screen: ScreenInput | null;
+      food: FoodInput | null;
     };
     result: { day: string; changes: Record<string, unknown> }[];
   };
@@ -109,6 +116,7 @@ export interface CoreApi {
       generated: string;
       location: LocationInput | null;
       screen: ScreenInput | null;
+      food: FoodInput | null;
     };
     result: string;
   };

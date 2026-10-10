@@ -18,6 +18,7 @@ import { TagStore } from "./tagStore";
 import { CALORIES_VIEW, CaloriesView } from "./ui/caloriesView";
 import { TagModal, type TagDialogOptions } from "./ui/tagModal";
 import { TIMELINE_VIEW, TimelineView } from "./ui/timelineView";
+import type { FoodInput } from "./elm/core";
 import { localDay } from "./vault";
 
 export default class OuraPlugin extends Plugin {
@@ -58,11 +59,20 @@ export default class OuraPlugin extends Plugin {
       this.tags,
       this.location,
       this.screen,
+      () => this.foodInput(),
     );
     // Tag edits made on another device are written to the notes by that device.
     this.registerEvent(
       this.tags.on("changed", (days, local) => {
         if (local) void this.updateDailyNotes(days);
+      }),
+    );
+    // Likewise for food. A late snack logged after midnight belongs to the
+    // evening before, so that day's note may change too.
+    this.registerEvent(
+      this.calories.on("changed", (days, local) => {
+        this.refreshTimelines();
+        if (local) void this.updateDailyNotes([...new Set(days.flatMap((d) => [previousDay(d), d]))]);
       }),
     );
 
@@ -122,7 +132,10 @@ export default class OuraPlugin extends Plugin {
       if (!(file instanceof TFile)) return;
       if (this.tags.isTagFile(file)) void this.loadTags();
       else if (this.calories.isLogFile(file)) void this.loadCalories();
-      else if (this.calorieCatalog.isCatalogFile(file)) this.refreshCalorieViews("catalog");
+      else if (this.calorieCatalog.isCatalogFile(file)) {
+        this.refreshCalorieViews("catalog");
+        this.refreshTimelines();
+      }
       else if (this.data.isDataFile(file)) {
         this.refreshTimelines();
         this.refreshCalorieViews("oura");
@@ -167,6 +180,11 @@ export default class OuraPlugin extends Plugin {
       console.error("Oura: could not read the calorie log", e);
       new Notice(`Could not read ${this.settings.caloriesFile}: ${(e as Error).message}`, 10_000);
     }
+  }
+
+  /** The calorie log and foods note for the timeline, notes and report. */
+  foodInput(): Promise<FoodInput | null> {
+    return this.calorieCatalog.foodInput(this.calories.current());
   }
 
   /** Opens the calorie log, or brings an open one to the front. */
@@ -269,7 +287,17 @@ export default class OuraPlugin extends Plugin {
   async openTagReport(newTab = false): Promise<void> {
     try {
       await this.refreshScreen(true);
-      await createTagReport(this.app, this.core, this.settings, this.data, this.tags, this.location, this.screen, newTab);
+      await createTagReport(
+        this.app,
+        this.core,
+        this.settings,
+        this.data,
+        this.tags,
+        this.location,
+        this.screen,
+        await this.foodInput(),
+        newTab,
+      );
     } catch (e) {
       console.error("Oura: tag report failed", e);
       new Notice(`Could not create the tag report: ${(e as Error).message}`, 10_000);
@@ -415,4 +443,9 @@ export default class OuraPlugin extends Plugin {
   async saveSettings(): Promise<void> {
     await this.saveData(this.settings);
   }
+}
+
+function previousDay(day: string): string {
+  const [y, m, d] = day.split("-").map(Number) as [number, number, number];
+  return localDay(new Date(y, m - 1, d - 1));
 }

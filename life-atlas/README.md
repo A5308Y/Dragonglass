@@ -69,11 +69,31 @@ Lines that can't be read are skipped, and so are duplicate names (the first one 
 
 The built-in lists gained a **Kaffee** food (2 kcal per 100 g, `caffeine`), which the **Milchkaffee** preset now includes. Without it, a milk coffee would have been logged as milk only.
 
+### Food in the timeline, notes and report
+
+What you log feeds the analysis:
+
+- **Times:** an entry's time is when it was logged. Entries logged on the day they're filed under count as eaten then. An entry added later for an earlier day has no time. A day with such entries is left out of every question about times, rather than guessed at. Its calories still count.
+- **Evenings until 4:00:** like Oura's activity day, a snack at 0:30 belongs to the evening before, the one followed by that night.
+- **Meals:** entries less than 45 minutes apart form one meal. Under 250 kcal is a snack, 250–699 kcal a meal, and 700 kcal or more a large meal. The "last meal" ignores anything under 100 kcal, so a coffee with milk isn't dinner.
+
+Where it shows up:
+
+- **Timeline:** a **Food** track with one bar per meal, as tall as its size. Caffeine and alcohol get a tick of their own colour. Hovering a meal lists what was in it. Tiles show the day's calories, last meal and last caffeine, and the table has a **Food** column with kcal per hour.
+- **Daily notes:** `oura_kcal`, `oura_last_meal` and `oura_last_caffeine` (see the table above).
+- **Tag report:** six rows, analysed like tags:
+  - **caffeine after 14:00**
+  - **alcohol** (at any time; needs no times)
+  - **large meal after 19:00**
+  - **eating after 21:00**
+  - **last meal within 3h of bed** (against the bedtime Oura recorded that night)
+  - **calories above median**
+
 **Moving over from the Lamdera app:** its settings page has **Daten exportieren**, which downloads `calories-export.json`. Run **Oura: Import calories from the Lamdera export** and pick that file. Importing it again changes nothing, and entries you've since edited or deleted stay that way.
 
 ## Daily notes
 
-After each import, and whenever you change a tag, the plugin writes a few `oura_*` properties into the daily note:
+After each import, and whenever you change a tag or log food, the plugin writes a few `oura_*` properties into the daily note:
 
 | Property | Meaning |
 |---|---|
@@ -87,6 +107,8 @@ After each import, and whenever you change a tag, the plugin writes a few `oura_
 | `oura_first_daylight_outside` | When you were first outside in daylight, as `HH:MM` |
 | `oura_outdoor_light` | Estimated light from time outside, in kilolux-hours (see Weather) |
 | `oura_screen_mac`, `oura_screen_after_21`, `oura_screen_before_bed` | Minutes this Mac's display was on: all day, after 21:00 (until 4:00), and in the hour before bed (see Mac screen time) |
+| `oura_kcal` | Calories eaten that day, from the calorie log |
+| `oura_last_meal`, `oura_last_caffeine` | When the last meal (100 kcal or more) and the last caffeine were, as `HH:MM`, on days where the times are known (see Calorie log) |
 
 Sleep values are for the night *before* the day, as in the Oura app. Activity and tags are for the day itself.
 

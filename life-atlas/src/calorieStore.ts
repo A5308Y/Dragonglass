@@ -6,7 +6,8 @@ import { ensureFolder, parentFolder } from "./vault";
  * The calorie log in memory, kept in step with the log file. Like TagStore,
  * the Elm core makes every decision (merging, timestamps, tombstones); this
  * class only moves text between it and the vault. Emits "changed" with the
- * affected days.
+ * affected days and whether the change was made here rather than arriving
+ * from disk.
  */
 export class CalorieStore extends Events {
   private log: CalorieLogJson = { entries: [], days: [] };
@@ -24,7 +25,7 @@ export class CalorieStore extends Events {
     return this.log;
   }
 
-  override on(name: "changed", callback: (days: string[]) => unknown): ReturnType<Events["on"]> {
+  override on(name: "changed", callback: (days: string[], local: boolean) => unknown): ReturnType<Events["on"]> {
     return super.on(name, callback as (...data: unknown[]) => unknown);
   }
 
@@ -36,7 +37,7 @@ export class CalorieStore extends Events {
     const file = this.file();
     if (!file) return;
     const result = await this.core.call("loadCalories", { disk: await this.app.vault.read(file), local: this.log });
-    this.replace(result.log, result.changedDays);
+    this.replace(result.log, result.changedDays, false);
   }
 
   /**
@@ -64,15 +65,15 @@ export class CalorieStore extends Events {
         await ensureFolder(this.app, parentFolder(path));
         await this.app.vault.create(path, result.text);
       }
-      this.replace(result.log, result.changedDays);
+      this.replace(result.log, result.changedDays, true);
       return;
     }
     throw new Error("The calorie log keeps changing; try again in a moment.");
   }
 
-  private replace(log: CalorieLogJson, changedDays: string[]): void {
+  private replace(log: CalorieLogJson, changedDays: string[], local: boolean): void {
     this.log = log;
-    if (changedDays.length > 0) this.trigger("changed", changedDays);
+    if (changedDays.length > 0) this.trigger("changed", changedDays, local);
   }
 
   private file(): TFile | null {

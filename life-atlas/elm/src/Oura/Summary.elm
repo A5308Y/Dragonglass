@@ -4,6 +4,7 @@ module Oura.Summary exposing
     , NightMetrics
     , bedtime
     , bedtimeMillis
+    , bedtimeMinutes
     , emptyDay
     , hasData
     , index
@@ -21,6 +22,7 @@ describe the night before D, while activity and tags describe D itself.
 
 -}
 
+import Calories.Meals as Meals
 import Dict exposing (Dict)
 import Json.Decode as D
 import Json.Encode as E
@@ -222,8 +224,8 @@ bedtime data =
 
 {-| Properties for a day's note. `Nothing` removes the property.
 -}
-properties : DayData -> List String -> Maybe Exposure -> Maybe Screen.DayStats -> List ( String, Maybe E.Value )
-properties data tagTypes exposure screen =
+properties : DayData -> List String -> Maybe Exposure -> Maybe Screen.DayStats -> Maybe Meals.DayStats -> List ( String, Maybe E.Value )
+properties data tagTypes exposure screen food =
     let
         night =
             nightMetrics data
@@ -258,6 +260,9 @@ properties data tagTypes exposure screen =
     , ( "oura_screen_mac", screen |> Maybe.andThen .total |> Maybe.map E.int )
     , ( "oura_screen_after_21", screen |> Maybe.andThen .after21 |> Maybe.map E.int )
     , ( "oura_screen_before_bed", screen |> Maybe.andThen .beforeBed |> Maybe.map E.int )
+    , ( "oura_kcal", food |> Maybe.andThen .kcal |> Maybe.map (round >> E.int) )
+    , ( "oura_last_meal", food |> Maybe.andThen .lastMeal |> Maybe.map clockValue )
+    , ( "oura_last_caffeine", food |> Maybe.andThen .lastCaffeine |> Maybe.map clockValue )
     , ( "oura_tags"
       , if List.isEmpty tags then
             Nothing
@@ -266,6 +271,31 @@ properties data tagTypes exposure screen =
             Just (E.list E.string tags)
       )
     ]
+
+
+{-| "00:30" for minute 1470: times past midnight belong to the day before.
+-}
+clockValue : Int -> E.Value
+clockValue =
+    Tags.clockFromMinutes >> Tags.clockToString >> E.string
+
+
+{-| The bedtime of a sleep in minutes after the previous day's midnight, so a
+bedtime at 0:40 comes after 23:00: what the evening before is measured against.
+-}
+bedtimeMinutes : DayData -> Maybe Int
+bedtimeMinutes data =
+    bedtime data
+        |> Maybe.andThen Tags.clockFromString
+        |> Maybe.map Tags.clockMinutes
+        |> Maybe.map
+            (\m ->
+                if m < 12 * 60 then
+                    m + 24 * 60
+
+                else
+                    m
+            )
 
 
 {-| What to change in `current` frontmatter; empty when the note is up to date.

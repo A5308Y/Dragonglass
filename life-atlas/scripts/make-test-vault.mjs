@@ -108,7 +108,8 @@ for (const day of days.slice(0, -1)) {
   if (!l.alcohol && !l.lateCoffee && !l.tennis) await addTag(day, "nothing notable", null, null);
 }
 
-// ---- Calories: three meals a day and a few snacks, logged when eaten; beer on alcohol days.
+// ---- Calories: three meals a day and a few snacks, logged when eaten; coffee at
+// breakfast, a second one in the afternoon on late-coffee days, beer on alcohol days.
 let calorieText = null;
 let calorieLog = { entries: [], days: [] };
 let calorieNumber = 1;
@@ -141,10 +142,12 @@ for (const day of days) {
   await logFood(day, between(7, 8.5), [
     ["Cornflakes", Math.round(between(50, 70))],
     ["Milch 3.8% Fett", Math.round(between(200, 300))],
+    ["Kaffee", 150],
   ]);
   if (day === today) continue;
   await logFood(day, between(12, 13.5), [["Dal", Math.round(between(300, 450))]]);
   if (chance(0.5)) await logFood(day, between(15, 16.5), [["Apfel", Math.round(between(120, 180))]]);
+  if (l.lateCoffee) await logFood(day, 16, [["Milch 3.8% Fett", 160], ["Kaffee", 150]]);
   await logFood(day, between(18.5, 20.5), [
     ["Graubrot", Math.round(between(80, 130))],
     ["Butter", Math.round(between(10, 20))],

@@ -1,5 +1,5 @@
 import { type App, moment, normalizePath } from "obsidian";
-import type { Core } from "./elm/core";
+import type { Core, FoodInput } from "./elm/core";
 import { type LocationLog, startOfDay } from "./location";
 import type { OuraData } from "./ouraData";
 import type { ScreenLog } from "./screen";
@@ -19,6 +19,7 @@ export async function createTagReport(
   tags: TagStore,
   location: LocationLog,
   screen: ScreenLog,
+  food: FoodInput | null,
   newTab = false,
 ): Promise<void> {
   const months = data.months();
@@ -36,6 +37,7 @@ export async function createTagReport(
     generated: moment().format("YYYY-MM-DD HH:mm"),
     location: await location.input(startOfDay(range.start), startOfDay(range.end) + 86_400_000),
     screen: await screen.input(startOfDay(range.start), startOfDay(range.end) + 2 * 86_400_000),
+    food,
   });
 
   const path = normalizePath(settings.reportFile);

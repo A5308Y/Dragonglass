@@ -11,6 +11,7 @@ does the rest and asks the host to navigate or open the tag dialog.
 
 import Browser
 import Browser.Events
+import Calories.Meals as Meals
 import Dict
 import Html exposing (Html, button, div, h4, span, text)
 import Html.Attributes exposing (attribute, class, disabled, style, title)
@@ -81,8 +82,27 @@ type alias Loaded =
     -- This Mac's display-on stretches, and the day's screen minutes.
     , screen : Maybe ScreenView
 
+    -- Meals from the calorie log, when there is one.
+    , food : Maybe FoodView
+
     -- What was read from the location log, or why there is nothing.
     , locationStatus : String
+    }
+
+
+type alias FoodView =
+    { meals : List TimedMeal
+    , stats : Meals.DayStats
+    }
+
+
+{-| A meal with its times in epoch ms. A meal of one entry gets a few minutes,
+so it has something to show and to hover.
+-}
+type alias TimedMeal =
+    { start : Int
+    , end : Int
+    , meal : Meals.Meal
     }
 
 
@@ -370,19 +390,22 @@ hostDecoder =
 
 dataDecoder : D.Decoder (Result String Loaded)
 dataDecoder =
-    D.map8 load
-        (D.field "day" Day.decoder)
-        (D.field "today" Day.decoder)
-        (D.field "zone" Zone.decoder)
-        (D.field "months" (D.keyValuePairs D.string))
-        (D.field "tags" (D.list Tags.decoder))
-        (D.field "location" (D.nullable Location.inputDecoder))
-        (D.field "locationPath" D.string)
-        (D.field "screen" (D.nullable Screen.inputDecoder))
+    D.map2 (|>)
+        (D.field "food" (D.nullable Meals.inputDecoder))
+        (D.map8 load
+            (D.field "day" Day.decoder)
+            (D.field "today" Day.decoder)
+            (D.field "zone" Zone.decoder)
+            (D.field "months" (D.keyValuePairs D.string))
+            (D.field "tags" (D.list Tags.decoder))
+            (D.field "location" (D.nullable Location.inputDecoder))
+            (D.field "locationPath" D.string)
+            (D.field "screen" (D.nullable Screen.inputDecoder))
+        )
 
 
-load : Day -> Day -> Zone -> List ( String, String ) -> List Tag -> Maybe Location.Input -> String -> Maybe Screen.Input -> Result String Loaded
-load day today zone months tags locationInput locationPath screenInput =
+load : Day -> Day -> Zone -> List ( String, String ) -> List Tag -> Maybe Location.Input -> String -> Maybe Screen.Input -> Maybe Meals.Input -> Result String Loaded
+load day today zone months tags locationInput locationPath screenInput foodInput =
     months
         |> List.foldr
             (\( name, text ) acc ->
@@ -448,8 +471,26 @@ load day today zone months tags locationInput locationPath screenInput =
                                         day
                                 }
                             )
+                , food = Maybe.map (foodView zone day range) foodInput
                 }
             )
+
+
+foodView : Zone -> Day -> Interval -> Meals.Input -> FoodView
+foodView zone day range input =
+    { meals =
+        List.range -2 1
+            |> List.concatMap (\offset -> Meals.meals (Meals.eatenOn input (Day.add offset day)))
+            |> List.map
+                (\meal ->
+                    { start = Zone.fromLocal zone meal.day meal.start
+                    , end = Zone.fromLocal zone meal.day (meal.end + 10)
+                    , meal = meal
+                    }
+                )
+            |> List.filter (\m -> m.end > range.start && m.start < range.end)
+    , stats = Meals.dayStats input day
+    }
 
 
 {-| One line on what the location log contained, so a log that doesn't parse
@@ -559,6 +600,8 @@ type alias Layout =
     , skyTop : Float
     , hasScreen : Bool
     , screenTop : Float
+    , hasFood : Bool
+    , foodTop : Float
     , hasActivity : Bool
     , activityTop : Float
     , locationTop : Float
@@ -616,6 +659,11 @@ skyRow =
 activityRow : Float
 activityRow =
     28
+
+
+foodRow : Float
+foodRow =
+    16
 
 
 {-| MET at the Activity track's full height; 8 is running-level effort.
@@ -695,18 +743,31 @@ layoutFor model loaded =
             else
                 afterSky
 
+        hasFood =
+            loaded.food /= Nothing
+
+        foodTop =
+            afterScreen + 4
+
+        afterFood =
+            if hasFood then
+                foodTop + foodRow
+
+            else
+                afterScreen
+
         hasActivity =
             not (List.isEmpty loaded.activity)
 
         activityTop =
-            afterScreen + 4
+            afterFood + 4
 
         afterActivity =
             if hasActivity then
                 activityTop + activityRow
 
             else
-                afterScreen
+                afterFood
 
         stagesTop =
             afterActivity + gap
@@ -732,6 +793,8 @@ layoutFor model loaded =
     , skyTop = skyTop
     , hasScreen = hasScreen
     , screenTop = screenTop
+    , hasFood = hasFood
+    , foodTop = foodTop
     , hasActivity = hasActivity
     , activityTop = activityTop
     , locationTop = locationTop
@@ -870,6 +933,21 @@ dayTiles loaded =
                 Nothing ->
                     []
 
+        foodTiles =
+            case loaded.food of
+                Just food ->
+                    let
+                        clock =
+                            Maybe.map (Tags.clockFromMinutes >> Tags.clockToString)
+                    in
+                    [ tile "Eaten" (food.stats.kcal |> Maybe.map (\k -> String.fromInt (round k) ++ " kcal"))
+                    , tile "Last meal" (clock food.stats.lastMeal)
+                    , tile "Last caffeine" (clock food.stats.lastCaffeine)
+                    ]
+
+                Nothing ->
+                    []
+
         screenTiles =
             case loaded.screen of
                 Just screen ->
@@ -893,15 +971,26 @@ dayTiles loaded =
 
                   else
                     Nothing
+                , case loaded.food of
+                    Just food ->
+                        if food.stats.kcal /= Nothing && not food.stats.timed then
+                            Just "meal times unknown"
+
+                        else
+                            Nothing
+
+                    Nothing ->
+                        Nothing
                 ]
     in
-    if List.isEmpty locationTiles && List.isEmpty screenTiles then
+    if List.isEmpty locationTiles && List.isEmpty screenTiles && List.isEmpty foodTiles then
         text ""
 
     else
         div [ class "oura-tiles" ]
             (locationTiles
                 ++ screenTiles
+                ++ foodTiles
                 ++ [ div [ class "oura-tiles-note" ] [ text (String.join " · " ("This day" :: incomplete)) ] ]
             )
 
@@ -940,6 +1029,7 @@ chart model loaded =
                             ++ locationMarks layout loaded
                             ++ skyMarks layout loaded
                             ++ screenMarks layout loaded
+                            ++ foodMarks layout loaded
                             ++ activityMarks layout loaded
                             ++ stageMarks layout loaded
                             ++ heartRateMarks layout loaded
@@ -1124,6 +1214,70 @@ screenMarks layout loaded =
             )
 
 
+{-| Meals in the Food track, as tall as their size, with a tick at each entry
+in the categories caffeine or alcohol.
+-}
+foodMarks : Layout -> Loaded -> List (Svg Msg)
+foodMarks layout loaded =
+    let
+        meals =
+            loaded.food |> Maybe.map .meals |> Maybe.withDefault []
+
+        height size =
+            case size of
+                Meals.Snack ->
+                    6
+
+                Meals.RegularMeal ->
+                    11
+
+                Meals.LargeMeal ->
+                    foodRow
+
+        bar m =
+            Svg.rect
+                [ SA.x (String.fromFloat (layout.x m.start))
+                , SA.y (String.fromFloat (layout.foodTop + foodRow - height m.meal.size))
+                , SA.width (String.fromFloat (max 3 (layout.x m.end - layout.x m.start)))
+                , SA.height (String.fromFloat (height m.meal.size))
+                , SA.rx "2"
+                , SA.class "oura-food"
+                ]
+                []
+
+        ticks m =
+            m.meal.items
+                |> List.filterMap
+                    (\item ->
+                        let
+                            kind =
+                                if List.member "alcohol" item.categories then
+                                    Just "oura-food-alcohol"
+
+                                else if List.member "caffeine" item.categories then
+                                    Just "oura-food-caffeine"
+
+                                else
+                                    Nothing
+                        in
+                        Maybe.map2
+                            (\k minute ->
+                                Svg.rect
+                                    [ SA.x (String.fromFloat (layout.x (m.start + (minute - m.meal.start) * 60000) - 1))
+                                    , SA.y (String.fromFloat layout.foodTop)
+                                    , SA.width "3"
+                                    , SA.height (String.fromFloat foodRow)
+                                    , SA.class k
+                                    ]
+                                    []
+                            )
+                            kind
+                            item.minute
+                    )
+    in
+    List.map bar meals ++ List.concatMap ticks meals
+
+
 {-| One bar per 5 minutes, as tall as the MET above resting (1 MET). Hours the
 ring wasn't worn stay empty.
 -}
@@ -1257,6 +1411,12 @@ trackLabels layout =
            )
         ++ (if layout.hasScreen then
                 [ label (layout.screenTop + 10) "Screen" ]
+
+            else
+                []
+           )
+        ++ (if layout.hasFood then
+                [ label (layout.foodTop + 13) "Food" ]
 
             else
                 []
@@ -1710,6 +1870,18 @@ tooltip model layout loaded =
                                         |> List.take 1
                                         |> List.map (\_ -> row "oura-key-screen" "On" "Mac screen")
                                    )
+                                ++ (loaded.food
+                                        |> Maybe.map .meals
+                                        |> Maybe.withDefault []
+                                        |> List.filter (\m -> m.start <= time && time < m.end)
+                                        |> List.take 1
+                                        |> List.map
+                                            (\m ->
+                                                row "oura-key-food"
+                                                    (Meals.sizeLabel m.meal.size ++ " · " ++ String.fromInt (round m.meal.kcal) ++ " kcal")
+                                                    (m.meal.items |> List.map (\i -> i.food ++ " " ++ String.fromInt i.grams ++ " g") |> String.join ", ")
+                                            )
+                                   )
                                 ++ (Activity.slotAt loaded.activity time
                                         |> Maybe.map
                                             (\slot ->
@@ -1807,11 +1979,29 @@ table layout loaded =
 
         hourScreen start =
             Screen.minutesIn (Maybe.withDefault [] screenSessions) { start = start, end = start + 3600000 }
+
+        onlyWithFood list =
+            if loaded.food == Nothing then
+                []
+
+            else
+                list
+
+        -- Each entry counted in the hour it was eaten.
+        hourKcal start =
+            loaded.food
+                |> Maybe.map .meals
+                |> Maybe.withDefault []
+                |> List.concatMap (\m -> List.map (\item -> ( m.start + (Maybe.withDefault m.meal.start item.minute - m.meal.start) * 60000, item )) m.meal.items)
+                |> List.filter (\( t, _ ) -> t >= start && t < start + 3600000)
+                |> List.filterMap (Tuple.second >> .kcal)
+                |> List.sum
+                |> round
     in
     div [ class "oura-table" ]
         [ Html.h6 [] [ text "Per hour" ]
         , Html.table []
-            [ Html.thead [] [ Html.tr [] (List.map (\h -> Html.th [] [ text h ]) ([ "Hour", "Avg HR", "Min HR", "Max HR", "Avg MET", "Sleep", "Tags" ] ++ onlyWithLocation [ "Outside" ] ++ onlyWithScreen [ "Screen" ])) ]
+            [ Html.thead [] [ Html.tr [] (List.map (\h -> Html.th [] [ text h ]) ([ "Hour", "Avg HR", "Min HR", "Max HR", "Avg MET", "Sleep", "Tags" ] ++ onlyWithLocation [ "Outside" ] ++ onlyWithScreen [ "Screen" ] ++ onlyWithFood [ "Food" ])) ]
             , Html.tbody []
                 (List.map
                     (\r ->
@@ -1842,6 +2032,15 @@ table layout loaded =
                                             ""
                                         )
                                     ]
+                                ++ onlyWithFood
+                                    [ cell
+                                        (if hourKcal r.start > 0 then
+                                            String.fromInt (hourKcal r.start) ++ " kcal"
+
+                                         else
+                                            ""
+                                        )
+                                    ]
                             )
                     )
                     (Timeline.hourRows hours loaded.points loaded.segments layout.placed outside
@@ -1857,6 +2056,8 @@ table layout loaded =
                                     || hourMet r.start
                                     /= Nothing
                                     || hourScreen r.start
+                                    > 0
+                                    || hourKcal r.start
                                     > 0
                             )
                     )

@@ -48,6 +48,7 @@ export interface TimelinePorts {
           location: unknown;
           locationPath: string;
           screen: unknown;
+          food: unknown;
         };
       }
   >;

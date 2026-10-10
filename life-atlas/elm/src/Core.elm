@@ -10,6 +10,7 @@ network; every decision about the data is made here.
 
 import Calories.Catalog as Catalog
 import Calories.Log as Log
+import Calories.Meals as Meals
 import Dict
 import Json.Decode as D
 import Json.Encode as E
@@ -227,8 +228,8 @@ for a note that doesn't exist yet.
 -}
 dailyNoteChanges : D.Decoder (Result String E.Value)
 dailyNoteChanges =
-    D.map5
-        (\files days tags location screen ->
+    D.map6
+        (\files days tags location screen food ->
             files
                 |> Result.map
                     (\parsed ->
@@ -252,9 +253,12 @@ dailyNoteChanges =
                                         screenStats =
                                             screen |> Maybe.map (\s -> Screen.dayStats s (bedtimeAfter byDay day) day)
 
+                                        foodStats =
+                                            food |> Maybe.map (\f -> Meals.dayStats f day)
+
                                         changes =
                                             Summary.propertyChanges (Maybe.withDefault (E.object []) frontmatter)
-                                                (Summary.properties data tagTypes exposure screenStats)
+                                                (Summary.properties data tagTypes exposure screenStats foodStats)
 
                                         nothingToWrite =
                                             not (Summary.hasData data)
@@ -262,6 +266,8 @@ dailyNoteChanges =
                                                 && exposure
                                                 == Nothing
                                                 && Maybe.andThen .total screenStats
+                                                == Nothing
+                                                && Maybe.andThen .kcal foodStats
                                                 == Nothing
                                     in
                                     if nothingToWrite || List.isEmpty changes then
@@ -283,6 +289,7 @@ dailyNoteChanges =
         (D.field "tags" (D.list Tags.decoder))
         (D.field "location" (D.nullable Location.inputDecoder))
         (D.field "screen" (D.nullable Screen.inputDecoder))
+        (D.field "food" (D.nullable Meals.inputDecoder))
 
 
 {-| The bedtime of the night after a day; Oura files that night under the next day.
@@ -301,7 +308,7 @@ bedtimeAfter byDay day =
 tagReport : D.Decoder (Result String E.Value)
 tagReport =
     D.map8
-        (\files tags range ( excluded, checkInTag ) baselineTaggedOnly minNights generated ( location, screen ) ->
+        (\files tags range ( excluded, checkInTag ) baselineTaggedOnly minNights generated ( location, screen, food ) ->
             files
                 |> Result.map
                     (\parsed ->
@@ -336,8 +343,19 @@ tagReport =
                                     |> Maybe.withDefault []
                                     |> known
 
+                            foodConditions =
+                                food
+                                    |> Maybe.map
+                                        (\f ->
+                                            Meals.conditions f
+                                                (\day -> Dict.get (Day.toInt (Day.add 1 day)) (Summary.index parsed) |> Maybe.andThen Summary.bedtimeMinutes)
+                                                (Day.days range)
+                                        )
+                                    |> Maybe.withDefault []
+                                    |> known
+
                             conditions =
-                                activityConditions ++ locationConditions ++ screenConditions
+                                activityConditions ++ locationConditions ++ screenConditions ++ foodConditions
 
                             explain intro list =
                                 if List.isEmpty list then
@@ -359,6 +377,7 @@ tagReport =
                                     explain "The (activity) entries come from Oura's daily activity, on days the ring recorded it:" activityConditions
                                         ++ explain "The (location) entries come from the iPhone's arrive/leave log, counted on days where it is complete:" locationConditions
                                         ++ explain "The (Mac) entries come from this Mac's display on/off log, on days it is complete for:" screenConditions
+                                        ++ explain "The (food) entries come from the calorie log, on days with entries; the ones about times only on days where every entry was logged on the day itself, so its time is known. Evenings run until 4:00:" foodConditions
                                 }
                             |> E.string
                     )
@@ -370,7 +389,11 @@ tagReport =
         (D.field "baselineTaggedOnly" D.bool)
         (D.field "minNights" D.int)
         (D.field "generated" D.string)
-        (D.map2 Tuple.pair (D.field "location" (D.nullable Location.inputDecoder)) (D.field "screen" (D.nullable Screen.inputDecoder)))
+        (D.map3 (\l s f -> ( l, s, f ))
+            (D.field "location" (D.nullable Location.inputDecoder))
+            (D.field "screen" (D.nullable Screen.inputDecoder))
+            (D.field "food" (D.nullable Meals.inputDecoder))
+        )
 
 
 
