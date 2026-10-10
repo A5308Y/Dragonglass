@@ -70,21 +70,22 @@ goalHigh =
     goalWeight + goalTolerance
 
 
-{-| One column of the chart. `kcal` is the day's net, `Nothing` for a day that
-has not arrived from the backend yet — which is what tells a still-loading chart
-apart from a genuinely empty one.
+type CalorieValue
+    = CaloriesLoading
+    | NoCaloriesLogged
+    | RecordedCalories Float
+    | EstimatedCalories Float
 
-`logged` has to be carried separately rather than inferred from `kcal`, because
-once active calories are subtracted a day with plenty of food in it can land at
-zero or below, and that is not the same as an untouched day.
 
+{-| One column of the chart. Calorie states are kept distinct so loading, an
+empty loaded day, a recorded value and an estimate cannot be confused even when
+their numeric values happen to match.
 -}
 type alias DayTotal =
     { date : Date
     , offset : Int
-    , kcal : Maybe Float
+    , calories : CalorieValue
     , activeKcal : Int
-    , logged : Bool
     , hasEntries : Bool
 
     -- Range responses include empty days, so this flag distinguishes a loaded
@@ -103,46 +104,109 @@ history : Int -> Model -> Maybe (List DayTotal)
 history dayCount model =
     Maybe.map
         (\today ->
-            List.range (1 - dayCount) 0
-                |> List.map
-                    (\offset ->
-                        let
-                            date =
-                                CalendarDate.add offset today
-                        in
-                        let
-                            day =
-                                DateMap.get date model.days
-                        in
-                        { date = date
-                        , offset = offset
-                        , kcal = Maybe.map netKcal day
-                        , activeKcal =
-                            day
-                                |> Maybe.andThen .activeCalories
-                                |> Maybe.map Measurements.activeCaloriesValue
-                                |> Maybe.withDefault 0
-                        , logged =
-                            case day of
-                                Just d ->
-                                    not (List.isEmpty d.entries) || d.activeCalories /= Nothing
+            let
+                loadedDays =
+                    List.range (1 - dayCount) 0
+                        |> List.map (loadedDayTotal model today)
 
-                                Nothing ->
-                                    False
-                        , hasEntries =
-                            day
-                                |> Maybe.map (not << List.isEmpty << .entries)
-                                |> Maybe.withDefault False
-                        , loaded = day /= Nothing
-                        , weight =
-                            day
-                                |> Maybe.andThen .bodyWeight
-                                |> Maybe.map
-                                    (Measurements.bodyWeightGrams >> toFloat >> (\grams -> grams / 1000))
-                        }
-                    )
+                recordedConsumption =
+                    loadedDays
+                        |> List.filter .hasEntries
+                        |> List.filterMap
+                            (\day ->
+                                Maybe.map ((+) (toFloat day.activeKcal)) (calorieKcal day.calories)
+                            )
+                        |> averageWeight
+            in
+            List.map (estimateEmptyPastDay recordedConsumption) loadedDays
         )
         model.today
+
+
+loadedDayTotal : Model -> Date -> Int -> DayTotal
+loadedDayTotal model today offset =
+    let
+        date =
+            CalendarDate.add offset today
+
+        day =
+            DateMap.get date model.days
+
+        hasEntries =
+            day
+                |> Maybe.map (not << List.isEmpty << .entries)
+                |> Maybe.withDefault False
+
+        hasRecordedCalories =
+            case day of
+                Just loadedDay ->
+                    hasEntries || loadedDay.activeCalories /= Nothing
+
+                Nothing ->
+                    False
+    in
+    { date = date
+    , offset = offset
+    , calories =
+        case day of
+            Just loadedDay ->
+                if hasRecordedCalories then
+                    RecordedCalories (netKcal loadedDay)
+
+                else
+                    NoCaloriesLogged
+
+            Nothing ->
+                CaloriesLoading
+    , activeKcal =
+        day
+            |> Maybe.andThen .activeCalories
+            |> Maybe.map Measurements.activeCaloriesValue
+            |> Maybe.withDefault 0
+    , hasEntries = hasEntries
+    , loaded = day /= Nothing
+    , weight =
+        day
+            |> Maybe.andThen .bodyWeight
+            |> Maybe.map
+                (Measurements.bodyWeightGrams >> toFloat >> (\grams -> grams / 1000))
+    }
+
+
+{-| Estimate food consumption, not net calories: active calories remain a
+measurement belonging to the empty day and are subtracted after applying the
+average. Today is deliberately left untouched because it is still in progress.
+-}
+estimateEmptyPastDay : Maybe Float -> DayTotal -> DayTotal
+estimateEmptyPastDay averageConsumption day =
+    if day.loaded && day.offset < 0 && not day.hasEntries then
+        case averageConsumption of
+            Just consumption ->
+                { day
+                    | calories = EstimatedCalories (consumption - toFloat day.activeKcal)
+                }
+
+            Nothing ->
+                day
+
+    else
+        day
+
+
+calorieKcal : CalorieValue -> Maybe Float
+calorieKcal calories =
+    case calories of
+        RecordedCalories kcal ->
+            Just kcal
+
+        EstimatedCalories kcal ->
+            Just kcal
+
+        CaloriesLoading ->
+            Nothing
+
+        NoCaloriesLogged ->
+            Nothing
 
 
 {-| The top of the plot: the next round 500 above the tallest day, so the
@@ -158,7 +222,7 @@ axisMax days =
                     (\day ->
                         Maybe.map
                             (\kcal -> max 0 kcal + toFloat day.activeKcal)
-                            day.kcal
+                            (calorieKcal day.calories)
                     )
                 |> List.maximum
                 |> Maybe.withDefault 0
@@ -374,7 +438,7 @@ basalEstimate days =
                             )
 
                 netCalories =
-                    List.filterMap .kcal completeDays
+                    List.filterMap (calorieKcal << .calories) completeDays
 
                 usedDays =
                     List.length netCalories
@@ -608,25 +672,47 @@ gridlines top =
         |> List.reverse
 
 
-{-| The calorie mean covers days with food entries and today. Past days without
-food entries are omitted even if they contain active calories; today is included
-so its in-progress total is reflected from the start of the day.
+{-| The calorie mean covers recorded food days, estimated past days and today.
+Today is included so its in-progress total is reflected from the start of the
+day.
 -}
 averageDays : List DayTotal -> List Float
 averageDays days =
     days
-        |> List.filter (\day -> day.hasEntries || day.offset == 0)
-        |> List.filterMap .kcal
+        |> List.filterMap
+            (\day ->
+                case day.calories of
+                    EstimatedCalories kcal ->
+                        Just kcal
+
+                    RecordedCalories kcal ->
+                        if day.hasEntries || day.offset == 0 then
+                            Just kcal
+
+                        else
+                            Nothing
+
+                    NoCaloriesLogged ->
+                        if day.offset == 0 then
+                            Just 0
+
+                        else
+                            Nothing
+
+                    CaloriesLoading ->
+                        Nothing
+            )
 
 
 
 -- HISTORY VIEW
 
 
-{-| Net calories use four semantic-heat colours; the active calories subtracted
-from them are stacked on top in blue. Values are not labelled per column —
-thirty columns across a phone leaves no room for a number that would not
-collide — so the threshold lines and the readout carry them.
+{-| Recorded net calories use four semantic-heat colours; estimates use their
+own striped colour, and active calories are stacked on top in blue. Values are
+not labelled per column — thirty columns across a phone leaves no room for a
+number that would not collide — so the threshold lines and the readout carry
+them.
 -}
 viewHistory : Model -> Html Msg
 viewHistory model =
@@ -955,10 +1041,11 @@ viewBasalEstimate days =
         ]
 
 
-{-| The colours are the only thing saying which band a day fell into and which
-part was subtracted, so every colour has to be written down somewhere. Note the
-swatch beside each label rather than the label itself wearing the colour —
-`#72bd8c` and `#d69400` are both illegible as text on this background.
+{-| The colours are the only thing saying which band a day fell into, which part
+was subtracted and which values were estimated, so every treatment has to be
+written down somewhere. Note the swatch beside each label rather than the label
+itself wearing the colour — `#72bd8c` and `#d69400` are both illegible as text
+on this background.
 -}
 viewLegend : Html Msg
 viewLegend =
@@ -967,6 +1054,10 @@ viewLegend =
             ++ [ Html.li [ Attr.class "chart__legend-item" ]
                     [ Html.span [ Attr.class "chart__swatch chart__bar--active" ] []
                     , Html.text "active calories (subtracted)"
+                    ]
+               , Html.li [ Attr.class "chart__legend-item" ]
+                    [ Html.span [ Attr.class "chart__swatch chart__bar--estimated" ] []
+                    , Html.text "estimated (nothing logged)"
                     ]
                ]
         )
@@ -992,16 +1083,21 @@ readout model days =
                 ++ ", "
                 ++ formatDayMonth day.date
                 ++ ": "
-                ++ (case ( day.kcal, day.logged ) of
-                        ( Just kcal, True ) ->
+                ++ (case day.calories of
+                        RecordedCalories kcal ->
                             formatKcal kcal
                                 ++ " kcal net"
                                 ++ activeKcalReadout day.activeKcal
 
-                        ( Just _, False ) ->
+                        EstimatedCalories kcal ->
+                            formatKcal kcal
+                                ++ " kcal net (estimated)"
+                                ++ activeKcalReadout day.activeKcal
+
+                        NoCaloriesLogged ->
                             "nothing logged"
 
-                        ( Nothing, _ ) ->
+                        CaloriesLoading ->
                             "…"
                    )
                 -- Both panels report into the one readout, so a single hover
@@ -1109,7 +1205,7 @@ viewColumn model top ticks day =
             , Events.onFocus (DayHovered (Just day.offset))
             , Events.onBlur (DayHovered Nothing)
             ]
-            [ case day.kcal of
+            [ case calorieKcal day.calories of
                 Just kcal ->
                     let
                         positiveKcal =
@@ -1137,7 +1233,16 @@ viewColumn model top ticks day =
                                 Html.text ""
                             , if positiveKcal > 0 then
                                 Html.span
-                                    [ Attr.class ("chart__bar-segment " ++ (bandFor kcal).modifier)
+                                    [ Attr.class
+                                        ("chart__bar-segment "
+                                            ++ (case day.calories of
+                                                    EstimatedCalories _ ->
+                                                        "chart__bar--estimated"
+
+                                                    _ ->
+                                                        (bandFor kcal).modifier
+                                               )
+                                        )
                                     , Attr.style "height" (percent (positiveKcal / barKcal))
                                     ]
                                     []
@@ -1453,18 +1558,23 @@ columnLabel : DayTotal -> String
 columnLabel day =
     formatDate day.date
         ++ ", "
-        ++ (case ( day.kcal, day.logged ) of
-                ( Just kcal, True ) ->
+        ++ (case day.calories of
+                RecordedCalories kcal ->
                     formatKcal kcal
                         ++ " kcal net"
                         ++ activeKcalLabel day.activeKcal
                         ++ ", "
                         ++ (bandFor kcal).name
 
-                ( Just _, False ) ->
+                EstimatedCalories kcal ->
+                    formatKcal kcal
+                        ++ " kcal net, estimated from the average"
+                        ++ activeKcalLabel day.activeKcal
+
+                NoCaloriesLogged ->
                     "nothing logged"
 
-                ( Nothing, _ ) ->
+                CaloriesLoading ->
                     "loading"
            )
         ++ (case day.weight of

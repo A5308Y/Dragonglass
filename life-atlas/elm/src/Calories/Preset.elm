@@ -37,6 +37,12 @@ all =
     [ Preset "Backfisch"
         [ Item Food.BackfischBordelaise 400
         ]
+    , Preset "Bier 330 ml"
+        [ Item Food.Bier 333
+        ]
+    , Preset "Bier 500 ml"
+        [ Item Food.Bier 505
+        ]
     , Preset "Bratwurst im Brot mit Senf"
         [ Item Food.BratwurstImBroetchen 200
         ]
@@ -63,6 +69,12 @@ all =
         ]
     , Preset "Restaurant"
         [ Item Food.ManuellerEintrag 1100
+        ]
+    , Preset "1 Apfel"
+        [ Item Food.Apfel 150
+        ]
+    , Preset "1 Stück Pizza"
+        [ Item Food.Pizza 350
         ]
     , Preset "1 Kugel Eis mit Waffel"
         [ Item Food.ManuellerEintrag 200

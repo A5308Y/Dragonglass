@@ -53,6 +53,7 @@ type FoodId
     | Butterkaese
     | Buttertoast
     | Camembert
+    | Cheddar
     | ChickenNuggets
     | Chili
     | Chips
@@ -140,6 +141,7 @@ type FoodId
     | Muehlenmett
     | NicNacs
     | NudelnGekocht
+    | Nutella
     | NuernbergerWuerstchen
     | Nussecke
     | OldAmsterdam
@@ -172,6 +174,7 @@ type FoodId
     | Rosinenbroetchen
     | Ruehrei
     | Saft
+    | Salami
     | Salzkartoffeln
     | SateSauce
     | SchinkenwurstVegan
@@ -190,6 +193,7 @@ type FoodId
     | Spiegelei
     | StracciatellaJoghurt
     | Suppe
+    | Sushi
     | Teewurst
     | Teigtaschen
     | Thunfisch
@@ -262,6 +266,7 @@ all =
     , food Butterkaese "Butterkäse" 350
     , food Buttertoast "Buttertoast" 266
     , food Camembert "Camembert" 275
+    , food Cheddar "Cheddar" 402
     , food ChickenNuggets "Chicken Nuggets" 224
     , food Chili "Chili" 100
     , food Chips "Chips" 530
@@ -349,6 +354,7 @@ all =
     , food Muehlenmett "Mühlenmett" 74
     , food NicNacs "NicNac's" 530
     , food NudelnGekocht "Nudeln (gekocht)" 160
+    , food Nutella "Nutella" 539
     , food NuernbergerWuerstchen "Nürnberger Würstchen" 350
     , food Nussecke "Nussecke" 485
     , food OldAmsterdam "Old Amsterdam" 401
@@ -381,6 +387,7 @@ all =
     , food Rosinenbroetchen "Rosinenbrötchen" 319
     , food Ruehrei "Rührei" 160
     , food Saft "Saft" 45
+    , food Salami "Salami" 407
     , food Salzkartoffeln "Salzkartoffeln" 70
     , food SateSauce "Saté-Sauce" 220
     , food SchinkenwurstVegan "Schinkenwurst (vegan)" 116
@@ -399,6 +406,7 @@ all =
     , food Spiegelei "Spiegelei" 140
     , food StracciatellaJoghurt "Stracciatella-Joghurt" 146
     , food Suppe "Suppe" 34
+    , food Sushi "Sushi" 150
     , food Teewurst "Teewurst" 252
     , food Teigtaschen "Teigtaschen" 286
     , food Thunfisch "Thunfisch" 178
