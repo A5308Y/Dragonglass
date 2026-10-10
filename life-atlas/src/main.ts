@@ -4,6 +4,7 @@ import { OuraApi } from "./oura/api";
 import { OuraAuth } from "./oura/auth";
 import { AuthorizationFlow } from "./oura/authFlow";
 import { DEFAULT_SETTINGS, OuraSettingTab, type OuraSettings } from "./settings";
+import { CalorieStore } from "./calorieStore";
 import { DailyNotes, daysBetween } from "./dailyNotes";
 import { Core } from "./elm/core";
 import { LocationLog } from "./location";
@@ -13,6 +14,7 @@ import { OuraData } from "./ouraData";
 import { runSync } from "./sync";
 import { createTagReport } from "./tagReport";
 import { TagStore } from "./tagStore";
+import { CALORIES_VIEW, CaloriesView } from "./ui/caloriesView";
 import { TagModal, type TagDialogOptions } from "./ui/tagModal";
 import { TIMELINE_VIEW, TimelineView } from "./ui/timelineView";
 import { localDay } from "./vault";
@@ -23,6 +25,7 @@ export default class OuraPlugin extends Plugin {
   api!: OuraApi;
   core!: Core;
   tags!: TagStore;
+  calories!: CalorieStore;
   data!: OuraData;
   dailyNotes!: DailyNotes;
   location!: LocationLog;
@@ -39,6 +42,7 @@ export default class OuraPlugin extends Plugin {
     this.api = new OuraApi((force) => this.auth.accessToken(force));
     this.core = new Core();
     this.tags = new TagStore(this.app, this.core, () => this.settings.tagsFile);
+    this.calories = new CalorieStore(this.app, this.core, () => this.settings.caloriesFile);
     this.data = new OuraData(this.app, () => this.settings.dataFolder);
     this.weather = new WeatherData(this.app, this.core, () => this.settings);
     this.location = new LocationLog(this.app, () => this.settings, this.weather);
@@ -62,6 +66,8 @@ export default class OuraPlugin extends Plugin {
     this.addSettingTab(new OuraSettingTab(this.app, this));
     this.registerView(TIMELINE_VIEW, (leaf) => new TimelineView(leaf, this));
     this.addRibbonIcon("activity", "Open Oura timeline", () => void this.openTimeline());
+    this.registerView(CALORIES_VIEW, (leaf) => new CaloriesView(leaf, this));
+    this.addRibbonIcon("utensils", "Open calorie log", () => void this.openCalories());
     this.registerObsidianProtocolHandler(PROTOCOL_ACTION, (params) => {
       if (this.flow) void this.flow.handle(params as Record<string, string>);
       else new Notice("No Oura sign-in in progress.");
@@ -83,6 +89,16 @@ export default class OuraPlugin extends Plugin {
       callback: () => void this.openTimeline(),
     });
     this.addCommand({
+      id: "open-calories",
+      name: "Open calorie log",
+      callback: () => void this.openCalories(),
+    });
+    this.addCommand({
+      id: "import-calories",
+      name: "Import calories from the Lamdera export",
+      callback: () => this.importCalories(),
+    });
+    this.addCommand({
       id: "update-daily-notes",
       name: "Update daily notes from Oura data",
       callback: () => void this.updateAllDailyNotes(),
@@ -102,7 +118,11 @@ export default class OuraPlugin extends Plugin {
     const onFileChange = (file: unknown) => {
       if (!(file instanceof TFile)) return;
       if (this.tags.isTagFile(file)) void this.loadTags();
-      else if (this.data.isDataFile(file) || this.weather.isWeatherFile(file)) this.refreshTimelines();
+      else if (this.calories.isLogFile(file)) void this.loadCalories();
+      else if (this.data.isDataFile(file)) {
+        this.refreshTimelines();
+        this.refreshCalorieViews();
+      } else if (this.weather.isWeatherFile(file)) this.refreshTimelines();
       else if (this.location.isLogFile(file) || this.screen.isLogFile(file)) {
         // New events concern today, or yesterday right after midnight.
         this.refreshTimelines();
@@ -113,6 +133,7 @@ export default class OuraPlugin extends Plugin {
     };
     this.app.workspace.onLayoutReady(() => {
       void this.loadTags();
+      void this.loadCalories();
       this.registerEvent(this.app.vault.on("create", onFileChange));
       this.registerEvent(this.app.vault.on("modify", onFileChange));
       this.registerEvent(this.app.vault.on("delete", onFileChange));
@@ -132,6 +153,50 @@ export default class OuraPlugin extends Plugin {
     } catch (e) {
       console.error("Oura: could not read tags", e);
       new Notice(`Could not read ${this.settings.tagsFile}: ${(e as Error).message}`, 10_000);
+    }
+  }
+
+  private async loadCalories(): Promise<void> {
+    try {
+      await this.calories.load();
+    } catch (e) {
+      console.error("Oura: could not read the calorie log", e);
+      new Notice(`Could not read ${this.settings.caloriesFile}: ${(e as Error).message}`, 10_000);
+    }
+  }
+
+  /** Opens the calorie log, or brings an open one to the front. */
+  async openCalories(): Promise<void> {
+    const existing = this.app.workspace.getLeavesOfType(CALORIES_VIEW)[0];
+    const leaf = existing ?? this.app.workspace.getLeaf("tab");
+    if (!existing) await leaf.setViewState({ type: CALORIES_VIEW, active: true });
+    await this.app.workspace.revealLeaf(leaf);
+  }
+
+  /** Merges the JSON exported by the Lamdera app into the log; importing it twice changes nothing. */
+  private importCalories(): void {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json,application/json";
+    input.addEventListener("change", () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      void (async () => {
+        try {
+          await this.calories.edit({ import: await file.text() });
+          new Notice(`Imported ${file.name} into ${this.settings.caloriesFile}.`);
+        } catch (e) {
+          console.error("Oura: calorie import failed", e);
+          new Notice(`Could not import ${file.name}: ${(e as Error).message}`, 10_000);
+        }
+      })();
+    });
+    input.click();
+  }
+
+  private refreshCalorieViews(): void {
+    for (const leaf of this.app.workspace.getLeavesOfType(CALORIES_VIEW)) {
+      if (leaf.view instanceof CaloriesView) void leaf.view.refreshOura();
     }
   }
 

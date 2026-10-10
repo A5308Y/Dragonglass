@@ -8,6 +8,7 @@ network; every decision about the data is made here.
 
 -}
 
+import Calories.Log as Log
 import Dict
 import Json.Decode as D
 import Json.Encode as E
@@ -104,6 +105,12 @@ handler op =
 
         "applyWeather" ->
             Just applyWeather
+
+        "loadCalories" ->
+            Just loadCalories
+
+        "editCalories" ->
+            Just editCalories
 
         _ ->
             Nothing
@@ -516,4 +523,113 @@ tagsResult before after =
         [ ( "tags", E.list Tags.encode after )
         , ( "text", E.string (Tags.serializeFile after) )
         , ( "changedDays", E.list Day.encode (Tags.changedDays before after) )
+        ]
+
+
+
+-- CALORIES
+
+
+{-| Merge the calorie log file into what is in memory.
+-}
+loadCalories : D.Decoder (Result String E.Value)
+loadCalories =
+    D.map2
+        (\disk local ->
+            Log.parseFile disk
+                |> Result.map (\fromDisk -> caloriesResult local (Log.merge local fromDisk))
+        )
+        (D.field "disk" D.string)
+        (D.field "local" Log.decoder)
+
+
+{-| Apply one edit and merge with the file as it is on disk now, like
+`editTags`. `newId` names new entries.
+-}
+editCalories : D.Decoder (Result String E.Value)
+editCalories =
+    D.map5
+        (\disk local edit now newId ->
+            let
+                fromDisk =
+                    Maybe.map Log.parseFile disk |> Maybe.withDefault (Ok Log.empty)
+
+                edited =
+                    case edit of
+                        AddEntries drafts ->
+                            Ok (Log.addEntries now newId drafts local)
+
+                        RemoveEntry id ->
+                            Ok (Log.removeEntry now id local)
+
+                        SetValue day value ->
+                            Ok (Log.setValue now day value local)
+
+                        ImportExport text ->
+                            Log.fromExport text |> Result.map (Log.merge local)
+            in
+            Result.map2 (\log onDisk -> caloriesResult local (Log.merge log onDisk)) edited fromDisk
+        )
+        (D.field "disk" (D.nullable D.string))
+        (D.field "local" Log.decoder)
+        (D.field "edit" calorieEditDecoder)
+        (D.field "now" D.int)
+        (D.field "newId" D.string)
+
+
+type CalorieEdit
+    = AddEntries (List Log.Draft)
+    | RemoveEntry String
+    | SetValue Day.Day Log.Value
+    | ImportExport String
+
+
+calorieEditDecoder : D.Decoder CalorieEdit
+calorieEditDecoder =
+    D.oneOf
+        [ D.field "add" (D.list draftDecoder) |> D.map AddEntries
+        , D.field "remove" D.string |> D.map RemoveEntry
+        , D.field "set"
+            (D.map2 SetValue
+                (D.field "day" Day.decoder)
+                (D.field "field" D.string
+                    |> D.andThen
+                        (\field ->
+                            case field of
+                                "weight" ->
+                                    D.field "value" (D.nullable D.int) |> D.map Log.Weight
+
+                                "active" ->
+                                    D.field "value" (D.nullable D.int) |> D.map Log.Active
+
+                                "comment" ->
+                                    D.field "value" D.string |> D.map Log.Comment
+
+                                _ ->
+                                    D.fail ("Unknown field " ++ field)
+                        )
+                )
+            )
+        , D.field "import" D.string |> D.map ImportExport
+        ]
+
+
+draftDecoder : D.Decoder Log.Draft
+draftDecoder =
+    D.map5 Log.Draft
+        (D.field "day" Day.decoder)
+        (D.field "food" D.string)
+        (D.field "grams" D.int)
+        (D.field "loggedOn" Day.decoder)
+        (D.field "loggedAt"
+            (D.nullable D.int |> D.map (Maybe.map Tags.clockFromMinutes))
+        )
+
+
+caloriesResult : Log.Log -> Log.Log -> E.Value
+caloriesResult before after =
+    E.object
+        [ ( "log", Log.encode after )
+        , ( "text", E.string (Log.serializeFile after) )
+        , ( "changedDays", E.list Day.encode (Log.changedDays before after) )
         ]

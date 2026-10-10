@@ -36,6 +36,33 @@ export interface TagDraft {
 
 export type TagEdit = { save: TagDraft } | { remove: string };
 
+/** The calorie log as Calories.Log encodes it; only the Elm side looks inside. */
+export interface CalorieLogJson {
+  entries: unknown[];
+  days: unknown[];
+}
+
+/** An entry as logged in the calorie view; `loggedAt` is minutes after midnight. */
+export interface CalorieDraft {
+  day: string;
+  food: string;
+  grams: number;
+  loggedOn: string;
+  loggedAt: number | null;
+}
+
+export type CalorieEdit =
+  | { add: CalorieDraft[] }
+  | { remove: string }
+  | { set: { day: string; field: "weight" | "active"; value: number | null } | { day: string; field: "comment"; value: string } }
+  | { import: string };
+
+interface CaloriesResult {
+  log: CalorieLogJson;
+  text: string;
+  changedDays: string[];
+}
+
 interface TagsResult {
   tags: TagJson[];
   text: string;
@@ -104,6 +131,14 @@ export interface CoreApi {
   editTags: {
     payload: { disk: string | null; local: TagJson[]; edit: TagEdit; now: number; newId: string };
     result: TagsResult;
+  };
+  loadCalories: {
+    payload: { disk: string; local: CalorieLogJson };
+    result: CaloriesResult;
+  };
+  editCalories: {
+    payload: { disk: string | null; local: CalorieLogJson; edit: CalorieEdit; now: number; newId: string };
+    result: CaloriesResult;
   };
 }
 

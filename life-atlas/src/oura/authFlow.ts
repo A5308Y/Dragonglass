@@ -1,5 +1,5 @@
-import { createServer, type Server } from "http";
-import { type App, Modal, Notice, Setting } from "obsidian";
+import type * as Http from "http";
+import { type App, Modal, Notice, Platform, Setting } from "obsidian";
 import { buildAuthorizeUrl, parseRedirect, redirectMode, type RedirectMode } from "../domain/oauth";
 import type { OuraAuth } from "./auth";
 
@@ -14,7 +14,7 @@ export class AuthorizationFlow {
   private readonly state = randomState();
   private readonly mode: RedirectMode;
   private readonly url: string;
-  private server: Server | null = null;
+  private server: Http.Server | null = null;
   private modal: AuthorizeModal | null = null;
   private finished = false;
 
@@ -31,7 +31,8 @@ export class AuthorizationFlow {
   }
 
   start(): void {
-    if (this.mode === "loopback") this.startServer();
+    // No local server on mobile; the redirect URL can still be pasted.
+    if (this.mode === "loopback" && Platform.isDesktopApp) this.startServer();
     this.modal = new AuthorizeModal(this.app, this.mode, {
       openBrowser: () => window.open(this.url),
       submit: (text) => void this.handle(text),
@@ -87,6 +88,8 @@ export class AuthorizationFlow {
 
   private startServer(): void {
     const redirect = new URL(this.redirectUri);
+    // Loaded here rather than imported, so the plugin still loads on mobile.
+    const { createServer } = require("http") as typeof Http;
     const server = createServer((req, res) => {
       const reqUrl = new URL(req.url ?? "/", this.redirectUri);
       if (reqUrl.pathname !== redirect.pathname) {

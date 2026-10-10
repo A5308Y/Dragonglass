@@ -108,6 +108,53 @@ for (const day of days.slice(0, -1)) {
   if (!l.alcohol && !l.lateCoffee && !l.tennis) await addTag(day, "nothing notable", null, null);
 }
 
+// ---- Calories: three meals a day and a few snacks, logged when eaten; beer on alcohol days.
+let calorieText = null;
+let calorieLog = { entries: [], days: [] };
+let calorieNumber = 1;
+const logFood = async (day, hours, items) => {
+  const result = await call("editCalories", {
+    disk: calorieText,
+    local: calorieLog,
+    edit: {
+      add: items.map(([food, grams]) => ({ day, food, grams, loggedOn: day, loggedAt: Math.round(hours * 60) })),
+    },
+    now: Date.now() + calorieNumber,
+    newId: `meal${calorieNumber++}`,
+  });
+  calorieText = result.text;
+  calorieLog = result.log;
+};
+const setDayValue = async (day, field, value) => {
+  const result = await call("editCalories", {
+    disk: calorieText,
+    local: calorieLog,
+    edit: { set: { day, field, value } },
+    now: Date.now() + calorieNumber++,
+    newId: "unused",
+  });
+  calorieText = result.text;
+  calorieLog = result.log;
+};
+for (const day of days) {
+  const l = life[day];
+  await logFood(day, between(7, 8.5), [
+    ["Cornflakes", Math.round(between(50, 70))],
+    ["Milch 3.8% Fett", Math.round(between(200, 300))],
+  ]);
+  if (day === today) continue;
+  await logFood(day, between(12, 13.5), [["Dal", Math.round(between(300, 450))]]);
+  if (chance(0.5)) await logFood(day, between(15, 16.5), [["Apfel", Math.round(between(120, 180))]]);
+  await logFood(day, between(18.5, 20.5), [
+    ["Graubrot", Math.round(between(80, 130))],
+    ["Butter", Math.round(between(10, 20))],
+    ["Butterkäse", Math.round(between(30, 60))],
+  ]);
+  if (l.alcohol) await logFood(day, between(20.5, 22), [["Bier", Math.round(between(500, 1000))]]);
+  if (chance(0.6)) await setDayValue(day, "weight", Math.round(between(71000, 72500)));
+}
+await setDayValue(days.at(-2), "comment", "Dinner out with friends");
+
 // ---- Location: a weekday commute, weekend outings, morning walks.
 const events = [{ time: at(addDays(days[0], -1), 21), kind: "arrive" }];
 const outside = (day, from, to) => {
@@ -224,6 +271,7 @@ for (const day of days) {
     timestamp: localIso(at(day, 4)),
     score: Math.round(between(70, 92)),
     steps: Math.round(between(4000, 9000) + (l.morningWalk ? 3000 : 0) + (l.tennis ? 4000 : 0)),
+    active_calories: Math.round(between(250, 500) + (l.morningWalk ? 150 : 0) + (l.tennis ? 400 : 0)),
     medium_activity_time: Math.round(activeSeconds * 0.7),
     high_activity_time: Math.round(activeSeconds * 0.3),
     class_5_min: classes.join(""),
@@ -268,6 +316,7 @@ for (const month of weatherMonths) {
   write(`Oura/weather/${month}.json`, weather.text);
 }
 write("Oura/tags.json", tagsText);
+write("Oura/calories.json", calorieText);
 write("Oura/location.log", locationLog);
 const screenLog = await call("mergeScreenLog", {
   existing: null,
@@ -298,5 +347,5 @@ write(
   ),
 );
 
-console.log(`Built ${vault}: ${days.length} days from ${days[0]} to ${today}, ${tags.filter((t) => !t.deleted).length} tags, ${events.length} location events.`);
+console.log(`Built ${vault}: ${days.length} days from ${days[0]} to ${today}, ${tags.filter((t) => !t.deleted).length} tags, ${calorieLog.entries.length} food entries, ${events.length} location events.`);
 process.exit(0);

@@ -11,6 +11,7 @@ export interface OuraSettings {
   scopes: string;
   dataFolder: string;
   tagsFile: string;
+  caloriesFile: string;
   /** Marks a day as reviewed when nothing happened; no row of its own in the report. */
   checkInTag: string;
   tagReminder: boolean;
@@ -46,6 +47,7 @@ export const DEFAULT_SETTINGS: OuraSettings = {
   scopes: DEFAULT_SCOPES,
   dataFolder: "Oura/data",
   tagsFile: "Oura/tags.json",
+  caloriesFile: "Oura/calories.json",
   checkInTag: "nothing notable",
   tagReminder: true,
   yesterdayReminderTime: "09:00",
@@ -246,6 +248,17 @@ export class OuraSettingTab extends PluginSettingTab {
           await this.plugin.saveSettings();
         });
       });
+    new Setting(containerEl).setName("Calories").setHeading();
+    new Setting(containerEl)
+      .setName("Calorie log")
+      .setDesc("Your calorie log. Safe to edit on several devices; changes are merged.")
+      .addText((text) =>
+        text.setValue(settings.caloriesFile).onChange(async (value) => {
+          settings.caloriesFile = value.trim() || DEFAULT_SETTINGS.caloriesFile;
+          await this.plugin.saveSettings();
+        }),
+      );
+
     new Setting(containerEl).setName("Location").setHeading();
     new Setting(containerEl)
       .setName("Location log")

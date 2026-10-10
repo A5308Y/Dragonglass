@@ -1,4 +1,4 @@
-import { execFile } from "child_process";
+import type * as ChildProcess from "child_process";
 import { type App, normalizePath, Platform, type TFile } from "obsidian";
 import type { Core } from "./elm/core";
 import type { OuraSettings } from "./settings";
@@ -31,7 +31,8 @@ export class ScreenLog {
   ) {}
 
   enabled(): boolean {
-    return Platform.isMacOS && this.settings().trackScreen;
+    // isMacOS alone is also true on iPads.
+    return Platform.isDesktopApp && Platform.isMacOS && this.settings().trackScreen;
   }
 
   isLogFile(file: TFile): boolean {
@@ -43,6 +44,8 @@ export class ScreenLog {
     if (!this.enabled() || (!force && Date.now() - this.lastFetch < HOUR)) return;
     this.lastFetch = Date.now();
 
+    // Loaded here rather than imported, so the plugin still loads on mobile.
+    const { execFile } = require("child_process") as typeof ChildProcess;
     const output = await new Promise<string>((resolve, reject) =>
       execFile("/usr/bin/pmset", ["-g", "log"], { maxBuffer: 512 * 1024 * 1024 }, (error, stdout) =>
         error ? reject(error) : resolve(stdout),

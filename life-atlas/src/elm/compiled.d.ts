@@ -53,8 +53,16 @@ export interface TimelinePorts {
   >;
 }
 
+export type CaloriesOut = { add: unknown[] } | { remove: string } | { set: unknown };
+
+export interface CaloriesPorts {
+  caloriesOut: OutPort<CaloriesOut>;
+  caloriesIn: InPort<{ log: unknown } | { months: Record<string, string> } | { error: string }>;
+}
+
 export declare const Elm: {
   Core: { init(options?: { flags?: unknown }): ElmApp<CorePorts> };
   TagDialog: { init(options: { node: HTMLElement; flags: unknown }): ElmApp<TagDialogPorts> };
   TimelineView: { init(options: { node: HTMLElement; flags: { width: number } }): ElmApp<TimelinePorts> };
+  CaloriesView: { init(options: { node: HTMLElement }): ElmApp<CaloriesPorts> };
 };

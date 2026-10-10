@@ -393,3 +393,987 @@
 
 .oura-screen { fill: var(--oura-screen); }
 .oura-key-screen { background: var(--oura-screen); }
+
+/* Calorie log ---------------------------------------------------------------
+   Carried over from the Lamdera app (calories, Frontend/Styles.elm), scoped to
+   the view. Neutral colours follow Obsidian's theme; the green accent and the
+   calorie band colours are the app's own. */
+
+.oura-calories-host {
+  container: oura-calories / inline-size;
+}
+
+.oura-calories .app-nav__link {
+  background: none;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.oura-calories .oura-calories__error {
+  color: var(--text-error);
+  font-size: 0.875rem;
+}
+
+.oura-calories .daily-form__label {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.oura-calories .daily-form__control--readonly {
+  align-items: baseline;
+  gap: 0.5rem;
+  min-height: var(--form-control-height);
+}
+
+.oura-calories .daily-form__value {
+  font-size: 1.1rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.oura-calories .daily-form__source {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.oura-calories,
+.oura-calories * { box-sizing: border-box; }
+
+.oura-calories { --form-control-height: 2.75rem; }
+
+.oura-calories .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.oura-calories {
+    max-width: 34rem;
+    margin: 0 auto;
+    padding: 0.5rem 0 3rem;
+}
+
+.oura-calories h2 { font-size: 1rem; margin: 0 0 0.65rem; }
+
+.oura-calories .app-nav {
+    display: flex;
+    align-items: center;
+    gap: 0.2rem;
+    margin: -0.25rem 0 1.5rem;
+    border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.oura-calories .app-nav__link {
+    margin-bottom: -1px;
+    padding: 0.65rem 0.8rem;
+    border-bottom: 2px solid transparent;
+    color: var(--text-muted);
+    font-size: 0.875rem;
+    text-decoration: none;
+}
+
+.oura-calories .app-nav__link:hover { color: var(--text-normal); }
+
+.oura-calories .app-nav__link:focus-visible {
+    outline: 2px solid #3b7d4f;
+    outline-offset: -2px;
+    border-radius: 4px 4px 0 0;
+}
+
+.oura-calories .app-nav__link--selected {
+    color: var(--text-normal);
+    font-weight: 600;
+    border-bottom-color: #3b7d4f;
+}
+
+.oura-calories .app-nav__icon {
+    display: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.oura-calories .message { margin: 0.65rem 0 0; font-size: 0.875rem; }
+
+.oura-calories .message--error { color: #a33; }
+
+.oura-calories .message--notice { color: var(--text-muted); }
+
+.oura-calories .day-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+}
+
+.oura-calories .day-nav__label { text-align: center; line-height: 1.3; }
+
+.oura-calories .day-nav__arrow {
+    background: var(--background-primary);
+    color: var(--text-normal);
+    border: 1px solid var(--background-modifier-border);
+    width: 2.25rem;
+    padding: 0.4rem 0;
+    font-weight: 600;
+}
+
+.oura-calories .day-nav__arrow:disabled { color: var(--text-faint); background: var(--background-secondary); }
+
+.oura-calories .entry-forms {
+    background: var(--background-primary);
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 10px;
+    padding: 1rem;
+}
+
+.oura-calories .entry-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 8rem 9rem;
+    gap: 0.75rem;
+    align-items: end;
+}
+
+.oura-calories .entry-form__submit { border: 1px solid transparent; }
+
+.oura-calories .grams-operators {
+    display: grid;
+    grid-column: 2;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.25rem;
+    margin-top: -0.35rem;
+}
+
+.oura-calories .grams-operators__button {
+    min-width: 0;
+    height: 1.9rem;
+    padding: 0;
+    border: 1px solid var(--background-modifier-border);
+    background: var(--background-primary);
+    color: #3b7d4f;
+    font-size: 1rem;
+    line-height: 1;
+}
+
+.oura-calories .grams-operators__button:hover { background: rgba(59, 125, 79, 0.08); }
+
+.oura-calories .grams-operators__button:focus-visible {
+    outline: 2px solid #3b7d4f;
+    outline-offset: 1px;
+}
+
+.oura-calories .calorie-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem 0.75rem;
+    margin-bottom: 1rem;
+    padding: 0.25rem 0.25rem 1rem;
+    border-bottom: 1px solid var(--background-modifier-border);
+    font-variant-numeric: tabular-nums;
+}
+
+.oura-calories .calorie-status__remaining {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 1.4rem;
+    line-height: 1.15;
+}
+
+.oura-calories .calorie-status__remaining .calorie-status__caret {
+    flex: 0 0 auto;
+    background: none;
+    color: var(--calorie-band-color);
+    font-size: 0.72em;
+    line-height: 1;
+}
+
+.oura-calories .calorie-status__details {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-left: auto;
+}
+
+.oura-calories .calorie-status__total {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.15rem 0.45rem;
+    border-radius: 999px;
+    color: #fff;
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.oura-calories .calorie-status__calculation {
+    color: var(--text-muted);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+/* The lighter graph bands need dark text when reused as the total's background. */
+.oura-calories .calorie-status__total.chart__bar--mid,
+.oura-calories .calorie-status__total.chart__bar--high { color: var(--text-normal); }
+
+.oura-calories .calorie-status--loading {
+    color: var(--text-muted);
+    font-size: 0.875rem;
+}
+
+.oura-calories .field { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; }
+
+.oura-calories label {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+}
+
+.oura-calories input,
+.oura-calories textarea {
+    font: inherit;
+    padding: 0.55rem 0.65rem;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 6px;
+    background: var(--background-primary);
+    width: 100%;
+}
+
+.oura-calories input { height: var(--form-control-height); }
+
+.oura-calories textarea {
+    resize: vertical;
+    line-height: 1.45;
+}
+
+.oura-calories input:focus,
+.oura-calories textarea:focus {
+    outline: 2px solid #3b7d4f;
+    outline-offset: -1px;
+    border-color: #3b7d4f;
+}
+
+.oura-calories button {
+    font: inherit;
+    padding: 0.55rem 1.1rem;
+    border: 0;
+    border-radius: 6px;
+    background: #3b7d4f;
+    color: #fff;
+    cursor: pointer;
+    box-shadow: none;
+    height: auto;
+}
+
+.oura-calories button:disabled { background: var(--background-modifier-border); cursor: not-allowed; }
+
+.oura-calories form button[type="submit"] { height: var(--form-control-height); }
+
+/* These are set once per day and stay compact above the repeated food-entry
+   task. They wrap as complete controls rather than stretching with the page. */
+.oura-calories .day-inputs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.oura-calories .daily-form {
+    display: flex;
+    width: min(100%, 15.15rem);
+    flex-direction: column;
+    gap: 0.35rem;
+    min-width: 0;
+}
+
+.oura-calories .daily-form__control {
+    display: grid;
+    grid-template-columns: minmax(0, 8rem) 6.75rem;
+    gap: 0.4rem;
+    min-width: 0;
+}
+
+.oura-calories .daily-form label {
+    font-size: 0.8rem;
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+.oura-calories .daily-form input {
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.oura-calories .daily-form__submit {
+    padding-right: 0.5rem;
+    padding-left: 0.5rem;
+    border: 1px solid var(--background-modifier-border);
+    background: var(--background-primary);
+    color: #3b7d4f;
+}
+
+.oura-calories .daily-form__submit:disabled {
+    border-color: var(--background-modifier-border);
+    background: var(--background-primary);
+    color: var(--text-faint);
+}
+
+.oura-calories .daily-form__submit--saving { cursor: wait; }
+
+.oura-calories .preset-picker {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 8rem 9rem;
+    align-items: end;
+    gap: 0.75rem;
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--background-modifier-border);
+}
+
+.oura-calories .preset-picker__search { min-width: 0; }
+
+.oura-calories .preset-multiplier {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.oura-calories .preset-multiplier__label,
+.oura-calories .favorites__label {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.oura-calories .preset-multiplier__control {
+    display: grid;
+    grid-template-columns: 2.5rem 3rem 2.5rem;
+    height: var(--form-control-height);
+    overflow: hidden;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 6px;
+    background: var(--background-primary);
+}
+
+.oura-calories .preset-multiplier__control button {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--background-primary);
+    color: #3b7d4f;
+    font-size: 1.2rem;
+}
+
+.oura-calories .preset-multiplier__control button:first-child { border-right: 1px solid var(--background-modifier-border); }
+
+.oura-calories .preset-multiplier__control button:last-child { border-left: 1px solid var(--background-modifier-border); }
+
+.oura-calories .preset-multiplier__control button:disabled { color: var(--text-faint); }
+
+.oura-calories .preset-multiplier__value {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.oura-calories .favorites { margin: 1rem 0 0; }
+
+.oura-calories .favorites__label { margin: 0 0 0.45rem; }
+
+.oura-calories .presets__list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+/* Quiet by default — these sit above the day's entries and must not outshout
+   the form they shortcut. */
+.oura-calories .preset {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    padding: 0.4rem 0.85rem;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 999px;
+    background: var(--background-primary);
+    color: var(--text-normal);
+    font-size: 0.875rem;
+}
+
+.oura-calories .preset:hover { border-color: #3b7d4f; }
+
+.oura-calories .preset:focus-visible { outline: 2px solid #3b7d4f; outline-offset: 1px; }
+
+.oura-calories .preset__kcal { color: var(--text-muted); font-size: 0.8rem; }
+
+.oura-calories .link {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: #3b7d4f;
+    text-decoration: underline;
+    font-size: inherit;
+}
+
+.oura-calories .day-nav__today { display: block; margin: 0.15rem auto 0; font-size: 0.75rem; }
+
+.oura-calories .autocomplete { position: relative; }
+
+.oura-calories .suggestions {
+    position: absolute;
+    z-index: 10;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    margin: 0;
+    padding: 0.25rem;
+    list-style: none;
+    background: var(--background-primary);
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 6px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.09);
+    max-height: 15rem;
+    overflow-y: auto;
+}
+
+.oura-calories .suggestion {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.75rem;
+    padding: 0.45rem 0.55rem;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.oura-calories .suggestion--active { background: rgba(59, 125, 79, 0.14); }
+
+.oura-calories .suggestion__kcal { font-size: 0.8rem; color: var(--text-muted); white-space: nowrap; }
+
+.oura-calories .entries { margin-top: 2rem; }
+
+.oura-calories .entries--compact { margin-top: 1.25rem; }
+
+.oura-calories .entries__title {
+    grid-column: 1 / 3;
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.oura-calories .entries__header,
+.oura-calories .entry {
+    display: grid;
+    grid-template-columns: 2.5rem minmax(0, 1fr) 2.25rem 2.75rem 1.75rem;
+    gap: 0.45rem;
+}
+
+.oura-calories .entries__header {
+    align-items: baseline;
+    padding: 0 0.25rem 0.35rem;
+}
+
+.oura-calories .entries__unit {
+    color: var(--text-faint);
+    font-size: 0.68rem;
+    text-align: right;
+}
+
+.oura-calories .entries__unit--grams { grid-column: 3; }
+
+.oura-calories .entries__unit--kcal { grid-column: 4; }
+
+.oura-calories .entries ul { list-style: none; margin: 0; padding: 0; }
+
+.oura-calories .comment-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-top: 2rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--background-modifier-border);
+}
+
+.oura-calories .comment-form__actions { display: flex; justify-content: flex-end; }
+
+.oura-calories .comment-form__actions button { height: var(--form-control-height); }
+
+.oura-calories .entry {
+    align-items: center;
+    padding: 0.7rem 0.25rem;
+    border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.oura-calories .entry__time {
+    color: var(--text-faint);
+    font-size: 0.68rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.oura-calories .entry__food {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.oura-calories .entry__grams {
+    color: var(--text-muted);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.oura-calories .entry__kcal { text-align: right; font-variant-numeric: tabular-nums; }
+
+.oura-calories .entry__delete {
+    background: none;
+    color: var(--text-faint);
+    border: 0;
+    border-radius: 4px;
+    padding: 0.1rem 0.4rem;
+    font-size: 1.15rem;
+    line-height: 1.2;
+}
+
+.oura-calories .entry__delete:hover { background: rgba(204, 51, 51, 0.12); color: #a33; }
+
+.oura-calories .empty { margin-top: 2rem; color: var(--text-muted); }
+
+/* CHART
+   Recorded net calories are banded by daily total, estimates are striped, and
+   blue marks active calories stacked above and subtracted from them. The legend
+   carries all three meanings.
+   Green and red are the one pair a red-green colourblind reader cannot separate,
+   which is why the threshold lines are drawn: a net segment's band is also its
+   height against them. */
+.oura-calories .chart { margin-top: 3rem; padding-bottom: 1.25rem; }
+
+.oura-calories .analysis .chart { margin-top: 1.5rem; }
+
+.oura-calories .weight-goal {
+    margin-bottom: 1.25rem;
+    padding: 1rem;
+    border: 1px solid rgba(59, 125, 79, 0.3);
+    border-radius: 10px;
+    background: rgba(59, 125, 79, 0.06);
+    font-variant-numeric: tabular-nums;
+}
+
+.oura-calories .weight-goal__label {
+    margin: 0 0 0.4rem;
+    color: #3b7d4f;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.oura-calories .weight-goal__value {
+    display: block;
+    font-size: 1.4rem;
+    line-height: 1.2;
+}
+
+.oura-calories .weight-goal__trend,
+.oura-calories .weight-goal__pending {
+    margin: 0.45rem 0 0;
+    font-size: 0.875rem;
+}
+
+.oura-calories .weight-goal__target {
+    margin: 0.3rem 0 0;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+
+.oura-calories .basal-estimate {
+    margin-bottom: 2rem;
+    padding: 1rem;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 10px;
+    background: var(--background-primary);
+    font-variant-numeric: tabular-nums;
+}
+
+.oura-calories .basal-estimate__label {
+    margin: 0 0 0.4rem;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.oura-calories .basal-estimate__value {
+    display: block;
+    font-size: 1.4rem;
+    line-height: 1.2;
+}
+
+.oura-calories .basal-estimate__range,
+.oura-calories .basal-estimate__pending {
+    margin: 0.45rem 0 0;
+    font-size: 0.875rem;
+}
+
+.oura-calories .basal-estimate__days {
+    margin: 0.3rem 0 0;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+
+.oura-calories .analysis-range {
+    display: inline-flex;
+    margin: 0 0 1.25rem;
+    padding: 2px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 8px;
+    background: var(--background-secondary);
+}
+
+.oura-calories .analysis-range__button {
+    padding: 0.4rem 0.8rem;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+
+.oura-calories .analysis-range__button--selected {
+    background: var(--background-primary);
+    color: var(--text-normal);
+    box-shadow: 0 1px 2px rgba(28, 28, 26, 0.12);
+}
+
+.oura-calories .analysis-range__button:focus-visible {
+    outline: 2px solid #3b7d4f;
+    outline-offset: 1px;
+}
+
+.oura-calories .chart__header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+}
+
+.oura-calories .chart__title { font-size: 0.95rem; font-weight: 600; margin: 0; }
+
+.oura-calories .chart__readout {
+    margin: 0;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    text-align: right;
+}
+
+.oura-calories .analysis-comment {
+    margin-top: 1.5rem;
+    padding: 0.9rem 1rem;
+    border-left: 3px solid #3b7d4f;
+    background: rgba(59, 125, 79, 0.06);
+}
+
+.oura-calories .analysis-comment__label {
+    margin: 0 0 0.35rem;
+    color: #3b7d4f;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.oura-calories .analysis-comment__text {
+    margin: 0;
+    line-height: 1.5;
+    white-space: pre-wrap;
+}
+
+/* Tall enough that the 2000 and 2200 lines keep their labels apart at a typical
+   axis maximum. */
+.oura-calories .chart__plot { position: relative; height: 12rem; padding-left: 2.75rem; }
+
+/* Behind the bars, and never in the way of a hover. */
+.oura-calories .chart__grid { position: absolute; inset: 0 0 0 2.75rem; pointer-events: none; }
+
+/* A touch darker than a decorative grid would be: these lines are what a
+   red-green colourblind reader reads the bands off. */
+.oura-calories .chart__gridline {
+    position: absolute;
+    left: 0;
+    right: 0;
+    border-top: 1px solid var(--background-modifier-border);
+}
+
+.oura-calories .chart__gridline--minor { border-top-color: var(--background-modifier-border); }
+
+.oura-calories .chart__tick-y {
+    position: absolute;
+    right: calc(100% + 0.5rem);
+    transform: translateY(-50%);
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.oura-calories .chart__columns {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    /* The 2px of page showing between bars is what separates them — no strokes. */
+    gap: 2px;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.oura-calories .chart__column { position: relative; flex: 1 1 0; min-width: 0; height: 100%; }
+
+/* Neutral, not green: a tinted wash would read as a fifth band. */
+.oura-calories .chart__column--selected { background: var(--background-modifier-hover); }
+
+.oura-calories .chart__hit {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    background: none;
+    border-radius: 0;
+}
+
+.oura-calories .chart__column:hover .chart__hit { background: var(--background-modifier-hover); }
+
+.oura-calories .chart__hit:focus-visible { outline: 2px solid #2f7f47; outline-offset: -2px; }
+
+/* Deliberately narrower than its slot: the leftover is air, so thirty days read
+   as thirty marks rather than one solid block. Each bar stacks the net calories
+   under the active calories that were subtracted from them. */
+.oura-calories .chart__bar {
+    display: flex;
+    flex-direction: column;
+    width: 70%;
+    min-width: 3px;
+    max-width: 24px;
+    min-height: 2px;
+    border-radius: 4px 4px 0 0;
+    overflow: hidden;
+}
+
+.oura-calories .chart__bar-segment { display: block; width: 100%; flex: none; }
+
+/* Shared by the bars, legend swatches and calorie-status caret, so the three
+   can never drift. */
+.oura-calories .chart__bar--low { --calorie-band-color: #2f7f47; background: var(--calorie-band-color); }
+
+.oura-calories .chart__bar--mid { --calorie-band-color: #72bd8c; background: var(--calorie-band-color); }
+
+.oura-calories .chart__bar--high { --calorie-band-color: #d69400; background: var(--calorie-band-color); }
+
+.oura-calories .chart__bar--over { --calorie-band-color: #cf3f3f; background: var(--calorie-band-color); }
+
+.oura-calories .chart__bar--active { background: #5b9bd5; }
+
+.oura-calories .chart__bar--estimated {
+    background: repeating-linear-gradient(
+        135deg,
+        #76658f 0,
+        #76658f 3px,
+        #b9adc9 3px,
+        #b9adc9 6px
+    );
+}
+
+.oura-calories .chart__legend {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.45rem;
+    margin: 2rem 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+.oura-calories .chart__legend-item { display: flex; align-items: center; gap: 0.4rem; }
+
+.oura-calories .chart__swatch {
+    width: 0.6rem;
+    height: 0.6rem;
+    border-radius: 2px;
+    flex: none;
+}
+
+.oura-calories .chart__tick-x {
+    position: absolute;
+    top: calc(100% + 0.45rem);
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.oura-calories .weight { margin-top: 1.75rem; }
+
+.oura-calories .weight__label {
+    margin: 0 0 0.4rem;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+}
+
+.oura-calories .chart__plot--weight { height: 8rem; }
+
+.oura-calories .chart__plot--weight-history {
+    height: 12rem;
+    margin-bottom: 2rem;
+}
+
+/* No baseline: the panel is zoomed to the readings, so a rule along the bottom
+   would look like a zero it is not. */
+.oura-calories .chart__columns--weight { z-index: 1; border-bottom: 0; }
+
+/* An SVG carrying a viewBox has an intrinsic 1:1 ratio, so an auto width
+   resolves to its height rather than stretching between left and right. The
+   width has to be stated, and it is the plot less the axis gutter. */
+.oura-calories .weight__line {
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    left: 2.75rem;
+    width: calc(100% - 2.75rem);
+    height: 100%;
+    pointer-events: none;
+}
+
+.oura-calories .weight__line polyline { fill: none; stroke: #4a3aa7; stroke-width: 2px; }
+
+/* The raw readings, set back behind the trend they average into. */
+.oura-calories .weight__dot {
+    position: absolute;
+    left: 50%;
+    width: 5px;
+    height: 5px;
+    margin: -2.5px 0 0 -2.5px;
+    border-radius: 50%;
+    background: var(--text-faint);
+}
+
+.oura-calories .weight__dot--week {
+    width: 7px;
+    height: 7px;
+    margin: -3.5px 0 0 -3.5px;
+    background: #4a3aa7;
+}
+
+.oura-calories .weight__goal-zone {
+    position: absolute;
+    left: 2.75rem;
+    right: 0;
+    z-index: 1;
+    min-height: 2px;
+    border-top: 1px dashed rgba(47, 127, 71, 0.7);
+    border-bottom: 1px dashed rgba(47, 127, 71, 0.7);
+    background: rgba(47, 127, 71, 0.1);
+    pointer-events: none;
+}
+
+.oura-calories .weight__goal-zone-label {
+    position: absolute;
+    top: 0.2rem;
+    right: 0.25rem;
+    color: #3b7d4f;
+    font-size: 0.65rem;
+}
+
+.oura-calories .weight__goal-edge {
+    position: absolute;
+    right: 0.25rem;
+    z-index: 3;
+    padding: 0.1rem 0.25rem;
+    border-radius: 3px;
+    background: var(--background-primary);
+    color: #3b7d4f;
+    font-size: 0.65rem;
+    pointer-events: none;
+}
+
+.oura-calories .weight__goal-edge--above { top: 0.15rem; }
+
+.oura-calories .weight__goal-edge--below { bottom: 0.15rem; }
+
+.oura-calories .chart__column--week:focus-visible {
+    outline: 2px solid #3b7d4f;
+    outline-offset: -2px;
+}
+
+.oura-calories .chart__column--hovered { background: var(--background-modifier-hover); }
+
+/* Today's tick would hang off the right edge if it stayed centred. */
+.oura-calories .chart__column:last-child .chart__tick-x { left: auto; right: 0; transform: none; }
+
+@container oura-calories (max-width: 30rem) {
+.oura-calories .entry-form {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        align-items: end;
+    }
+
+.oura-calories .entry-form .field--food { grid-column: 1 / -1; }
+
+.oura-calories .entry-form .field--grams { grid-column: 1; }
+
+.oura-calories .grams-operators { grid-column: 1; }
+
+.oura-calories .entry-form__submit {
+        grid-column: 2;
+        min-width: 0;
+        padding-right: 0.75rem;
+        padding-left: 0.75rem;
+    }
+
+.oura-calories .preset-picker { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+
+.oura-calories .preset-picker__search { grid-column: 1 / -1; }
+
+.oura-calories .preset-multiplier__control { grid-template-columns: 2.75rem 1fr 2.75rem; }
+
+.oura-calories .preset-picker__submit { min-width: 0; }
+
+/* Give the thirty columns back what the y-axis gutter was taking. */
+.oura-calories .chart__plot { padding-left: 2.25rem; }
+
+.oura-calories .chart__grid { inset: 0 0 0 2.25rem; }
+
+.oura-calories .weight__line { left: 2.25rem; width: calc(100% - 2.25rem); }
+
+.oura-calories .weight__goal-zone { left: 2.25rem; }
+
+.oura-calories .chart__header { flex-direction: column; gap: 0.25rem; }
+
+.oura-calories .chart__readout { text-align: left; }
+}

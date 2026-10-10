@@ -43,6 +43,21 @@ The dialog also lists that day's tags, with edit and delete buttons. On a day wh
 
 Tags are saved to `Oura/tags.json`. Every change is merged with what is on disk, keeping the newest version of each tag. Deleted tags are kept as tombstones, so editing on two devices through file sync neither loses tags nor brings deleted ones back.
 
+## Calorie log
+
+**Oura: Open calorie log** (or the utensils icon in the ribbon) opens the calorie log, carried over from the Lamdera app (`calories`). It works on the phone as well as on the Mac.
+
+- **Log:** search a food and enter grams, or pick a meal preset (with a quantity) or a favorite. The amount field does sums: `3×15+20`. For **Manueller Eintrag** the field holds calories, e.g. `150×2.38` for 150 g at 238 kcal per 100 g.
+- **Day:** what's left of the 1500 kcal target, what was eaten minus active calories, weight and a comment. The arrows go back through earlier days.
+- **Active calories:** Oura's `active_calories` from the imported daily activity. Where the vault has none for a day, you can enter them by hand.
+- **Analysis:** the last 30 days against the calorie bands, the weight trend and an estimate of your basal burn, or six months of weight against the goal.
+
+The log is saved to `Oura/calories.json` (setting **Calorie log**). Like the tags file it is merged on every change, keeping the newest version of each entry and of each day's weight, active calories and comment, with deleted entries kept as tombstones. That way, logging on the phone and on the Mac through iCloud neither loses entries nor brings deleted ones back.
+
+Foods and presets are still built in (`elm/src/Calories/Food.elm`, `Preset.elm`). Entries refer to foods by name, so renaming a food orphans its entries.
+
+**Moving over from the Lamdera app:** its settings page has **Daten exportieren**, which downloads `calories-export.json`. Run **Oura: Import calories from the Lamdera export** and pick that file. Importing it again changes nothing, and entries you've since edited or deleted stay that way.
+
 ## Daily notes
 
 After each import, and whenever you change a tag, the plugin writes a few `oura_*` properties into the daily note:
@@ -157,6 +172,8 @@ The plugin is Elm with a thin TypeScript host:
 - `elm/src/` holds the rules (dates, the import plan, merging month files) and, later, the views. They are tested with `elm-test` in `tests/`.
 - `elm/src/Core.elm` is a headless Elm program. The host sends it `{ id, op, payload }` through a port and gets `{ id, ok }` or `{ id, error }` back. `src/elm/core.ts` wraps this as typed async calls.
 - `src/` (TypeScript) does only what needs Obsidian, Node or the network: the plugin entry, settings, vault files, Oura HTTP calls and OAuth.
+- `elm/src/CaloriesView.elm` and `elm/src/Calories/` are the calorie log's view, ported from the Lamdera app. `Calories/Log.elm` replaces its backend.
+- The plugin also runs on mobile. Node modules (`child_process` for the Mac screen time, `http` for the sign-in callback) are only loaded on desktop, inside the functions that use them; keep it that way.
 
 Needs Elm 0.19.2 and `elm-test` on the `PATH`.
 
