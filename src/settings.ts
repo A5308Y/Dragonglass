@@ -5,7 +5,7 @@ import { miteAccount } from "./domain/mite";
 import { codeRepositoryLabel, type CodeRepository } from "./domain/delegation";
 import { projectBreadcrumbs } from "./domain/project-hierarchy";
 import type { MiteChoice } from "./pomodoro/mite-sync";
-import { localDate, localDateTime } from "./utils/date";
+import { displayDateTime, localDate } from "./utils/date";
 import { parseFeedCheckTimes } from "./domain/attention";
 import { BUILD_TIME } from "./build-info";
 import { CodexLoginModal } from "./ui/codex-login";
@@ -54,7 +54,7 @@ export class GtdSettingTab extends PluginSettingTab {
     containerEl.createEl("h2", { text: "Dragonglass GTD" });
     if (BUILD_TIME) {
       containerEl.createEl("p", {
-        text: `Build ${localDateTime(new Date(BUILD_TIME))}. Devices that sync the plugin through the vault can run `
+        text: `Build ${displayDateTime(new Date(BUILD_TIME))}. Devices that sync the plugin through the vault can run `
           + "different builds for a while: if two devices disagree, compare this first.",
       });
     }
@@ -1592,7 +1592,7 @@ export class GtdSettingTab extends PluginSettingTab {
 function mailStatusText(status: ReturnType<DragonglassGtdPlugin["getMailStatus"]>): string {
   if (status.state === "unavailable") return status.error ?? "Importing is unavailable on this device.";
   if (status.result && (status.state === "success" || status.state === "error" || status.state === "idle")) {
-    const when = status.lastImport ? new Date(status.lastImport).toLocaleString() : "completed";
+    const when = status.lastImport ? displayDateTime(new Date(status.lastImport)) : "completed";
     return `Last import ${when}. ${describeImport(status.result, status.error ?? "")}`;
   }
   if (status.state === "error") return status.error ?? "The last import failed.";
@@ -1602,7 +1602,7 @@ function mailStatusText(status: ReturnType<DragonglassGtdPlugin["getMailStatus"]
 }
 
 function feedStatusText(status: ReturnType<DragonglassGtdPlugin["getFeedStatus"]>): string {
-  if (status.state === "success") return `Last fetched ${status.lastFetch ? new Date(status.lastFetch).toLocaleString() : "successfully"}.`;
+  if (status.state === "success") return `Last fetched ${status.lastFetch ? displayDateTime(new Date(status.lastFetch)) : "successfully"}.`;
   if (status.state === "error") return status.error ?? "The last fetch failed.";
   if (status.state === "fetching") return "Fetching…";
   if (status.state === "disabled") return "Feeds are switched off.";
@@ -1615,7 +1615,7 @@ function randomSecret(): string {
 }
 
 function calendarStatusText(status: ReturnType<DragonglassGtdPlugin["getGoogleCalendarStatus"]>): string {
-  if (status.state === "success") return `Last synced ${status.lastSuccess ? new Date(status.lastSuccess).toLocaleString() : "successfully"}.`;
+  if (status.state === "success") return `Last synced ${status.lastSuccess ? displayDateTime(new Date(status.lastSuccess)) : "successfully"}.`;
   if (status.state === "error") return status.error ?? "The last sync failed.";
   if (status.state === "syncing") return "Syncing…";
   if (status.state === "disabled") return "Sync is disabled.";

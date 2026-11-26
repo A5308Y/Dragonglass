@@ -44,7 +44,7 @@ describe("Exporting a Project tree", () => {
 
   it("says who a Waiting Action waits for", () => {
     expect(actionDetails(action("a", "p", { status: "waiting", delegatedTo: "ben@example.com", waitingSince: "2026-10-01" })))
-      .toEqual(["Waiting for ben@example.com", "since 2026-10-01"]);
+      .toEqual(["Waiting for ben@example.com", "since 01.10.2026"]);
   });
 
   it("escapes everything typed in the vault and keeps the cleaned note markup", () => {

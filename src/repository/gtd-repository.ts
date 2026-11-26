@@ -29,7 +29,7 @@ import { ancestorsToActivate, projectStatusLabel, projectsReopenedByOpenAction, 
 import { linkedFileEntry, normalizeScheduledStart } from "../domain/validation";
 import { isAllDaySchedule } from "../domain/schedule";
 import { plainTitle } from "../domain/text";
-import { localDate, parseDateOnly } from "../utils/date";
+import { displayDate, localDate, parseDateOnly } from "../utils/date";
 import { diaryEntryMarkdown, noteBody, parseDiaryEntries, prependMarkdownSectionLine, readMarkdownSection, replaceNoteBody, setMarkdownSection, setMarkdownSectionBefore, type DiaryEntry } from "../utils/markdown";
 import { baseName, generatedFolderNames, normalizeVaultPath, parentPath, safeName } from "../utils/path";
 import { createUlid } from "../utils/ulid";
@@ -764,7 +764,7 @@ export class GtdRepository {
     if (project) {
       const supportPath = await this.ensureProjectSupportPath(project);
       const path = this.uniqueMarkdownPath(supportPath, `${title} ${date}`, action.id);
-      const body = `# ${title}\n\n*${date}*\n${visionBlock}\n## Ideas\n\n${cleanIdeas}\n`;
+      const body = `# ${title}\n\n*${displayDate(date)}*\n${visionBlock}\n## Ideas\n\n${cleanIdeas}\n`;
       file = await this.app.vault.create(path, body);
       if (purpose !== undefined) await this.setProjectPurpose(project.id, purpose);
       if (desiredOutcome !== undefined) await this.setDesiredOutcome(project.id, desiredOutcome);

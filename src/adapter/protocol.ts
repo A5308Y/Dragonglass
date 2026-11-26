@@ -16,7 +16,7 @@ import {
   type ChecklistStore,
   type MarkState,
 } from "../domain/checklist";
-import { addLocalDays, localDate } from "../utils/date";
+import { addLocalDays, localDate, localDateTime } from "../utils/date";
 import { feedItemAge } from "../domain/feed-triage";
 import { isAllDaySchedule } from "../domain/schedule";
 import { ACTION_STATUSES, BOARD_PROJECT_STATUSES, ENERGY_LEVELS, POMODORO_SOUNDS, PROJECT_STATUSES, type Energy, type PomodoroSound } from "../domain/types";
@@ -478,7 +478,8 @@ export function elmFeeds(
     protocolVersion: ELM_PROTOCOL_VERSION,
     enabled: options.enabled,
     state: status.state,
-    lastFetch: status.lastFetch ?? "",
+    // Local time for reading; the view writes it the German way.
+    lastFetch: status.lastFetch ? localDateTime(new Date(status.lastFetch)) : "",
     error: status.error ?? "",
     undoCount: options.undoCount,
     feeds: store.sources.map((source) => {

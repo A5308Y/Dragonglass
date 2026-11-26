@@ -4,7 +4,7 @@ import {
 } from "../domain/project-export";
 import { plainTitle } from "../domain/text";
 import type { GtdRepository } from "../repository/gtd-repository";
-import { localDate } from "../utils/date";
+import { displayDate, localDate } from "../utils/date";
 import { normalizeVaultPath, safeName } from "../utils/path";
 
 /** Elements a reader's copy has no use for, or that would load or run something. */
@@ -33,7 +33,7 @@ export function exportProjectTree(app: App, repository: GtdRepository, projectId
       try {
         const notes = withNotes ? repository.supportFilesByProject(flatten(tree)) : new Map<string, TFile[]>();
         const page = await exportedProject(app, repository, tree, notes, component);
-        await writeFile(app, folder, path, projectExportHtml(page, new Date().toLocaleDateString(undefined, { dateStyle: "long" })));
+        await writeFile(app, folder, path, projectExportHtml(page, displayDate(localDate())));
       } finally {
         component.unload();
       }

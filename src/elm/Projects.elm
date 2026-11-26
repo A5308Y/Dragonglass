@@ -5,6 +5,7 @@ import Dict exposing (Dict)
 import Gtd.ActionStatus as ActionStatus
 import Gtd.Command.Projects as Command exposing (Command, MenuEntry(..))
 import Gtd.Data as Data exposing (Action, Project, Snapshot)
+import Gtd.Date as Date
 import Gtd.Energy as Energy
 import Gtd.Estimate as Estimate
 import Gtd.Hierarchy as Hierarchy
@@ -1456,9 +1457,9 @@ viewProjectCard model project =
             , span [] [ strong [] [ text (String.fromInt meta.activeSubprojects) ], text " sub" ]
             , span [] [ strong [] [ text (String.fromInt meta.supportFiles) ], text " files" ]
             ]
-        , Ui.maybeView project.reviewed (\reviewed -> div [ class "dg-project-reviewed" ] [ text ("Reviewed " ++ reviewed) ])
+        , Ui.maybeView project.reviewed (\reviewed -> div [ class "dg-project-reviewed" ] [ text ("Reviewed " ++ Date.display reviewed) ])
         , if project.status == ProjectStatus.Someday then
-            Ui.maybeView project.activateAt (\date -> div [ class "dg-project-reviewed" ] [ text ("Activates " ++ date) ])
+            Ui.maybeView project.activateAt (\date -> div [ class "dg-project-reviewed" ] [ text ("Activates " ++ Date.display date) ])
 
           else
             text ""
@@ -1659,7 +1660,7 @@ viewAgentRun model run =
         [ div [ class "dg-agent-run-heading" ]
             [ div []
                 [ strong [] [ text run.statusText ]
-                , span [ class "dg-agent-run-meta" ] [ text (run.createdAt ++ " · " ++ spent) ]
+                , span [ class "dg-agent-run-meta" ] [ text (Date.display run.createdAt ++ " · " ++ spent) ]
                 ]
             , div [ class "dg-detail-section-actions" ]
                 [ if String.isEmpty run.reportPath then
@@ -2068,7 +2069,7 @@ viewActionRow today action =
                     ++ Ui.maybeList action.context (\context -> span [] [ text ("@" ++ context) ])
                     ++ Ui.maybeList action.energy Energy.badge
                     ++ Ui.maybeList action.estimate Estimate.badge
-                    ++ Ui.maybeList action.due (\due -> span [] [ text ("Due " ++ due) ])
+                    ++ Ui.maybeList action.due (\due -> span [] [ text ("Due " ++ Date.display due) ])
                     ++ (if action.status == ActionStatus.Waiting then
                             Ui.maybeList action.delegatedTo (\to -> span [] [ text ("✉ " ++ to) ])
 
@@ -2354,7 +2355,7 @@ viewDiary model =
                 [ span [ class "dg-muted" ] [ text "No entries yet." ] ]
 
              else
-                List.map (\entry -> div [] [ span [] [ text entry.timestamp ], p [] [ text entry.body ] ])
+                List.map (\entry -> div [] [ span [] [ text (Date.display entry.timestamp) ], p [] [ text entry.body ] ])
                     (if model.showAllDiary then
                         entries
 

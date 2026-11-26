@@ -12,6 +12,7 @@ import Browser
 import Dict
 import Gtd.Checklist as Checklist exposing (MarkState(..), Run)
 import Gtd.Command.Checklists as Command exposing (Command)
+import Gtd.Date as Date
 import Gtd.Host as Host exposing (Requests)
 import Gtd.Ui as Ui
 import Html exposing (Html, button, div, h2, h3, header, li, p, section, span, strong, text, ul)
@@ -351,7 +352,7 @@ runView model run =
                             run.startedTime
 
                         else
-                            run.startedDay ++ " " ++ run.startedTime
+                            Date.display run.startedDay ++ " " ++ run.startedTime
                        )
                     ++ " · "
                     ++ String.fromInt tally.done
@@ -481,7 +482,7 @@ dayLabel state day =
         "today"
 
     else
-        day
+        Date.display day
 
 
 

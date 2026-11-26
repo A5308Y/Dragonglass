@@ -4,6 +4,7 @@ import Browser
 import Gtd.ActionStatus as ActionStatus
 import Gtd.Command.Brainstorm as Command exposing (Command)
 import Gtd.Data as Data exposing (Action, Project, Snapshot)
+import Gtd.Date as Date
 import Gtd.Host as Host exposing (RequestId, Requests)
 import Gtd.Id exposing (ActionId, ProjectId)
 import Gtd.Support as Support
@@ -1321,7 +1322,7 @@ diaryView model entries =
                 [ span [ class "dg-muted" ] [ text "No entries yet." ] ]
 
              else
-                List.map (\entry -> div [] [ span [] [ text entry.timestamp ], p [] [ text entry.body ] ])
+                List.map (\entry -> div [] [ span [] [ text (Date.display entry.timestamp) ], p [] [ text entry.body ] ])
                     (if model.showAllDiary then
                         entries
 

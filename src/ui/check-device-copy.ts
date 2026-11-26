@@ -4,6 +4,7 @@ import {
   type DeviceCopyReport, type Properties,
 } from "../domain/device-copy";
 import type { GtdIndex } from "../repository/gtd-index";
+import { displayDateTime } from "../utils/date";
 
 /** A change Obsidian is still reading is not a stale cache, so differences are read twice. */
 const SETTLE_MS = 1500;
@@ -168,7 +169,7 @@ class DeviceCopyModal extends Modal {
     contentEl.createEl("p", {
       text: newest
         ? `The newest change to a Project, Action or Inbox Item on this device is “${newest.title}”, `
-          + `${new Date(newest.modified).toLocaleString()}. If a note your other device changed later still looks `
+          + `${displayDateTime(new Date(newest.modified))}. If a note your other device changed later still looks `
           + "old here, sync hasn't delivered that file yet; this check can only see the files that arrived."
         : "There are no Projects, Actions or Inbox Items on this device.",
     });

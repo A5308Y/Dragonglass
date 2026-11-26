@@ -11,7 +11,7 @@ describe("Planning a Project", () => {
 
   it("writes the ideas as open boxes, and reads back the ones still open", () => {
     const body = planNoteBody("Plan - Bathroom", "2026-10-03", ["Find tiles", "Book plumber"]);
-    expect(body).toBe("# Plan - Bathroom\n\n*2026-10-03*\n\n## Ideas\n\n- [ ] Find tiles\n- [ ] Book plumber\n");
+    expect(body).toBe("# Plan - Bathroom\n\n*03.10.2026*\n\n## Ideas\n\n- [ ] Find tiles\n- [ ] Book plumber\n");
     expect(openPlanIdeas(body)).toEqual(["Find tiles", "Book plumber"]);
   });
 

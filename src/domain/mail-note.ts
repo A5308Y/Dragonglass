@@ -8,7 +8,7 @@
 import { addressLabel, parseAddress } from "./mime";
 import { htmlToMarkdown } from "./html-markdown";
 import { escapeVaultText } from "./text";
-import { localDateTime } from "../utils/date";
+import { displayDateTime } from "../utils/date";
 import { LEGACY_ATTACHMENT_CALLOUT } from "./mail-attachments";
 
 export interface MailMessage {
@@ -69,7 +69,7 @@ export function mailItemNote(message: MailMessage, accountLabel: string, mailLin
   const lines: string[] = [];
   const sender = formatSender(message.from);
   if (sender) lines.push(`From: ${escapeVaultText(sender)}`);
-  if (message.date) lines.push(`Date: ${localDateTime(new Date(message.date))}`);
+  if (message.date) lines.push(`Date: ${displayDateTime(new Date(message.date))}`);
 
   const location = [accountLabel.trim(), message.mailbox.trim()].filter(Boolean).join(" · ");
   if (location) lines.push(`Mailbox: ${escapeVaultText(location)}`);

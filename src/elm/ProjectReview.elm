@@ -5,6 +5,7 @@ import Dict exposing (Dict)
 import Gtd.ActionStatus as ActionStatus
 import Gtd.Command.ProjectReview as Command exposing (Command)
 import Gtd.Data as Data exposing (Action, Project, Snapshot)
+import Gtd.Date as Date
 import Gtd.Energy as Energy
 import Gtd.Estimate as Estimate
 import Gtd.Hierarchy as Hierarchy
@@ -858,7 +859,7 @@ viewActionRow model action =
                     ++ [ Ui.focusBadge action ]
                     ++ Ui.maybeList action.energy Energy.badge
                     ++ Ui.maybeList action.estimate Estimate.badge
-                    ++ Ui.maybeList action.due (\due -> span [] [ text ("Due " ++ due) ])
+                    ++ Ui.maybeList action.due (\due -> span [] [ text ("Due " ++ Date.display due) ])
                 )
             ]
         , div [ class "dg-action-row-actions" ]
@@ -894,7 +895,7 @@ viewDiary model =
                 [ span [ class "dg-muted" ] [ text "No entries yet." ] ]
 
              else
-                List.map (\entry -> div [] [ span [] [ text entry.timestamp ], p [] [ text entry.body ] ]) entries
+                List.map (\entry -> div [] [ span [] [ text (Date.display entry.timestamp) ], p [] [ text entry.body ] ]) entries
             )
         ]
 

@@ -18,6 +18,7 @@ of the plugin like two hundred Projects changing.
 
 -}
 
+import Gtd.Date as Date
 import Gtd.Id exposing (FeedId, FeedItemKey)
 import Json.Decode as Decode exposing (Decoder)
 
@@ -95,7 +96,7 @@ statusText feeds =
                 "Up to date."
 
             else
-                "Fetched " ++ feeds.lastFetch ++ "."
+                "Fetched " ++ Date.display feeds.lastFetch ++ "."
 
         Failed ->
             if String.isEmpty feeds.error then

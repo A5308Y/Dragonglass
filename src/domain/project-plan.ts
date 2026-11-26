@@ -8,6 +8,8 @@
  * is plain Markdown anyone can read or fix by hand.
  */
 
+import { displayDate } from "../utils/date";
+
 /** The frontmatter key and value that mark a plan note. */
 export const PLAN_NOTE_KEY = "dragonglass";
 export const PLAN_NOTE_VALUE = "plan";
@@ -22,7 +24,7 @@ export function ideasFromText(text: string): string[] {
 
 /** The body of a new plan note: a heading, the date and every idea as an open box. */
 export function planNoteBody(title: string, date: string, ideas: readonly string[]): string {
-  return [`# ${title}`, "", `*${date}*`, "", "## Ideas", "", ...ideas.map((idea) => `- [ ] ${idea}`), ""].join("\n");
+  return [`# ${title}`, "", `*${displayDate(date)}*`, "", "## Ideas", "", ...ideas.map((idea) => `- [ ] ${idea}`), ""].join("\n");
 }
 
 /** The ideas of a plan note still to organise: its open boxes, in order. */

@@ -7,6 +7,7 @@ import Gtd.ActionStatus as ActionStatus exposing (ActionStatus)
 import Gtd.Agenda as Agenda
 import Gtd.Command.ActionBoard as Command exposing (Command, MenuEntry(..))
 import Gtd.Data as Data exposing (Action, Project, Snapshot)
+import Gtd.Date as Date
 import Gtd.Energy as Energy exposing (Energy)
 import Gtd.Estimate as Estimate
 import Gtd.Hierarchy as Hierarchy
@@ -1648,13 +1649,13 @@ cardView model action =
                 (\due ->
                     -- Overdue is said in words and a symbol too, not by colour alone.
                     if overdue then
-                        span [ class "is-overdue" ] [ text ("⚠ " ++ due) ]
+                        span [ class "is-overdue" ] [ text ("⚠ " ++ Date.display due) ]
 
                     else
-                        span [] [ text due ]
+                        span [] [ text (Date.display due) ]
                 )
             , if action.status == ActionStatus.Waiting then
-                span [] [ text ("Waiting since " ++ Maybe.withDefault "—" action.waitingSince) ]
+                span [] [ text ("Waiting since " ++ (Maybe.map Date.display action.waitingSince |> Maybe.withDefault "—")) ]
 
               else
                 text ""
@@ -1667,10 +1668,10 @@ cardView model action =
                 (\date ->
                     -- Like overdue, a reached follow-up is said with a symbol and words, not colour alone.
                     if followUpDue then
-                        span [ class "is-follow-up-due" ] [ text ("⚑ Follow up since " ++ date) ]
+                        span [ class "is-follow-up-due" ] [ text ("⚑ Follow up since " ++ Date.display date) ]
 
                     else
-                        span [] [ text ("Follow up " ++ date) ]
+                        span [] [ text ("Follow up " ++ Date.display date) ]
                 )
             ]
         ]
@@ -2537,16 +2538,16 @@ describeDue : DueRange -> String
 describeDue range =
     case range of
         DueBefore date ->
-            "Due before " ++ date
+            "Due before " ++ Date.display date
 
         DueOnOrBefore date ->
-            "Due on or before " ++ date
+            "Due on or before " ++ Date.display date
 
         DueAfter date ->
-            "Due after " ++ date
+            "Due after " ++ Date.display date
 
         DueOnOrAfter date ->
-            "Due on or after " ++ date
+            "Due on or after " ++ Date.display date
 
         DueWithinDays days ->
             "Due within " ++ String.fromInt days ++ " days"

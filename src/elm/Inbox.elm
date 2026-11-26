@@ -7,6 +7,7 @@ import Gtd.ActionStatus as ActionStatus exposing (ActionStatus)
 import Gtd.Command as Base exposing (ScheduleInput(..))
 import Gtd.Command.Inbox as Command exposing (Command, Disposition(..))
 import Gtd.Data as Data exposing (InboxItem, Project, Snapshot)
+import Gtd.Date as Date
 import Gtd.Energy as Energy exposing (Energy)
 import Gtd.Estimate as Estimate
 import Gtd.Hierarchy as Hierarchy
@@ -1568,7 +1569,7 @@ mailButton item =
 
 itemMeta : InboxItem -> String
 itemMeta item =
-    item.created
+    Date.display item.created
         ++ (if String.isEmpty item.createdTime then
                 ""
 

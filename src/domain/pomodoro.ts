@@ -11,7 +11,7 @@
  */
 
 import { byKey, mergeKeyed, same } from "./merge";
-import { localDate } from "../utils/date";
+import { displayDate, localDate } from "../utils/date";
 
 export const POMODORO_STORE_VERSION = 1;
 
@@ -247,7 +247,7 @@ export function logPastPomodoro(store: PomodoroStore, past: PastPomodoro, now: D
   if (end > now.getTime()) throw new Error("A logged session has to be over already.");
   const clash = store.sessions.find((session) => Date.parse(session.startedAt) < end && Date.parse(session.endedAt) > start);
   if (clash) {
-    throw new Error(`It overlaps “${clash.intention}” (${localDate(new Date(clash.startedAt))}, ${clock(clash.startedAt)}–${clock(clash.endedAt)}).`);
+    throw new Error(`It overlaps “${clash.intention}” (${displayDate(localDate(new Date(clash.startedAt)))}, ${clock(clash.startedAt)}–${clock(clash.endedAt)}).`);
   }
   if (store.active && Date.parse(store.active.startedAt) < end) throw new Error("It overlaps the session running now.");
   const session: PomodoroSession = {

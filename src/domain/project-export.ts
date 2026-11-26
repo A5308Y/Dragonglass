@@ -12,6 +12,7 @@
 import { projectDescendants } from "./project-tree";
 import { plainTitle } from "./text";
 import type { Action, ActionStatus, Project, ProjectStatus } from "./types";
+import { displayDate } from "../utils/date";
 
 export interface ExportOptions {
   /** Done Actions and Completed sub-projects, as well as the open ones. */
@@ -93,10 +94,10 @@ export function actionDetails(action: Action): string[] {
   const details: string[] = [];
   if (action.status === "waiting") {
     details.push(action.delegatedTo ? `Waiting for ${action.delegatedTo}` : "Waiting");
-    if (action.waitingSince) details.push(`since ${action.waitingSince}`);
+    if (action.waitingSince) details.push(`since ${displayDate(action.waitingSince)}`);
   }
-  if (action.status === "scheduled" && action.scheduledStart) details.push(`On ${action.scheduledStart.slice(0, 10)}`);
-  if (action.due) details.push(`Due ${action.due}`);
+  if (action.status === "scheduled" && action.scheduledStart) details.push(`On ${displayDate(action.scheduledStart.slice(0, 10))}`);
+  if (action.due) details.push(`Due ${displayDate(action.due)}`);
   if (action.status === "done") details.push("Done");
   return details;
 }

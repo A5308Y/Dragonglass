@@ -18,6 +18,7 @@ import Gtd.ActionStatus as ActionStatus
 import Gtd.Checklist as Checklist
 import Gtd.Command.Pomodoro as Command exposing (Command)
 import Gtd.Data as Data exposing (Action, Project, Snapshot)
+import Gtd.Date as Date
 import Gtd.Hierarchy as Hierarchy
 import Gtd.Host as Host exposing (Requests)
 import Gtd.Id exposing (ActionId, ProjectId)
@@ -2151,7 +2152,7 @@ dayView model ( day, sessions ) =
                         "Today"
 
                      else
-                        day
+                        Date.display day
                     )
                 ]
             , span [] [ text (duration (List.map .focusedMinutes sessions |> List.sum)) ]

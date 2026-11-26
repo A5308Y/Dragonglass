@@ -16,6 +16,7 @@ import Dict exposing (Dict)
 import Gtd.ActionStatus as ActionStatus
 import Gtd.Command.SomedayReview as Command exposing (Command)
 import Gtd.Data as Data exposing (Project, Snapshot)
+import Gtd.Date as Date
 import Gtd.Hierarchy as Hierarchy
 import Gtd.Host as Host exposing (Requests)
 import Gtd.Id exposing (ProjectId)
@@ -483,7 +484,7 @@ checklistRow checklist =
                     []
 
         lastRun =
-            Maybe.map ((++) "Last run ") checklist.lastRun |> Maybe.withDefault "Not run yet"
+            Maybe.map (\day -> "Last run " ++ Date.display day) checklist.lastRun |> Maybe.withDefault "Not run yet"
     in
     li []
         [ button [ class "dg-review-checklist-title dg-flat-button", onClick (Send (Command.OpenFile checklist.path)) ] [ text checklist.title ]
@@ -540,7 +541,7 @@ viewItem model inGroup project =
             , div [ class "dg-someday-item-meta" ]
                 (Ui.maybeList (Hierarchy.area model.snapshot.projects project) (\area -> span [] [ text area ])
                     ++ List.map (\tag -> span [] [ text ("#" ++ tag) ]) project.tags
-                    ++ [ span [] [ text (Maybe.map ((++) "Reviewed ") project.reviewed |> Maybe.withDefault "Never reviewed") ]
+                    ++ [ span [] [ text (Maybe.map (\day -> "Reviewed " ++ Date.display day) project.reviewed |> Maybe.withDefault "Never reviewed") ]
                        , span [] [ text (Ui.plural openCount "open Action") ]
                        ]
                 )

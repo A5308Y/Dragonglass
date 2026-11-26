@@ -45,6 +45,13 @@ button [ class "dg-foo dg-flat-button", onClick ... ] [ ... ]
 - `.dg-labelled` is `display: contents`, so a CSS rule written as
   `parent > input` must also allow `parent > .dg-labelled > input`.
 
+## Dates are shown the German way
+
+- Shown dates read `26.11.2026` / `26.11.2026 08:30`: `Gtd.Date.display` in Elm, `displayDate` /
+  `displayDateTime` in `src/utils/date.ts`. Never `toLocaleString`, which follows the system locale.
+- Stored, compared and parsed dates stay ISO (frontmatter, JSON stores, file names, diary headings).
+  Only what is drawn, or written as prose nothing reads back, goes through the helpers.
+
 ## ⌘/Ctrl+Enter
 
 Obsidian binds Mod+Enter globally, and its keymap takes ⌘+Enter before an Elm

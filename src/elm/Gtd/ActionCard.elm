@@ -7,6 +7,7 @@ the card, or, for a running Pomodoro, completes the Action (`done` then shows it
 
 import Gtd.Data as Data exposing (Action)
 import Gtd.Energy as Energy
+import Gtd.Date as Date
 import Gtd.Estimate as Estimate
 import Gtd.Links as Links
 import Gtd.Mode as Mode
@@ -59,10 +60,10 @@ view config action =
                 (\due ->
                     -- Overdue is said in words and a symbol too, not by colour alone.
                     if overdue then
-                        span [ class "is-overdue" ] [ text ("⚠ " ++ due) ]
+                        span [ class "is-overdue" ] [ text ("⚠ " ++ Date.display due) ]
 
                     else
-                        span [] [ text due ]
+                        span [] [ text (Date.display due) ]
                 )
             ]
         ]

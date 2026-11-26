@@ -280,7 +280,7 @@ describe("What an imported message becomes", () => {
   it("leads with the sender and records the way back to the original", () => {
     expect(mailItemNote(message(), "Work")).toBe(
       "From: Ada Lovelace <ada@example.com>\n"
-      + "Date: 2026-09-14 08:30\n"
+      + "Date: 14.09.2026 08:30\n"
       + "Mailbox: Work · INBOX\n"
       + "\n"
       + "> Attached is the quote you asked for.",
@@ -290,7 +290,7 @@ describe("What an imported message becomes", () => {
   it("sets the attachments apart between the header and the text", () => {
     expect(mailItemNote(message(), "Work", undefined, "> [!dg-attachments] 1 attachment\n> - quote.pdf")).toBe(
       "From: Ada Lovelace <ada@example.com>\n"
-      + "Date: 2026-09-14 08:30\n"
+      + "Date: 14.09.2026 08:30\n"
       + "Mailbox: Work · INBOX\n"
       + "\n"
       + "> [!dg-attachments] 1 attachment\n> - quote.pdf\n"
@@ -300,7 +300,7 @@ describe("What an imported message becomes", () => {
   });
 
   it("dates a message by the local day it was sent, not the UTC one", () => {
-    expect(mailItemNote(message({ date: new Date(2026, 8, 14, 0, 30).toISOString() }), "Work")).toContain("Date: 2026-09-14 00:30\n");
+    expect(mailItemNote(message({ date: new Date(2026, 8, 14, 0, 30).toISOString() }), "Work")).toContain("Date: 14.09.2026 00:30\n");
     expect(mailItemNote(message({ date: "" }), "Work")).not.toContain("Date:");
   });
 

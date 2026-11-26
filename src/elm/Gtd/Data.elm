@@ -29,6 +29,7 @@ the board, in the Inbox, and inside a modal.
 -}
 
 import Gtd.ActionStatus as ActionStatus exposing (ActionStatus)
+import Gtd.Date as Date
 import Gtd.Energy as Energy exposing (Energy)
 import Gtd.Id exposing (ActionId, InboxItemId, ProjectId)
 import Gtd.ProjectStatus as ProjectStatus exposing (ProjectStatus)
@@ -218,7 +219,7 @@ schedule action =
 
 
 {-| How a card or row words an Action's schedule, in local time: "Today 09:00–10:30",
-"2026-10-02 14:00–14:45" or "2026-10-02 · all day".
+"02.10.2026 14:00–14:45" or "02.10.2026 · all day".
 -}
 scheduleText : String -> Action -> Maybe String
 scheduleText today action =
@@ -228,7 +229,7 @@ scheduleText today action =
                 "Today"
 
             else
-                date
+                Date.display date
     in
     case ( schedule action, action.status ) of
         ( Just (AllDay date), _ ) ->
