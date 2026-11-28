@@ -27,6 +27,7 @@ module Atlas.Day exposing
     , toInt
     , toParts
     , toString
+    , weekday
     )
 
 {-| Calendar days and months, independent of time zones and DST.
@@ -134,6 +135,13 @@ fromInt =
 toInt : Day -> Int
 toInt (Day n) =
     n
+
+
+{-| 0 for Monday through 6 for Sunday. 1970-01-01 was a Thursday.
+-}
+weekday : Day -> Int
+weekday (Day n) =
+    modBy 7 (n + 3)
 
 
 decoder : D.Decoder Day

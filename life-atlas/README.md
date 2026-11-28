@@ -221,6 +221,8 @@ Activity is compared the same way, as three extra rows from Oura's daily activit
 - **active 30m+:** at least 30 minutes of medium or high activity.
 - **evening activity:** at least 15 minutes of medium or high activity after 19:00.
 
+The day of the week is compared too, as seven rows (**Monday (weekday)** to **Sunday (weekday)**): the night after that day against all other nights. **Friday (weekday)** is the night from Friday to Saturday.
+
 Settings:
 - **Context tags** (e.g. `sick, travel`): days with these tags are left out of every other tag's comparison.
 - **Compare only with tagged days**: days without any tag are dropped from the comparison, so days you forgot to tag don't count as "nothing happened". Works best with the check-in tag on uneventful days.

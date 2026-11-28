@@ -27,6 +27,7 @@ import Atlas.Sun as Sun
 import Atlas.Sync as Sync
 import Atlas.Tags as Tags
 import Atlas.Weather as Weather
+import Atlas.Weekday as Weekday
 import Atlas.Zone as Zone
 
 
@@ -365,8 +366,11 @@ tagReport =
                                     |> Maybe.withDefault []
                                     |> known
 
+                            weekdayConditions =
+                                Weekday.conditions (Day.days range)
+
                             conditions =
-                                activityConditions ++ locationConditions ++ screenConditions ++ foodConditions
+                                weekdayConditions ++ activityConditions ++ locationConditions ++ screenConditions ++ foodConditions
 
                             explain intro list =
                                 if List.isEmpty list then
@@ -385,7 +389,8 @@ tagReport =
                                 , minNights = minNights
                                 , options = options
                                 , notes =
-                                    explain "The (activity) entries come from Oura's daily activity, on days the ring recorded it:" activityConditions
+                                    explain "The (weekday) entries compare the nights after one day of the week with all other nights:" weekdayConditions
+                                        ++ explain "The (activity) entries come from Oura's daily activity, on days the ring recorded it:" activityConditions
                                         ++ explain "The (location) entries come from the iPhone's arrive/leave log, counted on days where it is complete:" locationConditions
                                         ++ explain "The (Mac) entries come from this Mac's display on/off log, on days it is complete for:" screenConditions
                                         ++ explain "The (food) entries come from the calorie log, on days with entries; the ones about times only on days where every entry was logged on the day itself, so its time is known. Evenings run until 4:00:" foodConditions

@@ -40,6 +40,13 @@ suite =
             , test "counts days exactly over long spans" <|
                 \_ -> Day.diff (day "1970-01-01") (day "2026-10-01") |> Expect.equal 20727
             ]
+        , describe "weekday"
+            [ test "counts from Monday, also before 1970" <|
+                \_ ->
+                    [ "1969-12-29", "1970-01-01", "2026-10-01", "2026-11-28", "2026-11-29", "2026-11-30" ]
+                        |> List.map (day >> Day.weekday)
+                        |> Expect.equal [ 0, 3, 3, 5, 6, 0 ]
+            ]
         , describe "monthsIn"
             [ test "lists every touched month" <|
                 \_ ->
