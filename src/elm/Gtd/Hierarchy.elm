@@ -8,6 +8,9 @@ module Gtd.Hierarchy exposing
     , root
     , lineage
     , openChildren
+    , Path
+    , pathOf
+    , paths
     , separator
     , TypedPath(..)
     , typedPath
@@ -21,6 +24,7 @@ so every walk here carries the ids it has already seen and stops when one repeat
 
 -}
 
+import Dict exposing (Dict)
 import Gtd.Data exposing (Project)
 import Gtd.Id exposing (ProjectId)
 import Gtd.ProjectStatus as ProjectStatus
@@ -52,6 +56,55 @@ breadcrumb projects project =
                         current.title :: titles
     in
     walk Set.empty project [] |> String.join separator
+
+
+{-| A Project's breadcrumb and area, as `breadcrumb` and `area` give them.
+-}
+type alias Path =
+    { breadcrumb : String
+    , area : Maybe String
+    }
+
+
+{-| Every Project's `Path` at once, for code that needs them for many Projects (pickers
+searching and sorting by breadcrumb). `breadcrumb` and `area` look each parent up in the
+list, so calling them per Project costs a scan per level; this walks a `Dict` instead.
+The first Project with an id wins, as with `Gtd.Data.findProject`.
+-}
+paths : List Project -> Dict ProjectId Path
+paths projects =
+    let
+        byId =
+            List.foldr (\project -> Dict.insert project.id project) Dict.empty projects
+
+        walk seen current titles =
+            if Set.member current.id seen then
+                ( current.title :: titles, current )
+
+            else
+                case current.parentProjectId |> Maybe.andThen (\parentId -> Dict.get parentId byId) of
+                    Just parent ->
+                        walk (Set.insert current.id seen) parent (current.title :: titles)
+
+                    Nothing ->
+                        ( current.title :: titles, current )
+
+        pathFor _ project =
+            let
+                ( titles, top ) =
+                    walk Set.empty project []
+            in
+            { breadcrumb = String.join separator titles, area = Gtd.Data.projectArea top }
+    in
+    Dict.map pathFor byId
+
+
+{-| A Project's entry in `paths`.
+-}
+pathOf : Dict ProjectId Path -> Project -> Path
+pathOf known project =
+    Dict.get project.id known
+        |> Maybe.withDefault { breadcrumb = project.title, area = Gtd.Data.projectArea project }
 
 
 {-| The breadcrumb of a Project id, when that Project still exists.
@@ -118,10 +171,35 @@ area projects project =
 -}
 descendantIds : ProjectId -> List Project -> Set ProjectId
 descendantIds rootId projects =
-    projects
-        |> List.filter (isDescendantOf rootId projects)
-        |> List.map .id
-        |> Set.fromList
+    let
+        children =
+            List.foldl
+                (\project found ->
+                    case project.parentProjectId of
+                        Just parentId ->
+                            Dict.update parentId (\ids -> Just (project.id :: Maybe.withDefault [] ids)) found
+
+                        Nothing ->
+                            found
+                )
+                Dict.empty
+                projects
+
+        collect pending found =
+            case pending of
+                [] ->
+                    found
+
+                projectId :: rest ->
+                    let
+                        new =
+                            Dict.get projectId children
+                                |> Maybe.withDefault []
+                                |> List.filter (\childId -> not (Set.member childId found))
+                    in
+                    collect (new ++ rest) (List.foldl Set.insert found new)
+    in
+    collect [ rootId ] Set.empty
 
 
 {-| A Project and the Projects above it, the top-level one first.

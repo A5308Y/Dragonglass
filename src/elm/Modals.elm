@@ -877,19 +877,24 @@ projectSuggestions model =
     let
         typed =
             currentProjectPicker model |> Maybe.map .query |> Maybe.withDefault ""
+
+        known =
+            Hierarchy.paths model.snapshot.projects
     in
     projectCandidates model
+        |> List.map (\project -> ( project, Hierarchy.pathOf known project ))
         |> List.filter
-            (\project ->
+            (\( project, path ) ->
                 Ui.matches typed
                     [ project.title
-                    , Hierarchy.breadcrumb model.snapshot.projects project
-                    , Maybe.withDefault "" (Hierarchy.area model.snapshot.projects project)
+                    , path.breadcrumb
+                    , Maybe.withDefault "" path.area
                     , project.file.path
                     ]
             )
-        |> List.sortBy (Hierarchy.breadcrumb model.snapshot.projects)
+        |> List.sortBy (Tuple.second >> .breadcrumb)
         |> List.take 50
+        |> List.map Tuple.first
 
 
 contextSuggestions : Model -> List String

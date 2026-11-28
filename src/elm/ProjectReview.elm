@@ -1004,8 +1004,12 @@ modePicker =
 -}
 projectSuggestions : Model -> List Project
 projectSuggestions model =
+    let
+        known =
+            Hierarchy.paths model.snapshot.projects
+    in
     reviewMembers model
-        |> List.filter (\project -> Ui.matches model.project.query [ projectLabel model project ])
+        |> List.filter (\project -> Ui.matches model.project.query [ (Hierarchy.pathOf known project).breadcrumb ])
         |> List.take 8
 
 

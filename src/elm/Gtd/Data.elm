@@ -160,9 +160,21 @@ focusFirst actions =
     inFocus ++ rest
 
 
+{-| The first Project with an id, stopping there: views call this inside loops over
+every Project, so a full scan per call adds up.
+-}
 findProject : ProjectId -> List Project -> Maybe Project
 findProject projectId projects =
-    List.filter (\project -> project.id == projectId) projects |> List.head
+    case projects of
+        [] ->
+            Nothing
+
+        project :: rest ->
+            if project.id == projectId then
+                Just project
+
+            else
+                findProject projectId rest
 
 
 {-| Every context in use, sorted, for pickers and filters.

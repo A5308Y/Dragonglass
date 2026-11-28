@@ -2577,19 +2577,24 @@ issueCount model projects =
 visibleProjects : Model -> List Project
 visibleProjects model =
     let
+        known =
+            Hierarchy.paths model.snapshot.projects
+
         matches project =
             let
                 meta =
                     projectMeta project.id model
             in
-            Ui.matches model.search [ project.title, meta.breadcrumb, Maybe.withDefault "" (Hierarchy.area model.snapshot.projects project) ]
+            Ui.matches model.search [ project.title, meta.breadcrumb, Maybe.withDefault "" (Hierarchy.pathOf known project).area ]
                 && (not model.issuesOnly || meta.actionIssue /= Nothing)
                 && (model.showSubprojects || project.parentProjectId == Nothing)
                 && List.member project.status model.visibleColumns
     in
     model.snapshot.projects
         |> List.filter matches
-        |> List.sortBy (\project -> String.toLower (projectMeta project.id model).breadcrumb)
+        |> List.map (\project -> ( project, String.toLower (projectMeta project.id model).breadcrumb ))
+        |> List.sortBy Tuple.second
+        |> List.map Tuple.first
 
 
 {-| Someday/Maybe Projects still waiting for a decision today: the ones never

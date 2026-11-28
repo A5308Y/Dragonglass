@@ -2331,17 +2331,23 @@ projectSuggestions model =
         []
 
     else
+        let
+            known =
+                Hierarchy.paths model.snapshot.projects
+        in
         model.snapshot.projects
+            |> List.map (\project -> ( project, Hierarchy.pathOf known project ))
             |> List.filter
-                (\project ->
+                (\( project, path ) ->
                     Ui.matches model.project.query
                         [ project.title
-                        , Hierarchy.breadcrumb model.snapshot.projects project
-                        , Maybe.withDefault "" (Hierarchy.area model.snapshot.projects project)
+                        , path.breadcrumb
+                        , Maybe.withDefault "" path.area
                         ]
                 )
-            |> List.sortBy (Hierarchy.breadcrumb model.snapshot.projects)
+            |> List.sortBy (Tuple.second >> .breadcrumb)
             |> List.take 8
+            |> List.map Tuple.first
 
 
 contextSuggestions : Model -> List String

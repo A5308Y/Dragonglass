@@ -989,23 +989,32 @@ actionProjectName model action =
 
 projectSuggestions : Model -> String -> List Project
 projectSuggestions model query =
+    let
+        known =
+            Hierarchy.paths model.snapshot.projects
+    in
     openProjects model
+        |> List.map (\project -> ( project, Hierarchy.pathOf known project ))
         |> List.filter
-            (\project ->
+            (\( project, path ) ->
                 Ui.matches query
-                    [ project.title, Hierarchy.breadcrumb model.snapshot.projects project, Maybe.withDefault "" (Hierarchy.area model.snapshot.projects project) ]
+                    [ project.title, path.breadcrumb, Maybe.withDefault "" path.area ]
             )
-        |> List.sortBy
-            (\project ->
-                ( if project.status == ProjectStatus.Active then
-                    0
+        |> List.map
+            (\( project, path ) ->
+                ( project
+                , ( if project.status == ProjectStatus.Active then
+                        0
 
-                  else
-                    1
-                , Hierarchy.breadcrumb model.snapshot.projects project
+                    else
+                        1
+                  , path.breadcrumb
+                  )
                 )
             )
+        |> List.sortBy Tuple.second
         |> List.take 30
+        |> List.map Tuple.first
 
 
 nextActions : Model -> ProjectId -> List Action
