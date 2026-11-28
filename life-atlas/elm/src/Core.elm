@@ -313,8 +313,12 @@ tagReport =
                 |> Result.map
                     (\parsed ->
                         let
-                            nights =
+                            -- Indexing every record of every month is the expensive part: do it once.
+                            byDay =
                                 Summary.index parsed
+
+                            nights =
+                                byDay
                                     |> Dict.filter (\_ data -> Summary.hasData data)
                                     |> Dict.map (\_ data -> Summary.nightMetrics data)
 
@@ -339,7 +343,7 @@ tagReport =
 
                             screenConditions =
                                 screen
-                                    |> Maybe.map (\s -> Screen.conditions s (bedtimeAfter (Summary.index parsed)) (Day.days range))
+                                    |> Maybe.map (\s -> Screen.conditions s (bedtimeAfter byDay) (Day.days range))
                                     |> Maybe.withDefault []
                                     |> known
 
@@ -348,7 +352,7 @@ tagReport =
                                     |> Maybe.map
                                         (\f ->
                                             Meals.conditions f
-                                                (\day -> Dict.get (Day.toInt (Day.add 1 day)) (Summary.index parsed) |> Maybe.andThen Summary.bedtimeMinutes)
+                                                (\day -> Dict.get (Day.toInt (Day.add 1 day)) byDay |> Maybe.andThen Summary.bedtimeMinutes)
                                                 (Day.days range)
                                         )
                                     |> Maybe.withDefault []

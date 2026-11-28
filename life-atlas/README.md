@@ -1,6 +1,6 @@
 # Life Atlas for Obsidian (POC)
 
-Brings Oura Ring data, a calorie log, tags, daylight and Mac screen time together in the vault: a timeline, daily note properties and a tag report. Oura data comes from the Oura Cloud API v2 and is stored as monthly JSON files.
+Brings Oura Ring data, a calorie log, tags, daylight and Mac screen time together in the vault: a timeline, daily note properties and a sleep report. Oura data comes from the Oura Cloud API v2 and is stored as monthly JSON files.
 
 Formerly called "Oura" (plugin id `oura`). On first start, Life Atlas takes over the old plugin's settings and changes paths in `Oura/` to `Life Atlas/`, so move that folder in the vault before you enable it. **Update daily notes** removes the old `oura_*` names of the properties that are now `atlas_*`.
 
@@ -83,7 +83,7 @@ Where it shows up:
 
 - **Timeline:** a **Food** track with one bar per meal, as tall as its size. Caffeine and alcohol get a tick of their own colour. Hovering a meal lists what was in it. Tiles show the day's calories, last meal and last caffeine, and the table has a **Food** column with kcal per hour.
 - **Daily notes:** `atlas_kcal`, `atlas_last_meal` and `atlas_last_caffeine` (see the table above).
-- **Tag report:** six rows, analysed like tags:
+- **Sleep report:** six rows, analysed like tags:
   - **caffeine after 14:00**
   - **alcohol** (at any time; needs no times)
   - **large meal after 19:00**
@@ -128,7 +128,7 @@ Sleep values are for the night *before* the day, as in the Oura app. Activity an
 - **Activity:** Oura's movement data, separate from heart rate: one bar per 5 minutes, as tall as the MET (metabolic equivalent) above resting, up to 8 MET. The tooltip adds Oura's class (rest, inactive, low, medium, high); hours without the ring stay empty. The table has an **Avg MET** column.
 - **Scrolling:** the mouse wheel or trackpad moves the chart through time, across days. The header follows the day in the middle of the chart. The day buttons jump back to a day's own window.
 - **Sync:** the button imports new data, like **Life Atlas: Import Oura data**.
-- **Tag report:** the button regenerates the tag report and opens it in a new tab.
+- **Sleep report:** the button regenerates the sleep report and opens it in a new tab.
 - **Tagging:** drag across the chart to tag a span, or click to tag a moment. Click a tag to edit it. Past days without any tag show a **No tags · add** marker in the Tags track.
 - **Hover:** shows heart rate, sleep stage and tags at that time.
 - **Table:** what the chart shows, as numbers per hour.
@@ -152,7 +152,7 @@ How the log is read:
 What you get:
 - **Timeline:** a **Place** track (bar: outside, thin line: home, empty: unknown), night shaded between sunset and sunrise, tiles with the day's outside, daylight-outside and first-daylight-outside values, and an **Outside** column in the table.
 - **Daily notes:** `atlas_outside`, `atlas_daylight_outside`, `atlas_first_daylight_outside`.
-- **Tag report:** three extra rows analysed like tags, on days with a complete log: **outside 2h+**, **daylight outside 1h+** and **morning daylight outside** (before 10:00).
+- **Sleep report:** three extra rows analysed like tags, on days with a complete log: **outside 2h+**, **daylight outside 1h+** and **morning daylight outside** (before 10:00).
 
 The log may put the time before or after the action (`leave home 2026-10-04T17:29:42+02:00` works too). Under the chart, a status line says how many events were read and points out lines it couldn't read.
 
@@ -166,24 +166,24 @@ Light is estimated as about 110 lux per W/m² of radiation: an overcast noon (~1
 
 - **Timeline:** a **Sky** track with the estimated outdoor light per hour, an **Outdoor light** tile for the day, and the value and cloud cover in the tooltip.
 - **Daily notes:** `atlas_outdoor_light`.
-- **Tag report:** **outdoor light above median**, which compares days above and below your own median dose.
+- **Sleep report:** **outdoor light above median**, which compares days above and below your own median dose.
 
 It is an upper estimate. It assumes open sky, uses the weather at home even when you're elsewhere, and doesn't count indoor or window light.
 
 ## Mac screen time
 
-On a Mac, the plugin reads when the display was on from macOS's power log (`pmset -g log`), which needs no special permissions. It runs when Obsidian starts, on each sync, when the tag report is created, and when the timeline opens, but at most once an hour unless forced.
+On a Mac, the plugin reads when the display was on from macOS's power log (`pmset -g log`), which needs no special permissions. It runs when Obsidian starts, on each sync, when the sleep report is created, and when the timeline opens, but at most once an hour unless forced.
 
 - macOS keeps only about a week, so the plugin copies the display events into `Life Atlas/screen-mac.log`. That log also records which periods it is complete for. A stretch the plugin never saw (Obsidian not running for more than a week) counts as unknown, not as "screen off".
 - **Timeline:** a **Screen** track (bars while the display was on), tiles for the day (total, after 21:00, hour before bed), and a **Screen** column in the table.
 - **Daily notes:** see the table above.
-- **Tag report:** **screen after 22:00 (Mac)** and **screen in the hour before bed (Mac)**, each meaning at least 15 minutes.
+- **Sleep report:** **screen after 22:00 (Mac)** and **screen in the hour before bed (Mac)**, each meaning at least 15 minutes.
 
 It only knows that the display was on, not which apps or whether you were there. A display that switches off by itself after the display-sleep timer counts as on until then; locking or closing the lid ends a session at once. Turn it off under **Mac screen time** in the settings; an existing log is still shown.
 
-## Tag report
+## Sleep report
 
-**Life Atlas: Create tag report** writes `Life Atlas/Tag report.md` and opens it.
+**Life Atlas: Create sleep report** writes `Life Atlas/Sleep report.md` and opens it.
 
 For each tag type, every night metric is compared on nights after a tagged day vs. nights after untagged days. The report shows:
 - both averages, with the number of nights on each side

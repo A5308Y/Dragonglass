@@ -67,7 +67,7 @@ export const DEFAULT_SETTINGS: LifeAtlasSettings = {
   dailyNotes: "existing",
   dailyNoteFolder: "",
   dailyNoteFormat: "",
-  reportFile: "Life Atlas/Tag report.md",
+  reportFile: "Life Atlas/Sleep report.md",
   excludedTags: [],
   baselineTaggedOnly: false,
   minNights: 8,
@@ -337,7 +337,7 @@ export class LifeAtlasSettingTab extends PluginSettingTab {
       }),
     );
 
-    new Setting(containerEl).setName("Tag report").setHeading();
+    new Setting(containerEl).setName("Sleep report").setHeading();
     new Setting(containerEl)
       .setName("Report note")
       .setDesc("Overwritten each time the report is created.")

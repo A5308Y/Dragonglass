@@ -119,8 +119,8 @@ export default class LifeAtlasPlugin extends Plugin {
       callback: () => void this.updateAllDailyNotes(),
     });
     this.addCommand({
-      id: "tag-report",
-      name: "Create tag report",
+      id: "sleep-report",
+      name: "Create sleep report",
       callback: () => void this.openTagReport(),
     });
     this.addCommand({
@@ -285,7 +285,7 @@ export default class LifeAtlasPlugin extends Plugin {
     }
   }
 
-  /** Regenerates the tag report and opens it; `newTab` keeps the current view open. */
+  /** Regenerates the sleep report and opens it; `newTab` keeps the current view open. */
   async openTagReport(newTab = false): Promise<void> {
     try {
       await this.refreshScreen(true);
@@ -301,8 +301,8 @@ export default class LifeAtlasPlugin extends Plugin {
         newTab,
       );
     } catch (e) {
-      console.error("Oura: tag report failed", e);
-      new Notice(`Could not create the tag report: ${(e as Error).message}`, 10_000);
+      console.error("Life Atlas: sleep report failed", e);
+      new Notice(`Could not create the sleep report: ${(e as Error).message}`, 10_000);
     }
   }
 
@@ -442,7 +442,10 @@ export default class LifeAtlasPlugin extends Plugin {
     const saved = own ?? migrated ?? {};
     const known = Object.fromEntries(Object.entries(saved).filter(([key]) => key in DEFAULT_SETTINGS));
     this.settings = { ...DEFAULT_SETTINGS, ...(known as Partial<LifeAtlasSettings>) };
-    if (migrated) await this.saveSettings();
+    // The tag report became the sleep report; only the old default path moves.
+    const renamedReport = this.settings.reportFile === "Life Atlas/Tag report.md";
+    if (renamedReport) this.settings.reportFile = DEFAULT_SETTINGS.reportFile;
+    if (migrated || renamedReport) await this.saveSettings();
   }
 
   /**

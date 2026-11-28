@@ -25,7 +25,7 @@ render : Meta -> List TagAnalysis -> String
 render meta analyses =
     let
         intro =
-            [ "# Oura tag report"
+            [ "# Sleep report"
             , ""
             , "Generated "
                 ++ meta.generated
@@ -35,7 +35,7 @@ render meta analyses =
                 ++ Day.toString meta.range.start
                 ++ " to "
                 ++ Day.toString meta.range.end
-                ++ "). Regenerate with **Life Atlas: Create tag report**; this note is overwritten."
+                ++ "). Regenerate with **Life Atlas: Create sleep report**; this note is overwritten."
             , ""
             , "> [!info] How to read this"
             , "> A tag on a day is compared with the night after it, and in the last column with the night after that."
@@ -52,24 +52,33 @@ render meta analyses =
     else
         let
             ranked =
-                byImpact analyses
+                byImpact meta.minNights analyses
         in
         String.join "\n" (intro ++ overview meta ranked ++ List.concatMap (section meta) ranked)
 
 
 {-| Largest sleep score difference (next night) first, better or worse alike;
-rows without one last, then by tagged days.
+rows without one after those, then by tagged days. Rows with fewer than
+`minNights` tagged days (the ⚠︎ ones) come last, sorted the same way.
 -}
-byImpact : List TagAnalysis -> List TagAnalysis
-byImpact =
+byImpact : Int -> List TagAnalysis -> List TagAnalysis
+byImpact minNights =
     List.sortBy
         (\a ->
+            let
+                few =
+                    if a.taggedDays < minNights then
+                        1
+
+                    else
+                        0
+            in
             case List.filter (\c -> c.metric.key == "sleepScore") a.nextNight |> List.head |> Maybe.andThen .diff of
                 Just d ->
-                    ( 0, -(abs d), -a.taggedDays )
+                    ( few, ( 0, -(abs d) ), -a.taggedDays )
 
                 Nothing ->
-                    ( 1, 0, -a.taggedDays )
+                    ( few, ( 1, 0 ), -a.taggedDays )
         )
 
 
@@ -93,7 +102,7 @@ overview : Meta -> List TagAnalysis -> List String
 overview meta analyses =
     [ "## Overview"
     , ""
-    , "Differences for the next night: average with the tag minus average without it. Sorted by the size of the sleep score difference."
+    , "Differences for the next night: average with the tag minus average without it. Sorted by the size of the sleep score difference; tags with fewer than " ++ String.fromInt meta.minNights ++ " days (⚠︎) come last."
     , ""
     , "| Tag | Days | Sleep score | Total sleep | Clearest difference |"
     , "|---|---:|---:|---:|---|"

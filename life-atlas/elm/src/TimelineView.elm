@@ -860,7 +860,7 @@ header model loaded =
                     "Sync"
                 )
             ]
-        , button [ onClick Report, attribute "aria-label" "Create the tag report and open it in a new tab" ] [ text "Tag report" ]
+        , button [ onClick Report, attribute "aria-label" "Create the sleep report and open it in a new tab" ] [ text "Sleep report" ]
         , button [ onClick Today ] [ text "Today" ]
         , button [ class "mod-cta", onClick AddTag ] [ text "Add tag" ]
         ]
