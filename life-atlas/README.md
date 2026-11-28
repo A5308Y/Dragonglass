@@ -121,7 +121,7 @@ Sleep values are for the night *before* the day, as in the Oura app. Activity an
 
 ## Timeline
 
-**Life Atlas: Open timeline** (or the pulse icon in the ribbon) shows one day. When the active note is a daily note, it opens at that note's day.
+**Life Atlas: Open personal timeline** (or the pulse icon in the ribbon) shows one day. When the active note is a daily note, it opens at that note's day.
 
 - **Tiles:** sleep score, readiness, HRV, lowest heart rate, total and deep sleep for the night before the day.
 - **Chart:** from 18:00 the evening before until midnight. It has a tag track, the sleep stages (hypnogram) and the heart-rate line, all in local time, DST included.

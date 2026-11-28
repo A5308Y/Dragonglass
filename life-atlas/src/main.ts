@@ -80,7 +80,7 @@ export default class LifeAtlasPlugin extends Plugin {
 
     this.addSettingTab(new LifeAtlasSettingTab(this.app, this));
     this.registerView(TIMELINE_VIEW, (leaf) => new TimelineView(leaf, this));
-    this.addRibbonIcon("activity", "Open Oura timeline", () => void this.openTimeline());
+    this.addRibbonIcon("activity", "Open personal timeline", () => void this.openTimeline());
     this.registerView(CALORIES_VIEW, (leaf) => new CaloriesView(leaf, this));
     this.addRibbonIcon("utensils", "Open calorie log", () => void this.openCalories());
     this.registerObsidianProtocolHandler(PROTOCOL_ACTION, (params) => {
@@ -100,7 +100,7 @@ export default class LifeAtlasPlugin extends Plugin {
     });
     this.addCommand({
       id: "open-timeline",
-      name: "Open timeline",
+      name: "Open personal timeline",
       callback: () => void this.openTimeline(),
     });
     this.addCommand({

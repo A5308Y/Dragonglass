@@ -24,7 +24,7 @@ export class TimelineView extends ItemView {
   }
 
   override getDisplayText(): string {
-    return "Oura timeline";
+    return "Personal timeline";
   }
 
   override getIcon(): string {
