@@ -12,6 +12,7 @@ module Atlas.Timeline exposing
     , hourTicks
     , hypnogram
     , nearest
+    , lanes
     , placeTags
     , runs
     , selectionToDraft
@@ -339,44 +340,55 @@ placeTags zone window labelRoom tags =
                 |> List.filter (\( _, start, end ) -> Maybe.withDefault start end > window.start && start < window.end)
                 |> List.sortBy (\( tag, start, _ ) -> ( start, tag.id ))
 
-        place ( tag, start, end ) ( laneEnds, placed ) =
+        footprint ( tag, start, end ) =
             let
                 barEnd =
                     Maybe.withDefault start end
+            in
+            -- A label that doesn't fit inside the bar is drawn after it, so its
+            -- lane stays taken until the label ends, not just the bar.
+            if barEnd - start >= labelRoom tag then
+                barEnd
 
-                -- A label that doesn't fit inside the bar is drawn after it, so its
-                -- lane stays taken until the label ends, not just the bar.
-                footprint =
-                    if barEnd - start >= labelRoom tag then
-                        barEnd
+            else
+                barEnd + labelRoom tag
+    in
+    lanes (\( _, start, _ ) -> start) footprint timed
+        |> List.map (\( ( tag, start, end ), lane ) -> { tag = tag, start = start, end = end, lane = lane })
 
-                    else
-                        barEnd + labelRoom tag
 
+{-| Each item in the first lane that is free at its start; an item keeps its
+lane until its `footprint` (epoch ms) ends. Items come sorted by start.
+-}
+lanes : (a -> Int) -> (a -> Int) -> List a -> List ( a, Int )
+lanes start footprint items =
+    let
+        place item ( laneEnds, placed ) =
+            let
                 free =
-                    laneEnds |> List.indexedMap Tuple.pair |> List.filter (\( _, e ) -> e <= start) |> List.head |> Maybe.map Tuple.first
+                    laneEnds |> List.indexedMap Tuple.pair |> List.filter (\( _, e ) -> e <= start item) |> List.head |> Maybe.map Tuple.first
 
                 lane =
                     Maybe.withDefault (List.length laneEnds) free
 
                 updated =
                     if lane == List.length laneEnds then
-                        laneEnds ++ [ footprint ]
+                        laneEnds ++ [ footprint item ]
 
                     else
                         List.indexedMap
                             (\i e ->
                                 if i == lane then
-                                    footprint
+                                    footprint item
 
                                 else
                                     e
                             )
                             laneEnds
             in
-            ( updated, { tag = tag, start = start, end = end, lane = lane } :: placed )
+            ( updated, ( item, lane ) :: placed )
     in
-    List.foldl place ( [], [] ) timed |> Tuple.second |> List.reverse
+    List.foldl place ( [], [] ) items |> Tuple.second |> List.reverse
 
 
 {-| A dragged selection as a tag draft: the start's local day and an

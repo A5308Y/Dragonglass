@@ -397,6 +397,16 @@
 .atlas-activity-high { fill: var(--atlas-activity-4); }
 .atlas-key-activity { background: var(--atlas-activity-3); opacity: 1; }
 
+/* Calendar events: a tinted bar in the calendar's colour with the title on it. */
+.atlas-calendar { fill: var(--atlas-tag); fill-opacity: 0.3; stroke: var(--atlas-tag); stroke-width: 1; }
+.atlas-calendar-label { fill: var(--text-normal); font-size: var(--font-ui-smaller); pointer-events: none; }
+.atlas-calendar-chip {
+  padding: 2px 8px;
+  border-radius: var(--radius-s);
+  background: var(--background-secondary);
+  font-size: var(--font-ui-small);
+}
+
 .atlas-screen { fill: var(--atlas-screen); }
 .atlas-key-screen { background: var(--atlas-screen); }
 

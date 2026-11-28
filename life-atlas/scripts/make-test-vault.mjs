@@ -317,6 +317,42 @@ for (const month of weatherMonths) {
   const weather = await call("applyWeather", { month, existing: null, responses: [{ hourly: weatherHours }] });
   write(`Life Atlas/weather/${month}.json`, weather.text);
 }
+// ---- Calendar: a reply as the Apps Script bridge gives it, two calendars.
+const calendarEvents = { work: [], primary: [] };
+for (const day of [...days, ...Array.from({ length: 14 }, (_, i) => addDays(today, i + 1))]) {
+  const weekend = [0, 6].includes(new Date(`${day}T12:00:00`).getDay());
+  const event = (calendar, title, from, to) =>
+    calendarEvents[calendar].push({ id: `${calendar}-${day}-${Math.round(from * 60)}`, summary: title, start: localIso(at(day, from)), end: localIso(at(day, to)), allDay: false });
+  if (!weekend) {
+    event("work", "Stand-up", 9.5, 9.75);
+    if (chance(0.5)) event("work", "Planning", between(10, 11), between(11.5, 12));
+    if (chance(0.4)) event("work", "1:1", 14, 14.5);
+    if (chance(0.3)) event("work", "Review", 14.25, 15);
+  }
+  if (life[day]?.tennis) event("primary", "Tennis", 18, 19);
+  if (chance(0.15)) event("primary", "Dinner with friends", 19.5, 22);
+  if (chance(0.08)) calendarEvents.primary.push({ id: `trip-${day}`, summary: "Trip", start: day, end: addDays(day, 2), allDay: true });
+}
+const calendarPlan = await call("calendarPlan", {
+  zone: [{ start: Date.parse(`${days[0]}T00:00:00Z`) - 120 * 86_400_000, offset: -new Date().getTimezoneOffset() }],
+  today,
+  window,
+});
+const calendarResult = await call("applyCalendar", {
+  zone: [{ start: Date.parse(`${days[0]}T00:00:00Z`) - 120 * 86_400_000, offset: -new Date().getTimezoneOffset() }],
+  range: calendarPlan.range,
+  existing: Object.fromEntries(calendarPlan.months.map((m) => [m, null])),
+  response: {
+    ok: true,
+    calendars: [
+      { calendarId: "work", calendar: "Work", events: calendarEvents.work },
+      { calendarId: "primary", calendar: "Personal", events: calendarEvents.primary },
+    ],
+  },
+});
+rmSync(guard(join(vault, "Life Atlas/calendar")), { recursive: true, force: true });
+for (const file of calendarResult.files) if (file.changed) write(`Life Atlas/calendar/${file.month}.json`, file.text);
+
 write("Life Atlas/tags.json", tagsText);
 write("Life Atlas/calories.json", calorieText);
 const catalog = await call("calorieCatalogSeed", null);
@@ -346,6 +382,9 @@ write(
       tagReminder: false,
       // Shows the made-up screen log without mixing in this Mac's real one.
       trackScreen: false,
+      // Shows the made-up calendar files; with no bridge URL, nothing is fetched.
+      calendarEnabled: true,
+      calendarIds: ["work", "primary"],
     },
     null,
     2,

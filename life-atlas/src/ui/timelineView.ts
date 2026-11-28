@@ -91,6 +91,7 @@ export class TimelineView extends ItemView {
     const location = await this.plugin.location.input(from.getTime(), to.getTime());
     const screen = await this.plugin.screen.input(from.getTime(), to.getTime());
     const food = await this.plugin.foodInput();
+    const calendar = this.plugin.calendar.enabled() ? await this.plugin.calendar.texts(from.getTime(), to.getTime()) : null;
     if (token !== this.loadToken) return;
     elm.ports.timelineIn.send({
       data: {
@@ -103,6 +104,7 @@ export class TimelineView extends ItemView {
         locationPath: this.plugin.settings.locationLog,
         screen,
         food,
+        calendar,
       },
     });
   }

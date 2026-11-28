@@ -12,6 +12,7 @@ import { Core } from "./elm/core";
 import { LocationLog } from "./location";
 import { ScreenLog } from "./screen";
 import { WeatherData } from "./weather";
+import { CalendarData } from "./calendar";
 import { OuraData } from "./ouraData";
 import { runSync } from "./sync";
 import { createTagReport } from "./tagReport";
@@ -35,6 +36,7 @@ export default class LifeAtlasPlugin extends Plugin {
   location!: LocationLog;
   screen!: ScreenLog;
   weather!: WeatherData;
+  calendar!: CalendarData;
   private flow: AuthorizationFlow | null = null;
   private syncing = false;
   /** The day an automatic sync was last attempted, so a failing one isn't retried all day. */
@@ -51,6 +53,7 @@ export default class LifeAtlasPlugin extends Plugin {
     this.calorieCatalog = new CalorieCatalog(this.app, this.core, () => this.settings);
     this.data = new OuraData(this.app, () => this.settings.dataFolder);
     this.weather = new WeatherData(this.app, this.core, () => this.settings);
+    this.calendar = new CalendarData(this.app, this.core, () => this.settings);
     this.location = new LocationLog(this.app, () => this.settings, this.weather);
     this.screen = new ScreenLog(this.app, this.core, () => this.settings);
     this.dailyNotes = new DailyNotes(
@@ -141,7 +144,7 @@ export default class LifeAtlasPlugin extends Plugin {
       else if (this.data.isDataFile(file)) {
         this.refreshTimelines();
         this.refreshCalorieViews("oura");
-      } else if (this.weather.isWeatherFile(file)) this.refreshTimelines();
+      } else if (this.weather.isWeatherFile(file) || this.calendar.isCalendarFile(file)) this.refreshTimelines();
       else if (this.location.isLogFile(file) || this.screen.isLogFile(file)) {
         // New events concern today, or yesterday right after midnight.
         this.refreshTimelines();
@@ -355,8 +358,17 @@ export default class LifeAtlasPlugin extends Plugin {
         console.error("Oura: weather fetch failed", e);
         weatherProblem = `\nWeather failed: ${(e as Error).message}`;
       }
+      // Likewise the calendar, which only adds a track to the timeline.
+      let calendarProblem = "";
+      try {
+        const calendar = await this.calendar.sync(localDay(), result.window);
+        calendarProblem = (calendar?.problems ?? []).map((p) => `\nCalendar ${p}`).join("");
+      } catch (e) {
+        console.error("Life Atlas: calendar fetch failed", e);
+        calendarProblem = `\nCalendar failed: ${(e as Error).message}`;
+      }
       const failed =
-        result.failed.map((f) => `\n${f.collection} failed: ${f.message}`).join("") + weatherProblem;
+        result.failed.map((f) => `\n${f.collection} failed: ${f.message}`).join("") + weatherProblem + calendarProblem;
       const notes = this.dailyNotes.enabled()
         ? `\n${await this.dailyNotes.update(daysBetween(result.window.start, result.window.end))} daily note(s) updated.`
         : "";

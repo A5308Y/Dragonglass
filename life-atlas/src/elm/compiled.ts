@@ -42,6 +42,8 @@ export interface TimelinePorts {
           locationPath: string;
           screen: unknown;
           food: unknown;
+          /** Calendar month files; null when the calendar is off. */
+          calendar: Record<string, string> | null;
         };
       }
   >;

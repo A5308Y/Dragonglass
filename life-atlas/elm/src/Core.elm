@@ -15,6 +15,7 @@ import Dict
 import Json.Decode as D
 import Json.Encode as E
 import Atlas.Activity as Activity
+import Atlas.Calendar as Calendar
 import Atlas.Day as Day
 import Atlas.Location as Location
 import Atlas.Report as Report
@@ -107,6 +108,12 @@ handler op =
 
         "applyWeather" ->
             Just applyWeather
+
+        "calendarPlan" ->
+            Just calendarPlan
+
+        "applyCalendar" ->
+            Just applyCalendar
 
         "loadCalories" ->
             Just loadCalories
@@ -488,6 +495,92 @@ applyWeather =
         (D.field "month" Day.monthDecoder)
         (D.field "existing" (D.nullable D.string))
         (D.field "responses" (D.list D.value))
+
+
+
+-- CALENDAR
+
+
+{-| The time span a calendar import asks the bridge for, and the month files it fills.
+-}
+calendarPlan : D.Decoder (Result String E.Value)
+calendarPlan =
+    D.map3
+        (\zone today window ->
+            let
+                p =
+                    Calendar.plan zone today window
+            in
+            Ok
+                (E.object
+                    [ ( "range", Day.encodeRange p.range )
+                    , ( "timeMin", E.string (Calendar.isoString p.timeMin) )
+                    , ( "timeMax", E.string (Calendar.isoString p.timeMax) )
+                    , ( "months", E.list Day.encodeMonth p.months )
+                    ]
+                )
+        )
+        (D.field "zone" Zone.decoder)
+        (D.field "today" Day.decoder)
+        (D.field "window" Day.rangeDecoder)
+
+
+{-| Fold the bridge's reply into the month files (`existing`: month → text or
+null). Also counts the events read and lists the calendars that failed.
+-}
+applyCalendar : D.Decoder (Result String E.Value)
+applyCalendar =
+    D.map4
+        (\zone range existing response ->
+            let
+                fetchedTime =
+                    { start = Zone.fromLocal zone range.start 0, end = Zone.fromLocal zone (Day.add 1 range.end) 0 }
+
+                file fetched ( name, text ) =
+                    case Day.monthFromString name of
+                        Just month ->
+                            Maybe.map (Calendar.parseFile month) text
+                                |> Maybe.withDefault (Ok { month = month, events = [] })
+                                |> Result.map
+                                    (\current ->
+                                        let
+                                            applied =
+                                                Calendar.applyFetched zone fetchedTime fetched current
+
+                                            updated =
+                                                Calendar.serializeFile applied
+                                        in
+                                        E.object
+                                            [ ( "month", E.string name )
+                                            , ( "text", E.string updated )
+
+                                            -- No file for a month without events.
+                                            , ( "changed", E.bool (Just updated /= text && not (text == Nothing && List.isEmpty applied.events)) )
+                                            ]
+                                    )
+
+                        Nothing ->
+                            Err ("Not a month: " ++ name)
+            in
+            Calendar.parseResponse response
+                |> Result.andThen
+                    (\fetched ->
+                        List.foldr (\entry acc -> Result.map2 (::) (file fetched entry) acc) (Ok []) existing
+                            |> Result.map
+                                (\files ->
+                                    E.object
+                                        [ ( "files", E.list identity files )
+                                        , ( "events", E.int (List.length fetched.events) )
+                                        , ( "calendars", E.int (List.length fetched.calendars) )
+                                        , ( "problems", E.list (\( id, problem ) -> E.string (id ++ ": " ++ problem)) fetched.problems )
+                                        ]
+                                )
+                    )
+        )
+        (D.field "zone" Zone.decoder)
+        (D.field "range" Day.rangeDecoder)
+        (D.field "existing" (D.keyValuePairs (D.nullable D.string)))
+        (D.field "response" D.value)
 
 
 

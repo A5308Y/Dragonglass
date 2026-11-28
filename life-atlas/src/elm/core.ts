@@ -13,6 +13,9 @@ export interface DayRange {
   end: string;
 }
 
+/** UTC offsets over a period, from src/zone.ts. */
+export type ZoneEras = { start: number; offset: number }[];
+
 /** A tag as stored in tags.json; times are "HH:MM" local wall-clock. */
 export interface TagJson {
   id: string;
@@ -132,6 +135,19 @@ export interface CoreApi {
   applyWeather: {
     payload: { month: string; existing: string | null; responses: unknown[] };
     result: { text: string; changed: boolean };
+  };
+  calendarPlan: {
+    payload: { zone: ZoneEras; today: string; window: DayRange };
+    result: { range: DayRange; timeMin: string; timeMax: string; months: string[] };
+  };
+  applyCalendar: {
+    payload: { zone: ZoneEras; range: DayRange; existing: Record<string, string | null>; response: unknown };
+    result: {
+      files: { month: string; text: string; changed: boolean }[];
+      events: number;
+      calendars: number;
+      problems: string[];
+    };
   };
   loadTags: {
     payload: { disk: string; local: TagJson[] };

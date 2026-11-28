@@ -19,6 +19,7 @@ import Html.Events exposing (on, onClick, preventDefaultOn)
 import Json.Decode as D
 import Json.Encode as E
 import Atlas.Activity as Activity
+import Atlas.Calendar as Calendar
 import Atlas.Day as Day exposing (Day)
 import Atlas.Location as Location exposing (Exposure, Place(..))
 import Atlas.Numbers as Numbers
@@ -85,6 +86,9 @@ type alias Loaded =
     -- Meals from the calorie log, when there is one.
     , food : Maybe FoodView
 
+    -- Google Calendar events, when the calendar is turned on.
+    , calendar : Maybe CalendarView
+
     -- What was read from the location log, or why there is nothing.
     , locationStatus : String
     }
@@ -103,6 +107,15 @@ type alias TimedMeal =
     { start : Int
     , end : Int
     , meal : Meals.Meal
+    }
+
+
+{-| Timed events of the loaded range, put in lanes per render like tags; and
+the day's all-day events.
+-}
+type alias CalendarView =
+    { timed : List ( Calendar.Event, Interval )
+    , allDay : List Calendar.Event
     }
 
 
@@ -390,8 +403,9 @@ hostDecoder =
 
 dataDecoder : D.Decoder (Result String Loaded)
 dataDecoder =
-    D.map2 (|>)
+    D.map3 (\food calendar loadRest -> loadRest food calendar)
         (D.field "food" (D.nullable Meals.inputDecoder))
+        (D.oneOf [ D.field "calendar" (D.nullable Calendar.filesDecoder), D.succeed Nothing ])
         (D.map8 load
             (D.field "day" Day.decoder)
             (D.field "today" Day.decoder)
@@ -404,8 +418,8 @@ dataDecoder =
         )
 
 
-load : Day -> Day -> Zone -> List ( String, String ) -> List Tag -> Maybe Location.Input -> String -> Maybe Screen.Input -> Maybe Meals.Input -> Result String Loaded
-load day today zone months tags locationInput locationPath screenInput foodInput =
+load : Day -> Day -> Zone -> List ( String, String ) -> List Tag -> Maybe Location.Input -> String -> Maybe Screen.Input -> Maybe Meals.Input -> Maybe (List Calendar.Event) -> Result String Loaded
+load day today zone months tags locationInput locationPath screenInput foodInput calendarEvents =
     months
         |> List.foldr
             (\( name, text ) acc ->
@@ -472,6 +486,14 @@ load day today zone months tags locationInput locationPath screenInput foodInput
                                 }
                             )
                 , food = Maybe.map (foodView zone day range) foodInput
+                , calendar =
+                    calendarEvents
+                        |> Maybe.map
+                            (\events ->
+                                { timed = Calendar.timedIn range events |> List.sortBy (\( e, i ) -> ( i.start, e.title ))
+                                , allDay = Calendar.allDayOn day events
+                                }
+                            )
                 }
             )
 
@@ -595,6 +617,9 @@ type alias Layout =
     , plotLeft : Float
     , plotWidth : Float
     , lanes : Int
+    , hasCalendar : Bool
+    , calendarTop : Float
+    , calendarPlaced : List PlacedEvent
     , hasLocation : Bool
     , hasSky : Bool
     , skyTop : Float
@@ -613,6 +638,14 @@ type alias Layout =
     , placed : List Placed
     , x : Int -> Float
     , timeAt : Float -> Int
+    }
+
+
+type alias PlacedEvent =
+    { event : Calendar.Event
+    , start : Int
+    , end : Int
+    , lane : Int
     }
 
 
@@ -666,6 +699,11 @@ foodRow =
     16
 
 
+calendarLane : Float
+calendarLane =
+    18
+
+
 {-| MET at the Activity track's full height; 8 is running-level effort.
 -}
 activityMaxMet : Float
@@ -703,16 +741,37 @@ layoutFor model loaded =
         lanes =
             placed |> List.map (\p -> p.lane + 1) |> List.maximum |> Maybe.withDefault 1
 
-        -- Optional tracks stack under the tags: Place, Sky, Activity.
+        -- Optional tracks stack under the tags: Calendar, Place, Sky, Screen, Food, Activity.
         afterTags =
             toFloat lanes * laneHeight
 
-        locationTop =
+        calendarPlaced =
+            loaded.calendar
+                |> Maybe.map .timed
+                |> Maybe.withDefault []
+                |> Timeline.lanes (Tuple.second >> .start)
+                    (\( event, i ) -> max i.end (i.start + round ((labelWidth event.title + 8) / plotWidth * span)))
+                |> List.map (\( ( event, i ), lane ) -> { event = event, start = i.start, end = i.end, lane = lane })
+
+        calendarLanes =
+            calendarPlaced |> List.map (\p -> p.lane + 1) |> List.maximum |> Maybe.withDefault 1
+
+        calendarTop =
             afterTags + 4
+
+        afterCalendar =
+            if loaded.calendar == Nothing then
+                afterTags
+
+            else
+                calendarTop + toFloat calendarLanes * calendarLane
+
+        locationTop =
+            afterCalendar + 4
 
         afterPlace =
             if loaded.location == Nothing then
-                afterTags
+                afterCalendar
 
             else
                 locationTop + locationRow
@@ -788,6 +847,9 @@ layoutFor model loaded =
     , plotLeft = left
     , plotWidth = plotWidth
     , lanes = lanes
+    , hasCalendar = loaded.calendar /= Nothing
+    , calendarTop = calendarTop
+    , calendarPlaced = calendarPlaced
     , hasLocation = loaded.location /= Nothing
     , hasSky = hasSky
     , skyTop = skyTop
@@ -997,13 +1059,18 @@ dayTiles loaded =
 
 allDay : Loaded -> Html Msg
 allDay loaded =
-    if List.isEmpty loaded.allDay then
+    let
+        events =
+            loaded.calendar |> Maybe.map .allDay |> Maybe.withDefault []
+    in
+    if List.isEmpty loaded.allDay && List.isEmpty events then
         text ""
 
     else
         div [ class "atlas-allday" ]
             (span [ class "atlas-allday-label" ] [ text "All day" ]
                 :: List.map (\t -> button [ class ("atlas-chip " ++ tagColor t.tagType), onClick (EditTag t) ] [ text t.tagType ]) loaded.allDay
+                ++ List.map (\e -> span [ class ("atlas-chip atlas-calendar-chip " ++ calendarColor e) ] [ text e.title ]) events
             )
 
 
@@ -1026,6 +1093,7 @@ chart model loaded =
                 ++ heartRateAxis layout loaded
                 ++ [ plotArea layout
                         (nightMarks layout loaded
+                            ++ calendarMarks layout
                             ++ locationMarks layout loaded
                             ++ skyMarks layout loaded
                             ++ screenMarks layout loaded
@@ -1191,6 +1259,49 @@ skyMarks layout loaded =
                         ]
                         []
                 )
+
+
+{-| Calendar events as bars with their titles, in lanes so neither overlaps;
+each calendar has its own color.
+-}
+calendarMarks : Layout -> List (Svg Msg)
+calendarMarks layout =
+    layout.calendarPlaced
+        |> List.filter (\p -> p.end >= layout.visible.start && p.start <= layout.visible.end)
+        |> List.concatMap
+            (\p ->
+                let
+                    x1 =
+                        layout.x p.start
+
+                    y =
+                        layout.calendarTop + toFloat p.lane * calendarLane
+
+                    color =
+                        calendarColor p.event
+                in
+                [ Svg.rect
+                    [ SA.x (String.fromFloat x1)
+                    , SA.y (String.fromFloat (y + 1))
+                    , SA.width (String.fromFloat (max 2 (layout.x p.end - x1)))
+                    , SA.height (String.fromFloat (calendarLane - 2))
+                    , SA.rx "3"
+                    , SA.class ("atlas-calendar " ++ color)
+                    ]
+                    []
+                , Svg.text_
+                    [ SA.x (String.fromFloat (max x1 layout.plotLeft + 4))
+                    , SA.y (String.fromFloat (y + calendarLane - 5))
+                    , SA.class "atlas-calendar-label"
+                    ]
+                    [ Svg.text p.event.title ]
+                ]
+            )
+
+
+calendarColor : Calendar.Event -> String
+calendarColor event =
+    tagColor event.calendarId
 
 
 {-| When this Mac's display was on, as bars in the Screen track.
@@ -1397,7 +1508,13 @@ trackLabels layout =
             Svg.text_ [ SA.x "0", SA.y (String.fromFloat y), SA.class "atlas-track-label" ] [ Svg.text t ]
     in
     label 15 "Tags"
-        :: (if layout.hasLocation then
+        :: (if layout.hasCalendar then
+                [ label (layout.calendarTop + 13) "Calendar" ]
+
+            else
+                []
+           )
+        ++ (if layout.hasLocation then
                 label (layout.locationTop + 10) "Place"
                     :: (if layout.hasSky then
                             [ label (layout.skyTop + 14) "Sky" ]
@@ -1905,8 +2022,22 @@ tooltip model layout loaded =
                                         |> List.filter (\p -> p.start <= time && time < Maybe.withDefault (p.start + 15 * 60000) p.end)
                                         |> List.map (\p -> row ("atlas-key-tag " ++ tagColor p.tag.tagType) p.tag.tagType (Tags.formatSpan p.tag.span))
                                    )
+                                ++ (layout.calendarPlaced
+                                        |> List.filter (\p -> p.start <= time && time < p.end)
+                                        |> List.map
+                                            (\p ->
+                                                row ("atlas-key-tag " ++ calendarColor p.event)
+                                                    p.event.title
+                                                    (clockAt loaded.zone p.start ++ "–" ++ clockAt loaded.zone p.end ++ " · " ++ p.event.calendar)
+                                            )
+                                   )
             in
             div [ class "atlas-tooltip", style "left" (pixels (max boxLeft 0)) ] content
+
+
+clockAt : Zone -> Int -> String
+clockAt zone ms =
+    Tags.clockToString (Tags.clockFromMinutes (Zone.toLocal zone ms).minutes)
 
 
 placeKey : Place -> String
@@ -1987,6 +2118,18 @@ table layout loaded =
             else
                 list
 
+        onlyWithCalendar list =
+            if loaded.calendar == Nothing then
+                []
+
+            else
+                list
+
+        hourEvents start =
+            layout.calendarPlaced
+                |> List.filter (\p -> p.end > start && p.start < start + 3600000)
+                |> List.map (.event >> .title)
+
         -- Each entry counted in the hour it was eaten.
         hourKcal start =
             loaded.food
@@ -2001,7 +2144,7 @@ table layout loaded =
     div [ class "atlas-table" ]
         [ Html.h6 [] [ text "Per hour" ]
         , Html.table []
-            [ Html.thead [] [ Html.tr [] (List.map (\h -> Html.th [] [ text h ]) ([ "Hour", "Avg HR", "Min HR", "Max HR", "Avg MET", "Sleep", "Tags" ] ++ onlyWithLocation [ "Outside" ] ++ onlyWithScreen [ "Screen" ] ++ onlyWithFood [ "Food" ])) ]
+            [ Html.thead [] [ Html.tr [] (List.map (\h -> Html.th [] [ text h ]) ([ "Hour", "Avg HR", "Min HR", "Max HR", "Avg MET", "Sleep", "Tags" ] ++ onlyWithCalendar [ "Calendar" ] ++ onlyWithLocation [ "Outside" ] ++ onlyWithScreen [ "Screen" ] ++ onlyWithFood [ "Food" ])) ]
             , Html.tbody []
                 (List.map
                     (\r ->
@@ -2014,6 +2157,7 @@ table layout loaded =
                              , cell (r.stageMinutes |> List.map (\( s, m ) -> Timeline.stageLabel s ++ " " ++ String.fromInt m ++ "m") |> String.join ", ")
                              , cell (String.join ", " r.tagTypes)
                              ]
+                                ++ onlyWithCalendar [ cell (String.join ", " (hourEvents r.start)) ]
                                 ++ onlyWithLocation
                                     [ cell
                                         (if r.outsideMinutes > 0 then
@@ -2051,6 +2195,7 @@ table layout loaded =
                                     /= Nothing
                                     || not (List.isEmpty r.stageMinutes)
                                     || not (List.isEmpty r.tagTypes)
+                                    || not (List.isEmpty (hourEvents r.start))
                                     || r.outsideMinutes
                                     > 0
                                     || hourMet r.start

@@ -130,7 +130,8 @@ Sleep values are for the night *before* the day, as in the Oura app. Activity an
 - **Sync:** the button imports new data, like **Life Atlas: Import Oura data**.
 - **Sleep report:** the button regenerates the sleep report and opens it in a new tab.
 - **Tagging:** drag across the chart to tag a span, or click to tag a moment. Click a tag to edit it. Past days without any tag show a **No tags · add** marker in the Tags track.
-- **Hover:** shows heart rate, sleep stage and tags at that time.
+- **Calendar:** Google Calendar events in their own track, when turned on (see [Google Calendar](#google-calendar)).
+- **Hover:** shows heart rate, sleep stage, tags and calendar events at that time.
 - **Table:** what the chart shows, as numbers per hour.
 
 ## Location
@@ -169,6 +170,28 @@ Light is estimated as about 110 lux per W/m² of radiation: an overcast noon (~1
 - **Sleep report:** **outdoor light above median**, which compares days above and below your own median dose.
 
 It is an upper estimate. It assumes open sky, uses the weather at home even when you're elsewhere, and doesn't count indoor or window light.
+
+## Google Calendar
+
+The timeline can show your Google Calendar events. They come through the Google Apps Script bridge that Dragonglass deploys (`integrations/google-calendar/` in the Dragonglass repository). It runs as your own Google account, so Life Atlas never gets a Google token.
+
+1. Update the bridge to the version with the read-only `list` operation: paste the current `Code.gs` into the Apps Script project, then **Deploy → Manage deployments → Edit → New version**. Saving alone doesn't update the `/exec` deployment.
+2. Under **Google Calendar** in the Life Atlas settings, turn on **Show calendar events**. Then fill in:
+   - **Bridge URL:** the same `/exec` URL as in Dragonglass.
+   - **Shared secret:** pick it from Obsidian's secret storage. Dragonglass keeps it as `dragonglass-calendar-secret`, so on a device where Dragonglass is set up there's nothing to copy.
+   - **Calendars:** one calendar ID per line. Use `primary` for your main calendar; other IDs are under Google Calendar's **Settings and sharing → Integrate calendar**.
+3. Use **Test** to check it: it reads today's events and reports how many there are, plus any calendar that couldn't be read.
+
+How it works:
+- **When it fetches:** each import fetches the import's days, at most 90 back, plus two weeks ahead. The events go into `Life Atlas/calendar/YYYY-MM.json`, so the timeline works offline and on other devices.
+- **Updates:** an import replaces every stored event of a calendar it could read in that span. Events deleted or moved in Google go away, and a calendar that failed keeps its stored events.
+- **What's left out:** recurring events are expanded. Events marked *free* and invitations you declined are skipped.
+- **On a failure:** if the calendar fetch fails, the Oura import still counts as done, and the notice says why.
+
+What you get:
+- **Timeline:** a **Calendar** track under the tags with each event as a bar with its title, one color per calendar and overlapping events in separate lanes. All-day events go in the **All day** row. The tooltip shows the event, its time and its calendar, and the table gets a **Calendar** column.
+
+The calendar is only fetched as part of the Oura import, so it needs an Oura connection. Keep the bridge URL and secret private: with both, anyone can read every calendar your Google account can see and change Dragonglass's events.
 
 ## Mac screen time
 

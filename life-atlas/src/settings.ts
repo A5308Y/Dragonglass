@@ -2,6 +2,7 @@ import { type App, Notice, PluginSettingTab, SecretComponent, Setting } from "ob
 import type { DailyNoteMode } from "./dailyNotes";
 import { DEFAULT_SCOPES, PROTOCOL_ACTION } from "./domain/oauth";
 import type LifeAtlasPlugin from "./main";
+import { localDay } from "./vault";
 
 declare const __ATLAS_BUILD__: string;
 
@@ -29,6 +30,13 @@ export interface LifeAtlasSettings {
   /** Home coordinates, for sunrise and sunset; null when not set. */
   homeLatitude: number | null;
   homeLongitude: number | null;
+  calendarEnabled: boolean;
+  /** The Apps Script bridge's /exec URL (Dragonglass's Google Calendar bridge). */
+  calendarEndpointUrl: string;
+  /** Name of the secret-storage entry holding the bridge's shared secret. */
+  calendarSecretName: string;
+  calendarIds: string[];
+  calendarFolder: string;
   dailyNotes: DailyNoteMode;
   /** Empty: use the core Daily notes plugin's folder and format. */
   dailyNoteFolder: string;
@@ -64,6 +72,11 @@ export const DEFAULT_SETTINGS: LifeAtlasSettings = {
   weatherFolder: "Life Atlas/weather",
   homeLatitude: null,
   homeLongitude: null,
+  calendarEnabled: false,
+  calendarEndpointUrl: "",
+  calendarSecretName: "dragonglass-calendar-secret",
+  calendarIds: ["primary"],
+  calendarFolder: "Life Atlas/calendar",
   dailyNotes: "existing",
   dailyNoteFolder: "",
   dailyNoteFormat: "",
@@ -315,6 +328,81 @@ export class LifeAtlasSettingTab extends PluginSettingTab {
             settings.homeLongitude = coordinates?.longitude ?? null;
             await this.plugin.saveSettings();
           }),
+      );
+
+    new Setting(containerEl).setName("Google Calendar").setHeading();
+    new Setting(containerEl)
+      .setName("Show calendar events")
+      .setDesc(
+        "Read events through the Google Apps Script bridge that Dragonglass deploys " +
+          "(integrations/google-calendar in the Dragonglass repository; it needs the version with the list operation). " +
+          "Each import fetches its days and two weeks ahead.",
+      )
+      .addToggle((t) =>
+        t.setValue(settings.calendarEnabled).onChange(async (value) => {
+          settings.calendarEnabled = value;
+          await this.plugin.saveSettings();
+        }),
+      );
+    new Setting(containerEl)
+      .setName("Bridge URL")
+      .setDesc("The web-app URL ending in /exec, the same as in Dragonglass's settings.")
+      .addText((text) =>
+        text
+          .setPlaceholder("https://script.google.com/macros/s/…/exec")
+          .setValue(settings.calendarEndpointUrl)
+          .onChange(async (value) => {
+            settings.calendarEndpointUrl = value.trim();
+            await this.plugin.saveSettings();
+          }),
+      );
+    new Setting(containerEl)
+      .setName("Shared secret")
+      .setDesc(
+        "The bridge's secret in Obsidian's secret storage. Dragonglass keeps it as dragonglass-calendar-secret, " +
+          "so on a device where Dragonglass is set up nothing needs copying.",
+      )
+      .addComponent((el) =>
+        new SecretComponent(this.app, el).setValue(settings.calendarSecretName).onChange(async (value) => {
+          settings.calendarSecretName = value;
+          await this.plugin.saveSettings();
+        }),
+      );
+    new Setting(containerEl)
+      .setName("Calendars")
+      .setDesc(
+        "One calendar ID per line: primary for your main calendar, others from Google Calendar's " +
+          "Settings and sharing → Integrate calendar.",
+      )
+      .addTextArea((text) => {
+        text.inputEl.rows = 3;
+        text.setValue(settings.calendarIds.join("\n")).onChange(async (value) => {
+          settings.calendarIds = [...new Set(value.split("\n").map((l) => l.trim()).filter((l) => l !== ""))];
+          await this.plugin.saveSettings();
+        });
+      });
+    new Setting(containerEl)
+      .setName("Calendar folder")
+      .setDesc("Monthly JSON files (YYYY-MM.json) of the events go here.")
+      .addText((text) =>
+        text.setValue(settings.calendarFolder).onChange(async (value) => {
+          settings.calendarFolder = value.trim().replace(/\/+$/, "") || DEFAULT_SETTINGS.calendarFolder;
+          await this.plugin.saveSettings();
+        }),
+      )
+      .addButton((b) =>
+        b.setButtonText("Test").onClick(async () => {
+          try {
+            const result = await this.plugin.calendar.test(localDay());
+            const problems = result.problems.map((p) => `\n${p}`).join("");
+            new Notice(
+              `Calendar bridge works: ${result.events} event(s) today in ${result.calendars} calendar(s).${problems}`,
+              problems ? 15_000 : 6_000,
+            );
+          } catch (e) {
+            new Notice(`Calendar test failed: ${(e as Error).message}`, 10_000);
+          }
+        }),
       );
 
     new Setting(containerEl).setName("Mac screen time").setHeading();
