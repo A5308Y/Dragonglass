@@ -15,13 +15,13 @@ import { deleteSavedView, emptySavedViewStore, mergeSavedViewStores, upsertSaved
 import type { SavedView } from "../src/domain/types";
 import { emptyMailStore, emptyMailboxState, mergeMailStores, openBacklog, recordHandled, withMailboxState } from "../src/domain/mail";
 import {
-  emptyPomodoroStore,
-  finishPomodoro,
-  mergePomodoroStores,
-  pausePomodoro,
-  startPomodoro,
-  type PomodoroStore,
-} from "../src/domain/pomodoro";
+  emptySittingStore,
+  finishSitting,
+  mergeSittingStores,
+  pauseSitting,
+  startSitting,
+  type SittingStore,
+} from "../src/domain/sitting";
 import {
   emptyChecklistStore,
   finishRun,
@@ -122,34 +122,34 @@ describe("Merging the mail store", () => {
   });
 });
 
-describe("Merging the Pomodoro log", () => {
-  const start = (id: string, at: string, store: PomodoroStore = emptyPomodoroStore()) =>
-    startPomodoro(store, { id, projectId: "p", projectTitle: "P", projectPath: "P.md", intention: "Write", focusActionIds: [], plannedMinutes: 25 }, new Date(at));
+describe("Merging the Sitting log", () => {
+  const start = (id: string, at: string, store: SittingStore = emptySittingStore()) =>
+    startSitting(store, { id, projectId: "p", projectTitle: "P", projectPath: "P.md", intention: "Write", focusActionIds: [], plannedMinutes: 25 }, new Date(at));
   const wrapUp = { outcome: null, reflection: "" };
 
   it("keeps sessions filed on both devices", () => {
-    const base = emptyPomodoroStore();
-    const mine = finishPomodoro(start("one", "2026-09-10T08:00:00Z"), wrapUp, new Date("2026-09-10T08:25:00Z"));
-    const theirs = finishPomodoro(start("two", "2026-09-10T09:00:00Z"), wrapUp, new Date("2026-09-10T09:25:00Z"));
-    expect(mergePomodoroStores(base, mine, theirs).sessions.map((session) => session.id)).toEqual(["two", "one"]);
+    const base = emptySittingStore();
+    const mine = finishSitting(start("one", "2026-09-10T08:00:00Z"), wrapUp, new Date("2026-09-10T08:25:00Z"));
+    const theirs = finishSitting(start("two", "2026-09-10T09:00:00Z"), wrapUp, new Date("2026-09-10T09:25:00Z"));
+    expect(mergeSittingStores(base, mine, theirs).sessions.map((session) => session.id)).toEqual(["two", "one"]);
   });
 
   it("drops a running session another device has already filed", () => {
     const base = start("one", "2026-09-10T08:00:00Z");
-    const mine = pausePomodoro(base, new Date("2026-09-10T08:10:00Z"));
-    const theirs = finishPomodoro(base, wrapUp, new Date("2026-09-10T08:25:00Z"));
-    const merged = mergePomodoroStores(base, mine, theirs);
+    const mine = pauseSitting(base, new Date("2026-09-10T08:10:00Z"));
+    const theirs = finishSitting(base, wrapUp, new Date("2026-09-10T08:25:00Z"));
+    const merged = mergeSittingStores(base, mine, theirs);
     expect(merged.active).toBeNull();
     expect(merged.sessions.map((session) => session.id)).toEqual(["one"]);
   });
 
   it("keeps the time-tracking links both devices recorded", () => {
-    const base = finishPomodoro(start("one", "2026-09-10T08:00:00Z"), wrapUp, new Date("2026-09-10T08:25:00Z"));
+    const base = finishSitting(start("one", "2026-09-10T08:00:00Z"), wrapUp, new Date("2026-09-10T08:25:00Z"));
     const link = (integration: string) => ({
       ...base,
       sessions: [{ ...base.sessions[0]!, external: { [integration]: { id: integration, syncedAt: "2026-09-10T09:00:00Z" } } }],
     });
-    const merged = mergePomodoroStores(base, link("toggl"), link("clockify"));
+    const merged = mergeSittingStores(base, link("toggl"), link("clockify"));
     expect(Object.keys(merged.sessions[0]!.external).sort()).toEqual(["clockify", "toggl"]);
   });
 });

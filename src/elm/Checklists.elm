@@ -269,7 +269,7 @@ todayView state summary =
 
               else
                 button [ class "mod-cta", onClick (Send (Command.StartRun summary.path)) ] [ text (startLabel summary) ]
-            , button [ onClick (Send (Command.StartPomodoro summary.path)) ] [ text "Pomodoro" ]
+            , button [ onClick (Send (Command.StartSitting summary.path)) ] [ text "Sitting" ]
             ]
         ]
 
@@ -403,7 +403,7 @@ runView model run =
             run
         , div [ class "dg-checklist-controls" ]
             [ button [ class "mod-cta", onClick (Send (Command.FinishRun run.id)) ] [ text "Finish run" ]
-            , button [ onClick (Send (Command.StartPomodoro run.path)) ] [ text "Pomodoro" ]
+            , button [ onClick (Send (Command.StartSitting run.path)) ] [ text "Sitting" ]
             , if run.noteMissing then
                 text ""
 

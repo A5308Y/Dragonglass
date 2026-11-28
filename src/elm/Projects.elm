@@ -1535,7 +1535,7 @@ viewDetail model project =
                 ]
             , div [ class "dg-header-actions" ]
                 [ button [ onClick (Send IgnoreReply (Command.PlanProject project.id)) ] [ text "Plan…" ]
-                , button [ onClick (Send IgnoreReply (Command.OpenPomodoro project.id)) ] [ text "Start Pomodoro" ]
+                , button [ onClick (Send IgnoreReply (Command.OpenSitting project.id)) ] [ text "Start Sitting" ]
                 , button [ onClick (Send IgnoreReply (Command.OpenFile project.file.path)) ] [ text "Open note" ]
                 , button [ onClick (Send IgnoreReply (Command.EditProjectModal project.id)) ] [ text "Edit" ]
                 ]
@@ -2061,7 +2061,7 @@ activeChildren model project =
 
 
 {-| The open Actions of a Project and of every Active sub-project below it, through Active ones only
-(as for a Pomodoro on it), in focus first: what "Open Actions" shows.
+(as for a Sitting on it), in focus first: what "Open Actions" shows.
 -}
 treeOpenActions : Model -> Project -> List Action
 treeOpenActions model project =
@@ -2575,7 +2575,7 @@ projectMenu x y model project =
                )
             ++ areaEntries model project
             ++ [ MenuSeparator
-               , MenuItem "Start Pomodoro…" (Command.OpenPomodoro project.id)
+               , MenuItem "Start Sitting…" (Command.OpenSitting project.id)
                ]
             ++ delegateEntry model project
             ++ [ MenuItem "New Action…" (Command.NewActionModal (Just project.id))
@@ -2666,7 +2666,7 @@ subprojectMenu x y model project =
                , MenuItem "Plan Project…" (Command.PlanProject project.id)
                , MenuItem "Export for reading…" (Command.ExportProject project.id)
                , MenuItem "Open note" (Command.OpenFile project.file.path)
-               , MenuItem "Start Pomodoro…" (Command.OpenPomodoro project.id)
+               , MenuItem "Start Sitting…" (Command.OpenSitting project.id)
                ]
             ++ delegateEntry model project
             ++ [ MenuItem "New Action…" (Command.NewActionModal (Just project.id))

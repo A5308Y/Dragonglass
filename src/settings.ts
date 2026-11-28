@@ -4,7 +4,7 @@ import { confirmDialog } from "./ui/confirm";
 import { miteAccount } from "./domain/mite";
 import { codeRepositoryLabel, type CodeRepository } from "./domain/delegation";
 import { projectBreadcrumbs } from "./domain/project-hierarchy";
-import type { MiteChoice } from "./pomodoro/mite-sync";
+import type { MiteChoice } from "./sitting/mite-sync";
 import { displayDateTime, localDate } from "./utils/date";
 import { parseFeedCheckTimes } from "./domain/attention";
 import { BUILD_TIME } from "./build-info";
@@ -22,7 +22,7 @@ export class GtdSettingTab extends PluginSettingTab {
   private unsubscribeFeedStatus: (() => void) | undefined;
   private unsubscribeMailStatus: (() => void) | undefined;
   private feedsExpanded = false;
-  private pomodoroExpanded = false;
+  private sittingExpanded = false;
   /** mite's projects and services, loaded on request while the settings are open. */
   private miteChoices: { projects: MiteChoice[]; services: MiteChoice[] } | null = null;
   /** The coding agent's repositories, loaded on request while the settings are open. */
@@ -157,7 +157,7 @@ export class GtdSettingTab extends PluginSettingTab {
 
     this.displayProcessingPartner(containerEl);
     this.displayTranscription(containerEl);
-    this.displayPomodoro(containerEl);
+    this.displaySitting(containerEl);
     this.displayChecklists(containerEl);
     this.displayFeeds(containerEl);
     this.displayMail(containerEl);
@@ -321,57 +321,57 @@ export class GtdSettingTab extends PluginSettingTab {
    * Subscribing is frequent and lives in the Feeds view; unsubscribing is not, and
    * lives here, where deleting a feed's triage state is a deliberate act.
    */
-  private displayPomodoro(containerEl: HTMLElement): void {
+  private displaySitting(containerEl: HTMLElement): void {
     const section = containerEl.createEl("details", { cls: "dg-settings-section" });
-    section.open = this.pomodoroExpanded;
-    section.createEl("summary", { text: "Pomodoro", cls: "dg-settings-section-summary" });
+    section.open = this.sittingExpanded;
+    section.createEl("summary", { text: "Sitting", cls: "dg-settings-section-summary" });
     section.addEventListener("toggle", () => {
-      this.pomodoroExpanded = section.open;
+      this.sittingExpanded = section.open;
     });
     const sectionEl = section.createDiv({ cls: "dg-settings-section-content" });
     sectionEl.createEl("p", {
-      text: "Focused time slices on one Project or checklist, each with an intention and a short reflection. "
-        + "Finished sessions are kept in a log that a time-tracking integration can later sync from.",
+      text: "Timed stretches of focus on one Project, checklist or the Actions in focus, each with an intention and a short reflection. "
+        + "Finished Sittings are kept in a log that a time-tracking integration can later sync from.",
     });
 
     new Setting(sectionEl)
-      .setName("Session length")
-      .setDesc("Minutes a new Pomodoro starts with. It can be changed before each session.")
+      .setName("Sitting length")
+      .setDesc("Minutes a new Sitting starts with. It can be changed before each one.")
       .addText((text) => {
         text.inputEl.type = "number";
         text.inputEl.min = "1";
         text.inputEl.max = "180";
-        text.setValue(String(this.plugin.settings.pomodoro.focusMinutes)).onChange(async (value) => {
+        text.setValue(String(this.plugin.settings.sitting.focusMinutes)).onChange(async (value) => {
           const minutes = Number(value);
           if (!Number.isInteger(minutes) || minutes < 1 || minutes > 180) return;
-          this.plugin.settings.pomodoro.focusMinutes = minutes;
+          this.plugin.settings.sitting.focusMinutes = minutes;
           await this.plugin.saveSettings();
         });
       });
 
-    const pomodoro = this.plugin.settings.pomodoro;
+    const sitting = this.plugin.settings.sitting;
     const soundChanged = async () => {
       await this.plugin.saveSettings(false);
-      this.plugin.pomodoroSoundChanged();
+      this.plugin.sittingSoundChanged();
     };
     new Setting(sectionEl)
       .setName("Sound while focusing")
-      .setDesc("Plays while a session runs, not while it is paused. The timer has the same choice.")
+      .setDesc("Plays while a Sitting runs, not while it is paused. The timer has the same choice.")
       .addDropdown((dropdown) => dropdown
         .addOption("off", "Off")
         .addOption("ticking", "Ticking clock")
         .addOption("folder", "Sound folder")
-        .setValue(pomodoro.sound)
+        .setValue(sitting.sound)
         .onChange(async (value) => {
-          pomodoro.sound = value === "ticking" || value === "folder" ? value : "off";
+          sitting.sound = value === "ticking" || value === "folder" ? value : "off";
           await soundChanged();
         }));
 
     new Setting(sectionEl)
       .setName("Sound folder")
       .setDesc("Vault folder of audio files (mp3, m4a, wav, ogg, flac). They play one after another, each next one chosen at random.")
-      .addText((text) => text.setValue(pomodoro.soundFolder).onChange(async (value) => {
-        pomodoro.soundFolder = normalizeVaultPath(value) || "Dragonglass/Focus Sounds";
+      .addText((text) => text.setValue(sitting.soundFolder).onChange(async (value) => {
+        sitting.soundFolder = normalizeVaultPath(value) || "Dragonglass/Focus Sounds";
         await soundChanged();
       }));
 
@@ -379,30 +379,30 @@ export class GtdSettingTab extends PluginSettingTab {
       .setName("Sound volume")
       .addSlider((slider) => slider
         .setLimits(5, 100, 5)
-        .setValue(pomodoro.soundVolume)
+        .setValue(sitting.soundVolume)
         .onChange(async (value) => {
-          pomodoro.soundVolume = value;
+          sitting.soundVolume = value;
           await soundChanged();
         }));
 
     new Setting(sectionEl)
       .setName("Log to Project Diary")
-      .setDesc("Also add one line per finished session to the Project's Diary: length, intention, outcome and reflection.")
-      .addToggle((toggle) => toggle.setValue(this.plugin.settings.pomodoro.logToDiary).onChange(async (value) => {
-        this.plugin.settings.pomodoro.logToDiary = value;
+      .setDesc("Also add one line per finished Sitting to the Project's Diary: length, intention, outcome and reflection.")
+      .addToggle((toggle) => toggle.setValue(this.plugin.settings.sitting.logToDiary).onChange(async (value) => {
+        this.plugin.settings.sitting.logToDiary = value;
         await this.plugin.saveSettings(false);
       }));
 
     new Setting(sectionEl)
-      .setName("Session log")
-      .setDesc("Vault-relative JSON file holding the running session and every finished one. It syncs with the vault. Changes apply after reloading the plugin.")
-      .addText((text) => text.setValue(this.plugin.settings.pomodoro.storePath).onChange(async (value) => {
-        const path = normalizeVaultPath(value) || "GTD/pomodoros.json";
+      .setName("Sitting log")
+      .setDesc("Vault-relative JSON file holding the running Sitting and every finished one. It syncs with the vault. Changes apply after reloading the plugin.")
+      .addText((text) => text.setValue(this.plugin.settings.sitting.storePath).onChange(async (value) => {
+        const path = normalizeVaultPath(value) || "GTD/sittings.json";
         if (isPathInDirectory(path, this.plugin.settings.inboxDirectory)) {
-          new Notice("The session log cannot live inside the Inbox directory, where every file becomes an Inbox Item.");
+          new Notice("The Sitting log cannot live inside the Inbox directory, where every file becomes an Inbox Item.");
           return;
         }
-        this.plugin.settings.pomodoro.storePath = path;
+        this.plugin.settings.sitting.storePath = path;
         await this.plugin.saveSettings(false);
       }));
 
@@ -570,7 +570,7 @@ export class GtdSettingTab extends PluginSettingTab {
 
     new Setting(sectionEl)
       .setName("Focus Reset checklist")
-      .setDesc("For when your focus is scattered. The Pomodoro view offers it before a session, and more plainly after one stopped early. "
+      .setDesc("For when your focus is scattered. The Sitting view offers it before a Sitting, and more plainly after one stopped early. "
         + (settings.focusReset && !notes.some((note) => note.path === settings.focusReset) ? "⚠ The chosen note is not in the checklists folder." : ""))
       .addDropdown((dropdown) => {
         dropdown.addOption("", "None");
@@ -598,21 +598,21 @@ export class GtdSettingTab extends PluginSettingTab {
   }
 
   /**
-   * Sending finished Pomodoros to mite. The API key lives in Obsidian's secret storage on
+   * Sending finished Sittings to mite. The API key lives in Obsidian's secret storage on
    * each device; the settings, which sync with the vault, hold only its name.
    */
   private displayMite(sectionEl: HTMLElement): void {
-    const mite = this.plugin.settings.pomodoro.mite;
+    const mite = this.plugin.settings.sitting.mite;
     const save = async () => this.plugin.saveSettings(false);
     sectionEl.createEl("h4", { text: "mite" });
     sectionEl.createEl("p", {
-      text: "Sends each finished Pomodoro to mite as its own time entry: the focused minutes, plus the break for a completed "
-        + "session. A Pomodoro stopped early counts only what was focused. Each is sent once, from whichever device is online.",
+      text: "Sends each finished Sitting to mite as its own time entry: the focused minutes, plus the break for a completed "
+        + "one. A Sitting stopped early counts only what was focused. Each is sent once, from whichever device is online.",
     });
 
     new Setting(sectionEl)
-      .setName("Send Pomodoros to mite")
-      .setDesc("Turning it on sends sessions from today on; change the day below to send earlier ones.")
+      .setName("Send Sittings to mite")
+      .setDesc("Turning it on sends Sittings from today on; change the day below to send earlier ones.")
       .addToggle((toggle) => toggle.setValue(mite.enabled).onChange(async (value) => {
         if (value && !mite.enabled) mite.sendFrom = localDate();
         mite.enabled = value;
@@ -641,8 +641,8 @@ export class GtdSettingTab extends PluginSettingTab {
       }));
 
     new Setting(sectionEl)
-      .setName("Break after a Pomodoro")
-      .setDesc("Minutes added to each completed Pomodoro. Stopped ones get none.")
+      .setName("Break after a Sitting")
+      .setDesc("Minutes added to each completed Sitting. Stopped ones get none.")
       .addText((text) => {
         text.inputEl.type = "number";
         text.inputEl.min = "0";
@@ -656,8 +656,8 @@ export class GtdSettingTab extends PluginSettingTab {
       });
 
     new Setting(sectionEl)
-      .setName("Send sessions from")
-      .setDesc("Sessions that ended before this day are never sent.")
+      .setName("Send Sittings from")
+      .setDesc("Sittings that ended before this day are never sent.")
       .addText((text) => {
         text.inputEl.type = "date";
         text.setValue(mite.sendFrom).onChange(async (value) => {
@@ -672,7 +672,7 @@ export class GtdSettingTab extends PluginSettingTab {
     if (!choices) {
       new Setting(sectionEl)
         .setName("Projects and services")
-        .setDesc("Load them from mite to choose where each Project's Pomodoros go.")
+        .setDesc("Load them from mite to choose where each Project's Sittings go.")
         .addButton((button) => button.setButtonText("Load from mite").onClick(async () => {
           button.setDisabled(true).setButtonText("Loading…");
           try {
@@ -699,7 +699,7 @@ export class GtdSettingTab extends PluginSettingTab {
         });
     }
 
-    // Where each Project's Pomodoros go; sub-projects inherit it.
+    // Where each Project's Sittings go; sub-projects inherit it.
     const projects = this.plugin.projectList();
     const breadcrumbs = projectBreadcrumbs(projects);
     const nameOf = (projectId: string) => breadcrumbs.get(projectId) ?? projects.find((project) => project.id === projectId)?.title ?? "A deleted Project";
@@ -762,9 +762,9 @@ export class GtdSettingTab extends PluginSettingTab {
     new Setting(sectionEl)
       .setName("Not sent yet")
       .setDesc(pending.unsent
-        ? `${pending.unsent} finished Pomodoro${pending.unsent === 1 ? "" : "s"}`
+        ? `${pending.unsent} finished Sitting${pending.unsent === 1 ? "" : "s"}`
           + (pending.unmapped ? `, ${pending.unmapped} of them for Projects without a mite project.` : ".")
-        : "Every finished Pomodoro is in mite.")
+        : "Every finished Sitting is in mite.")
       .addButton((button) => button.setButtonText("Send now").setDisabled(!pending.unsent).onClick(async () => {
         button.setDisabled(true).setButtonText("Sending…");
         await this.plugin.sendToMite(true);

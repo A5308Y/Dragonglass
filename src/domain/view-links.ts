@@ -18,7 +18,7 @@ export const VIEW_LINK_NAMES = [
   "review",
   "someday",
   "brainstorm",
-  "pomodoro",
+  "sitting",
   "feeds",
   "checklists",
 ] as const;

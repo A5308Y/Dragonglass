@@ -33,10 +33,10 @@ export interface GtdServices {
   /** Opens the Projects board showing only Projects with an issue. */
   showProjectIssues: () => void;
   openSomedayReview: () => void;
-  /** Opens the Pomodoro view, with this Project chosen when no session is running. */
-  openPomodoro: (projectId?: string) => void;
-  /** Opens the Pomodoro view with this checklist chosen when no session is running. */
-  openChecklistPomodoro: (path: string) => void;
+  /** Opens the Sitting view, with this Project chosen when no session is running. */
+  openSitting: (projectId?: string) => void;
+  /** Opens the Sitting view with this checklist chosen when no session is running. */
+  openChecklistSitting: (path: string) => void;
   /** Opens the Checklists view on a run, or on the list. */
   openChecklists: (runId?: string) => void;
   /** Shows what delegating a Project tree would hand over, and starts the run. */

@@ -9,7 +9,7 @@ import type { ElmNonMenuCommand, ElmProjectDetailDto, ElmProjectSupportFileDto }
 
 /**
  * A Project's Support Material and the commands that change it, shared by the views that
- * show it: the Project page's Support tab and the running Pomodoro (`Gtd.Support` in Elm).
+ * show it: the Project page's Support tab and the running Sitting (`Gtd.Support` in Elm).
  */
 
 /** The commands `executeSupportCommand` handles. */

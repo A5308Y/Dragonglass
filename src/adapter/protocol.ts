@@ -11,7 +11,7 @@ import {
 import { inboxCreatedTime } from "../domain/inbox-processing";
 import { isEstimate } from "../domain/estimate";
 import type { FeedStoreData } from "../domain/feed";
-import { POMODORO_OUTCOMES, type PomodoroOutcome, type PomodoroStore } from "../domain/pomodoro";
+import { SITTING_OUTCOMES, type SittingOutcome, type SittingStore } from "../domain/sitting";
 import { isSavedView } from "../domain/saved-views";
 import { ITEM_KINDS, type ProcessingRequest } from "../domain/processing-partner";
 import {
@@ -29,7 +29,7 @@ import {
 import { addLocalDays, localDate, localDateTime } from "../utils/date";
 import { feedItemAge } from "../domain/feed-triage";
 import { isAllDaySchedule } from "../domain/schedule";
-import { ACTION_STATUSES, BOARD_PROJECT_STATUSES, ENERGY_LEVELS, POMODORO_SOUNDS, PROJECT_STATUSES, type Energy, type PomodoroSound } from "../domain/types";
+import { ACTION_STATUSES, BOARD_PROJECT_STATUSES, ENERGY_LEVELS, SITTING_SOUNDS, PROJECT_STATUSES, type Energy, type SittingSound } from "../domain/types";
 import type { ProjectReviewHealth } from "../domain/project-review";
 import type {
   Action,
@@ -195,7 +195,7 @@ export interface ElmFeedsDto {
 }
 
 /** The running session, with times as epoch milliseconds so Elm can count down without parsing dates. */
-export interface ElmActivePomodoroDto {
+export interface ElmActiveSittingDto {
   id: string;
   /** Empty for a session on a checklist run or on the Actions in focus. */
   projectId: string;
@@ -218,7 +218,7 @@ export interface ElmActivePomodoroDto {
 }
 
 /** A finished session, already placed on the local calendar for grouping. */
-export interface ElmPomodoroSessionDto {
+export interface ElmSittingSessionDto {
   id: string;
   projectId: string;
   projectTitle: string;
@@ -235,17 +235,17 @@ export interface ElmPomodoroSessionDto {
   endedTime: string;
   focusedMinutes: number;
   status: "completed" | "stopped";
-  outcome: PomodoroOutcome | null;
+  outcome: SittingOutcome | null;
   reflection: string;
   completedActions: number;
   /** Logged afterwards rather than timed. */
   manual: boolean;
 }
 
-export interface ElmPomodoroDto {
+export interface ElmSittingDto {
   focusMinutes: number;
-  active: ElmActivePomodoroDto | null;
-  sessions: ElmPomodoroSessionDto[];
+  active: ElmActiveSittingDto | null;
+  sessions: ElmSittingSessionDto[];
   today: string;
   /** The Monday that starts the current week, local `YYYY-MM-DD`. */
   weekStart: string;
@@ -255,8 +255,8 @@ export interface ElmPomodoroDto {
   checklistRun: ElmChecklistRunDto | null;
   /** The Focus Reset checklist's path, when it is one of `checklists` (setting `checklists.focusReset`). */
   focusReset: string | null;
-  /** What plays while a session runs (setting `pomodoro.sound`). */
-  sound: PomodoroSound;
+  /** What plays while a session runs (setting `sitting.sound`). */
+  sound: SittingSound;
   /** The sound folder's name, for the timer's choice. */
   soundFolder: string;
 }
@@ -267,23 +267,23 @@ export interface ElmChecklistChoiceDto {
   itemCount: number;
 }
 
-/** What the Pomodoro view is told about checklists. */
-export interface ElmPomodoroChecklists {
+/** What the Sitting view is told about checklists. */
+export interface ElmSittingChecklists {
   choices: ElmChecklistChoiceDto[];
   run: ElmChecklistRunDto | null;
   focusReset: string | null;
 }
 
 /** How many finished sessions the view is sent; the log itself keeps more. */
-const POMODORO_HISTORY_LIMIT = 500;
+const SITTING_HISTORY_LIMIT = 500;
 
-export function elmPomodoro(
-  store: PomodoroStore,
+export function elmSitting(
+  store: SittingStore,
   focusMinutes: number,
   now = new Date(),
-  checklists: ElmPomodoroChecklists = { choices: [], run: null, focusReset: null },
-  sound: { sound: PomodoroSound; folder: string } = { sound: "off", folder: "" },
-): ElmPomodoroDto {
+  checklists: ElmSittingChecklists = { choices: [], run: null, focusReset: null },
+  sound: { sound: SittingSound; folder: string } = { sound: "off", folder: "" },
+): ElmSittingDto {
   const today = localDate(now);
   const active = store.active;
   return {
@@ -305,7 +305,7 @@ export function elmPomodoro(
         startedTime: clockTime(active.startedAt),
       }
       : null,
-    sessions: store.sessions.slice(0, POMODORO_HISTORY_LIMIT).map((session) => ({
+    sessions: store.sessions.slice(0, SITTING_HISTORY_LIMIT).map((session) => ({
       id: session.id,
       projectId: session.projectId,
       projectTitle: session.projectTitle,
@@ -692,7 +692,7 @@ export type ElmNonMenuCommand =
   }
   | { type: "review-someday-project"; projectId: string; activateAt: string }
   | { type: "open-someday-review" }
-  | { type: "open-pomodoro"; projectId: string }
+  | { type: "open-sitting"; projectId: string }
   | { type: "delegate-project"; projectId: string }
   | { type: "answer-agent-question"; runId: string; questionId: string; answer: string }
   | { type: "stop-agent-run"; runId: string }
@@ -703,19 +703,19 @@ export type ElmNonMenuCommand =
   // Turns one of a plan's ideas into an Action, a Sub-project or Someday, or ticks it off.
   | { type: "organise-idea"; projectId: string; path: string; text: string; as: "action" | "subproject" | "someday" | "done" }
   | { type: "delete-agent-run"; runId: string }
-  | { type: "start-pomodoro"; projectId: string; intention: string; focusActionIds: string[]; minutes: number }
-  | { type: "pause-pomodoro" }
-  | { type: "resume-pomodoro" }
-  | { type: "finish-pomodoro"; outcome: PomodoroOutcome | null; reflection: string }
+  | { type: "start-sitting"; projectId: string; intention: string; focusActionIds: string[]; minutes: number }
+  | { type: "pause-sitting" }
+  | { type: "resume-sitting" }
+  | { type: "finish-sitting"; outcome: SittingOutcome | null; reflection: string }
   /** `start` is local wall-clock time, `YYYY-MM-DDTHH:MM`. */
-  | { type: "log-pomodoro"; projectId: string; start: string; minutes: number; intention: string; outcome: PomodoroOutcome | null; reflection: string }
-  | { type: "discard-pomodoro" }
-  | { type: "set-pomodoro-notes"; notes: string }
-  | { type: "set-pomodoro-sound"; sound: PomodoroSound }
-  | { type: "complete-pomodoro-action"; actionId: string }
-  | { type: "start-checklist-pomodoro"; path: string; intention: string; minutes: number }
-  | { type: "start-focus-pomodoro"; intention: string; focusActionIds: string[]; minutes: number }
-  | { type: "open-checklist-pomodoro"; path: string }
+  | { type: "log-sitting"; projectId: string; start: string; minutes: number; intention: string; outcome: SittingOutcome | null; reflection: string }
+  | { type: "discard-sitting" }
+  | { type: "set-sitting-notes"; notes: string }
+  | { type: "set-sitting-sound"; sound: SittingSound }
+  | { type: "complete-sitting-action"; actionId: string }
+  | { type: "start-checklist-sitting"; path: string; intention: string; minutes: number }
+  | { type: "start-focus-sitting"; intention: string; focusActionIds: string[]; minutes: number }
+  | { type: "open-checklist-sitting"; path: string }
   | { type: "open-checklist-run"; runId: string }
   | { type: "start-checklist-run"; path: string }
   | { type: "show-checklist-run"; runId: string | null }
@@ -813,7 +813,7 @@ export const SURFACE_COMMANDS = {
     "batch-project-parent", "project-dependencies", "import-actions", "import-subprojects", "load-project-detail",
     "link-project-file", "unlink-project-file", "add-project-link", "remove-project-link", "open-link",
     "set-desired-outcome", "add-diary-entry", "create-support-note", "create-support-folder", "read-support-note",
-    "update-support-note", "save-project-preferences", "open-file", "open-someday-review", "open-pomodoro", "show-menu",
+    "update-support-note", "save-project-preferences", "open-file", "open-someday-review", "open-sitting", "show-menu",
     "delegate-project", "export-project", "answer-agent-question", "stop-agent-run", "rerun-agent-run", "update-code-run", "delete-agent-run", "plan-project", "organise-idea",
     "open-note-link",
   ],
@@ -837,17 +837,17 @@ export const SURFACE_COMMANDS = {
     "link-project-file", "unlink-project-file", "add-project-link", "remove-project-link",
   ],
   somedayReview: ["set-project-status", "move-subproject", "review-someday-project", "show-project", "open-file"],
-  pomodoro: [
-    "start-pomodoro", "pause-pomodoro", "resume-pomodoro", "finish-pomodoro", "discard-pomodoro", "log-pomodoro", "set-pomodoro-notes",
-    "complete-pomodoro-action", "show-project", "start-checklist-pomodoro", "start-focus-pomodoro", "mark-checklist-item", "open-checklist-run",
-    "set-pomodoro-sound", "open-link", "open-note-link",
+  sitting: [
+    "start-sitting", "pause-sitting", "resume-sitting", "finish-sitting", "discard-sitting", "log-sitting", "set-sitting-notes",
+    "complete-sitting-action", "show-project", "start-checklist-sitting", "start-focus-sitting", "mark-checklist-item", "open-checklist-run",
+    "set-sitting-sound", "open-link", "open-note-link",
     // The session's Support Material, as on the Project page (`src/adapter/project-detail.ts`).
     "open-file", "create-support-note", "create-support-folder", "read-support-note", "update-support-note",
     "link-project-file", "unlink-project-file", "add-project-link", "remove-project-link",
   ],
   checklists: [
     "start-checklist-run", "show-checklist-run", "mark-checklist-item", "finish-checklist-run", "discard-checklist-run",
-    "capture-from-checklist", "open-checklist-pomodoro", "open-file",
+    "capture-from-checklist", "open-checklist-sitting", "open-file",
   ],
   modals: [
     "save-new-action", "save-action", "schedule-action", "convert-action-to-subproject", "save-new-project", "save-project",
@@ -867,7 +867,7 @@ export type ElmProjectReviewCommand = SurfaceCommand<"projectReview">;
 export type ElmBrainstormCommand = SurfaceCommand<"brainstorm">;
 export type ElmModalCommand = SurfaceCommand<"modals">;
 export type ElmSomedayReviewCommand = SurfaceCommand<"somedayReview">;
-export type ElmPomodoroCommand = SurfaceCommand<"pomodoro">;
+export type ElmSittingCommand = SurfaceCommand<"sitting">;
 export type ElmChecklistsCommand = SurfaceCommand<"checklists">;
 
 export type ElmActionBoardMenuEntry = ElmMenuEntry<Exclude<ElmActionBoardCommand, { type: "show-menu" }>>;
@@ -883,8 +883,8 @@ export const parseModalCommand = parserFor<ElmModalCommand>(isModalCommand);
 export const parseSomedayReviewCommand = parserFor<ElmSomedayReviewCommand>(
   (value): value is ElmSomedayReviewCommand => isSurfaceCommand(value, SOMEDAY_REVIEW_COMMANDS),
 );
-export const parsePomodoroCommand = parserFor<ElmPomodoroCommand>(
-  (value): value is ElmPomodoroCommand => isSurfaceCommand(value, POMODORO_COMMANDS),
+export const parseSittingCommand = parserFor<ElmSittingCommand>(
+  (value): value is ElmSittingCommand => isSurfaceCommand(value, SITTING_COMMANDS),
 );
 export const parseChecklistsCommand = parserFor<ElmChecklistsCommand>(
   (value): value is ElmChecklistsCommand => isSurfaceCommand(value, CHECKLISTS_COMMANDS),
@@ -951,7 +951,7 @@ const PROJECT_REVIEW_COMMANDS: ReadonlySet<string> = new Set(SURFACE_COMMANDS.pr
 const BRAINSTORM_COMMANDS: ReadonlySet<string> = new Set(SURFACE_COMMANDS.brainstorm);
 const MODAL_COMMANDS: ReadonlySet<string> = new Set(SURFACE_COMMANDS.modals);
 const SOMEDAY_REVIEW_COMMANDS: ReadonlySet<string> = new Set(SURFACE_COMMANDS.somedayReview);
-const POMODORO_COMMANDS: ReadonlySet<string> = new Set(SURFACE_COMMANDS.pomodoro);
+const SITTING_COMMANDS: ReadonlySet<string> = new Set(SURFACE_COMMANDS.sitting);
 const CHECKLISTS_COMMANDS: ReadonlySet<string> = new Set(SURFACE_COMMANDS.checklists);
 
 function isSurfaceCommand(value: unknown, allowed: ReadonlySet<string>, nested?: CommandValidator<unknown>): boolean {
@@ -990,13 +990,13 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
     case "show-project-issues":
     case "open-inbox":
     case "open-someday-review":
-    case "pause-pomodoro":
-    case "resume-pomodoro":
-    case "discard-pomodoro":
+    case "pause-sitting":
+    case "resume-sitting":
+    case "discard-sitting":
       return true;
-    case "set-pomodoro-sound":
-      return isOneOf(POMODORO_SOUNDS, value.sound);
-    case "open-pomodoro":
+    case "set-sitting-sound":
+      return isOneOf(SITTING_SOUNDS, value.sound);
+    case "open-sitting":
     case "delegate-project":
       return typeof value.projectId === "string";
     case "answer-agent-question":
@@ -1013,16 +1013,16 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
     case "update-code-run":
     case "delete-agent-run":
       return typeof value.runId === "string";
-    case "start-pomodoro":
+    case "start-sitting":
       return typeof value.projectId === "string"
         && typeof value.intention === "string"
         && isStringArray(value.focusActionIds)
         && Number.isInteger(value.minutes)
         && Number(value.minutes) >= 1
         && Number(value.minutes) <= 180;
-    case "finish-pomodoro":
-      return (value.outcome === null || isOneOf(POMODORO_OUTCOMES, value.outcome)) && typeof value.reflection === "string";
-    case "log-pomodoro":
+    case "finish-sitting":
+      return (value.outcome === null || isOneOf(SITTING_OUTCOMES, value.outcome)) && typeof value.reflection === "string";
+    case "log-sitting":
       return typeof value.projectId === "string"
         && typeof value.start === "string"
         && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value.start)
@@ -1030,25 +1030,25 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
         && Number(value.minutes) >= 1
         && Number(value.minutes) <= 180
         && typeof value.intention === "string"
-        && (value.outcome === null || isOneOf(POMODORO_OUTCOMES, value.outcome))
+        && (value.outcome === null || isOneOf(SITTING_OUTCOMES, value.outcome))
         && typeof value.reflection === "string";
-    case "complete-pomodoro-action":
+    case "complete-sitting-action":
       return typeof value.actionId === "string";
-    case "start-checklist-pomodoro":
+    case "start-checklist-sitting":
       return typeof value.path === "string"
         && typeof value.intention === "string"
         && Number.isInteger(value.minutes)
         && Number(value.minutes) >= 1
         && Number(value.minutes) <= 180;
-    case "set-pomodoro-notes":
+    case "set-sitting-notes":
       return typeof value.notes === "string";
-    case "start-focus-pomodoro":
+    case "start-focus-sitting":
       return typeof value.intention === "string"
         && isStringArray(value.focusActionIds)
         && Number.isInteger(value.minutes)
         && Number(value.minutes) >= 1
         && Number(value.minutes) <= 180;
-    case "open-checklist-pomodoro":
+    case "open-checklist-sitting":
     case "start-checklist-run":
       return typeof value.path === "string";
     case "show-checklist-run":
@@ -1382,10 +1382,10 @@ export interface ElmReviewChecklistDto {
   /** What the settings use it for, if anything. */
   role: "daily" | "focus-reset" | null;
 }
-export type ElmPomodoroEvent =
+export type ElmSittingEvent =
   | ElmClosedEvent
   | { type: "snapshot"; snapshot: ElmSnapshotDto }
-  | { type: "pomodoro"; pomodoro: ElmPomodoroDto }
+  | { type: "sitting"; sitting: ElmSittingDto }
   | { type: "select-project"; projectId: string }
   | { type: "select-checklist"; path: string }
   /** The running session's Project tree's Support Material: the root and its Active sub-projects. */

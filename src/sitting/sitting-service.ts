@@ -1,26 +1,26 @@
 import { Notice, normalizePath, type App } from "obsidian";
 import {
-  discardPomodoro,
-  emptyPomodoroStore,
-  mergePomodoroStores,
+  discardSitting,
+  emptySittingStore,
+  mergeSittingStores,
   endsAt,
-  finishPomodoro,
-  logPastPomodoro,
-  parsePomodoroStore,
-  pausePomodoro,
+  finishSitting,
+  logPastSitting,
+  parseSittingStore,
+  pauseSitting,
   recordCompletedAction,
   remainingSeconds,
-  restorePomodoro,
-  resumePomodoro,
-  setPomodoroNotes,
-  startPomodoro,
-  type PastPomodoro,
-  type PomodoroSession,
-  type PomodoroStart,
-  type PomodoroStore,
-  type PomodoroWrapUp,
-} from "../domain/pomodoro";
-import type { PomodoroSettings } from "../domain/types";
+  restoreSitting,
+  resumeSitting,
+  setSittingNotes,
+  startSitting,
+  type PastSitting,
+  type SittingSession,
+  type SittingStart,
+  type SittingStore,
+  type SittingWrapUp,
+} from "../domain/sitting";
+import type { SittingSettings } from "../domain/types";
 import { withExternalLink } from "../domain/mite";
 import { SyncedJsonFile } from "../state/synced-json-file";
 import { showUndoNotice } from "../ui/undo";
@@ -29,19 +29,19 @@ import { FolderSound } from "./folder-sound";
 import { isPathInDirectory } from "../utils/path";
 
 /**
- * Owns the running Pomodoro and the session log.
+ * Owns the running Sitting and the session log.
  *
  * The session lives here rather than in a view, so it keeps running when the
- * Pomodoro view is closed and survives a restart: the store file records when the
+ * Sitting view is closed and survives a restart: the store file records when the
  * current stretch began, and time is always derived from that, never counted.
  */
 const SOUND_EXTENSIONS = new Set(["mp3", "m4a", "aac", "wav", "ogg", "oga", "flac"]);
 
-export class PomodoroService {
-  private store: PomodoroStore = emptyPomodoroStore();
+export class SittingService {
+  private store: SittingStore = emptySittingStore();
   private loaded = false;
   /** The store file, merged with other devices' changes on every write and on sync. */
-  private readonly file: SyncedJsonFile<PomodoroStore>;
+  private readonly file: SyncedJsonFile<SittingStore>;
   private listeners = new Set<() => void>();
   private alarm: number | null = null;
   private ticker: number | null = null;
@@ -51,15 +51,15 @@ export class PomodoroService {
 
   constructor(
     private readonly app: App,
-    private readonly getSettings: () => PomodoroSettings,
-    private readonly onFinished: (session: PomodoroSession) => Promise<void>,
+    private readonly getSettings: () => SittingSettings,
+    private readonly onFinished: (session: SittingSession) => Promise<void>,
     private readonly onOpen: () => void,
   ) {
     this.file = new SyncedJsonFile(app, {
       path: () => this.storePath(),
-      parse: parsePomodoroStore,
-      empty: emptyPomodoroStore,
-      merge: mergePomodoroStores,
+      parse: parseSittingStore,
+      empty: emptySittingStore,
+      merge: mergeSittingStores,
       current: () => this.store,
       replace: (next) => {
         this.store = next;
@@ -71,7 +71,7 @@ export class PomodoroService {
 
   start(statusBar: HTMLElement): () => void {
     this.statusBar = statusBar;
-    statusBar.addClass("dg-pomodoro-status", "mod-clickable");
+    statusBar.addClass("dg-sitting-status", "mod-clickable");
     statusBar.addEventListener("click", () => this.onOpen());
     // A session started, paused or finished on another device shows up here too.
     const watching = this.file.watch();
@@ -90,7 +90,7 @@ export class PomodoroService {
     return () => this.listeners.delete(listener);
   }
 
-  getStore(): PomodoroStore {
+  getStore(): SittingStore {
     return this.store;
   }
 
@@ -103,25 +103,25 @@ export class PomodoroService {
     this.notify();
   }
 
-  async begin(start: PomodoroStart): Promise<void> {
+  async begin(start: SittingStart): Promise<void> {
     // Sound may only start from something the person did: starting a session is that.
     this.prepareSound();
     await this.load();
-    await this.update(startPomodoro(this.store, start, new Date()));
+    await this.update(startSitting(this.store, start, new Date()));
   }
 
   async pause(): Promise<void> {
-    await this.update(pausePomodoro(this.store, new Date()));
+    await this.update(pauseSitting(this.store, new Date()));
   }
 
   async resume(): Promise<void> {
     this.prepareSound();
-    await this.update(resumePomodoro(this.store, new Date()));
+    await this.update(resumeSitting(this.store, new Date()));
   }
 
   /** Keeps what was written during the session with it, so closing the view loses nothing. */
   async setNotes(notes: string): Promise<void> {
-    const next = setPomodoroNotes(this.store, notes);
+    const next = setSittingNotes(this.store, notes);
     if (next !== this.store) await this.update(next);
   }
 
@@ -129,8 +129,8 @@ export class PomodoroService {
     await this.update(recordCompletedAction(this.store, actionId));
   }
 
-  async finish(wrapUp: PomodoroWrapUp): Promise<void> {
-    const next = finishPomodoro(this.store, wrapUp, new Date());
+  async finish(wrapUp: SittingWrapUp): Promise<void> {
+    const next = finishSitting(this.store, wrapUp, new Date());
     await this.update(next);
     await this.onFinished(next.sessions[0]!);
   }
@@ -139,17 +139,17 @@ export class PomodoroService {
    * Files a session that wasn't timed. It isn't a finished run: no Diary entry and nothing
    * sent to mite (`unsentSessions` leaves logged sessions out).
    */
-  async logPast(past: PastPomodoro): Promise<void> {
+  async logPast(past: PastSitting): Promise<void> {
     await this.load();
-    await this.update(logPastPomodoro(this.store, past, new Date()));
+    await this.update(logPastSitting(this.store, past, new Date()));
   }
 
   /** Throws the running session away, with Undo, since it was never filed. */
   async discard(): Promise<void> {
     const active = this.store.active;
     if (!active) return;
-    await this.update(discardPomodoro(this.store));
-    showUndoNotice(`Discarded the Pomodoro for “${active.projectTitle}”.`, () => this.update(restorePomodoro(this.store, active)));
+    await this.update(discardSitting(this.store));
+    showUndoNotice(`Discarded the Sitting for “${active.projectTitle}”.`, () => this.update(restoreSitting(this.store, active)));
   }
 
   /** Records what a finished session became in a time tracker, so it isn't sent twice. */
@@ -157,7 +157,7 @@ export class PomodoroService {
     await this.update(withExternalLink(this.store, sessionId, integration, id, new Date().toISOString()));
   }
 
-  private async update(next: PomodoroStore): Promise<void> {
+  private async update(next: SittingStore): Promise<void> {
     this.store = next;
     this.arm();
     this.notify();
@@ -174,7 +174,7 @@ export class PomodoroService {
       if (delay > 0) {
         this.alarm = window.setTimeout(() => {
           this.alarm = null;
-          new Notice(`Pomodoro finished: “${active.intention}”. Time to wrap up.`, 10_000);
+          new Notice(`Sitting finished: “${active.intention}”. Time to wrap up.`, 10_000);
           this.syncSound();
           this.renderStatus();
           this.notify();
@@ -260,7 +260,7 @@ export class PomodoroService {
   }
 
   private storePath(): string {
-    return normalizePath(this.getSettings().storePath.trim() || "GTD/pomodoros.json");
+    return normalizePath(this.getSettings().storePath.trim() || "GTD/sittings.json");
   }
 
   /** Merged with the file first, so sessions filed on another device are kept. */

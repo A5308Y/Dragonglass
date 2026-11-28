@@ -2707,9 +2707,9 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   .dg-inbox-list:focus-within .dg-inbox-row.is-selected { outline-color: Highlight; }
 }
 
-/* Pomodoro */
-.dg-pomodoro-view { --dg-bar-inset: max(16px, calc((100% - 820px) / 2)); }
-.dg-pomodoro-body {
+/* Sitting */
+.dg-sitting-view { --dg-bar-inset: max(16px, calc((100% - 820px) / 2)); }
+.dg-sitting-body {
   width: min(820px, 100%);
   margin: 0 auto;
   padding: 14px 16px 28px;
@@ -2718,7 +2718,7 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   gap: 18px;
   overflow-y: auto;
 }
-.dg-pomodoro-card {
+.dg-sitting-card {
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -2727,38 +2727,38 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   border-radius: var(--radius-l);
   background: var(--background-secondary);
 }
-.dg-pomodoro-card h3 { margin: 0; }
-.dg-pomodoro-field { display: flex; flex-direction: column; gap: 6px; }
-.dg-pomodoro-field textarea { width: 100%; resize: vertical; }
+.dg-sitting-card h3 { margin: 0; }
+.dg-sitting-field { display: flex; flex-direction: column; gap: 6px; }
+.dg-sitting-field textarea { width: 100%; resize: vertical; }
 /* The Project picker spans the card like the Intention field, so long breadcrumbs stay readable. */
-.dg-pomodoro-field > .dg-fuzzy-field { width: 100%; }
-.dg-pomodoro-field > .dg-fuzzy-field input { width: 100%; }
-.dg-pomodoro-label {
+.dg-sitting-field > .dg-fuzzy-field { width: 100%; }
+.dg-sitting-field > .dg-fuzzy-field input { width: 100%; }
+.dg-sitting-label {
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
   font-weight: var(--font-semibold);
 }
-.dg-pomodoro-hint { color: var(--text-faint); font-size: var(--font-ui-smaller); }
-.dg-pomodoro-reset { margin: 0; color: var(--text-muted); font-size: var(--font-ui-small); }
-.dg-pomodoro-reset .dg-pomodoro-project-link { font-size: inherit; }
-.dg-pomodoro-reset.is-prominent {
+.dg-sitting-hint { color: var(--text-faint); font-size: var(--font-ui-smaller); }
+.dg-sitting-reset { margin: 0; color: var(--text-muted); font-size: var(--font-ui-small); }
+.dg-sitting-reset .dg-sitting-project-link { font-size: inherit; }
+.dg-sitting-reset.is-prominent {
   padding: 8px 12px;
   border-left: 3px solid var(--interactive-accent);
   border-radius: var(--radius-s);
   background: var(--background-primary);
   color: var(--text-normal);
 }
-.dg-pomodoro-actions { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.dg-pomodoro-actions label { display: flex; align-items: baseline; gap: 8px; cursor: pointer; }
-.dg-pomodoro-actions li.is-done span { color: var(--text-faint); text-decoration: line-through; }
-.dg-pomodoro-start { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
-.dg-pomodoro-minutes { display: flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: var(--font-ui-small); }
-.dg-pomodoro-minutes input { width: 64px; }
+.dg-sitting-actions { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.dg-sitting-actions label { display: flex; align-items: baseline; gap: 8px; cursor: pointer; }
+.dg-sitting-actions li.is-done span { color: var(--text-faint); text-decoration: line-through; }
+.dg-sitting-start { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+.dg-sitting-minutes { display: flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: var(--font-ui-small); }
+.dg-sitting-minutes input { width: 64px; }
 
-.dg-pomodoro-project { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; color: var(--text-muted); font-size: var(--font-ui-small); }
-.dg-pomodoro-project-link { padding: 0; height: auto; color: var(--text-accent); font-weight: var(--font-semibold); }
-.dg-pomodoro-project-link:hover { text-decoration: underline; }
-.dg-pomodoro-clock {
+.dg-sitting-project { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; color: var(--text-muted); font-size: var(--font-ui-small); }
+.dg-sitting-project-link { padding: 0; height: auto; color: var(--text-accent); font-weight: var(--font-semibold); }
+.dg-sitting-project-link:hover { text-decoration: underline; }
+.dg-sitting-clock {
   display: flex;
   align-items: baseline;
   justify-content: center;
@@ -2768,32 +2768,32 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
 }
-.dg-pomodoro-clock.is-paused { color: var(--text-muted); }
-.dg-pomodoro-paused { font-size: var(--font-ui-medium); font-weight: var(--font-semibold); }
-.dg-pomodoro-intention {
+.dg-sitting-clock.is-paused { color: var(--text-muted); }
+.dg-sitting-paused { font-size: var(--font-ui-medium); font-weight: var(--font-semibold); }
+.dg-sitting-intention {
   padding: 10px 14px;
   border-left: 3px solid var(--interactive-accent);
   border-radius: var(--radius-s);
   background: var(--background-primary);
 }
-.dg-pomodoro-intention > span { color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: var(--font-semibold); }
-.dg-pomodoro-intention > p { margin: 2px 0 0; font-size: var(--font-ui-medium); white-space: pre-wrap; }
-.dg-pomodoro-controls { display: flex; flex-wrap: wrap; gap: 8px; }
-.dg-pomodoro-controls > .mod-warning { margin-left: auto; }
+.dg-sitting-intention > span { color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: var(--font-semibold); }
+.dg-sitting-intention > p { margin: 2px 0 0; font-size: var(--font-ui-medium); white-space: pre-wrap; }
+.dg-sitting-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.dg-sitting-controls > .mod-warning { margin-left: auto; }
 
-.dg-pomodoro-outcomes { display: flex; flex-wrap: wrap; gap: 8px; }
-.dg-pomodoro-outcome.is-active {
+.dg-sitting-outcomes { display: flex; flex-wrap: wrap; gap: 8px; }
+.dg-sitting-outcome.is-active {
   color: var(--text-on-accent);
   background: var(--interactive-accent);
 }
 
-.dg-pomodoro-history { display: flex; flex-direction: column; gap: 12px; }
-.dg-pomodoro-history-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-.dg-pomodoro-history-heading h3 { margin: 0; }
-.dg-pomodoro-scope { display: flex; gap: 4px; }
-.dg-pomodoro-scope button.is-active { color: var(--text-on-accent); background: var(--interactive-accent); }
-.dg-pomodoro-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.dg-pomodoro-total {
+.dg-sitting-history { display: flex; flex-direction: column; gap: 12px; }
+.dg-sitting-history-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.dg-sitting-history-heading h3 { margin: 0; }
+.dg-sitting-scope { display: flex; gap: 4px; }
+.dg-sitting-scope button.is-active { color: var(--text-on-accent); background: var(--interactive-accent); }
+.dg-sitting-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.dg-sitting-total {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -2801,22 +2801,22 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-m);
 }
-.dg-pomodoro-total > span { color: var(--text-muted); font-size: var(--font-ui-smaller); }
-.dg-pomodoro-total > strong { font-size: var(--font-ui-large); font-variant-numeric: tabular-nums; }
-.dg-pomodoro-days { display: flex; flex-direction: column; gap: 14px; }
-.dg-pomodoro-day-heading {
+.dg-sitting-total > span { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.dg-sitting-total > strong { font-size: var(--font-ui-large); font-variant-numeric: tabular-nums; }
+.dg-sitting-days { display: flex; flex-direction: column; gap: 14px; }
+.dg-sitting-day-heading {
   display: flex;
   justify-content: space-between;
   padding-bottom: 4px;
   border-bottom: 1px solid var(--background-modifier-border);
   font-size: var(--font-ui-small);
 }
-.dg-pomodoro-day-heading > span { color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.dg-pomodoro-session { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; padding: 8px 0; }
-.dg-pomodoro-session + .dg-pomodoro-session { border-top: 1px solid var(--background-modifier-border); }
-.dg-pomodoro-session-time { color: var(--text-muted); font-size: var(--font-ui-small); font-variant-numeric: tabular-nums; }
-.dg-pomodoro-session-intention { font-weight: var(--font-medium); overflow-wrap: anywhere; }
-.dg-pomodoro-session-meta {
+.dg-sitting-day-heading > span { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.dg-sitting-session { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; padding: 8px 0; }
+.dg-sitting-session + .dg-sitting-session { border-top: 1px solid var(--background-modifier-border); }
+.dg-sitting-session-time { color: var(--text-muted); font-size: var(--font-ui-small); font-variant-numeric: tabular-nums; }
+.dg-sitting-session-intention { font-weight: var(--font-medium); overflow-wrap: anywhere; }
+.dg-sitting-session-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -2825,17 +2825,17 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
 }
-.dg-pomodoro-session-meta .dg-pomodoro-project-link { font-size: inherit; font-weight: var(--font-medium); }
-.dg-pomodoro-outcome-achieved { color: var(--text-success); }
-.dg-pomodoro-outcome-missed { color: var(--text-error); }
-.dg-pomodoro-session-reflection { margin: 4px 0 0; color: var(--text-muted); font-size: var(--font-ui-small); white-space: pre-wrap; }
-.dg-pomodoro-more { align-self: center; }
-.dg-pomodoro-status { font-variant-numeric: tabular-nums; }
+.dg-sitting-session-meta .dg-sitting-project-link { font-size: inherit; font-weight: var(--font-medium); }
+.dg-sitting-outcome-achieved { color: var(--text-success); }
+.dg-sitting-outcome-missed { color: var(--text-error); }
+.dg-sitting-session-reflection { margin: 4px 0 0; color: var(--text-muted); font-size: var(--font-ui-small); white-space: pre-wrap; }
+.dg-sitting-more { align-self: center; }
+.dg-sitting-status { font-variant-numeric: tabular-nums; }
 
 @media (max-width: 600px) {
-  .dg-pomodoro-totals { grid-template-columns: 1fr; }
-  .dg-pomodoro-session { grid-template-columns: 1fr; gap: 2px; }
-  .dg-pomodoro-clock { font-size: 2.6em; }
+  .dg-sitting-totals { grid-template-columns: 1fr; }
+  .dg-sitting-session { grid-template-columns: 1fr; gap: 2px; }
+  .dg-sitting-clock { font-size: 2.6em; }
 }
 
 /* The same dot marks, on the Action Board, what the ribbon dot is about: the cards
@@ -3365,20 +3365,20 @@ body.is-phone .dg-today-list { max-height: 35vh; overflow-y: auto; }
 
 /* A session's Project tree: each active sub-project under the one chosen, indented by
    its depth, with its Next Actions. */
-.dg-pomodoro-subproject {
+.dg-sitting-subproject {
   display: flex;
   flex-direction: column;
   gap: 4px;
   margin-top: 6px;
   padding-left: calc(var(--dg-depth, 0) * 16px);
 }
-.dg-pomodoro-subproject-title {
+.dg-sitting-subproject-title {
   color: var(--text-muted);
   font-size: var(--font-ui-small);
   font-weight: var(--font-semibold);
 }
-.dg-pomodoro-subproject > .dg-pomodoro-actions,
-.dg-pomodoro-subproject > .dg-pomodoro-hint { padding-left: 16px; }
+.dg-sitting-subproject > .dg-sitting-actions,
+.dg-sitting-subproject > .dg-sitting-hint { padding-left: 16px; }
 
 /* The processor's way to the Projects that still need a next step. */
 .dg-inbox-project-issues {
@@ -3406,26 +3406,26 @@ body.is-phone .dg-today-list { max-height: 35vh; overflow-y: auto; }
 }
 .dg-subproject-card .dg-waiting-only { margin-top: 6px; }
 
-/* The Pomodoro start screen's Next Actions, as the Action Board's cards. A card picked
+/* The Sitting start screen's Next Actions, as the Action Board's cards. A card picked
    as the session's focus says so with its ticked box and an accent edge. */
-.dg-pomodoro-field-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.dg-pomodoro-filters { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
-.dg-pomodoro-cards { display: flex; flex-direction: column; gap: 6px; }
-.dg-pomodoro-subproject > .dg-pomodoro-cards { padding-left: 16px; }
+.dg-sitting-field-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dg-sitting-filters { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.dg-sitting-cards { display: flex; flex-direction: column; gap: 6px; }
+.dg-sitting-subproject > .dg-sitting-cards { padding-left: 16px; }
 .dg-choice-card.is-selected {
   border-color: var(--interactive-accent);
   box-shadow: inset 3px 0 0 var(--interactive-accent);
 }
 
-/* The running Pomodoro's Support Material, one folded block per Project of the session's tree.
+/* The running Sitting's Support Material, one folded block per Project of the session's tree.
    Opened, a block shows the same panels as the Project page's Support tab (`Gtd.Support`). */
-.dg-pomodoro-support { gap: 8px; }
-.dg-pomodoro-support-block {
+.dg-sitting-support { gap: 8px; }
+.dg-sitting-support-block {
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-m);
   background: var(--background-primary);
 }
-.dg-pomodoro-support-toggle {
+.dg-sitting-support-toggle {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
@@ -3436,9 +3436,9 @@ body.is-phone .dg-today-list { max-height: 35vh; overflow-y: auto; }
   text-align: left;
   font-size: var(--font-ui-small);
 }
-.dg-pomodoro-support-toggle:hover { background: var(--background-modifier-hover) !important; }
-.dg-pomodoro-support-body { padding: 0 10px 10px; }
-.dg-pomodoro-support-body .dg-detail-section { margin-top: 12px; }
+.dg-sitting-support-toggle:hover { background: var(--background-modifier-hover) !important; }
+.dg-sitting-support-body { padding: 0 10px 10px; }
+.dg-sitting-support-body .dg-detail-section { margin-top: 12px; }
 
 /* Planning: the Project's Purpose on its page, and a plan's ideas still to organise. */
 .dg-project-purpose { margin-top: 12px; }
@@ -3460,6 +3460,6 @@ body.is-phone .dg-today-list { max-height: 35vh; overflow-y: auto; }
 .dg-estimate { white-space: nowrap; }
 
 /* Logging a past session: day, start and length side by side. */
-.dg-pomodoro-log-when { display: flex; flex-wrap: wrap; gap: 10px; }
-.dg-pomodoro-log-when input[type="number"] { width: 80px; }
-.dg-pomodoro-log .dg-error { margin: 0; }
+.dg-sitting-log-when { display: flex; flex-wrap: wrap; gap: 10px; }
+.dg-sitting-log-when input[type="number"] { width: 80px; }
+.dg-sitting-log .dg-error { margin: 0; }

@@ -89,8 +89,8 @@ export class ElmChecklistsHost extends ElmSurface<ElmChecklistsEvent> {
         return this.checklists.discard(command.runId);
       case "capture-from-checklist":
         return captureFromChecklist(this.services, command.path, command.text);
-      case "open-checklist-pomodoro":
-        this.services.openChecklistPomodoro(command.path);
+      case "open-checklist-sitting":
+        this.services.openChecklistSitting(command.path);
         return;
       case "open-file": {
         const file = this.services.app.vault.getAbstractFileByPath(command.path);

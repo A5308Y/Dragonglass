@@ -1,7 +1,7 @@
 /**
  * Plays the audio files of a vault folder one after another, each next one chosen at
  * random (never the one that just ended, when there is another), for as long as a
- * Pomodoro runs. Pausing keeps the place in the current file; stopping forgets it.
+ * Sitting runs. Pausing keeps the place in the current file; stopping forgets it.
  */
 export class FolderSound {
   private audio: HTMLAudioElement | null = null;

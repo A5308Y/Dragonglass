@@ -81,14 +81,17 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   forget data) asks first with `confirmDialog` from `src/ui/confirm.ts`.
 - Don't use `window.confirm`.
 
-## Pomodoro and time tracking
+## Sitting and time tracking
 
-- Session rules live in `src/domain/pomodoro.ts` (tested in
-  `tests/pomodoro.test.ts`); `src/pomodoro/pomodoro-service.ts` owns the running
+- A Sitting is a timed stretch of focus. It was called a Pomodoro until the user dropped the name and the
+  tomato theme; don't bring either back, and don't call it a "session" in visible text (Brainstorm has those).
+
+- Session rules live in `src/domain/sitting.ts` (tested in
+  `tests/sitting.test.ts`); `src/sitting/sitting-service.ts` owns the running
   session, the time-up notice and the status bar, so a session survives closing
-  the view. `Pomodoro.elm` only renders and counts down from the times it is sent.
-- The log is `GTD/pomodoros.json` (setting `pomodoro.storePath`).
-- "Log a past session…" (History) files an untimed session on a Project (`logPastPomodoro`):
+  the view. `Sitting.elm` only renders and counts down from the times it is sent.
+- The log is `GTD/sittings.json` (setting `sitting.storePath`).
+- "Log a past session…" (History) files an untimed session on a Project (`logPastSitting`):
   full length, `manual: true`, refused if it isn't over or overlaps a logged or running session.
   Logged sessions count in the totals but are never sent to mite and never go to a Diary.
 - The running screen shows the session tree's Support Material (its Project and the Active
@@ -98,21 +101,21 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   A file is listed under the Project whose support folder holds it most deeply
   (`projectSupportFiles`), so a nested sub-project's folder isn't shown twice.
 - "Notes" on the running screen is the reflection begun early: one text (`reflection` in
-  `Pomodoro.elm`) that the wrap-up shows to finish. While the session runs it is kept in
-  `active.notes` (`setPomodoroNotes`, saved a second after typing stops), so it survives closing
+  `Sitting.elm`) that the wrap-up shows to finish. While the session runs it is kept in
+  `active.notes` (`setSittingNotes`, saved a second after typing stops), so it survives closing
   the view; the filed session keeps only the reflection. Don't add a second notes field to sessions.
 - A session can be spent on the Actions in focus instead of a Project or checklist ("Actions in
-  focus" in the picker, `OnFocus` in `Pomodoro.elm`, `start-focus-pomodoro`): `inFocus: true`, an
+  focus" in the picker, `OnFocus` in `Sitting.elm`, `start-focus-sitting`): `inFocus: true`, an
   empty `projectId`, `FOCUS_SESSION_TITLE` as `projectTitle`, and the picked ones as `focusActionIds`.
   Its cards name their Project. Like checklist sessions, it is never sent to mite and never goes to a
   Diary, since it has no Project.
 - A time-tracking sync should: read finished sessions from the service's store,
   convert each with `toTimeEntry` (key = session id, stable across re-syncs),
   and record what it sent in `session.external[<integration>] = { id, syncedAt }`
-  so a re-run updates rather than duplicates. `parsePomodoroStore` keeps
-  `external` links and `mergePomodoroStores` merges them between devices.
+  so a re-run updates rather than duplicates. `parseSittingStore` keeps
+  `external` links and `mergeSittingStores` merges them between devices.
 - mite is the first such sync: rules in `src/domain/mite.ts`, sending in
-  `src/pomodoro/mite-sync.ts`. One entry per session; a completed session adds the
+  `src/sitting/mite-sync.ts`. One entry per session; a completed session adds the
   break minutes (setting), a stopped one doesn't. The mite project is set per
   Dragonglass Project in the settings and inherited by sub-projects; sessions of
   Projects without one are never sent. The sync only creates entries (POST): it never
@@ -139,24 +142,24 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   what a run turns up is captured to the Inbox (`captureFromChecklist`).
 - One daily checklist (setting `checklists.daily`) puts a dot on the Checklists ribbon
   icon until a run of it is finished that day. No daily Action, no calendar entry.
-- A Pomodoro can be spent on a checklist run instead of a Project: the session has
+- A Sitting can be spent on a checklist run instead of a Project: the session has
   `checklist: { runId, path }`, an empty `projectId`, and the checklist's title as
   `projectTitle`. Checklist sessions are never sent to mite and never go to a Diary.
 - Checklists should stay short (`SHORT_CHECKLIST_ITEMS`); the view says so past that,
   and after a run names items skipped in each of the last three runs.
 - The Focus Reset checklist (setting `checklists.focusReset`) is for a moment, not a
-  schedule: the Pomodoro start screen offers it in one line, and more plainly right after
+  schedule: the Sitting start screen offers it in one line, and more plainly right after
   a session stopped early. No dot, no notice. The Weekly Review keeps every checklist in
   mind instead: the Someday/Maybe Review, its last step, ends by listing them with their
   last run (`checklistOverview`).
 
 ## JSON stores shared between devices
 
-- `GTD/feeds.json`, `GTD/mail.json`, `GTD/pomodoros.json`, `GTD/checklists.json` and `GTD/views.json` are written by every
+- `GTD/feeds.json`, `GTD/mail.json`, `GTD/sittings.json`, `GTD/checklists.json` and `GTD/views.json` are written by every
   device through `SyncedJsonFile` (`src/state/synced-json-file.ts`): each write is a
   three-way merge of the file as last seen, this device's copy and the file now, and a
   change from sync is merged into the copy in memory. Never write these files directly.
-- The merges are pure (`mergeFeedStores`, `mergeMailStores`, `mergePomodoroStores`,
+- The merges are pure (`mergeFeedStores`, `mergeMailStores`, `mergeSittingStores`,
   `mergeChecklistStores`, `mergeSavedViewStores`, tested in `tests/synced-stores.test.ts`): resolved and handled keys only grow, except
   where this device deliberately took them back (Undo, reopening a mail backlog).
   A new field in a store needs a rule there too, or one device's value silently wins.
@@ -176,7 +179,7 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 
 - `mode` is the inner state an Action fits (focused, creative, restless…), next to `context`, which names
   the surroundings it needs. It works like a context (free text, picker of the modes in use, board filter,
-  columns and sections, card menu, Project Review capture, Pomodoro filter, processing partner) but is
+  columns and sections, card menu, Project Review capture, Sitting filter, processing partner) but is
   optional, and like energy, Waiting Actions drop it. Elm shows it with `Gtd.Mode` (◐) so it doesn't read
   as a context.
 
@@ -185,13 +188,13 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - `focus: true` marks an Action to work on for now (`Ui.focusBadge`, ★). Set it with F on a board card,
   the card menu, the New Action / Edit dialog, or "Focus" (and F) on a Project page's Action rows.
 - A Project page's "Open Actions" lists the open Actions of the whole tree, the Project and its Active
-  sub-projects (`treeOpenActions`, as for a Pomodoro), for picking what to focus on: one list, in focus
+  sub-projects (`treeOpenActions`, as for a Sitting), for picking what to focus on: one list, in focus
   first, each row from a sub-project naming it (Child, then Grandchild indented). Completed Actions stay the Project's own.
 - An Action's details, wherever it is drawn: its Project below the title (`Ui.projectLines`: 📁 the top-level
   Project, each sub-project on its own line, indented and marked ↳), then one line with 📍 context, schedule,
   mode, ★ and the rest. Contexts are marked 📍 everywhere (`Ui.contextLabel`), never @.
 - Actions in focus come first in every Action list, whatever the sort (`Data.focusFirst`): the board's
-  columns, the Project page, the Project Review and the Pomodoro picker. A drag on the board ranks only
+  columns, the Project page, the Project Review and the Sitting picker. A drag on the board ranks only
   among the cards on the target's side of that split (`priorityOrder`), so the other side keeps its ranks. The board's "in focus" button shows only those, among what the
   view shows (the Today strip stays); that switch is per device (`app.saveLocalStorage`).
 - "Clear focus" takes it off every Action after `confirmDialog`, since it writes one file each.

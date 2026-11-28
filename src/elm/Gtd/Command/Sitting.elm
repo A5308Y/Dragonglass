@@ -1,31 +1,31 @@
-module Gtd.Command.Pomodoro exposing (Command(..), encode)
+module Gtd.Command.Sitting exposing (Command(..), encode)
 
-{-| Commands the Pomodoro view alone is allowed to send.
+{-| Commands the Sitting view alone is allowed to send.
 -}
 
 import Gtd.Checklist exposing (MarkState)
 import Gtd.Command as Base
 import Gtd.Id exposing (ActionId, ProjectId)
-import Gtd.PomodoroOutcome exposing (PomodoroOutcome)
+import Gtd.SittingOutcome exposing (SittingOutcome)
 import Json.Encode as Encode
 
 
 type Command
-    = StartPomodoro { projectId : ProjectId, intention : String, focusActionIds : List ActionId, minutes : Int }
-    | PausePomodoro
-    | ResumePomodoro
-    | FinishPomodoro (Maybe PomodoroOutcome) String
-    | DiscardPomodoro
-    | SetPomodoroNotes String
-    | LogPomodoro { projectId : ProjectId, start : String, minutes : Int, intention : String, outcome : Maybe PomodoroOutcome, reflection : String }
+    = StartSitting { projectId : ProjectId, intention : String, focusActionIds : List ActionId, minutes : Int }
+    | PauseSitting
+    | ResumeSitting
+    | FinishSitting (Maybe SittingOutcome) String
+    | DiscardSitting
+    | SetSittingNotes String
+    | LogSitting { projectId : ProjectId, start : String, minutes : Int, intention : String, outcome : Maybe SittingOutcome, reflection : String }
       -- "off", "ticking" or "folder".
     | SetSound String
     | OpenLink String
     | OpenNoteLink String String
-    | CompletePomodoroAction ActionId
+    | CompleteSittingAction ActionId
     | ShowProject ProjectId
-    | StartChecklistPomodoro { path : String, intention : String, minutes : Int }
-    | StartFocusPomodoro { intention : String, focusActionIds : List ActionId, minutes : Int }
+    | StartChecklistSitting { path : String, intention : String, minutes : Int }
+    | StartFocusSitting { intention : String, focusActionIds : List ActionId, minutes : Int }
     | MarkChecklistItem { runId : String, key : String, state : MarkState }
     | OpenChecklistRun String
       -- The session's Support Material, as on the Project page.
@@ -44,29 +44,29 @@ encode : Command -> Encode.Value
 encode command =
     Base.encode
         (case command of
-            StartPomodoro fields ->
-                Base.StartPomodoro fields
+            StartSitting fields ->
+                Base.StartSitting fields
 
-            PausePomodoro ->
-                Base.PausePomodoro
+            PauseSitting ->
+                Base.PauseSitting
 
-            ResumePomodoro ->
-                Base.ResumePomodoro
+            ResumeSitting ->
+                Base.ResumeSitting
 
-            FinishPomodoro outcome reflection ->
-                Base.FinishPomodoro outcome reflection
+            FinishSitting outcome reflection ->
+                Base.FinishSitting outcome reflection
 
-            DiscardPomodoro ->
-                Base.DiscardPomodoro
+            DiscardSitting ->
+                Base.DiscardSitting
 
-            SetPomodoroNotes notes ->
-                Base.SetPomodoroNotes notes
+            SetSittingNotes notes ->
+                Base.SetSittingNotes notes
 
-            LogPomodoro fields ->
-                Base.LogPomodoro fields
+            LogSitting fields ->
+                Base.LogSitting fields
 
             SetSound sound ->
-                Base.SetPomodoroSound sound
+                Base.SetSittingSound sound
 
             OpenLink url ->
                 Base.OpenLink url
@@ -74,17 +74,17 @@ encode command =
             OpenNoteLink link sourcePath ->
                 Base.OpenNoteLink link sourcePath
 
-            CompletePomodoroAction actionId ->
-                Base.CompletePomodoroAction actionId
+            CompleteSittingAction actionId ->
+                Base.CompleteSittingAction actionId
 
             ShowProject projectId ->
                 Base.ShowProject projectId
 
-            StartChecklistPomodoro fields ->
-                Base.StartChecklistPomodoro fields
+            StartChecklistSitting fields ->
+                Base.StartChecklistSitting fields
 
-            StartFocusPomodoro fields ->
-                Base.StartFocusPomodoro fields
+            StartFocusSitting fields ->
+                Base.StartFocusSitting fields
 
             MarkChecklistItem fields ->
                 Base.MarkChecklistItem fields

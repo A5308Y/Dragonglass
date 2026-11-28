@@ -15,7 +15,7 @@ import { describeImport, normalizeMailPort } from "./domain/mail";
 import { ATTACHMENT_LIMIT_MB } from "./domain/mail-attachments";
 import { SavedViewService } from "./state/saved-view-service";
 import { migrateSavedViews } from "./domain/saved-views";
-import { POMODORO_SOUNDS, PROCESSING_PARTNER_PROVIDERS, type ActionStatus, type ChecklistSettings, type GtdSettings, type MailAccountSettings, type PomodoroSettings, type PomodoroSound, type Project, type ProjectStatus, type SavedView } from "./domain/types";
+import { SITTING_SOUNDS, PROCESSING_PARTNER_PROVIDERS, type ActionStatus, type ChecklistSettings, type GtdSettings, type MailAccountSettings, type SittingSettings, type SittingSound, type Project, type ProjectStatus, type SavedView } from "./domain/types";
 import { GtdIndex } from "./repository/gtd-index";
 import { GtdRepository } from "./repository/gtd-repository";
 import { createDefaultViews, defaultSettings } from "./state/defaults";
@@ -27,12 +27,12 @@ import { localDate } from "./utils/date";
 import { normalizeVaultPath } from "./utils/path";
 import { createUlid } from "./utils/ulid";
 import { setTimingLog } from "./utils/timing";
-import { ActionBoardView, BOARD_VIEW_TYPE, BRAINSTORM_VIEW_TYPE, CHECKLISTS_VIEW_TYPE, FEEDS_VIEW_TYPE, GtdBrainstormView, GtdChecklistsView, GtdFeedsView, GtdInboxView, GtdProjectReviewView, GtdProjectsView, GtdPomodoroView, GtdSomedayReviewView, INBOX_VIEW_TYPE, POMODORO_VIEW_TYPE, PROJECTS_VIEW_TYPE, REVIEW_VIEW_TYPE, SOMEDAY_VIEW_TYPE } from "./views";
+import { ActionBoardView, BOARD_VIEW_TYPE, BRAINSTORM_VIEW_TYPE, CHECKLISTS_VIEW_TYPE, FEEDS_VIEW_TYPE, GtdBrainstormView, GtdChecklistsView, GtdFeedsView, GtdInboxView, GtdProjectReviewView, GtdProjectsView, GtdSittingView, GtdSomedayReviewView, INBOX_VIEW_TYPE, SITTING_VIEW_TYPE, PROJECTS_VIEW_TYPE, REVIEW_VIEW_TYPE, SOMEDAY_VIEW_TYPE } from "./views";
 import { registerObsidianMarkdown } from "./adapter/obsidian-markdown";
 import { VIEW_LINK_ACTION, VIEW_LINK_NAMES, captureRequest, viewLinkName, type ViewLinkName } from "./domain/view-links";
-import { PomodoroService } from "./pomodoro/pomodoro-service";
+import { SittingService } from "./sitting/sitting-service";
 import { ChecklistService } from "./checklists/checklist-service";
-import { MiteSync } from "./pomodoro/mite-sync";
+import { MiteSync } from "./sitting/mite-sync";
 import { MailPasswords } from "./mail/mail-passwords";
 import { CalendarSecret } from "./calendar/calendar-secret";
 import { parseMiteSettings } from "./domain/mite";
@@ -41,7 +41,7 @@ import { checkDeviceCopy } from "./ui/check-device-copy";
 import { exportProjectTree } from "./ui/export-project";
 import { delegateProject } from "./ui/delegate";
 import { confirmDeleteAgentRun } from "./ui/delete-agent-run";
-import type { PomodoroSession } from "./domain/pomodoro";
+import type { SittingSession } from "./domain/sitting";
 import { parseTranscriptionSettings } from "./domain/transcription";
 import { Transcriber } from "./inbox/transcriber";
 
@@ -53,7 +53,7 @@ const LINKED_VIEWS: Record<ViewLinkName, string> = {
   review: REVIEW_VIEW_TYPE,
   someday: SOMEDAY_VIEW_TYPE,
   brainstorm: BRAINSTORM_VIEW_TYPE,
-  pomodoro: POMODORO_VIEW_TYPE,
+  sitting: SITTING_VIEW_TYPE,
   feeds: FEEDS_VIEW_TYPE,
   checklists: CHECKLISTS_VIEW_TYPE,
 };
@@ -67,7 +67,7 @@ export default class DragonglassGtdPlugin extends Plugin {
   private ribbonAttention!: RibbonAttention;
   private feedCheckTimer: number | null = null;
   private mail!: MailService;
-  private pomodoro!: PomodoroService;
+  private sitting!: SittingService;
   checklists!: ChecklistService;
   mite!: MiteSync;
   mailPasswords!: MailPasswords;
@@ -114,11 +114,11 @@ export default class DragonglassGtdPlugin extends Plugin {
       () => this.settings.mail,
       (accountId) => this.mailPasswords.get(accountId),
     );
-    this.pomodoro = new PomodoroService(
+    this.sitting = new SittingService(
       this.app,
-      () => this.settings.pomodoro,
-      (session) => this.pomodoroFinished(session),
-      () => void this.openPomodoro(),
+      () => this.settings.sitting,
+      (session) => this.sittingFinished(session),
+      () => void this.openSitting(),
     );
     this.checklists = new ChecklistService(this.app, () => this.settings.checklists, async (oldPath, newPath) => {
       const settings = this.settings.checklists;
@@ -127,7 +127,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       if (settings.focusReset === oldPath) settings.focusReset = newPath;
       await this.saveSettings(false);
     });
-    this.mite = new MiteSync(this.app, this.pomodoro, () => this.settings.pomodoro.mite, () => this.index.getSnapshot().projects);
+    this.mite = new MiteSync(this.app, this.sitting, () => this.settings.sitting.mite, () => this.index.getSnapshot().projects);
     this.agent = new AgentService(this.app, this.repository, () => this.settings.agent);
     this.services = {
       app: this.app,
@@ -155,8 +155,8 @@ export default class DragonglassGtdPlugin extends Plugin {
       showProjectDetail: (id) => void this.openProjectDetail(id),
       showProjectIssues: () => void this.openProjectIssues(),
       openSomedayReview: () => void this.activateView(SOMEDAY_VIEW_TYPE),
-      openPomodoro: (projectId) => void this.openPomodoro(projectId),
-      openChecklistPomodoro: (path) => void this.openChecklistPomodoro(path),
+      openSitting: (projectId) => void this.openSitting(projectId),
+      openChecklistSitting: (path) => void this.openChecklistSitting(path),
       openChecklists: (runId) => void this.openChecklists(runId),
       delegateProject: (projectId) => delegateProject(this.app, this.agent, projectId, this.settings.agent),
       planProject: (projectId) => this.planProject(projectId),
@@ -177,11 +177,11 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.registerView(PROJECTS_VIEW_TYPE, (leaf) => new GtdProjectsView(leaf, this.services));
     this.registerView(REVIEW_VIEW_TYPE, (leaf) => new GtdProjectReviewView(leaf, this.services));
     this.registerView(SOMEDAY_VIEW_TYPE, (leaf) => new GtdSomedayReviewView(leaf, this.services, this.checklists));
-    this.registerView(POMODORO_VIEW_TYPE, (leaf) => new GtdPomodoroView(leaf, this.services, this.pomodoro, this.checklists));
+    this.registerView(SITTING_VIEW_TYPE, (leaf) => new GtdSittingView(leaf, this.services, this.sitting, this.checklists));
     this.registerView(CHECKLISTS_VIEW_TYPE, (leaf) => new GtdChecklistsView(leaf, this.services, this.checklists));
     // Uncaught errors from Dragonglass's code show above its views, not only in the console.
     new ErrorBar(this.app, Object.values(LINKED_VIEWS)).register(this);
-    this.register(this.pomodoro.start(this.addStatusBarItem()));
+    this.register(this.sitting.start(this.addStatusBarItem()));
     const board = this.addRibbonIcon("list-checks", "Open GTD Action Board", () => void this.activateView(BOARD_VIEW_TYPE));
     const inbox = this.addRibbonIcon("inbox", "Open GTD Inbox", () => void this.activateView(INBOX_VIEW_TYPE));
     // On the phone, Obsidian can put one ribbon item on the navigation bar: this one makes capture one tap.
@@ -189,7 +189,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     const projects = this.addRibbonIcon("folder-kanban", "Open GTD Projects", () => void this.activateView(PROJECTS_VIEW_TYPE));
     const review = this.addRibbonIcon("clipboard-check", "Start GTD Project Review", () => void this.activateView(REVIEW_VIEW_TYPE));
     this.addRibbonIcon("lightbulb", "Open GTD Brainstorm", () => void this.activateView(BRAINSTORM_VIEW_TYPE));
-    this.addRibbonIcon("timer", "Open GTD Pomodoro", () => void this.openPomodoro());
+    this.addRibbonIcon("timer", "Open GTD Sitting", () => void this.openSitting());
     const checklists = this.addRibbonIcon("clipboard-list", "Open GTD Checklists", () => void this.openChecklists());
     const feeds = this.addRibbonIcon("rss", "Open RSS Feeds", () => void this.activateView(FEEDS_VIEW_TYPE));
     this.ribbonAttention = new RibbonAttention({ board, inbox, projects, review, feeds, checklists }, () =>
@@ -220,7 +220,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     for (const leaf of this.app.workspace.getLeavesOfType(PROJECTS_VIEW_TYPE)) leaf.detach();
     for (const leaf of this.app.workspace.getLeavesOfType(REVIEW_VIEW_TYPE)) leaf.detach();
     for (const leaf of this.app.workspace.getLeavesOfType(SOMEDAY_VIEW_TYPE)) leaf.detach();
-    for (const leaf of this.app.workspace.getLeavesOfType(POMODORO_VIEW_TYPE)) leaf.detach();
+    for (const leaf of this.app.workspace.getLeavesOfType(SITTING_VIEW_TYPE)) leaf.detach();
   }
 
   async loadSettings(): Promise<void> {
@@ -278,17 +278,17 @@ export default class DragonglassGtdPlugin extends Plugin {
         accounts: Array.isArray(saved?.mail?.accounts) ? saved.mail.accounts.map(migrateMailAccount) : [],
         passwords: isStringMap(saved?.mail?.passwords) ? saved.mail.passwords : {},
       },
-      pomodoro: {
-        ...defaults.pomodoro,
-        ...(saved?.pomodoro ?? {}),
-        storePath: normalizeVaultPath(saved?.pomodoro?.storePath ?? "") || defaults.pomodoro.storePath,
-        focusMinutes: Number.isInteger(saved?.pomodoro?.focusMinutes)
-          && saved!.pomodoro!.focusMinutes >= 1 && saved!.pomodoro!.focusMinutes <= 180
-          ? saved!.pomodoro!.focusMinutes
-          : defaults.pomodoro.focusMinutes,
-        logToDiary: saved?.pomodoro?.logToDiary === true,
-        ...pomodoroSound(saved?.pomodoro, defaults.pomodoro),
-        mite: parseMiteSettings(saved?.pomodoro?.mite, localDate()),
+      sitting: {
+        ...defaults.sitting,
+        ...(saved?.sitting ?? {}),
+        storePath: normalizeVaultPath(saved?.sitting?.storePath ?? "") || defaults.sitting.storePath,
+        focusMinutes: Number.isInteger(saved?.sitting?.focusMinutes)
+          && saved!.sitting!.focusMinutes >= 1 && saved!.sitting!.focusMinutes <= 180
+          ? saved!.sitting!.focusMinutes
+          : defaults.sitting.focusMinutes,
+        logToDiary: saved?.sitting?.logToDiary === true,
+        ...sittingSound(saved?.sitting, defaults.sitting),
+        mite: parseMiteSettings(saved?.sitting?.mite, localDate()),
       },
       brainstorm: {
         // The first default, `GTD/Brainstorm Inspiration`, lasted a day; a copy saved with it moves to the new one.
@@ -444,8 +444,8 @@ export default class DragonglassGtdPlugin extends Plugin {
     for (const leaf of this.app.workspace.getLeavesOfType(SOMEDAY_VIEW_TYPE)) {
       if (leaf.view instanceof GtdSomedayReviewView) leaf.view.refresh();
     }
-    for (const leaf of this.app.workspace.getLeavesOfType(POMODORO_VIEW_TYPE)) {
-      if (leaf.view instanceof GtdPomodoroView) leaf.view.refresh();
+    for (const leaf of this.app.workspace.getLeavesOfType(SITTING_VIEW_TYPE)) {
+      if (leaf.view instanceof GtdSittingView) leaf.view.refresh();
     }
     for (const leaf of this.app.workspace.getLeavesOfType(BRAINSTORM_VIEW_TYPE)) {
       if (leaf.view instanceof GtdBrainstormView) leaf.view.refresh();
@@ -514,11 +514,11 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.addCommand({ id: "start-project-review", name: "Start Project Review", callback: () => void this.activateView(REVIEW_VIEW_TYPE) });
     this.addCommand({ id: "start-someday-review", name: "Start Someday/Maybe Review", callback: () => void this.activateView(SOMEDAY_VIEW_TYPE) });
     this.addCommand({ id: "open-brainstorm", name: "Open Brainstorm", callback: () => void this.activateView(BRAINSTORM_VIEW_TYPE) });
-    this.addCommand({ id: "open-pomodoro", name: "Open Pomodoro", callback: () => void this.openPomodoro() });
-    this.addCommand({ id: "start-pomodoro", name: "Start Pomodoro…", callback: () => this.pickPomodoroProject() });
+    this.addCommand({ id: "open-sitting", name: "Open Sitting", callback: () => void this.openSitting() });
+    this.addCommand({ id: "start-sitting", name: "Start Sitting…", callback: () => this.pickSittingProject() });
     this.addCommand({ id: "open-checklists", name: "Open Checklists", callback: () => void this.openChecklists() });
     this.addCommand({ id: "run-daily-checklist", name: "Run the daily checklist", callback: () => void this.runDailyChecklist() });
-    this.addCommand({ id: "send-pomodoros-to-mite", name: "Send Pomodoros to mite", callback: () => void this.sendToMite(true) });
+    this.addCommand({ id: "send-sittings-to-mite", name: "Send Sittings to mite", callback: () => void this.sendToMite(true) });
     this.addCommand({ id: "open-feeds", name: "Open RSS Feeds", callback: () => void this.activateView(FEEDS_VIEW_TYPE) });
     this.addCommand({ id: "fetch-feeds", name: "Fetch RSS Feeds", callback: () => void this.fetchFeedsWithNotice() });
     this.addCommand({ id: "import-email", name: "Import Email", callback: () => void this.importMailWithNotice() });
@@ -712,9 +712,9 @@ export default class DragonglassGtdPlugin extends Plugin {
     if (leaf.view instanceof GtdBrainstormView) leaf.view.plan(projectId);
   }
 
-  private async openPomodoro(projectId?: string): Promise<void> {
-    const leaf = await this.activateView(POMODORO_VIEW_TYPE);
-    if (projectId && leaf.view instanceof GtdPomodoroView) leaf.view.select({ kind: "project", projectId });
+  private async openSitting(projectId?: string): Promise<void> {
+    const leaf = await this.activateView(SITTING_VIEW_TYPE);
+    if (projectId && leaf.view instanceof GtdSittingView) leaf.view.select({ kind: "project", projectId });
   }
 
   /** Opens the view a Dragonglass link names, or says which names there are. */
@@ -740,9 +740,9 @@ export default class DragonglassGtdPlugin extends Plugin {
     void this.activateView(LINKED_VIEWS[name]);
   }
 
-  private async openChecklistPomodoro(path: string): Promise<void> {
-    const leaf = await this.activateView(POMODORO_VIEW_TYPE);
-    if (leaf.view instanceof GtdPomodoroView) leaf.view.select({ kind: "checklist", path });
+  private async openChecklistSitting(path: string): Promise<void> {
+    const leaf = await this.activateView(SITTING_VIEW_TYPE);
+    if (leaf.view instanceof GtdSittingView) leaf.view.select({ kind: "checklist", path });
   }
 
   private async openChecklists(runId?: string): Promise<void> {
@@ -769,20 +769,20 @@ export default class DragonglassGtdPlugin extends Plugin {
       exportProjectTree(this.app, this.repository, project.id, this.settings.actionsDirectory)).open();
   }
 
-  private pickPomodoroProject(): void {
+  private pickSittingProject(): void {
     const projects = this.index.getSnapshot().projects.filter((project) => project.status !== "completed" && project.status !== "cancelled");
     if (!projects.length) return void new Notice("There are no open Projects to focus on.");
-    new OpenProjectModal(this.app, projects, (project) => void this.openPomodoro(project.id)).open();
+    new OpenProjectModal(this.app, projects, (project) => void this.openSitting(project.id)).open();
   }
 
-  private async pomodoroFinished(session: PomodoroSession): Promise<void> {
-    await this.logPomodoro(session);
+  private async sittingFinished(session: SittingSession): Promise<void> {
+    await this.logSitting(session);
     void this.sendToMite(false);
   }
 
-  /** The settings changed the Pomodoro sound; a running session hears the change at once. */
-  pomodoroSoundChanged(): void {
-    this.pomodoro.soundChanged();
+  /** The settings changed the Sitting sound; a running session hears the change at once. */
+  sittingSoundChanged(): void {
+    this.sitting.soundChanged();
   }
 
   /** Every Project, for the settings' mite mapping. */
@@ -791,29 +791,29 @@ export default class DragonglassGtdPlugin extends Plugin {
   }
 
   /**
-   * Sends unsent Pomodoros to mite. Quiet when nothing happened, unless asked by hand;
+   * Sends unsent Sittings to mite. Quiet when nothing happened, unless asked by hand;
    * a session whose Project has no mite project yet is named once so it isn't forgotten.
    */
   async sendToMite(announce: boolean): Promise<void> {
-    const settings = this.settings.pomodoro.mite;
+    const settings = this.settings.sitting.mite;
     if (!settings.enabled) {
-      if (announce) new Notice("Turn on mite in the Pomodoro settings first.");
+      if (announce) new Notice("Turn on mite in the Sitting settings first.");
       return;
     }
     if (!this.mite.ready() && !announce) return;
     const result = await this.mite.sync();
     const parts = [
-      result.sent ? `Sent ${result.sent} Pomodoro${result.sent === 1 ? "" : "s"} to mite.` : "",
-      result.unmapped ? `${result.unmapped} wait${result.unmapped === 1 ? "s" : ""} for a mite project: set one for the Project in the Pomodoro settings.` : "",
+      result.sent ? `Sent ${result.sent} Sitting${result.sent === 1 ? "" : "s"} to mite.` : "",
+      result.unmapped ? `${result.unmapped} wait${result.unmapped === 1 ? "s" : ""} for a mite project: set one for the Project in the Sitting settings.` : "",
       result.error ? `Not sent: ${result.error}` : "",
     ].filter(Boolean);
     if (parts.length) new Notice(parts.join(" "), result.error ? 10_000 : 5_000);
-    else if (announce) new Notice("Every finished Pomodoro is already in mite.");
+    else if (announce) new Notice("Every finished Sitting is already in mite.");
   }
 
   /** Optionally notes a finished session in its Project's Diary. */
-  private async logPomodoro(session: PomodoroSession): Promise<void> {
-    if (!this.settings.pomodoro.logToDiary || !this.index.getSnapshot().projectsById.has(session.projectId)) return;
+  private async logSitting(session: SittingSession): Promise<void> {
+    if (!this.settings.sitting.logToDiary || !this.index.getSnapshot().projectsById.has(session.projectId)) return;
     const outcome = session.outcome === "achieved" ? "achieved" : session.outcome === "partly" ? "partly achieved" : session.outcome === "missed" ? "not achieved" : "";
     const parts = [
       `🎯 ${Math.round(session.focusedSeconds / 60)} min: ${session.intention}`,
@@ -823,7 +823,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     try {
       await this.repository.addProjectDiaryEntry(session.projectId, parts.join(" — "));
     } catch {
-      new Notice("The Pomodoro was saved, but could not be added to the Project Diary.");
+      new Notice("The Sitting was saved, but could not be added to the Project Diary.");
     }
   }
 
@@ -939,15 +939,15 @@ export default class DragonglassGtdPlugin extends Plugin {
 }
 
 /**
- * The Pomodoro sound settings as saved, or as the first ticking switch saved them
+ * The Sitting sound settings as saved, or as the first ticking switch saved them
  * (`tickSound`, `tickVolume`), which ticking-on carries over from.
  */
-function pomodoroSound(saved: unknown, defaults: PomodoroSettings): Pick<PomodoroSettings, "sound" | "soundFolder" | "soundVolume"> {
+function sittingSound(saved: unknown, defaults: SittingSettings): Pick<SittingSettings, "sound" | "soundFolder" | "soundVolume"> {
   const value = (saved && typeof saved === "object" ? saved : {}) as Record<string, unknown>;
   const volume = Number.isInteger(value.soundVolume) ? value.soundVolume : value.tickVolume;
   return {
-    sound: (POMODORO_SOUNDS as readonly unknown[]).includes(value.sound)
-      ? value.sound as PomodoroSound
+    sound: (SITTING_SOUNDS as readonly unknown[]).includes(value.sound)
+      ? value.sound as SittingSound
       : value.tickSound === true ? "ticking" : defaults.sound,
     soundFolder: typeof value.soundFolder === "string" && normalizeVaultPath(value.soundFolder)
       ? normalizeVaultPath(value.soundFolder)

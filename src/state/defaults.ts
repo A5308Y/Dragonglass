@@ -76,8 +76,8 @@ export function defaultSettings(): GtdSettings {
       sourceId: "",
       defaultDurationMinutes: 30,
     },
-    pomodoro: {
-      storePath: "GTD/pomodoros.json",
+    sitting: {
+      storePath: "GTD/sittings.json",
       focusMinutes: 25,
       logToDiary: false,
       sound: "off",

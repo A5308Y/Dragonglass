@@ -1,4 +1,4 @@
-port module Pomodoro exposing (main)
+port module Sitting exposing (main)
 
 {-| A focused time slice on one Project or one checklist run. Before it starts:
 pick the Project and see its Next Actions, or pick a checklist, and set an
@@ -16,12 +16,12 @@ import Dict
 import Gtd.ActionCard as ActionCard
 import Gtd.ActionStatus as ActionStatus
 import Gtd.Checklist as Checklist
-import Gtd.Command.Pomodoro as Command exposing (Command)
+import Gtd.Command.Sitting as Command exposing (Command)
 import Gtd.Data as Data exposing (Action, Project, Snapshot)
 import Gtd.Hierarchy as Hierarchy
 import Gtd.Id exposing (ActionId, ProjectId)
 import Gtd.Mode as Mode
-import Gtd.PomodoroOutcome as Outcome exposing (PomodoroOutcome)
+import Gtd.SittingOutcome as Outcome exposing (SittingOutcome)
 import Gtd.ProjectStatus as ProjectStatus
 import Gtd.Support as Support
 import Kit.Date as Date
@@ -39,10 +39,10 @@ import Task
 import Time
 
 
-port pomodoroToHost : Encode.Value -> Cmd msg
+port sittingToHost : Encode.Value -> Cmd msg
 
 
-port pomodoroFromHost : (Decode.Value -> msg) -> Sub msg
+port sittingFromHost : (Decode.Value -> msg) -> Sub msg
 
 
 
@@ -83,7 +83,7 @@ type alias Session =
     , endedTime : String
     , focusedMinutes : Int
     , stoppedEarly : Bool
-    , outcome : Maybe PomodoroOutcome
+    , outcome : Maybe SittingOutcome
     , reflection : String
     , completedActions : Int
 
@@ -92,7 +92,7 @@ type alias Session =
     }
 
 
-type alias PomodoroState =
+type alias SittingState =
     { focusMinutes : Int
     , active : Maybe Active
     , sessions : List Session
@@ -158,7 +158,7 @@ type alias LogForm =
     , time : String
     , minutes : String
     , intention : String
-    , outcome : Maybe PomodoroOutcome
+    , outcome : Maybe SittingOutcome
     , reflection : String
     , error : Maybe String
     }
@@ -174,7 +174,7 @@ type LogField
 
 type alias Model =
     { snapshot : Snapshot
-    , state : PomodoroState
+    , state : SittingState
     , nowMs : Int
     , subject : Picker Subject
 
@@ -188,7 +188,7 @@ type alias Model =
     , intention : String
     , minutes : String
     , wrappingUp : Bool
-    , outcome : Maybe PomodoroOutcome
+    , outcome : Maybe SittingOutcome
 
     -- The running session's notes, which become its reflection: one text from start to end.
     , reflection : String
@@ -229,7 +229,7 @@ type Msg
     | Resume
     | FinishEarly
     | KeepGoing
-    | ChooseOutcome PomodoroOutcome
+    | ChooseOutcome SittingOutcome
     | ReflectionChanged String
     | SaveNotes Int
     | Finish
@@ -241,7 +241,7 @@ type Msg
     | CloseLog
     | LogPicker (Picker.PickerMsg Project)
     | LogChanged LogField String
-    | LogOutcome PomodoroOutcome
+    | LogOutcome SittingOutcome
     | SaveLog
     | ToggleSupportBlock ProjectId
     | SupportMsg ProjectId Support.Msg
@@ -269,7 +269,7 @@ main =
 
 
 type alias Flags =
-    { snapshot : Snapshot, state : PomodoroState, initialProjectId : Maybe ProjectId, initialChecklistPath : Maybe String, nowMs : Int }
+    { snapshot : Snapshot, state : SittingState, initialProjectId : Maybe ProjectId, initialChecklistPath : Maybe String, nowMs : Int }
 
 
 init : Decode.Value -> ( Model, Cmd Msg )
@@ -290,7 +290,7 @@ init flags =
             ( { blank | error = Just (Decode.errorToString error) }, Cmd.none )
 
 
-initialModel : Snapshot -> PomodoroState -> Int -> Model
+initialModel : Snapshot -> SittingState -> Int -> Model
 initialModel snapshot state nowMs =
     { snapshot = snapshot
     , state = state
@@ -319,7 +319,7 @@ initialModel snapshot state nowMs =
     }
 
 
-emptyState : PomodoroState
+emptyState : SittingState
 emptyState =
     { focusMinutes = 25, active = Nothing, sessions = [], today = "", weekStart = "", checklists = [], checklistRun = Nothing, focusReset = Nothing, sound = "off", soundFolder = "" }
 
@@ -373,7 +373,7 @@ subscriptions model =
 subscriptionsWhileOpen : Model -> Sub Msg
 subscriptionsWhileOpen model =
     Sub.batch
-        [ pomodoroFromHost GotHost
+        [ sittingFromHost GotHost
         , if model.state.active /= Nothing then
             Time.every 1000 Tick
 
@@ -501,7 +501,7 @@ update msg model =
                         send
                             (case subject of
                                 OnProject project ->
-                                    Command.StartPomodoro
+                                    Command.StartSitting
                                         { projectId = project.id
                                         , intention = String.trim model.intention
                                         , focusActionIds = Set.toList model.focusIds
@@ -509,14 +509,14 @@ update msg model =
                                         }
 
                                 OnChecklist checklist ->
-                                    Command.StartChecklistPomodoro
+                                    Command.StartChecklistSitting
                                         { path = checklist.path
                                         , intention = String.trim model.intention
                                         , minutes = minutes
                                         }
 
                                 OnFocus ->
-                                    Command.StartFocusPomodoro
+                                    Command.StartFocusSitting
                                         { intention = String.trim model.intention
                                         , focusActionIds = Set.toList model.focusIds
                                         , minutes = minutes
@@ -528,17 +528,17 @@ update msg model =
                     ( model, Cmd.none )
 
         Pause ->
-            send Command.PausePomodoro model
+            send Command.PauseSitting model
 
         Resume ->
-            send Command.ResumePomodoro model
+            send Command.ResumeSitting model
 
         FinishEarly ->
             -- Writing the wrap-up is not focus time, so the clock stops while it is open.
-            send Command.PausePomodoro { model | wrappingUp = True }
+            send Command.PauseSitting { model | wrappingUp = True }
 
         KeepGoing ->
-            send Command.ResumePomodoro { model | wrappingUp = False }
+            send Command.ResumeSitting { model | wrappingUp = False }
 
         ChooseOutcome outcome ->
             ( { model | outcome = Just outcome }, Cmd.none )
@@ -555,20 +555,20 @@ update msg model =
 
         SaveNotes edits ->
             if edits == model.notesEdits && model.reflection /= model.notesSynced && model.state.active /= Nothing then
-                send (Command.SetPomodoroNotes model.reflection) model
+                send (Command.SetSittingNotes model.reflection) model
 
             else
                 ( model, Cmd.none )
 
         Finish ->
-            send (Command.FinishPomodoro model.outcome (String.trim model.reflection))
+            send (Command.FinishSitting model.outcome (String.trim model.reflection))
                 { model | wrappingUp = False, outcome = Nothing, reflection = "", intention = "", focusIds = Set.empty }
 
         Discard ->
-            send Command.DiscardPomodoro { model | wrappingUp = False, outcome = Nothing, reflection = "" }
+            send Command.DiscardSitting { model | wrappingUp = False, outcome = Nothing, reflection = "" }
 
         CompleteAction actionId ->
-            send (Command.CompletePomodoroAction actionId) model
+            send (Command.CompleteSittingAction actionId) model
 
         SetScope scope ->
             ( { model | scope = scope }, Cmd.none )
@@ -692,7 +692,7 @@ sendFor pending command model =
         ( requestId, requests ) =
             Host.issue pending model.requests
     in
-    ( { model | requests = requests, error = Nothing }, pomodoroToHost (Host.envelope requestId (Command.encode command)) )
+    ( { model | requests = requests, error = Nothing }, sittingToHost (Host.envelope requestId (Command.encode command)) )
 
 
 withLogForm : Model -> (LogForm -> ( LogForm, Cmd Msg )) -> ( Model, Cmd Msg )
@@ -721,7 +721,7 @@ logCommand form =
 
             else
                 Just
-                    (Command.LogPomodoro
+                    (Command.LogSitting
                         { projectId = project.id
                         , start = form.day ++ "T" ++ String.left 5 form.time
                         , minutes = minutes
@@ -759,7 +759,7 @@ validMinutes typed =
 
 type HostEvent
     = SnapshotEvent Snapshot
-    | StateEvent PomodoroState
+    | StateEvent SittingState
     | SelectProjectEvent ProjectId
     | SelectChecklistEvent String
     | SessionSupportEvent (List Support.Material)
@@ -1071,16 +1071,16 @@ treeActionsView levels row =
                     []
 
                 else
-                    [ div [ class "dg-pomodoro-cards" ] (List.map row level.actions) ]
+                    [ div [ class "dg-sitting-cards" ] (List.map row level.actions) ]
 
             else
-                [ div [ class "dg-pomodoro-subproject", style "--dg-depth" (String.fromInt (level.depth - 1)) ]
-                    [ span [ class "dg-pomodoro-subproject-title" ] [ text ("↳ " ++ level.project.title) ]
+                [ div [ class "dg-sitting-subproject", style "--dg-depth" (String.fromInt (level.depth - 1)) ]
+                    [ span [ class "dg-sitting-subproject-title" ] [ text ("↳ " ++ level.project.title) ]
                     , if List.isEmpty level.actions then
-                        span [ class "dg-pomodoro-hint" ] [ text "No Next Actions" ]
+                        span [ class "dg-sitting-hint" ] [ text "No Next Actions" ]
 
                       else
-                        div [ class "dg-pomodoro-cards" ] (List.map row level.actions)
+                        div [ class "dg-sitting-cards" ] (List.map row level.actions)
                     ]
                 ]
         )
@@ -1136,11 +1136,11 @@ sessionKey session =
 
 view : Model -> Html Msg
 view model =
-    div [ class "dg-view dg-pomodoro-view" ]
+    div [ class "dg-view dg-sitting-view" ]
         [ header [ class "dg-view-header" ]
-            [ div [] [ h2 [] [ text "Pomodoro" ] ] ]
+            [ div [] [ h2 [] [ text "Sitting" ] ] ]
         , Ui.maybeView model.error (\message -> div [ class "dg-panel dg-error" ] [ text message ])
-        , div [ class "dg-pomodoro-body" ]
+        , div [ class "dg-sitting-body" ]
             [ case model.state.active of
                 Just active ->
                     if model.wrappingUp || remaining model active <= 0 then
@@ -1165,11 +1165,11 @@ setupView model =
         ready =
             selected /= Nothing && not (String.isEmpty (String.trim model.intention)) && plannedMinutes model /= Nothing
     in
-    section [ class "dg-pomodoro-card" ]
-        [ h3 [] [ text "New Pomodoro" ]
+    section [ class "dg-sitting-card" ]
+        [ h3 [] [ text "New Sitting" ]
         , focusResetOffer model
-        , div [ class "dg-pomodoro-field" ]
-            [ span [ class "dg-pomodoro-label" ] [ text "Project, checklist or focus" ]
+        , div [ class "dg-sitting-field" ]
+            [ span [ class "dg-sitting-label" ] [ text "Project, checklist or focus" ]
             , Picker.view
                 (Picker.config
                     { placeholder = "Search Projects, checklists, focus…"
@@ -1194,10 +1194,10 @@ setupView model =
 
             Nothing ->
                 text ""
-        , div [ class "dg-pomodoro-field" ]
-            [ label [ class "dg-pomodoro-label", for "dg-pomodoro-intention" ] [ text "Intention" ]
+        , div [ class "dg-sitting-field" ]
+            [ label [ class "dg-sitting-label", for "dg-sitting-intention" ] [ text "Intention" ]
             , textarea
-                [ id "dg-pomodoro-intention"
+                [ id "dg-sitting-intention"
                 , rows 3
                 , value model.intention
                 , placeholder ("What will be true at the end of these " ++ model.minutes ++ " minutes?")
@@ -1212,8 +1212,8 @@ setupView model =
                 ]
                 []
             ]
-        , div [ class "dg-pomodoro-start" ]
-            [ label [ class "dg-pomodoro-minutes" ]
+        , div [ class "dg-sitting-start" ]
+            [ label [ class "dg-sitting-minutes" ]
                 [ input
                     [ type_ "number"
                     , Html.Attributes.min "1"
@@ -1224,7 +1224,7 @@ setupView model =
                     []
                 , span [] [ text "minutes" ]
                 ]
-            , button [ class "mod-cta", disabled (not ready), onClick Start ] [ text "Start Pomodoro" ]
+            , button [ class "mod-cta", disabled (not ready), onClick Start ] [ text "Start Sitting" ]
             ]
         ]
 
@@ -1259,17 +1259,17 @@ focusResetOffer model =
             else
                 let
                     choose =
-                        button [ class "dg-pomodoro-project-link dg-flat-button", onClick (ChooseFocusReset reset.path) ]
+                        button [ class "dg-sitting-project-link dg-flat-button", onClick (ChooseFocusReset reset.path) ]
                 in
                 if stoppedEarly reset.path then
-                    p [ class "dg-pomodoro-reset is-prominent" ]
-                        [ text "The last session ended early. If your focus is scattered, regroup first: "
+                    p [ class "dg-sitting-reset is-prominent" ]
+                        [ text "The last Sitting ended early. If your focus is scattered, regroup first: "
                         , choose [ text ("run " ++ reset.title) ]
                         , text "."
                         ]
 
                 else
-                    p [ class "dg-pomodoro-reset" ]
+                    p [ class "dg-sitting-reset" ]
                         [ text "Scattered? "
                         , choose [ text (reset.title ++ " first") ]
                         ]
@@ -1322,22 +1322,22 @@ focusPicker model project =
                     []
 
                 else
-                    [ div [ class "dg-pomodoro-cards" ] (List.map card entry.actions) ]
+                    [ div [ class "dg-sitting-cards" ] (List.map card entry.actions) ]
 
             else
-                [ div [ class "dg-pomodoro-subproject", style "--dg-depth" (String.fromInt (entry.depth - 1)) ]
-                    [ span [ class "dg-pomodoro-subproject-title" ] [ text ("↳ " ++ entry.project.title) ]
+                [ div [ class "dg-sitting-subproject", style "--dg-depth" (String.fromInt (entry.depth - 1)) ]
+                    [ span [ class "dg-sitting-subproject-title" ] [ text ("↳ " ++ entry.project.title) ]
                     , if List.isEmpty entry.actions then
-                        span [ class "dg-pomodoro-hint" ] [ text "No Next Actions" ]
+                        span [ class "dg-sitting-hint" ] [ text "No Next Actions" ]
 
                       else
-                        div [ class "dg-pomodoro-cards" ] (List.map card entry.actions)
+                        div [ class "dg-sitting-cards" ] (List.map card entry.actions)
                     ]
                 ]
     in
-    div [ class "dg-pomodoro-field" ]
-        (div [ class "dg-pomodoro-field-heading" ]
-            [ span [ class "dg-pomodoro-label" ] [ text "Next Actions" ]
+    div [ class "dg-sitting-field" ]
+        (div [ class "dg-sitting-field-heading" ]
+            [ span [ class "dg-sitting-label" ] [ text "Next Actions" ]
             , filtersView model (List.concatMap .actions levels)
             ]
             :: (if none then
@@ -1347,7 +1347,7 @@ focusPicker model project =
                                 noneMatching model "No Next Actions" ++ " in this Project."
 
                              else
-                                "This Project has no Next Actions. The intention can say what the session is for."
+                                "This Project has no Next Actions. The intention can say what the Sitting is for."
                             )
                         ]
                     ]
@@ -1359,7 +1359,7 @@ focusPicker model project =
                     text ""
 
                  else
-                    small "Tick the ones this session is for, if any."
+                    small "Tick the ones this Sitting is for, if any."
                ]
         )
 
@@ -1397,7 +1397,7 @@ filtersView model actions =
         modes =
             (List.filterMap .mode actions ++ Maybe.withDefault [] (Maybe.map List.singleton model.modeFilter)) |> Ui.uniqueSorted
     in
-    div [ class "dg-pomodoro-filters" ]
+    div [ class "dg-sitting-filters" ]
         [ if List.isEmpty contexts then
             text ""
 
@@ -1459,22 +1459,22 @@ focusActionsPicker model =
                 }
                 action
     in
-    div [ class "dg-pomodoro-field" ]
-        (div [ class "dg-pomodoro-field-heading" ]
-            [ span [ class "dg-pomodoro-label" ] [ text "Actions in focus" ]
+    div [ class "dg-sitting-field" ]
+        (div [ class "dg-sitting-field-heading" ]
+            [ span [ class "dg-sitting-label" ] [ text "Actions in focus" ]
             , filtersView model actions
             ]
             :: (if List.isEmpty actions then
                     [ p [ class "dg-muted" ]
-                        [ text "No Actions are in focus. Mark some with F on the Action Board, or ★ in an Action's menu. The intention can still say what the session is for." ]
+                        [ text "No Actions are in focus. Mark some with F on the Action Board, or ★ in an Action's menu. The intention can still say what the Sitting is for." ]
                     ]
 
                 else if List.isEmpty shown then
                     [ p [ class "dg-muted" ] [ text (noneMatching model "No Actions in focus" ++ ".") ] ]
 
                 else
-                    [ div [ class "dg-pomodoro-cards" ] (List.map card shown)
-                    , small "Tick the ones this session is for, if any."
+                    [ div [ class "dg-sitting-cards" ] (List.map card shown)
+                    , small "Tick the ones this Sitting is for, if any."
                     ]
                )
         )
@@ -1492,15 +1492,15 @@ runningView model active =
         progress =
             toFloat (focused model active) / toFloat (active.plannedMinutes * 60) * 100
     in
-    section [ class "dg-pomodoro-card dg-pomodoro-running" ]
-        [ div [ class "dg-pomodoro-project" ]
+    section [ class "dg-sitting-card dg-sitting-running" ]
+        [ div [ class "dg-sitting-project" ]
             [ span [] [ text ("Since " ++ active.startedTime) ]
             , subjectLink active
             ]
-        , div [ classList [ ( "dg-pomodoro-clock", True ), ( "is-paused", paused ) ], attribute "role" "timer", attribute "aria-live" "off" ]
+        , div [ classList [ ( "dg-sitting-clock", True ), ( "is-paused", paused ) ], attribute "role" "timer", attribute "aria-live" "off" ]
             [ text (Ui.timer left)
             , if paused then
-                span [ class "dg-pomodoro-paused" ] [ text "Paused" ]
+                span [ class "dg-sitting-paused" ] [ text "Paused" ]
 
               else
                 text ""
@@ -1510,7 +1510,7 @@ runningView model active =
         , notesView model
         , sessionActions model active
         , sessionSupportView model active
-        , div [ class "dg-pomodoro-controls" ]
+        , div [ class "dg-sitting-controls" ]
             [ if paused then
                 button [ class "mod-cta", onClick Resume ] [ text "Resume" ]
 
@@ -1528,10 +1528,10 @@ It is the reflection, begun early: the wrap-up shows the same text to finish.
 -}
 notesView : Model -> Html Msg
 notesView model =
-    div [ class "dg-pomodoro-field" ]
-        [ label [ class "dg-pomodoro-label", for "dg-pomodoro-notes" ] [ text "Notes" ]
+    div [ class "dg-sitting-field" ]
+        [ label [ class "dg-sitting-label", for "dg-sitting-notes" ] [ text "Notes" ]
         , textarea
-            [ id "dg-pomodoro-notes"
+            [ id "dg-sitting-notes"
             , rows 3
             , value model.reflection
             , placeholder "A thought to park, what you're waiting for, what to try next…"
@@ -1539,14 +1539,14 @@ notesView model =
             , onBlur (SaveNotes model.notesEdits)
             ]
             []
-        , small "Kept with the session and offered as its reflection when it ends."
+        , small "Kept with the Sitting and offered as its reflection when it ends."
         ]
 
 
 {-| Takes the running session's notes from the host: when it starts, when another device
 changed them, or when it ends, unless something typed here hasn't been saved yet.
 -}
-syncNotes : PomodoroState -> Model -> Model
+syncNotes : SittingState -> Model -> Model
 syncNotes state model =
     case state.active of
         Just active ->
@@ -1564,15 +1564,15 @@ subjectLink : Active -> Html Msg
 subjectLink active =
     case active.checklist of
         Just checklist ->
-            button [ class "dg-flat-button dg-pomodoro-project-link", onClick (Send (Command.OpenChecklistRun checklist.runId)) ]
+            button [ class "dg-flat-button dg-sitting-project-link", onClick (Send (Command.OpenChecklistRun checklist.runId)) ]
                 [ text ("Checklist: " ++ active.projectTitle) ]
 
         Nothing ->
             if active.inFocus then
-                span [ class "dg-pomodoro-project-link" ] [ text ("★ " ++ active.projectTitle) ]
+                span [ class "dg-sitting-project-link" ] [ text ("★ " ++ active.projectTitle) ]
 
             else
-                button [ class "dg-flat-button dg-pomodoro-project-link", onClick (Send (Command.ShowProject active.projectId)) ]
+                button [ class "dg-flat-button dg-sitting-project-link", onClick (Send (Command.ShowProject active.projectId)) ]
                     [ text active.projectTitle ]
 
 
@@ -1581,7 +1581,7 @@ subjectLink active =
 soundChoice : Model -> Html Msg
 soundChoice model =
     Ui.labelled "Sound while focusing"
-        (Html.select [ class "dropdown dg-pomodoro-sound", onInput (Command.SetSound >> Send) ]
+        (Html.select [ class "dropdown dg-sitting-sound", onInput (Command.SetSound >> Send) ]
             (List.map
                 (\( key, name ) -> Html.option [ value key, Html.Attributes.selected (model.state.sound == key) ] [ text name ])
                 [ ( "off", "🔇 No sound" )
@@ -1610,8 +1610,8 @@ sessionActions model active =
             case model.state.checklistRun of
                 Just run ->
                     if run.id == checklist.runId then
-                        div [ class "dg-pomodoro-field" ]
-                            [ span [ class "dg-pomodoro-label" ] [ text "Checklist" ]
+                        div [ class "dg-sitting-field" ]
+                            [ span [ class "dg-sitting-label" ] [ text "Checklist" ]
                             , Checklist.itemsView
                                 { mark = \key state -> Send (Command.MarkChecklistItem { runId = run.id, key = key, state = state })
                                 , capture = Nothing
@@ -1662,21 +1662,21 @@ focusSessionActions model active =
                 }
                 action
     in
-    div [ class "dg-pomodoro-field" ]
+    div [ class "dg-sitting-field" ]
         (List.concat
             [ if List.isEmpty picked then
                 []
 
               else
-                [ span [ class "dg-pomodoro-label" ] [ text "This session" ]
-                , div [ class "dg-pomodoro-cards" ] (List.map row picked)
+                [ span [ class "dg-sitting-label" ] [ text "This Sitting" ]
+                , div [ class "dg-sitting-cards" ] (List.map row picked)
                 ]
             , if List.isEmpty others then
                 []
 
               else
-                [ div [ class "dg-pomodoro-field-heading" ]
-                    [ span [ class "dg-pomodoro-label" ]
+                [ div [ class "dg-sitting-field-heading" ]
+                    [ span [ class "dg-sitting-label" ]
                         [ text
                             (if List.isEmpty picked then
                                 "Actions in focus"
@@ -1692,7 +1692,7 @@ focusSessionActions model active =
                         p [ class "dg-muted" ] [ text (noneMatching model "No other Actions in focus" ++ ".") ]
 
                     shown ->
-                        div [ class "dg-pomodoro-cards" ] (List.map row shown)
+                        div [ class "dg-sitting-cards" ] (List.map row shown)
                 ]
             ]
         )
@@ -1731,21 +1731,21 @@ projectActions model active =
                 }
                 action
     in
-    div [ class "dg-pomodoro-field" ]
+    div [ class "dg-sitting-field" ]
         (List.concat
             [ if List.isEmpty picked then
                 []
 
               else
-                [ span [ class "dg-pomodoro-label" ] [ text "Focus" ]
-                , div [ class "dg-pomodoro-cards" ] (List.map row picked)
+                [ span [ class "dg-sitting-label" ] [ text "Focus" ]
+                , div [ class "dg-sitting-cards" ] (List.map row picked)
                 ]
             , if List.isEmpty others then
                 []
 
               else
-                div [ class "dg-pomodoro-field-heading" ]
-                    [ span [ class "dg-pomodoro-label" ]
+                div [ class "dg-sitting-field-heading" ]
+                    [ span [ class "dg-sitting-label" ]
                         [ text
                             (if List.isEmpty picked then
                                 "Next Actions"
@@ -1804,8 +1804,8 @@ sessionSupportView model active =
         text ""
 
     else
-        div [ class "dg-pomodoro-field dg-pomodoro-support" ]
-            (span [ class "dg-pomodoro-label" ] [ text "Support material" ] :: blocks)
+        div [ class "dg-sitting-field dg-sitting-support" ]
+            (span [ class "dg-sitting-label" ] [ text "Support material" ] :: blocks)
 
 
 supportBlock : Model -> Project -> Support.Material -> Html Msg
@@ -1814,9 +1814,9 @@ supportBlock model project material =
         open =
             Set.member project.id model.supportOpen
     in
-    article [ classList [ ( "dg-pomodoro-support-block", True ), ( "is-open", open ) ] ]
+    article [ classList [ ( "dg-sitting-support-block", True ), ( "is-open", open ) ] ]
         [ button
-            [ class "dg-pomodoro-support-toggle dg-flat-button"
+            [ class "dg-sitting-support-toggle dg-flat-button"
             , onClick (ToggleSupportBlock project.id)
             , attribute "aria-expanded" (Ui.boolAttribute open)
             ]
@@ -1830,10 +1830,10 @@ supportBlock model project material =
                     )
                 ]
             , strong [] [ text project.title ]
-            , span [ class "dg-pomodoro-hint" ] [ text (supportSummary material) ]
+            , span [ class "dg-sitting-hint" ] [ text (supportSummary material) ]
             ]
         , if open then
-            div [ class "dg-pomodoro-support-body" ]
+            div [ class "dg-sitting-support-body" ]
                 (List.map (Html.map (SupportMsg project.id)) (Support.view project.supportPath material (supportState project.id model)))
 
           else
@@ -1872,7 +1872,7 @@ wrapUpView model active =
         timeUp =
             remaining model active <= 0
     in
-    section [ class "dg-pomodoro-card dg-pomodoro-wrapup" ]
+    section [ class "dg-sitting-card dg-sitting-wrapup" ]
         [ h3 []
             [ text
                 (if timeUp then
@@ -1882,16 +1882,16 @@ wrapUpView model active =
                     "Finishing early — how did it go?"
                 )
             ]
-        , div [ class "dg-pomodoro-project" ]
+        , div [ class "dg-sitting-project" ]
             [ span [] [ text (String.fromInt (focused model active // 60) ++ " of " ++ String.fromInt active.plannedMinutes ++ " minutes on") ]
             , strong [] [ text active.projectTitle ]
             ]
         , blockquote active.intention
-        , outcomeChoice "dg-pomodoro-outcome-label" model.outcome ChooseOutcome
-        , div [ class "dg-pomodoro-field" ]
-            [ label [ class "dg-pomodoro-label", for "dg-pomodoro-reflection" ] [ text "Reflection (optional)" ]
+        , outcomeChoice "dg-sitting-outcome-label" model.outcome ChooseOutcome
+        , div [ class "dg-sitting-field" ]
+            [ label [ class "dg-sitting-label", for "dg-sitting-reflection" ] [ text "Reflection (optional)" ]
             , textarea
-                [ id "dg-pomodoro-reflection"
+                [ id "dg-sitting-reflection"
                 , rows 3
                 , value model.reflection
                 , placeholder "What got done? What got in the way? What comes next?"
@@ -1902,8 +1902,8 @@ wrapUpView model active =
             ]
         , sessionActions model active
         , sessionSupportView model active
-        , div [ class "dg-pomodoro-controls" ]
-            [ button [ class "mod-cta", onClick Finish ] [ text "Save session" ]
+        , div [ class "dg-sitting-controls" ]
+            [ button [ class "mod-cta", onClick Finish ] [ text "Save Sitting" ]
             , if timeUp then
                 text ""
 
@@ -1916,15 +1916,15 @@ wrapUpView model active =
 
 {-| The outcome buttons; `labelId` names the hidden label, so two groups can share a page.
 -}
-outcomeChoice : String -> Maybe PomodoroOutcome -> (PomodoroOutcome -> Msg) -> Html Msg
+outcomeChoice : String -> Maybe SittingOutcome -> (SittingOutcome -> Msg) -> Html Msg
 outcomeChoice labelId chosen choose =
     div []
         [ span [ id labelId, class "dg-sr-only" ] [ text "Outcome" ]
-        , div [ class "dg-pomodoro-outcomes", attribute "role" "radiogroup", attribute "aria-labelledby" labelId ]
+        , div [ class "dg-sitting-outcomes", attribute "role" "radiogroup", attribute "aria-labelledby" labelId ]
             (List.map
                 (\outcome ->
                     button
-                        [ classList [ ( "dg-pomodoro-outcome", True ), ( "is-active", chosen == Just outcome ) ]
+                        [ classList [ ( "dg-sitting-outcome", True ), ( "is-active", chosen == Just outcome ) ]
                         , attribute "role" "radio"
                         , attribute "aria-checked" (Ui.boolAttribute (chosen == Just outcome))
                         , onClick (choose outcome)
@@ -1938,12 +1938,12 @@ outcomeChoice labelId chosen choose =
 
 blockquote : String -> Html msg
 blockquote intention =
-    div [ class "dg-pomodoro-intention" ] [ span [] [ text "Intention" ], p [] [ text intention ] ]
+    div [ class "dg-sitting-intention" ] [ span [] [ text "Intention" ], p [] [ text intention ] ]
 
 
 small : String -> Html msg
 small hint =
-    span [ class "dg-pomodoro-hint" ] [ text hint ]
+    span [ class "dg-sitting-hint" ] [ text hint ]
 
 
 
@@ -1972,11 +1972,11 @@ historyView model =
             groupByDay shown
 
     in
-    section [ class "dg-pomodoro-history" ]
-        [ div [ class "dg-pomodoro-history-heading" ]
+    section [ class "dg-sitting-history" ]
+        [ div [ class "dg-sitting-history-heading" ]
             [ h3 [] [ text "History" ]
-            , div [ class "dg-pomodoro-scope", attribute "role" "group", attribute "aria-labelledby" "dg-pomodoro-scope-label" ]
-                [ span [ id "dg-pomodoro-scope-label", class "dg-sr-only" ] [ text "Show sessions for" ]
+            , div [ class "dg-sitting-scope", attribute "role" "group", attribute "aria-labelledby" "dg-sitting-scope-label" ]
+                [ span [ id "dg-sitting-scope-label", class "dg-sr-only" ] [ text "Show Sittings for" ]
                 , scopeButton model
                     ThisSubject
                     (case scopeSubject model of
@@ -1984,7 +1984,7 @@ historyView model =
                             "This checklist"
 
                         Just FocusKey ->
-                            "Focus sessions"
+                            "Actions in focus"
 
                         _ ->
                             "This Project"
@@ -1993,24 +1993,24 @@ historyView model =
                 , scopeButton model AllSessions "All" False
                 ]
             , if model.logForm == Nothing then
-                button [ onClick OpenLog ] [ text "Log a past session…" ]
+                button [ onClick OpenLog ] [ text "Log a past Sitting…" ]
 
               else
                 text ""
             ]
         , Ui.maybeView model.logForm (logFormView model)
-        , div [ class "dg-pomodoro-totals" ]
+        , div [ class "dg-sitting-totals" ]
             [ totalTile "Today" today (total today)
             , totalTile "This week" week (total week)
             , totalTile "All time" sessions (total sessions)
             ]
         , if List.isEmpty sessions then
-            p [ class "dg-muted" ] [ text "No finished sessions yet." ]
+            p [ class "dg-muted" ] [ text "No finished Sittings yet." ]
 
           else
-            div [ class "dg-pomodoro-days" ] (List.map (dayView model) days)
+            div [ class "dg-sitting-days" ] (List.map (dayView model) days)
         , if List.length sessions > model.historyLimit then
-            button [ class "dg-pomodoro-more", onClick ShowMore ] [ text "Show more" ]
+            button [ class "dg-sitting-more", onClick ShowMore ] [ text "Show more" ]
 
           else
             text ""
@@ -2030,11 +2030,11 @@ logFormView model form =
             else
                 SaveLog
     in
-    section [ class "dg-pomodoro-card dg-pomodoro-log" ]
-        [ h3 [] [ text "Log a past session" ]
+    section [ class "dg-sitting-card dg-sitting-log" ]
+        [ h3 [] [ text "Log a past Sitting" ]
         , p [ class "dg-muted" ] [ text "For time spent without the timer. It counts in the totals but isn't sent to mite." ]
-        , div [ class "dg-pomodoro-field" ]
-            [ span [ class "dg-pomodoro-label" ] [ text "Project" ]
+        , div [ class "dg-sitting-field" ]
+            [ span [ class "dg-sitting-label" ] [ text "Project" ]
             , Picker.view
                 (Picker.config
                     { placeholder = "Search Projects…"
@@ -2046,19 +2046,19 @@ logFormView model form =
                 (projectSuggestions model (Picker.query form.project))
                 form.project
             ]
-        , div [ class "dg-pomodoro-log-when" ]
-            [ div [ class "dg-pomodoro-field" ]
-                [ label [ class "dg-pomodoro-label", for "dg-pomodoro-log-day" ] [ text "Day" ]
-                , input [ id "dg-pomodoro-log-day", type_ "date", Html.Attributes.max model.state.today, value form.day, onInput (LogChanged LogDay) ] []
+        , div [ class "dg-sitting-log-when" ]
+            [ div [ class "dg-sitting-field" ]
+                [ label [ class "dg-sitting-label", for "dg-sitting-log-day" ] [ text "Day" ]
+                , input [ id "dg-sitting-log-day", type_ "date", Html.Attributes.max model.state.today, value form.day, onInput (LogChanged LogDay) ] []
                 ]
-            , div [ class "dg-pomodoro-field" ]
-                [ label [ class "dg-pomodoro-label", for "dg-pomodoro-log-time" ] [ text "Started at" ]
-                , input [ id "dg-pomodoro-log-time", type_ "time", value form.time, onInput (LogChanged LogTime) ] []
+            , div [ class "dg-sitting-field" ]
+                [ label [ class "dg-sitting-label", for "dg-sitting-log-time" ] [ text "Started at" ]
+                , input [ id "dg-sitting-log-time", type_ "time", value form.time, onInput (LogChanged LogTime) ] []
                 ]
-            , div [ class "dg-pomodoro-field" ]
-                [ label [ class "dg-pomodoro-label", for "dg-pomodoro-log-minutes" ] [ text "Minutes" ]
+            , div [ class "dg-sitting-field" ]
+                [ label [ class "dg-sitting-label", for "dg-sitting-log-minutes" ] [ text "Minutes" ]
                 , input
-                    [ id "dg-pomodoro-log-minutes"
+                    [ id "dg-sitting-log-minutes"
                     , type_ "number"
                     , Html.Attributes.min "1"
                     , Html.Attributes.max "180"
@@ -2068,23 +2068,23 @@ logFormView model form =
                     []
                 ]
             ]
-        , div [ class "dg-pomodoro-field" ]
-            [ label [ class "dg-pomodoro-label", for "dg-pomodoro-log-intention" ] [ text "Intention" ]
+        , div [ class "dg-sitting-field" ]
+            [ label [ class "dg-sitting-label", for "dg-sitting-log-intention" ] [ text "Intention" ]
             , textarea
-                [ id "dg-pomodoro-log-intention"
+                [ id "dg-sitting-log-intention"
                 , rows 2
                 , value form.intention
-                , placeholder "What was the session for?"
+                , placeholder "What was the Sitting for?"
                 , onInput (LogChanged LogIntention)
                 , Ui.onModEnter save
                 ]
                 []
             ]
-        , outcomeChoice "dg-pomodoro-log-outcome-label" form.outcome LogOutcome
-        , div [ class "dg-pomodoro-field" ]
-            [ label [ class "dg-pomodoro-label", for "dg-pomodoro-log-reflection" ] [ text "Reflection (optional)" ]
+        , outcomeChoice "dg-sitting-log-outcome-label" form.outcome LogOutcome
+        , div [ class "dg-sitting-field" ]
+            [ label [ class "dg-sitting-label", for "dg-sitting-log-reflection" ] [ text "Reflection (optional)" ]
             , textarea
-                [ id "dg-pomodoro-log-reflection"
+                [ id "dg-sitting-log-reflection"
                 , rows 2
                 , value form.reflection
                 , onInput (LogChanged LogReflection)
@@ -2093,8 +2093,8 @@ logFormView model form =
                 []
             ]
         , Ui.maybeView form.error (\message -> p [ class "dg-error" ] [ text message ])
-        , div [ class "dg-pomodoro-controls" ]
-            [ button [ class "mod-cta", disabled (save == NoOp), onClick SaveLog ] [ text "Save session" ]
+        , div [ class "dg-sitting-controls" ]
+            [ button [ class "mod-cta", disabled (save == NoOp), onClick SaveLog ] [ text "Save Sitting" ]
             , button [ onClick CloseLog ] [ text "Cancel" ]
             ]
         ]
@@ -2117,10 +2117,10 @@ scopeButton model scope caption unavailable =
 
 totalTile : String -> List Session -> Int -> Html msg
 totalTile caption sessions minutes =
-    div [ class "dg-pomodoro-total" ]
+    div [ class "dg-sitting-total" ]
         [ span [] [ text caption ]
         , strong [] [ text (duration minutes) ]
-        , span [] [ text (Ui.plural (List.length sessions) "session") ]
+        , span [] [ text (Ui.plural (List.length sessions) "Sitting") ]
         ]
 
 
@@ -2156,8 +2156,8 @@ groupByDay sessions =
 
 dayView : Model -> ( String, List Session ) -> Html Msg
 dayView model ( day, sessions ) =
-    div [ class "dg-pomodoro-day" ]
-        [ div [ class "dg-pomodoro-day-heading" ]
+    div [ class "dg-sitting-day" ]
+        [ div [ class "dg-sitting-day-heading" ]
             [ strong []
                 [ text
                     (if day == model.state.today then
@@ -2175,11 +2175,11 @@ dayView model ( day, sessions ) =
 
 sessionView : Model -> Session -> Html Msg
 sessionView model session =
-    article [ class "dg-pomodoro-session" ]
-        [ span [ class "dg-pomodoro-session-time" ] [ text (session.startedTime ++ "–" ++ session.endedTime) ]
-        , div [ class "dg-pomodoro-session-main" ]
-            [ span [ class "dg-pomodoro-session-intention" ] [ text session.intention ]
-            , div [ class "dg-pomodoro-session-meta" ]
+    article [ class "dg-sitting-session" ]
+        [ span [ class "dg-sitting-session-time" ] [ text (session.startedTime ++ "–" ++ session.endedTime) ]
+        , div [ class "dg-sitting-session-main" ]
+            [ span [ class "dg-sitting-session-intention" ] [ text session.intention ]
+            , div [ class "dg-sitting-session-meta" ]
                 (List.concat
                     [ if model.scope == AllSessions || scopeSubject model == Nothing then
                         [ if session.checklistPath /= Nothing then
@@ -2189,7 +2189,7 @@ sessionView model session =
                             span [] [ text ("★ " ++ session.projectTitle) ]
 
                           else if Data.findProject session.projectId model.snapshot.projects /= Nothing then
-                            button [ class "dg-flat-button dg-pomodoro-project-link", onClick (Send (Command.ShowProject session.projectId)) ]
+                            button [ class "dg-flat-button dg-sitting-project-link", onClick (Send (Command.ShowProject session.projectId)) ]
                                 [ text session.projectTitle ]
 
                           else
@@ -2199,7 +2199,7 @@ sessionView model session =
                       else
                         []
                     , [ span [] [ text (String.fromInt session.focusedMinutes ++ " min") ] ]
-                    , Ui.maybeList session.outcome (\outcome -> span [ class ("dg-pomodoro-outcome-" ++ Outcome.key outcome) ] [ text (Outcome.symbol outcome ++ " " ++ Outcome.label outcome) ])
+                    , Ui.maybeList session.outcome (\outcome -> span [ class ("dg-sitting-outcome-" ++ Outcome.key outcome) ] [ text (Outcome.symbol outcome ++ " " ++ Outcome.label outcome) ])
                     , if session.stoppedEarly then
                         [ span [] [ text "Finished early" ] ]
 
@@ -2221,7 +2221,7 @@ sessionView model session =
                 text ""
 
               else
-                p [ class "dg-pomodoro-session-reflection" ] [ text session.reflection ]
+                p [ class "dg-sitting-session-reflection" ] [ text session.reflection ]
             ]
         ]
 
@@ -2234,15 +2234,15 @@ flagsDecoder : Decoder Flags
 flagsDecoder =
     Decode.map5 Flags
         (Decode.field "snapshot" Data.snapshotDecoder)
-        (Decode.field "pomodoro" stateDecoder)
+        (Decode.field "sitting" stateDecoder)
         (Decode.field "initialProjectId" (Decode.nullable Decode.string))
         (Decode.field "initialChecklistPath" (Decode.nullable Decode.string))
         (Decode.field "nowMs" Decode.int)
 
 
-stateDecoder : Decoder PomodoroState
+stateDecoder : Decoder SittingState
 stateDecoder =
-    Decode.succeed PomodoroState
+    Decode.succeed SittingState
         |> andMap (Decode.field "focusMinutes" Decode.int)
         |> andMap (Decode.field "active" (Decode.nullable activeDecoder))
         |> andMap (Decode.field "sessions" (Decode.list sessionDecoder))
@@ -2325,8 +2325,8 @@ hostEventDecoder =
                     "snapshot" ->
                         Decode.map SnapshotEvent (Decode.field "snapshot" Data.snapshotDecoder)
 
-                    "pomodoro" ->
-                        Decode.map StateEvent (Decode.field "pomodoro" stateDecoder)
+                    "sitting" ->
+                        Decode.map StateEvent (Decode.field "sitting" stateDecoder)
 
                     "select-project" ->
                         Decode.map SelectProjectEvent (Decode.field "projectId" Decode.string)

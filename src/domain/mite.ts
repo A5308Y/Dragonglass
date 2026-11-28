@@ -1,5 +1,5 @@
 /**
- * Reporting finished Pomodoros to mite (mite.de), one time entry per session.
+ * Reporting finished Sittings to mite (mite.de), one time entry per session.
  *
  * mite records a date and minutes, no start or end. A completed session also counts the
  * break that follows it, since breaks are working time; a stopped one counts only what
@@ -9,7 +9,7 @@
  * doesn't send them again.
  */
 
-import type { PomodoroSession, PomodoroStore } from "./pomodoro";
+import type { SittingSession, SittingStore } from "./sitting";
 import { nearestMapped } from "./project-tree";
 import type { Project } from "./types";
 import { localDate } from "../utils/date";
@@ -50,7 +50,7 @@ export interface MiteEntry {
 }
 
 /** Focused time, plus the break for a completed session, rounded to whole minutes. */
-export function miteMinutes(session: PomodoroSession, breakMinutes: number): number {
+export function miteMinutes(session: SittingSession, breakMinutes: number): number {
   const breakSeconds = session.status === "completed" ? Math.max(0, breakMinutes) * 60 : 0;
   return Math.round((session.focusedSeconds + breakSeconds) / 60);
 }
@@ -64,7 +64,7 @@ export function miteTargetFor(
   return nearestMapped(projectId, projects, targets)?.value ?? null;
 }
 
-export function miteEntry(session: PomodoroSession, target: MiteTarget, settings: Pick<MiteSettings, "breakMinutes" | "defaultServiceId">): MiteEntry {
+export function miteEntry(session: SittingSession, target: MiteTarget, settings: Pick<MiteSettings, "breakMinutes" | "defaultServiceId">): MiteEntry {
   const outcome = session.outcome === "achieved" ? "achieved" : session.outcome === "partly" ? "partly achieved" : session.outcome === "missed" ? "not achieved" : "";
   const note = [`🎯 ${session.projectTitle}: ${session.intention}`, outcome, session.status === "stopped" ? "stopped early" : ""]
     .filter(Boolean)
@@ -84,14 +84,14 @@ export function miteEntry(session: PomodoroSession, target: MiteTarget, settings
  * nothing to report, and sessions on a checklist or on the Actions in focus (no Project, so
  * no mite project) and sessions logged afterwards are never sent.
  */
-export function unsentSessions(store: PomodoroStore, sendFrom: string): PomodoroSession[] {
+export function unsentSessions(store: SittingStore, sendFrom: string): SittingSession[] {
   return store.sessions
     .filter((session) => !session.checklist && !session.inFocus && !session.manual && !session.external[MITE] && localDate(new Date(session.endedAt)) >= sendFrom && session.focusedSeconds >= 60)
     .sort((left, right) => left.startedAt.localeCompare(right.startedAt));
 }
 
 /** Records the mite entry a session became. */
-export function withExternalLink(store: PomodoroStore, sessionId: string, integration: string, id: string, syncedAt: string): PomodoroStore {
+export function withExternalLink(store: SittingStore, sessionId: string, integration: string, id: string, syncedAt: string): SittingStore {
   return {
     ...store,
     sessions: store.sessions.map((session) => (session.id === sessionId

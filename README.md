@@ -123,7 +123,7 @@ Assign any command to an Obsidian hotkey. A plugin's default hotkey is only a su
 
 ## Links to views
 
-A link to `obsidian://dragonglass?view=<name>` opens a Dragonglass view, from any note, a checklist, or outside Obsidian (a calendar event, another app). The names are `inbox`, `board`, `projects`, `review`, `someday`, `brainstorm`, `pomodoro`, `feeds` and `checklists`. For example, a checklist item can read `- [ ] [Process the Inbox](obsidian://dragonglass?view=inbox)`.
+A link to `obsidian://dragonglass?view=<name>` opens a Dragonglass view, from any note, a checklist, or outside Obsidian (a calendar event, another app). The names are `inbox`, `board`, `projects`, `review`, `someday`, `brainstorm`, `sitting`, `feeds` and `checklists`. For example, a checklist item can read `- [ ] [Process the Inbox](obsidian://dragonglass?view=inbox)`.
 
 ## Ribbon dots
 

@@ -2,7 +2,7 @@ module Gtd.ActionCard exposing (Config, view)
 
 {-| An Action card as the Action Board draws it (the same classes, so the same look),
 for views that show Actions to choose from rather than to move: the tick box selects
-the card, or, for a running Pomodoro, completes the Action (`done` then shows it ticked).
+the card, or, for a running Sitting, completes the Action (`done` then shows it ticked).
 -}
 
 import Gtd.Data as Data exposing (Action)

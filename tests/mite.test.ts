@@ -11,10 +11,10 @@ import {
   withExternalLink,
   type MiteSettings,
 } from "../src/domain/mite";
-import type { PomodoroSession, PomodoroStore } from "../src/domain/pomodoro";
+import type { SittingSession, SittingStore } from "../src/domain/sitting";
 import type { Project } from "../src/domain/types";
-import { MiteSync, type MiteRequest } from "../src/pomodoro/mite-sync";
-import type { PomodoroService } from "../src/pomodoro/pomodoro-service";
+import { MiteSync, type MiteRequest } from "../src/sitting/mite-sync";
+import type { SittingService } from "../src/sitting/sitting-service";
 
 const file = { path: "Project.md" } as TFile;
 const project = (id: string, changes: Partial<Project> = {}): Project => ({
@@ -27,7 +27,7 @@ const project = (id: string, changes: Partial<Project> = {}): Project => ({
   ...changes,
 });
 
-const session = (id: string, changes: Partial<PomodoroSession> = {}): PomodoroSession => ({
+const session = (id: string, changes: Partial<SittingSession> = {}): SittingSession => ({
   id,
   projectId: "child",
   projectTitle: "Tiles",
@@ -56,12 +56,12 @@ const settings = (changes: Partial<MiteSettings> = {}): MiteSettings => ({
 });
 
 describe("mite time entries", () => {
-  it("adds the break to a completed Pomodoro and rounds to whole minutes", () => {
+  it("adds the break to a completed Sitting and rounds to whole minutes", () => {
     expect(miteMinutes(session("a"), 5)).toBe(30);
     expect(miteMinutes(session("a", { focusedSeconds: 24 * 60 + 40 }), 5)).toBe(30);
   });
 
-  it("counts only the focused time of a Pomodoro stopped early", () => {
+  it("counts only the focused time of a Sitting stopped early", () => {
     expect(miteMinutes(session("a", { status: "stopped", focusedSeconds: 12 * 60 + 29 }), 5)).toBe(12);
   });
 
@@ -77,7 +77,7 @@ describe("mite time entries", () => {
   });
 
   it("sends Project sessions once, from the chosen day on, and skips ones under a minute", () => {
-    const store: PomodoroStore = {
+    const store: SittingStore = {
       version: 1,
       active: null,
       sessions: [
@@ -100,18 +100,18 @@ describe("mite time entries", () => {
 
 describe("Sending to mite", () => {
   it("posts each unsent session and records the entry id; unmapped ones wait", async () => {
-    let store: PomodoroStore = {
+    let store: SittingStore = {
       version: 1,
       active: null,
       sessions: [session("mapped"), session("unmapped", { projectId: "loose" })],
     };
-    const pomodoro = {
+    const sitting = {
       load: async () => undefined,
       getStore: () => store,
       recordExternal: async (sessionId: string, integration: string, id: string) => {
         store = withExternalLink(store, sessionId, integration, id, "now");
       },
-    } as unknown as PomodoroService;
+    } as unknown as SittingService;
     const app = { secretStorage: { getSecret: (name: string) => (name === "mite-key" ? "secret" : null) } } as unknown as App;
     const requests: { url: string; method: string; headers: Record<string, string>; body?: string }[] = [];
     const request: MiteRequest = async (sent) => {
@@ -119,7 +119,7 @@ describe("Sending to mite", () => {
       return { status: 201, text: JSON.stringify({ time_entry: { id: 99 } }) };
     };
     const projects = [project("parent"), project("child", { parentProjectId: "parent" }), project("loose")];
-    const sync = new MiteSync(app, pomodoro, () => settings(), () => projects, request);
+    const sync = new MiteSync(app, sitting, () => settings(), () => projects, request);
 
     const result = await sync.sync();
 
@@ -136,15 +136,15 @@ describe("Sending to mite", () => {
   });
 
   it("stops at a refused key instead of trying every session", async () => {
-    const store: PomodoroStore = { version: 1, active: null, sessions: [session("a"), session("b", { startedAt: "2026-09-27T09:00:00.000Z" })] };
-    const pomodoro = { load: async () => undefined, getStore: () => store, recordExternal: async () => undefined } as unknown as PomodoroService;
+    const store: SittingStore = { version: 1, active: null, sessions: [session("a"), session("b", { startedAt: "2026-09-27T09:00:00.000Z" })] };
+    const sitting = { load: async () => undefined, getStore: () => store, recordExternal: async () => undefined } as unknown as SittingService;
     const app = { secretStorage: { getSecret: () => "wrong" } } as unknown as App;
     let calls = 0;
     const request: MiteRequest = async () => {
       calls += 1;
       return { status: 401, text: "" };
     };
-    const sync = new MiteSync(app, pomodoro, () => settings(), () => [project("parent"), project("child", { parentProjectId: "parent" })], request);
+    const sync = new MiteSync(app, sitting, () => settings(), () => [project("parent"), project("child", { parentProjectId: "parent" })], request);
     const result = await sync.sync();
     expect(calls).toBe(1);
     expect(result.error).toContain("API key was refused");

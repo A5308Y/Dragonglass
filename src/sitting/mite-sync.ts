@@ -1,7 +1,7 @@
 import { requestUrl, type App } from "obsidian";
 import { MITE, miteEntry, miteTargetFor, unsentSessions, type MiteSettings } from "../domain/mite";
 import type { Project } from "../domain/types";
-import type { PomodoroService } from "./pomodoro-service";
+import type { SittingService } from "./sitting-service";
 
 export type MiteRequest = (request: {
   url: string;
@@ -29,7 +29,7 @@ export interface MiteChoice {
 const USER_AGENT = "Dragonglass GTD (Obsidian plugin dragonglass-gtd)";
 
 /**
- * Sends finished Pomodoros to mite, each as its own time entry, and records the entry's id
+ * Sends finished Sittings to mite, each as its own time entry, and records the entry's id
  * in the session so it is sent once. The API key is read from Obsidian's secret storage
  * when needed; the settings hold only its name.
  */
@@ -38,7 +38,7 @@ export class MiteSync {
 
   constructor(
     private readonly app: App,
-    private readonly pomodoro: PomodoroService,
+    private readonly sitting: SittingService,
     private readonly getSettings: () => MiteSettings,
     private readonly getProjects: () => readonly Project[],
     private readonly request: MiteRequest = requestUrl as unknown as MiteRequest,
@@ -53,7 +53,7 @@ export class MiteSync {
   /** How many finished sessions haven't been sent, and how many of them have no mite project. */
   pending(): { unsent: number; unmapped: number } {
     const settings = this.getSettings();
-    const sessions = unsentSessions(this.pomodoro.getStore(), settings.sendFrom);
+    const sessions = unsentSessions(this.sitting.getStore(), settings.sendFrom);
     const projects = this.getProjects();
     return {
       unsent: sessions.length,
@@ -89,9 +89,9 @@ export class MiteSync {
       result.error = "Set the mite account and API key in the settings first.";
       return result;
     }
-    await this.pomodoro.load();
+    await this.sitting.load();
     const projects = this.getProjects();
-    for (const session of unsentSessions(this.pomodoro.getStore(), settings.sendFrom)) {
+    for (const session of unsentSessions(this.sitting.getStore(), settings.sendFrom)) {
       const target = miteTargetFor(session.projectId, projects, settings.projects);
       if (!target) {
         result.unmapped += 1;
@@ -101,7 +101,7 @@ export class MiteSync {
         const response = await this.call("POST", "/time_entries.json", key, { time_entry: miteEntry(session, target, settings) });
         const id = entryId(response);
         if (!id) throw new Error("mite didn't return the new entry.");
-        await this.pomodoro.recordExternal(session.id, MITE, String(id));
+        await this.sitting.recordExternal(session.id, MITE, String(id));
         result.sent += 1;
       } catch (error) {
         result.failed += 1;

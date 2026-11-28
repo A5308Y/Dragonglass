@@ -51,7 +51,7 @@ const SURFACES = {
   brainstorm: "Brainstorm",
   modals: "Modals",
   somedayReview: "SomedayReview",
-  pomodoro: "Pomodoro",
+  sitting: "Sitting",
   checklists: "Checklists",
 } as const satisfies Record<keyof typeof SURFACE_COMMANDS, string>;
 

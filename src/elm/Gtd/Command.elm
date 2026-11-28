@@ -25,7 +25,7 @@ one place.
 import Gtd.ActionStatus as ActionStatus exposing (ActionStatus)
 import Gtd.Checklist as Checklist exposing (MarkState)
 import Gtd.Id exposing (ActionId, FeedItemKey, InboxItemId, ProjectId)
-import Gtd.PomodoroOutcome as PomodoroOutcome exposing (PomodoroOutcome)
+import Gtd.SittingOutcome as SittingOutcome exposing (SittingOutcome)
 import Gtd.Energy as Energy exposing (Energy)
 import Gtd.ProjectStatus as ProjectStatus exposing (ProjectStatus)
 import Gtd.Settings as Settings exposing (SavedView)
@@ -107,23 +107,23 @@ type Command
     | PlanProject String
     | OrganiseIdea { projectId : String, path : String, text : String, as_ : String }
     | DeleteAgentRun String
-      -- Pomodoro
-    | OpenPomodoro ProjectId
-    | StartPomodoro { projectId : ProjectId, intention : String, focusActionIds : List ActionId, minutes : Int }
-    | PausePomodoro
-    | ResumePomodoro
-    | FinishPomodoro (Maybe PomodoroOutcome) String
-    | DiscardPomodoro
+      -- Sitting
+    | OpenSitting ProjectId
+    | StartSitting { projectId : ProjectId, intention : String, focusActionIds : List ActionId, minutes : Int }
+    | PauseSitting
+    | ResumeSitting
+    | FinishSitting (Maybe SittingOutcome) String
+    | DiscardSitting
       -- What was written during the running session, kept with it.
-    | SetPomodoroNotes String
+    | SetSittingNotes String
       -- A session that wasn't timed; `start` is local `YYYY-MM-DDTHH:MM`.
-    | LogPomodoro { projectId : ProjectId, start : String, minutes : Int, intention : String, outcome : Maybe PomodoroOutcome, reflection : String }
-    | SetPomodoroSound String
-    | CompletePomodoroAction ActionId
-    | StartChecklistPomodoro { path : String, intention : String, minutes : Int }
+    | LogSitting { projectId : ProjectId, start : String, minutes : Int, intention : String, outcome : Maybe SittingOutcome, reflection : String }
+    | SetSittingSound String
+    | CompleteSittingAction ActionId
+    | StartChecklistSitting { path : String, intention : String, minutes : Int }
       -- A session on the Actions in focus, across Projects; `focusActionIds` are the ones picked.
-    | StartFocusPomodoro { intention : String, focusActionIds : List ActionId, minutes : Int }
-    | OpenChecklistPomodoro String
+    | StartFocusSitting { intention : String, focusActionIds : List ActionId, minutes : Int }
+    | OpenChecklistSitting String
       -- Checklists
     | StartChecklistRun String
     | ShowChecklistRun (Maybe String)
@@ -614,67 +614,67 @@ encode command =
         DeleteAgentRun runId ->
             object "delete-agent-run" [ ( "runId", Encode.string runId ) ]
 
-        OpenPomodoro projectId ->
-            object "open-pomodoro" [ ( "projectId", Encode.string projectId ) ]
+        OpenSitting projectId ->
+            object "open-sitting" [ ( "projectId", Encode.string projectId ) ]
 
-        StartPomodoro fields ->
-            object "start-pomodoro"
+        StartSitting fields ->
+            object "start-sitting"
                 [ ( "projectId", Encode.string fields.projectId )
                 , ( "intention", Encode.string fields.intention )
                 , ( "focusActionIds", Encode.list Encode.string fields.focusActionIds )
                 , ( "minutes", Encode.int fields.minutes )
                 ]
 
-        PausePomodoro ->
-            object "pause-pomodoro" []
+        PauseSitting ->
+            object "pause-sitting" []
 
-        ResumePomodoro ->
-            object "resume-pomodoro" []
+        ResumeSitting ->
+            object "resume-sitting" []
 
-        FinishPomodoro outcome reflection ->
-            object "finish-pomodoro"
-                [ ( "outcome", Maybe.map PomodoroOutcome.encode outcome |> Maybe.withDefault Encode.null )
+        FinishSitting outcome reflection ->
+            object "finish-sitting"
+                [ ( "outcome", Maybe.map SittingOutcome.encode outcome |> Maybe.withDefault Encode.null )
                 , ( "reflection", Encode.string reflection )
                 ]
 
-        DiscardPomodoro ->
-            object "discard-pomodoro" []
+        DiscardSitting ->
+            object "discard-sitting" []
 
-        SetPomodoroNotes notes ->
-            object "set-pomodoro-notes" [ ( "notes", Encode.string notes ) ]
+        SetSittingNotes notes ->
+            object "set-sitting-notes" [ ( "notes", Encode.string notes ) ]
 
-        LogPomodoro fields ->
-            object "log-pomodoro"
+        LogSitting fields ->
+            object "log-sitting"
                 [ ( "projectId", Encode.string fields.projectId )
                 , ( "start", Encode.string fields.start )
                 , ( "minutes", Encode.int fields.minutes )
                 , ( "intention", Encode.string fields.intention )
-                , ( "outcome", Maybe.map PomodoroOutcome.encode fields.outcome |> Maybe.withDefault Encode.null )
+                , ( "outcome", Maybe.map SittingOutcome.encode fields.outcome |> Maybe.withDefault Encode.null )
                 , ( "reflection", Encode.string fields.reflection )
                 ]
 
-        SetPomodoroSound sound ->
-            object "set-pomodoro-sound" [ ( "sound", Encode.string sound ) ]
+        SetSittingSound sound ->
+            object "set-sitting-sound" [ ( "sound", Encode.string sound ) ]
 
-        CompletePomodoroAction actionId ->
-            object "complete-pomodoro-action" [ ( "actionId", Encode.string actionId ) ]
+        CompleteSittingAction actionId ->
+            object "complete-sitting-action" [ ( "actionId", Encode.string actionId ) ]
 
-        StartChecklistPomodoro fields ->
-            object "start-checklist-pomodoro"
+        StartChecklistSitting fields ->
+            object "start-checklist-sitting"
                 [ ( "path", Encode.string fields.path )
                 , ( "intention", Encode.string fields.intention )
                 , ( "minutes", Encode.int fields.minutes )
                 ]
 
-        StartFocusPomodoro fields ->
-            object "start-focus-pomodoro"
+        StartFocusSitting fields ->
+            object "start-focus-sitting"
                 [ ( "intention", Encode.string fields.intention )
                 , ( "focusActionIds", Encode.list Encode.string fields.focusActionIds )
                 , ( "minutes", Encode.int fields.minutes )
                 ]
 
-        OpenChecklistPomodoro path ->
-            object "open-checklist-pomodoro" [ ( "path", Encode.string path ) ]
+        OpenChecklistSitting path ->
+            object "open-checklist-sitting" [ ( "path", Encode.string path ) ]
 
         StartChecklistRun path ->
             object "start-checklist-run" [ ( "path", Encode.string path ) ]

@@ -51,7 +51,7 @@ type Command
         , sections : Settings.ProjectSections
         }
     | OpenSomedayReview
-    | OpenPomodoro ProjectId
+    | OpenSitting ProjectId
     | DelegateProject ProjectId
     | ExportProject ProjectId
     | AnswerAgentQuestion String String String
@@ -180,8 +180,8 @@ toBase command =
         OpenSomedayReview ->
             Base.OpenSomedayReview
 
-        OpenPomodoro projectId ->
-            Base.OpenPomodoro projectId
+        OpenSitting projectId ->
+            Base.OpenSitting projectId
 
         DelegateProject projectId ->
             Base.DelegateProject projectId

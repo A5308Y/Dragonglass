@@ -193,8 +193,8 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
       case "open-someday-review":
         this.services.openSomedayReview();
         return;
-      case "open-pomodoro":
-        this.services.openPomodoro(command.projectId);
+      case "open-sitting":
+        this.services.openSitting(command.projectId);
         return;
       case "set-project-status":
         return setProjectStatus(this.services, command.projectId, command.status);

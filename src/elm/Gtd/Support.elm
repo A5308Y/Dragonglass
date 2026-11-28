@@ -20,7 +20,7 @@ module Gtd.Support exposing
 
 {-| A Project's Support Material: the files in its support folder, the vault files it
 links, and the web pages it refers to. The Project page's Support tab and the running
-Pomodoro both show it through this module, so the two stay alike.
+Sitting both show it through this module, so the two stay alike.
 
 A surface keeps a `State` per Project, maps `Msg` into its own messages, and turns each
 `Request` into its host command for that Project. Host replies come back through

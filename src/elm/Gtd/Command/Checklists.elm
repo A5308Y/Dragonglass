@@ -15,7 +15,7 @@ type Command
     | FinishRun String
     | DiscardRun String
     | Capture { path : String, text : String }
-    | StartPomodoro String
+    | StartSitting String
     | OpenNote String
 
 
@@ -41,8 +41,8 @@ encode command =
             Capture fields ->
                 Base.CaptureFromChecklist fields
 
-            StartPomodoro path ->
-                Base.OpenChecklistPomodoro path
+            StartSitting path ->
+                Base.OpenChecklistSitting path
 
             OpenNote path ->
                 Base.OpenFile path

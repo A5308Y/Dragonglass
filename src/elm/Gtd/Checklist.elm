@@ -12,7 +12,7 @@ module Gtd.Checklist exposing
     )
 
 {-| A checklist run as the host reports it, and the item list the Checklists and
-Pomodoro views both show.
+Sitting views both show.
 
 The note is the template and is never written: ticking an item marks it in the
 run. The Markdown between items is rendered by Obsidian, so links in and between

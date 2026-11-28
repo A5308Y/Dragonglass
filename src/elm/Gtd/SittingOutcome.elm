@@ -1,24 +1,24 @@
-module Gtd.PomodoroOutcome exposing (PomodoroOutcome(..), all, decoder, encode, key, label, symbol)
+module Gtd.SittingOutcome exposing (SittingOutcome(..), all, decoder, encode, key, label, symbol)
 
-{-| How a Pomodoro went, as its wrap-up records it.
+{-| How a Sitting went, as its wrap-up records it.
 -}
 
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 
 
-type PomodoroOutcome
+type SittingOutcome
     = Achieved
     | Partly
     | Missed
 
 
-all : List PomodoroOutcome
+all : List SittingOutcome
 all =
     [ Achieved, Partly, Missed ]
 
 
-key : PomodoroOutcome -> String
+key : SittingOutcome -> String
 key outcome =
     case outcome of
         Achieved ->
@@ -31,7 +31,7 @@ key outcome =
             "missed"
 
 
-label : PomodoroOutcome -> String
+label : SittingOutcome -> String
 label outcome =
     case outcome of
         Achieved ->
@@ -46,7 +46,7 @@ label outcome =
 
 {-| Shown next to the label, so an outcome never reads by colour alone.
 -}
-symbol : PomodoroOutcome -> String
+symbol : SittingOutcome -> String
 symbol outcome =
     case outcome of
         Achieved ->
@@ -59,7 +59,7 @@ symbol outcome =
             "✕"
 
 
-decoder : Decoder PomodoroOutcome
+decoder : Decoder SittingOutcome
 decoder =
     Decode.string
         |> Decode.andThen
@@ -69,10 +69,10 @@ decoder =
                         Decode.succeed found
 
                     [] ->
-                        Decode.fail ("Unknown Pomodoro outcome: " ++ raw)
+                        Decode.fail ("Unknown Sitting outcome: " ++ raw)
             )
 
 
-encode : PomodoroOutcome -> Encode.Value
+encode : SittingOutcome -> Encode.Value
 encode =
     key >> Encode.string

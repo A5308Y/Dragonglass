@@ -280,7 +280,7 @@ export interface GtdSettings {
   googleCalendar: GoogleCalendarSettings;
   feeds: FeedSettings;
   mail: MailSettings;
-  pomodoro: PomodoroSettings;
+  sitting: SittingSettings;
   checklists: ChecklistSettings;
   brainstorm: BrainstormSettings;
   processingPartner: ProcessingPartnerSettings;
@@ -357,10 +357,10 @@ export interface CodeAgentSettings {
   reviewContext: string;
 }
 
-export const POMODORO_SOUNDS = ["off", "ticking", "folder"] as const;
-export type PomodoroSound = (typeof POMODORO_SOUNDS)[number];
+export const SITTING_SOUNDS = ["off", "ticking", "folder"] as const;
+export type SittingSound = (typeof SITTING_SOUNDS)[number];
 
-export interface PomodoroSettings {
+export interface SittingSettings {
   /** The vault-relative JSON file holding the running session and the session log. */
   storePath: string;
   /** The length a new session starts with. */
@@ -368,7 +368,7 @@ export interface PomodoroSettings {
   /** Also add one line per finished session to the Project's Diary. */
   logToDiary: boolean;
   /** What plays while a session runs: nothing, a clock tick, or the sound folder's files. */
-  sound: PomodoroSound;
+  sound: SittingSound;
   /** Vault folder whose audio files play, one after another at random, for `sound: "folder"`. */
   soundFolder: string;
   /** Volume of either sound, 0 to 100. */
@@ -404,7 +404,7 @@ export interface ChecklistSettings {
   /** The path of the checklist to work through every day, or `""` for none. */
   daily: string;
   /**
-   * The path of the checklist for regaining focus, or `""` for none. The Pomodoro view offers it
+   * The path of the checklist for regaining focus, or `""` for none. The Sitting view offers it
    * on its start screen, and more plainly after a session stopped early.
    */
   focusReset: string;

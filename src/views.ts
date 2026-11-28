@@ -7,10 +7,10 @@ import { ElmInboxHost } from "./adapter/elm-inbox";
 import { ElmProjectsHost } from "./adapter/elm-projects";
 import { ElmProjectReviewHost } from "./adapter/elm-project-review";
 import { ElmSomedayReviewHost } from "./adapter/elm-someday-review";
-import { ElmPomodoroHost, type PomodoroSubject } from "./adapter/elm-pomodoro";
+import { ElmSittingHost, type SittingSubject } from "./adapter/elm-sitting";
 import { ElmChecklistsHost } from "./adapter/elm-checklists";
 import type { ChecklistService } from "./checklists/checklist-service";
-import type { PomodoroService } from "./pomodoro/pomodoro-service";
+import type { SittingService } from "./sitting/sitting-service";
 import type { FeedService } from "./feeds/feed-service";
 import type { GtdServices } from "./ui/services";
 
@@ -21,7 +21,7 @@ export const INBOX_VIEW_TYPE = "dragonglass-inbox";
 export const PROJECTS_VIEW_TYPE = "dragonglass-projects";
 export const REVIEW_VIEW_TYPE = "dragonglass-project-review";
 export const SOMEDAY_VIEW_TYPE = "dragonglass-someday-review";
-export const POMODORO_VIEW_TYPE = "dragonglass-pomodoro";
+export const SITTING_VIEW_TYPE = "dragonglass-sitting";
 export const CHECKLISTS_VIEW_TYPE = "dragonglass-checklists";
 
 /**
@@ -72,29 +72,29 @@ export class GtdSomedayReviewView extends GtdView<ElmSomedayReviewHost> {
   protected mount(node: HTMLElement): ElmSomedayReviewHost { return new ElmSomedayReviewHost(node, this.services, this.checklists); }
 }
 
-export class GtdPomodoroView extends GtdView<ElmPomodoroHost> {
-  private pending: PomodoroSubject | null = null;
+export class GtdSittingView extends GtdView<ElmSittingHost> {
+  private pending: SittingSubject | null = null;
 
   constructor(
     leaf: WorkspaceLeaf,
     services: GtdServices,
-    private readonly pomodoro: PomodoroService,
+    private readonly sitting: SittingService,
     private readonly checklists: ChecklistService,
   ) {
     super(leaf, services, { modEnter: true });
   }
-  getViewType(): string { return POMODORO_VIEW_TYPE; }
-  getDisplayText(): string { return "GTD Pomodoro"; }
+  getViewType(): string { return SITTING_VIEW_TYPE; }
+  getDisplayText(): string { return "GTD Sitting"; }
   getIcon(): string { return "timer"; }
 
   /** Chooses the Project or checklist for the next session; a running session is left alone. */
-  select(subject: PomodoroSubject): void {
+  select(subject: SittingSubject): void {
     if (this.surface) this.surface.select(subject);
     else this.pending = subject;
   }
 
-  protected mount(node: HTMLElement): ElmPomodoroHost {
-    const host = new ElmPomodoroHost(node, this.services, this.pomodoro, this.checklists, this.pending);
+  protected mount(node: HTMLElement): ElmSittingHost {
+    const host = new ElmSittingHost(node, this.services, this.sitting, this.checklists, this.pending);
     this.pending = null;
     return host;
   }

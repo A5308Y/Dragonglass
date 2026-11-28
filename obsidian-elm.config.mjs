@@ -10,7 +10,7 @@ export default {
       "src/elm/Projects.elm",
       "src/elm/ProjectReview.elm",
       "src/elm/SomedayReview.elm",
-      "src/elm/Pomodoro.elm",
+      "src/elm/Sitting.elm",
       "src/elm/Brainstorm.elm",
       "src/elm/Modals.elm",
       "src/elm/Feeds.elm",
