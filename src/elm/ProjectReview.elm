@@ -848,14 +848,19 @@ viewActionRow model action =
             []
         , div [ class "dg-action-row-main" ]
             [ button [ class "dg-action-row-title dg-flat-button", onClick (Send IgnoreReply (Command.OpenFile action.file.path)) ] [ text action.title ]
+            , Ui.maybeView action.projectId
+                (\projectId ->
+                    case Data.findProject projectId model.snapshot.projects of
+                        Just project ->
+                            span [ class "dg-action-row-project" ]
+                                (Ui.projectLines (Hierarchy.lineage model.snapshot.projects project |> List.map .title))
+
+                        Nothing ->
+                            span [ class "dg-action-row-project dg-missing" ] [ text "Missing Project" ]
+                )
             , div [ class "dg-action-row-meta" ]
-                (Ui.maybeList action.projectId
-                    (\projectId ->
-                        span [ class "dg-action-project-label" ]
-                            (Ui.projectLabel (Hierarchy.breadcrumbFor model.snapshot.projects projectId |> Maybe.withDefault "Missing Project"))
-                    )
+                (Ui.maybeList action.context (\context -> span [] (Ui.contextLabel context))
                     ++ Ui.maybeList (Data.scheduleText model.snapshot.today action) (\schedule -> span [ class "dg-action-schedule" ] [ text ("🗓 " ++ schedule) ])
-                    ++ Ui.maybeList action.context (\context -> span [] (Ui.contextLabel context))
                     ++ Ui.maybeList action.mode Mode.badge
                     ++ [ Ui.focusBadge action ]
                     ++ Ui.maybeList action.energy Energy.badge

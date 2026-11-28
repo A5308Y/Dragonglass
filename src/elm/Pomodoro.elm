@@ -980,11 +980,14 @@ focusActions model =
             )
 
 
-{-| An Action's Project, named on its card where Actions of several Projects are listed.
+{-| An Action's Project, named on its card where Actions of several Projects are listed:
+its titles from the top-level Project down.
 -}
-actionProjectName : Model -> Action -> Maybe String
+actionProjectName : Model -> Action -> Maybe (List String)
 actionProjectName model action =
-    action.projectId |> Maybe.andThen (Hierarchy.breadcrumbFor model.snapshot.projects)
+    action.projectId
+        |> Maybe.andThen (\projectId -> Data.findProject projectId model.snapshot.projects)
+        |> Maybe.map (Hierarchy.lineage model.snapshot.projects >> List.map .title)
 
 
 projectSuggestions : Model -> String -> List Project

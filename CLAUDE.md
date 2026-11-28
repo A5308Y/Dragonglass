@@ -186,7 +186,10 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   the card menu, the New Action / Edit dialog, or "Focus" (and F) on a Project page's Action rows.
 - A Project page's "Open Actions" lists the open Actions of the whole tree, the Project and its Active
   sub-projects (`treeOpenActions`, as for a Pomodoro), for picking what to focus on: one list, in focus
-  first, each row from a sub-project naming it ("Child › Grandchild"). Completed Actions stay the Project's own.
+  first, each row from a sub-project naming it (Child, then Grandchild indented). Completed Actions stay the Project's own.
+- An Action's details, wherever it is drawn: its Project below the title (`Ui.projectLines`: 📁 the top-level
+  Project, each sub-project on its own line, indented and marked ↳), then one line with 📍 context, schedule,
+  mode, ★ and the rest. Contexts are marked 📍 everywhere (`Ui.contextLabel`), never @.
 - Actions in focus come first in every Action list, whatever the sort (`Data.focusFirst`): the board's
   columns, the Project page, the Project Review and the Pomodoro picker. A drag on the board ranks only
   among the cards on the target's side of that split (`priorityOrder`), so the other side keeps its ranks. The board's "in focus" button shows only those, among what the

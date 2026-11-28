@@ -1560,8 +1560,22 @@ sectionRank model key =
 cardView : Model -> Action -> Html Msg
 cardView model action =
     let
-        breadcrumb =
-            action.projectId |> Maybe.andThen (Hierarchy.breadcrumbFor model.snapshot.projects)
+        -- The Project's titles from the top down; its status symbol goes on its own line, the last.
+        projectTitles =
+            action.projectId
+                |> Maybe.andThen (\projectId -> Data.findProject projectId model.snapshot.projects)
+                |> Maybe.map
+                    (\project ->
+                        Hierarchy.lineage model.snapshot.projects project
+                            |> List.map
+                                (\level ->
+                                    if level.id == project.id then
+                                        withStatusSymbol model project.id level.title
+
+                                    else
+                                        level.title
+                                )
+                    )
 
         overdue =
             Maybe.map (\due -> due < model.snapshot.today && action.status /= ActionStatus.Done) action.due
@@ -1626,19 +1640,19 @@ cardView model action =
                 ]
                 (Ui.iconLabel "•••" ("Actions for " ++ action.title))
             ]
-        , case ( action.projectId, breadcrumb ) of
-            ( Just projectId, Just name ) ->
+        , case ( action.projectId, projectTitles ) of
+            ( Just projectId, Just titles ) ->
                 button [ class "dg-project-link dg-flat-button", onClick (Send IgnoreReply (Command.ShowProject projectId)) ]
-                    (Ui.projectLabel (withStatusSymbol model projectId name))
+                    (Ui.projectLines titles)
 
             ( Just _, Nothing ) ->
                 span [ class "dg-missing" ] [ text "Missing project" ]
 
             ( Nothing, _ ) ->
                 text ""
-        , Ui.maybeView action.context Ui.contextLine
         , div [ class "dg-card-meta" ]
-            [ Ui.maybeView (Data.scheduleText model.snapshot.today action) (\schedule -> span [ class "dg-card-schedule" ] [ text ("🗓 " ++ schedule) ])
+            [ Ui.maybeView action.context (\context -> span [] (Ui.contextLabel context))
+            , Ui.maybeView (Data.scheduleText model.snapshot.today action) (\schedule -> span [ class "dg-card-schedule" ] [ text ("🗓 " ++ schedule) ])
             , Ui.maybeView action.mode Mode.badge
             , Ui.focusBadge action
             , Ui.maybeView action.energy Energy.badge

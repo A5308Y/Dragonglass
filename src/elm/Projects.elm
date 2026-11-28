@@ -2021,10 +2021,10 @@ viewActionsSection model project completedActions =
         ]
 
 
-{-| Where below the page's Project an Action is: nothing for its own, else the sub-projects down
-to the Action's ("Child › Grandchild").
+{-| Where below the page's Project an Action is: nothing for its own, else the titles of the
+sub-projects down to the Action's (`[ "Child", "Grandchild" ]`).
 -}
-subprojectPath : Model -> Project -> Action -> Maybe String
+subprojectPath : Model -> Project -> Action -> Maybe (List String)
 subprojectPath model root action =
     let
         climb projectId path =
@@ -2046,7 +2046,7 @@ subprojectPath model root action =
     in
     case action.projectId |> Maybe.map (\projectId -> climb projectId []) of
         Just ((_ :: _) as path) ->
-            Just (String.join " › " path)
+            Just path
 
         _ ->
             Nothing
@@ -2102,7 +2102,7 @@ disclosure open =
 type alias RowPlace =
     { today : String
     , place : String
-    , projectName : Action -> Maybe String
+    , projectName : Action -> Maybe (List String)
     }
 
 
@@ -2189,8 +2189,7 @@ viewActionRow place action =
             )
         , div [ class "dg-action-row-main" ]
             [ span [ class "dg-action-row-title" ] (titleLinks action)
-            , Ui.maybeView (place.projectName action) (\name -> span [ class "dg-action-row-project" ] (Ui.projectLabel name))
-            , Ui.maybeView action.context Ui.contextLine
+            , Ui.maybeView (place.projectName action) (\titles -> span [ class "dg-action-row-project" ] (Ui.projectLines titles))
             , div [ class "dg-action-row-meta" ]
                 ((if action.status == ActionStatus.Next then
                     []
@@ -2200,6 +2199,7 @@ viewActionRow place action =
                         [ text (ActionStatus.label action.status) ]
                     ]
                  )
+                    ++ Ui.maybeList action.context (\context -> span [] (Ui.contextLabel context))
                     ++ Ui.maybeList (Data.scheduleText today action) (\schedule -> span [ class "dg-action-schedule" ] [ text ("🗓 " ++ schedule) ])
                     ++ (if action.focus && not done then
                             [ Ui.focusBadge action ]

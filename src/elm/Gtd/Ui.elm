@@ -1,9 +1,8 @@
 module Gtd.Ui exposing
     ( contextLabel
-    , contextLine
     , focusBadge
     , issuesView
-    , projectLabel
+    , projectLines
     )
 
 {-| View helpers only Dragonglass has. The shared ones (keys, accessible names,
@@ -16,7 +15,7 @@ module Gtd.Ui exposing
 
 import Gtd.Data exposing (Issue)
 import Html exposing (Html, span, text)
-import Html.Attributes exposing (attribute, class)
+import Html.Attributes exposing (attribute, class, style)
 import Html.Events
 import Kit.Ui
 
@@ -69,20 +68,25 @@ focusBadge action =
         text ""
 
 
-{-| An Action's Project, on its own line below the title, marked 📁 as a context is with @.
-The contents only, so a view can put them in a span or in a button that opens the Project.
+{-| An Action's Project below its title, given as the titles from the top-level Project down:
+the top one marked 📁 on the first line, each sub-project on a line of its own, indented a
+step further and marked ↳. The contents only, so a view can put them in a span or in a
+button that opens the Project; the rest of the Action's details follow in one line.
 -}
-projectLabel : String -> List (Html msg)
-projectLabel name =
-    [ span [ attribute "aria-hidden" "true" ] [ text "📁 " ], Kit.Ui.srOnly "Project: ", text name ]
+projectLines : List String -> List (Html msg)
+projectLines titles =
+    Kit.Ui.srOnly "Project: "
+        :: List.indexedMap
+            (\depth title ->
+                span [ class "dg-project-level", style "--dg-depth" (String.fromInt depth) ]
+                    (if depth == 0 then
+                        [ span [ attribute "aria-hidden" "true" ] [ text "📁 " ], text title ]
 
-
-{-| An Action's context, on its own line below its Project, marked 📍; the rest of its details
-follow in one line.
--}
-contextLine : String -> Html msg
-contextLine context =
-    span [ class "dg-context-line" ] (contextLabel context)
+                     else
+                        [ span [ attribute "aria-hidden" "true" ] [ text "↳ " ], Kit.Ui.srOnly " > ", text title ]
+                    )
+            )
+            titles
 
 
 {-| An Action's context marked 📍, said in words to screen readers.
