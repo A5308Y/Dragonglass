@@ -85,6 +85,14 @@ describe("Google Calendar event projection", () => {
     expect(event).toMatchObject({ start: "2026-09-22", end: "2026-09-23", allDay: true });
   });
 
+  it("keeps a Scheduled Action's event whatever its Project's status", () => {
+    // A date is a commitment to the day: parking or finishing the Project doesn't take it off the calendar.
+    for (const status of ["backlog", "someday", "completed", "cancelled"] as const) {
+      const events = buildCalendarSyncEvents(snapshot([scheduled], [{ ...project, status }]), "Vault");
+      expect(events.map((event) => event.actionId)).toEqual(["A1"]);
+    }
+  });
+
   it("sorts exported events deterministically", () => {
     const later = { ...scheduled, id: "A2", scheduledStart: "2026-09-21T12:00:00.000Z" };
     expect(buildCalendarSyncEvents(snapshot([later, scheduled]), "Vault").map((event) => event.actionId)).toEqual(["A1", "A2"]);
