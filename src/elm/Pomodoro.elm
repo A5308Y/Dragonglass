@@ -1403,7 +1403,7 @@ filtersView model actions =
                 (Html.select [ class "dropdown", onInput SetContextFilter ]
                     (Html.option [ value "", Html.Attributes.selected (model.contextFilter == Nothing) ] [ text "All contexts" ]
                         :: List.map
-                            (\context -> Html.option [ value context, Html.Attributes.selected (model.contextFilter == Just context) ] [ text ("@" ++ context) ])
+                            (\context -> Html.option [ value context, Html.Attributes.selected (model.contextFilter == Just context) ] [ text ("📍 " ++ context) ])
                             contexts
                     )
                 )
@@ -1422,12 +1422,12 @@ filtersView model actions =
         ]
 
 
-{-| "No Next Actions @home in the mode focused": what a narrowed list is missing.
+{-| "No Next Actions 📍 home in the mode focused": what a narrowed list is missing.
 -}
 noneMatching : Model -> String -> String
 noneMatching model what =
     what
-        ++ Maybe.withDefault "" (Maybe.map (\context -> " @" ++ context) model.contextFilter)
+        ++ Maybe.withDefault "" (Maybe.map (\context -> " 📍 " ++ context) model.contextFilter)
         ++ Maybe.withDefault "" (Maybe.map (\mode -> " in the mode " ++ mode) model.modeFilter)
 
 

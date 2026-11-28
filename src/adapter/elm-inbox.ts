@@ -183,7 +183,7 @@ export class ElmInboxHost extends ElmSurface<ElmInboxEvent> {
       message = `“${plainTitle(existing.title)}” is already on your list; deleted “${item.title}”.`;
     } else {
       await repository.createAction({ title, status: "next", context });
-      message = `Added the Next Action “${plainTitle(title)}” (@${context}) and deleted “${item.title}”.`;
+      message = `Added the Next Action “${plainTitle(title)}” (📍 ${context}) and deleted “${item.title}”.`;
     }
     // Undo brings the Item back; an Action just made stays.
     await trashWithUndo(this.services.app, item.file, message, () => repository.trashInboxItem(item));

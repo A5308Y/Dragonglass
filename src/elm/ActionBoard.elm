@@ -2575,7 +2575,7 @@ actionMenu x y model action =
         contextEntries =
             List.map
                 (\context ->
-                    MenuItem (tick (action.context == Just context) ++ "@" ++ context) (Command.SetActionContext action.id context)
+                    MenuItem (tick (action.context == Just context) ++ "📍 " ++ context) (Command.SetActionContext action.id context)
                 )
                 contexts
 

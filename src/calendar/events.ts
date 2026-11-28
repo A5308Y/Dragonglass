@@ -26,7 +26,7 @@ export function buildCalendarSyncEvents(snapshot: GtdSnapshot, vaultName: string
     const project = action.projectId ? snapshot.projectsById.get(action.projectId) : undefined;
     const details = [
       project ? `Project: ${projectBreadcrumb(project, snapshot.projectsById)}` : "",
-      action.context ? `Context: @${action.context}` : "",
+      action.context ? `Context: 📍 ${action.context}` : "",
       action.mode ? `Mode: ${action.mode}` : "",
       `Open in Obsidian: ${obsidianOpenUrl(vaultName, action.file.path)}`,
       "Managed by Dragonglass. Calendar changes will be overwritten.",

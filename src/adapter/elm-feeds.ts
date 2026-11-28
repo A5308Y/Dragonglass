@@ -119,7 +119,7 @@ export class ElmFeedsHost extends ElmSurface<ElmFeedsEvent> {
     const context = this.services.getSettings().feeds.readingContext.trim() || "Read/Review";
     await this.services.repository.createAction({ title, status: "next", context });
     await this.feeds.consume([item.key]);
-    new Notice(`Added the Next Action “${plainTitle(title)}” (@${context}).`);
+    new Notice(`Added the Next Action “${plainTitle(title)}” (📍 ${context}).`);
   }
 
   /** Returns the new Inbox Item's ID. */

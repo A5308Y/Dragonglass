@@ -852,10 +852,10 @@ viewActionRow model action =
                 (Ui.maybeList action.projectId
                     (\projectId ->
                         span [ class "dg-action-project-label" ]
-                            [ text (Hierarchy.breadcrumbFor model.snapshot.projects projectId |> Maybe.withDefault "Missing Project") ]
+                            (Ui.projectLabel (Hierarchy.breadcrumbFor model.snapshot.projects projectId |> Maybe.withDefault "Missing Project"))
                     )
                     ++ Ui.maybeList (Data.scheduleText model.snapshot.today action) (\schedule -> span [ class "dg-action-schedule" ] [ text ("🗓 " ++ schedule) ])
-                    ++ Ui.maybeList action.context (\context -> span [] [ text ("@" ++ context) ])
+                    ++ Ui.maybeList action.context (\context -> span [] (Ui.contextLabel context))
                     ++ Ui.maybeList action.mode Mode.badge
                     ++ [ Ui.focusBadge action ]
                     ++ Ui.maybeList action.energy Energy.badge

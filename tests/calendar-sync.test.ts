@@ -45,7 +45,7 @@ describe("Google Calendar event projection", () => {
       summary: "Review calendar sync",
       description: [
         "Project: Dragonglass",
-        "Context: @computer",
+        "Context: 📍 computer",
         "Open in Obsidian: obsidian://open?vault=Personal%20Vault&file=GTD%2FActions%2FReview%20calendar%20sync.md",
         "Managed by Dragonglass. Calendar changes will be overwritten.",
       ].join("\n"),

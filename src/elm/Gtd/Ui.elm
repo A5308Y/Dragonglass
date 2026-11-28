@@ -1,5 +1,6 @@
 module Gtd.Ui exposing
-    ( contextLine
+    ( contextLabel
+    , contextLine
     , focusBadge
     , issuesView
     , projectLabel
@@ -76,8 +77,16 @@ projectLabel name =
     [ span [ attribute "aria-hidden" "true" ] [ text "📁 " ], Kit.Ui.srOnly "Project: ", text name ]
 
 
-{-| An Action's context, on its own line below its Project; the rest of its details follow in one line.
+{-| An Action's context, on its own line below its Project, marked 📍; the rest of its details
+follow in one line.
 -}
 contextLine : String -> Html msg
 contextLine context =
-    span [ class "dg-context-line" ] [ text ("@" ++ context) ]
+    span [ class "dg-context-line" ] (contextLabel context)
+
+
+{-| An Action's context marked 📍, said in words to screen readers.
+-}
+contextLabel : String -> List (Html msg)
+contextLabel context =
+    [ span [ attribute "aria-hidden" "true" ] [ text "📍 " ], Kit.Ui.srOnly "Context: ", text context ]

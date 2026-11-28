@@ -522,7 +522,22 @@ body.is-phone .workspace-leaf-content:is(
   font-size: var(--font-ui-smaller);
   line-height: 1.35;
 }
+/* On the board the Project line is a button, and Obsidian's `button:not(.clickable-icon)` outranks
+   the rule above with its own size, height and padding: put the line's back. */
+button.dg-project-link.dg-flat-button {
+  height: 1lh;
+  padding: 0;
+  font-size: var(--font-ui-smaller);
+  font-weight: inherit;
+  line-height: 1.35;
+  text-align: left;
+}
 button.dg-project-link:hover { color: var(--text-accent); }
+/* Every line, and every item of a details line, is exactly one line of text tall. The emoji font's
+   taller ascent and descent would otherwise push a line with a symbol (🪫, 📁, ☕) apart from the others. */
+:is(.dg-project-link, .dg-action-row-project, .dg-context-line),
+.dg-card-meta > *,
+.dg-action-row-meta > :not(.dg-action-status) { height: 1lh; }
 
 .dg-icon-button {
   width: 28px;
