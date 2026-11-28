@@ -49,9 +49,9 @@ view config action =
             , span [ class "dg-card-title dg-action-card-title" ]
                 (Links.view { openUrl = config.openUrl, openNote = config.openNote } action.title)
             ]
-        , Ui.maybeView config.project (\name -> span [ class "dg-project-link dg-choice-card-project" ] [ text name ])
         , div [ class "dg-card-meta" ]
-            [ Ui.maybeView (Data.scheduleText config.today action) (\schedule -> span [ class "dg-card-schedule" ] [ text ("🗓 " ++ schedule) ])
+            [ Ui.maybeView config.project (\name -> span [ class "dg-project-link dg-choice-card-project" ] (Ui.projectLabel name))
+            , Ui.maybeView (Data.scheduleText config.today action) (\schedule -> span [ class "dg-card-schedule" ] [ text ("🗓 " ++ schedule) ])
             , Ui.maybeView (Maybe.map (\context -> "@" ++ context) action.context) (\shown -> span [] [ text shown ])
             , Ui.maybeView action.mode Mode.badge
             , Ui.focusBadge action

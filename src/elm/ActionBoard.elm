@@ -1626,21 +1626,18 @@ cardView model action =
                 ]
                 (Ui.iconLabel "•••" ("Actions for " ++ action.title))
             ]
-        , case ( action.projectId, breadcrumb ) of
-            ( Just projectId, Just name ) ->
-                let
-                    labelled =
-                        withStatusSymbol model projectId name
-                in
-                button [ class "dg-project-link dg-flat-button", onClick (Send IgnoreReply (Command.ShowProject projectId)) ] [ text labelled ]
-
-            ( Just _, Nothing ) ->
-                span [ class "dg-missing" ] [ text "Missing project" ]
-
-            ( Nothing, _ ) ->
-                text ""
         , div [ class "dg-card-meta" ]
-            [ Ui.maybeView (Data.scheduleText model.snapshot.today action) (\schedule -> span [ class "dg-card-schedule" ] [ text ("🗓 " ++ schedule) ])
+            [ case ( action.projectId, breadcrumb ) of
+                ( Just projectId, Just name ) ->
+                    button [ class "dg-project-link dg-flat-button", onClick (Send IgnoreReply (Command.ShowProject projectId)) ]
+                        (Ui.projectLabel (withStatusSymbol model projectId name))
+
+                ( Just _, Nothing ) ->
+                    span [ class "dg-missing" ] [ text "Missing project" ]
+
+                ( Nothing, _ ) ->
+                    text ""
+            , Ui.maybeView (Data.scheduleText model.snapshot.today action) (\schedule -> span [ class "dg-card-schedule" ] [ text ("🗓 " ++ schedule) ])
             , Ui.maybeView (Maybe.map (\context -> "@" ++ context) action.context) (\shown -> span [] [ text shown ])
             , Ui.maybeView action.mode Mode.badge
             , Ui.focusBadge action

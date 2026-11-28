@@ -1,6 +1,7 @@
 module Gtd.Ui exposing
     ( focusBadge
     , issuesView
+    , projectLabel
     )
 
 {-| View helpers only Dragonglass has. The shared ones (keys, accessible names,
@@ -64,3 +65,11 @@ focusBadge action =
 
     else
         text ""
+
+
+{-| An Action's Project in its details line, marked 📁 as a context is with @ and focus with ★.
+The contents only, so a view can put them in a span or in a button that opens the Project.
+-}
+projectLabel : String -> List (Html msg)
+projectLabel name =
+    [ span [ attribute "aria-hidden" "true" ] [ text "📁 " ], Kit.Ui.srOnly "Project: ", text name ]
