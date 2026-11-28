@@ -14,4 +14,6 @@ After changing `Code.gs` or `appsscript.json`, update the web-app deployment thr
 
 The bridge and the plugin agree on a payload version. When the plugin is newer than the deployed script, every sync fails with `Unsupported bridge version.` — redeploy `Code.gs` from this directory to clear it. Version 2 added all-day events and an alarm on every managed event.
 
-Keep the deployment URL and secret private. Anyone who has both can alter Dragonglass-managed events in the configured calendar. Workspace administrators can disable public Apps Script web apps; in that case this bridge cannot be used without an administrator-approved deployment.
+The bridge also has a read-only `list` operation, used by the Life Atlas plugin to show calendar events in its timeline. It takes `{version, operation: "list", secret, calendarIds, timeMin, timeMax}` (up to 20 calendars and 120 days) and returns each calendar's events with recurring ones expanded, leaving out events marked free and invitations you declined. It can read any calendar the deploying account can see, using the `calendar.events` scope the bridge already has. Redeploy a new version (see above) after updating `Code.gs` to get it.
+
+Keep the deployment URL and secret private. Anyone who has both can alter Dragonglass-managed events in the configured calendar, and read the events of every calendar the deploying account can see. Workspace administrators can disable public Apps Script web apps; in that case this bridge cannot be used without an administrator-approved deployment.

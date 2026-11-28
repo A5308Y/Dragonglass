@@ -1,10 +1,12 @@
 const BRIDGE_VERSION = 2;
 const MAX_REMINDER_MINUTES = 40320;
 
+const MAX_LIST_CALENDARS = 20;
+const MAX_LIST_DAYS = 120;
+
 function doPost(event) {
   const lock = LockService.getScriptLock();
   try {
-    lock.waitLock(30000);
     const request = JSON.parse(event && event.postData ? event.postData.contents : "{}");
     const properties = PropertiesService.getScriptProperties();
     const secret = properties.getProperty("SHARED_SECRET") || "";
@@ -12,6 +14,9 @@ function doPost(event) {
     if (!secret || !calendarId) throw new Error("Set SHARED_SECRET and CALENDAR_ID in Script Properties.");
     if (request.secret !== secret) throw new Error("The shared secret is incorrect.");
     if (request.version !== BRIDGE_VERSION) throw new Error("Unsupported bridge version.");
+    // Reading needs no source ID and doesn't wait for a running reconcile.
+    if (request.operation === "list") return jsonResponse(listEvents(request));
+    lock.waitLock(30000);
     if (typeof request.sourceId !== "string" || !/^[0-9A-Za-z_-]{10,128}$/.test(request.sourceId)) throw new Error("Invalid Dragonglass source ID.");
 
     let calendar;
@@ -85,6 +90,67 @@ function listManagedEvents(calendarId, source) {
     pageToken = page.nextPageToken;
   } while (pageToken);
   return result;
+}
+
+/**
+ * Read-only: the events overlapping [timeMin, timeMax) in each listed calendar,
+ * recurring ones expanded. Events marked free and invitations you declined are
+ * left out. A calendar that can't be read reports its error without hiding the others.
+ */
+function listEvents(request) {
+  const ids = request.calendarIds;
+  if (!Array.isArray(ids) || ids.length < 1 || ids.length > MAX_LIST_CALENDARS
+    || !ids.every(function (id) { return typeof id === "string" && id.length > 0 && id.length <= 256; })) {
+    throw new Error("List 1 to " + MAX_LIST_CALENDARS + " calendar IDs.");
+  }
+  const timeMin = new Date(request.timeMin);
+  const timeMax = new Date(request.timeMax);
+  if (isNaN(timeMin.getTime()) || isNaN(timeMax.getTime()) || timeMax <= timeMin) throw new Error("Invalid time range.");
+  if (timeMax.getTime() - timeMin.getTime() > MAX_LIST_DAYS * 86400000) {
+    throw new Error("List at most " + MAX_LIST_DAYS + " days at a time.");
+  }
+  const calendars = ids.map(function (id) {
+    try {
+      const events = [];
+      let pageToken;
+      let summary;
+      do {
+        const page = Calendar.Events.list(id, {
+          timeMin: timeMin.toISOString(),
+          timeMax: timeMax.toISOString(),
+          singleEvents: true,
+          orderBy: "startTime",
+          showDeleted: false,
+          maxResults: 2500,
+          pageToken: pageToken,
+        });
+        (page.items || []).forEach(function (item) {
+          if (item.status === "cancelled" || item.transparency === "transparent" || declinedBySelf(item)) return;
+          if (!item.start || !item.end) return;
+          const allDay = Boolean(item.start.date);
+          events.push({
+            id: item.id,
+            summary: item.summary || "",
+            start: allDay ? item.start.date : item.start.dateTime,
+            end: allDay ? item.end.date : item.end.dateTime,
+            allDay: allDay,
+          });
+        });
+        pageToken = page.nextPageToken;
+        summary = page.summary;
+      } while (pageToken);
+      return { calendarId: id, calendar: summary || id, events: events };
+    } catch (error) {
+      return { calendarId: id, error: error && error.message ? error.message : String(error) };
+    }
+  });
+  return { ok: true, calendars: calendars };
+}
+
+function declinedBySelf(item) {
+  return (item.attendees || []).some(function (attendee) {
+    return attendee.self === true && attendee.responseStatus === "declined";
+  });
 }
 
 function eventResource(input, source) {
