@@ -987,7 +987,9 @@ button.dg-action-row-title:hover { color: var(--text-accent); }
   background: var(--background-modifier-hover) !important;
 }
 .dg-action-row-delete:hover { background: color-mix(in srgb, var(--color-red) 10%, transparent) !important; }
-.dg-board-view .dg-board,
+.dg-action-row.is-focus { border-color: color-mix(in srgb, var(--interactive-accent) 40%, var(--background-modifier-border)); }
+.dg-action-row:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: -2px; }
+.dg-action-row-meta > .dg-action-row-project { color: var(--text-normal); }.dg-board-view .dg-board,
 .dg-project-board { align-items: flex-start; }
 .dg-project-board .dg-project-column {
   flex: 1 0 290px;

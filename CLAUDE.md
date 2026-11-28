@@ -183,7 +183,10 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 ## Focus
 
 - `focus: true` marks an Action to work on for now (`Ui.focusBadge`, ★). Set it with F on a board card,
-  the card menu, or the New Action / Edit dialog.
+  the card menu, the New Action / Edit dialog, or "Focus" (and F) on a Project page's Action rows.
+- A Project page's "Open Actions" lists the open Actions of the whole tree, the Project and its Active
+  sub-projects (`treeOpenActions`, as for a Pomodoro), for picking what to focus on: one list, in focus
+  first, each row from a sub-project naming it ("Child › Grandchild"). Completed Actions stay the Project's own.
 - Actions in focus come first in every Action list, whatever the sort (`Data.focusFirst`): the board's
   columns, the Project page, the Project Review and the Pomodoro picker. A drag on the board ranks only
   among the cards on the target's side of that split (`priorityOrder`), so the other side keeps its ranks. The board's "in focus" button shows only those, among what the

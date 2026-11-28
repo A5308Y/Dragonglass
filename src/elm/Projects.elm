@@ -8,7 +8,7 @@ import Gtd.Data as Data exposing (Action, Project, Snapshot)
 import Gtd.Energy as Energy
 import Gtd.Estimate as Estimate
 import Gtd.Hierarchy as Hierarchy
-import Gtd.Id exposing (ProjectId)
+import Gtd.Id exposing (ActionId, ProjectId)
 import Gtd.ProjectStatus as ProjectStatus exposing (ProjectStatus)
 import Gtd.Settings exposing (ProjectColumnsBy(..), ProjectSections(..))
 import Gtd.Support as Support
@@ -19,7 +19,7 @@ import Kit.Links as Links
 import Kit.Ranking as Ranking
 import Kit.Ui as Ui
 import Html exposing (Html, article, button, div, h2, h3, header, img, input, label, main_, node, option, p, section, select, small, span, strong, text, textarea)
-import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, draggable, placeholder, rows, selected, src, tabindex, title, type_, value)
+import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, draggable, id, placeholder, rows, selected, src, tabindex, title, type_, value)
 import Html.Events exposing (on, onCheck, onClick, onInput)
 import Html.Lazy
 import Json.Decode as Decode exposing (Decoder)
@@ -205,6 +205,7 @@ type Msg
     | BackToBoard
     | ToggleCompleted
     | ToggleSecondary ProjectStatus
+    | RowKey ActionId Ui.Key
     | SelectTab DetailTab
     | ToggleColumnExpanded ProjectStatus
     | ToggleTag String
@@ -411,6 +412,17 @@ update msg model =
 
         ToggleCompleted ->
             ( { model | showCompleted = not model.showCompleted }, Cmd.none )
+
+        RowKey actionId key ->
+            case ( key, Data.findAction actionId model.snapshot.actions ) of
+                ( Ui.Character "f", Just action ) ->
+                    send IgnoreReply (Command.SetActionFocus actionId (not action.focus)) model
+
+                ( Ui.Enter, Just _ ) ->
+                    send IgnoreReply (Command.EditActionModal actionId) model
+
+                _ ->
+                    ( model, Cmd.none )
 
         ToggleSecondary status ->
             let
@@ -1505,14 +1517,8 @@ viewDetail model project =
         imageUrl =
             meta.imageUrl
 
-        actions =
-            projectActions model project
-
-        openActions =
-            List.filter (\action -> ActionStatus.isOpen action.status) actions |> Data.focusFirst
-
         completedActions =
-            List.filter (\action -> action.status == ActionStatus.Done) actions
+            List.filter (\action -> action.status == ActionStatus.Done) (projectActions model project)
     in
     div [ class "dg-view dg-project-detail" ]
         [ header [ class "dg-view-header" ]
@@ -1536,7 +1542,7 @@ viewDetail model project =
             ]
         , Ui.maybeView meta.actionIssue
             (\issue -> div [ class "dg-warning" ] [ text ("Action issue: " ++ issue) ])
-        , viewDetailTabs model project openActions
+        , viewDetailTabs model project (treeOpenActions model project)
         , main_ [ class "dg-project-detail-content", attribute "role" "tabpanel" ]
             (case model.detailTab of
                 OverviewTab ->
@@ -1547,7 +1553,7 @@ viewDetail model project =
                         div [ class "dg-project-main-image" ] [ img [ src imageUrl, alt ("Main image for " ++ project.title) ] [] ]
                     , viewOutcome model project
                     , viewPlanIdeas model project
-                    , viewActionsSection model project openActions completedActions
+                    , viewActionsSection model project completedActions
                     , viewSubprojects model project
                     , viewAgent model project
                     ]
@@ -1970,19 +1976,32 @@ viewPlanIdeas model project =
             ]
 
 
-viewActionsSection : Model -> Project -> List Action -> List Action -> Html Msg
-viewActionsSection model project openActions completedActions =
+{-| The open Actions of the whole tree (the Project and its Active sub-projects), in focus first,
+each from a sub-project naming it. Completed Actions stay the Project's own.
+-}
+viewActionsSection : Model -> Project -> List Action -> Html Msg
+viewActionsSection model project completedActions =
+    let
+        tree =
+            treeOpenActions model project
+
+        today =
+            model.snapshot.today
+
+        inTree =
+            { today = today, place = "open", projectName = subprojectPath model project }
+    in
     div []
         [ section [ class "dg-detail-section dg-project-actions-panel" ]
             [ div [ class "dg-detail-section-heading" ]
                 [ h3 [ class "dg-detail-eyebrow" ] [ text "Open Actions" ]
                 , div [ class "dg-detail-section-actions" ]
-                    [ span [ class "dg-detail-count" ] [ text (String.fromInt (List.length openActions)) ]
+                    [ span [ class "dg-detail-count" ] [ text (String.fromInt (List.length tree)) ]
                     , button [ onClick (Send IgnoreReply (Command.ImportActionsModal project.id)) ] [ text "Import…" ]
                     , button [ class "mod-cta", onClick (Send IgnoreReply (Command.NewActionModal (Just project.id))) ] [ text "New Action" ]
                     ]
                 ]
-            , viewActionRows model.snapshot.today openActions
+            , viewActionRows inTree "No Actions." tree
             ]
         , if List.isEmpty completedActions then
             text ""
@@ -1994,12 +2013,78 @@ viewActionsSection model project openActions completedActions =
                     , span [ class "dg-detail-count" ] [ text (String.fromInt (List.length completedActions)) ]
                     ]
                 , if model.showCompleted then
-                    viewActionRows model.snapshot.today completedActions
+                    viewActionRows { today = today, place = "done", projectName = always Nothing } "No Actions." completedActions
 
                   else
                     text ""
                 ]
         ]
+
+
+{-| Where below the page's Project an Action is: nothing for its own, else the sub-projects down
+to the Action's ("Child › Grandchild").
+-}
+subprojectPath : Model -> Project -> Action -> Maybe String
+subprojectPath model root action =
+    let
+        climb projectId path =
+            if projectId == root.id then
+                path
+
+            else
+                case Data.findProject projectId model.snapshot.projects of
+                    Just project ->
+                        case project.parentProjectId of
+                            Just parentId ->
+                                climb parentId (project.title :: path)
+
+                            Nothing ->
+                                project.title :: path
+
+                    Nothing ->
+                        path
+    in
+    case action.projectId |> Maybe.map (\projectId -> climb projectId []) of
+        Just ((_ :: _) as path) ->
+            Just (String.join " › " path)
+
+        _ ->
+            Nothing
+
+
+{-| The Active sub-projects right below a Project, in their order. -}
+activeChildren : Model -> Project -> List Project
+activeChildren model project =
+    model.snapshot.projects
+        |> List.filter (\child -> child.parentProjectId == Just project.id && child.status == ProjectStatus.Active)
+        |> List.sortWith Hierarchy.compareByOrder
+
+
+{-| The open Actions of a Project and of every Active sub-project below it, through Active ones only
+(as for a Pomodoro on it), in focus first: what "Open Actions" shows.
+-}
+treeOpenActions : Model -> Project -> List Action
+treeOpenActions model project =
+    let
+        ids =
+            activeTreeIds model project
+
+        open =
+            List.filter
+                (\action ->
+                    ActionStatus.isOpen action.status
+                        && (Maybe.map (\projectId -> Set.member projectId ids) action.projectId |> Maybe.withDefault False)
+                )
+                model.snapshot.actions
+    in
+    Data.focusFirst open
+
+
+activeTreeIds : Model -> Project -> Set ProjectId
+activeTreeIds model project =
+    List.foldl (\child ids -> Set.union ids (activeTreeIds model child))
+        (Set.singleton project.id)
+        (activeChildren model project)
 
 
 disclosure : Bool -> String
@@ -2011,13 +2096,49 @@ disclosure open =
         "▸"
 
 
-viewActionRows : String -> List Action -> Html Msg
-viewActionRows today actions =
+{-| Where a list of Action rows is drawn. `place` keeps row ids unique between the lists on the page;
+`projectName` names the Project in a row that isn't the page's own.
+-}
+type alias RowPlace =
+    { today : String
+    , place : String
+    , projectName : Action -> Maybe String
+    }
+
+
+viewActionRows : RowPlace -> String -> List Action -> Html Msg
+viewActionRows place empty actions =
     if List.isEmpty actions then
-        div [ class "dg-detail-empty" ] [ text "No Actions." ]
+        if String.isEmpty empty then
+            text ""
+
+        else
+            div [ class "dg-detail-empty" ] [ text empty ]
 
     else
-        div [ class "dg-action-rows" ] (List.map (viewActionRow today) actions)
+        div [ class "dg-action-rows" ] (List.map (viewActionRow place) actions)
+
+
+rowDomId : RowPlace -> Action -> String
+rowDomId place action =
+    "dg-action-row-" ++ place.place ++ "-" ++ action.id
+
+
+{-| Keys pressed on the row itself; a key on one of its buttons or its checkbox is theirs.
+-}
+onRowKey : String -> ActionId -> Html.Attribute Msg
+onRowKey rowId actionId =
+    on "keydown"
+        (Decode.at [ "target", "id" ] Decode.string
+            |> Decode.andThen
+                (\targetId ->
+                    if targetId == rowId then
+                        Decode.map (RowKey actionId) Ui.keyDecoder
+
+                    else
+                        Decode.fail "key on a child of the row"
+                )
+        )
 
 
 {-| An Action's title with the links written in it clickable.
@@ -2031,13 +2152,24 @@ titleLinks action =
         action.title
 
 
-viewActionRow : String -> Action -> Html Msg
-viewActionRow today action =
+viewActionRow : RowPlace -> Action -> Html Msg
+viewActionRow place action =
     let
         done =
             action.status == ActionStatus.Done
+
+        today =
+            place.today
+
+        rowId =
+            rowDomId place action
     in
-    article [ class "dg-action-row" ]
+    article
+        [ classList [ ( "dg-action-row", True ), ( "is-focus", action.focus && not done ) ]
+        , id rowId
+        , tabindex 0
+        , onRowKey rowId action.id
+        ]
         [ Ui.labelled
             ((if done then
                 "Reopen "
@@ -2058,14 +2190,21 @@ viewActionRow today action =
         , div [ class "dg-action-row-main" ]
             [ span [ class "dg-action-row-title" ] (titleLinks action)
             , div [ class "dg-action-row-meta" ]
-                ((if action.status == ActionStatus.Next then
-                    []
+                ((if action.focus && not done then
+                    [ Ui.focusBadge action ]
 
                   else
-                    [ span [ class ("dg-action-status dg-action-status-" ++ ActionStatus.key action.status) ]
-                        [ text (ActionStatus.label action.status) ]
-                    ]
+                    []
                  )
+                    ++ Ui.maybeList (place.projectName action) (\name -> span [ class "dg-action-project-label dg-action-row-project" ] [ text name ])
+                    ++ (if action.status == ActionStatus.Next then
+                            []
+
+                        else
+                            [ span [ class ("dg-action-status dg-action-status-" ++ ActionStatus.key action.status) ]
+                                [ text (ActionStatus.label action.status) ]
+                            ]
+                       )
                     ++ Ui.maybeList (Data.scheduleText today action) (\schedule -> span [ class "dg-action-schedule" ] [ text ("🗓 " ++ schedule) ])
                     ++ Ui.maybeList action.context (\context -> span [] [ text ("@" ++ context) ])
                     ++ Ui.maybeList action.energy Energy.badge
@@ -2080,7 +2219,23 @@ viewActionRow today action =
                 )
             ]
         , div [ class "dg-action-row-actions" ]
-            [ button [ class "dg-action-row-edit dg-flat-button", onClick (Send IgnoreReply (Command.EditActionModal action.id)) ] [ text "Edit" ]
+            [ if done then
+                text ""
+
+              else
+                button
+                    [ class "dg-action-row-edit dg-flat-button"
+                    , onClick (Send IgnoreReply (Command.SetActionFocus action.id (not action.focus)))
+                    ]
+                    [ text
+                        (if action.focus then
+                            "Unfocus"
+
+                         else
+                            "Focus"
+                        )
+                    ]
+            , button [ class "dg-action-row-edit dg-flat-button", onClick (Send IgnoreReply (Command.EditActionModal action.id)) ] [ text "Edit" ]
             , if done then
                 text ""
 

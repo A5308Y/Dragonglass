@@ -809,7 +809,7 @@ export const SURFACE_COMMANDS = {
   ],
   projects: [
     "create-action", "create-project", "set-project-selection", "edit-action", "set-action-status", "trash-action", "delegate-action",
-    "edit-project", "set-project-status", "set-project-area", "move-subproject", "trash-project", "trash-projects", "batch-project-tags",
+    "update-action", "edit-project", "set-project-status", "set-project-area", "move-subproject", "trash-project", "trash-projects", "batch-project-tags",
     "batch-project-parent", "project-dependencies", "import-actions", "import-subprojects", "load-project-detail",
     "link-project-file", "unlink-project-file", "add-project-link", "remove-project-link", "open-link",
     "set-desired-outcome", "add-diary-entry", "create-support-note", "create-support-folder", "read-support-note",

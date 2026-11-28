@@ -17,6 +17,7 @@ type Command
     | SetProjectSelection (Maybe ProjectId)
     | EditActionModal ActionId
     | SetActionStatus ActionId ActionStatus
+    | SetActionFocus ActionId Bool
     | TrashAction ActionId
     | DelegateActionByEmail ActionId
     | EditProjectModal ProjectId
@@ -91,6 +92,9 @@ toBase command =
 
         SetActionStatus actionId status ->
             Base.SetActionStatus actionId status
+
+        SetActionFocus actionId focus ->
+            Base.SetActionFocus actionId focus
 
         TrashAction actionId ->
             Base.TrashAction actionId

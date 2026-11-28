@@ -169,6 +169,14 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
       case "delegate-action":
         await delegateActionByEmail(this.services, command.actionId);
         return;
+      case "update-action":
+        await this.services.repository.updateAction(command.actionId, {
+          ...(command.projectId !== undefined ? { projectId: command.projectId } : {}),
+          ...(command.context !== undefined ? { context: command.context } : {}),
+          ...(command.mode !== undefined ? { mode: command.mode } : {}),
+          ...(command.focus !== undefined ? { focus: command.focus } : {}),
+        });
+        return;
       case "trash-action": {
         const action = this.services.repository.index.getSnapshot().actionsById.get(command.actionId);
         if (!action) throw new Error("This Action no longer exists.");
