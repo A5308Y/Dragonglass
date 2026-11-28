@@ -29,7 +29,7 @@ A surface keeps a `State` per Project, maps `Msg` into its own messages, and tur
 -}
 
 import Dict exposing (Dict)
-import Gtd.Ui as Ui
+import Kit.Ui as Ui
 import Html exposing (Html, article, button, div, h3, header, img, input, node, section, span, text, textarea)
 import Html.Attributes exposing (alt, attribute, class, classList, disabled, placeholder, src, type_, value)
 import Html.Events exposing (onClick, onInput)

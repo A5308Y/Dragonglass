@@ -18,7 +18,7 @@ of the plugin like two hundred Projects changing.
 
 -}
 
-import Gtd.Date as Date
+import Kit.Date as Date
 import Gtd.Id exposing (FeedId, FeedItemKey)
 import Json.Decode as Decode exposing (Decoder)
 

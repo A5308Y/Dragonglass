@@ -18,16 +18,16 @@ import Gtd.ActionStatus as ActionStatus
 import Gtd.Checklist as Checklist
 import Gtd.Command.Pomodoro as Command exposing (Command)
 import Gtd.Data as Data exposing (Action, Project, Snapshot)
-import Gtd.Date as Date
 import Gtd.Hierarchy as Hierarchy
-import Gtd.Host as Host exposing (Requests)
 import Gtd.Id exposing (ActionId, ProjectId)
 import Gtd.Mode as Mode
-import Gtd.Picker as Picker exposing (Picker)
 import Gtd.PomodoroOutcome as Outcome exposing (PomodoroOutcome)
 import Gtd.ProjectStatus as ProjectStatus
 import Gtd.Support as Support
-import Gtd.Ui as Ui
+import Kit.Date as Date
+import Kit.Host as Host exposing (Requests)
+import Kit.Picker as Picker exposing (Picker)
+import Kit.Ui as Ui
 import Html exposing (Html, article, button, div, h2, h3, header, input, label, li, p, section, span, strong, text, textarea, ul)
 import Html.Attributes exposing (attribute, checked, class, classList, disabled, for, id, placeholder, rows, style, title, type_, value)
 import Html.Events exposing (onBlur, onCheck, onClick, onInput)

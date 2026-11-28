@@ -12,9 +12,9 @@ import Browser
 import Dict
 import Gtd.Checklist as Checklist exposing (MarkState(..), Run)
 import Gtd.Command.Checklists as Command exposing (Command)
-import Gtd.Date as Date
-import Gtd.Host as Host exposing (Requests)
-import Gtd.Ui as Ui
+import Kit.Date as Date
+import Kit.Host as Host exposing (Requests)
+import Kit.Ui as Ui
 import Html exposing (Html, button, div, h2, h3, header, li, p, section, span, strong, text, ul)
 import Html.Attributes exposing (class, style)
 import Html.Events exposing (onClick)
@@ -152,8 +152,19 @@ type HostEvent
     | Replied Host.Outcome
 
 
+{-| Nothing here runs on its own, so a closing tab needs nothing stopped.
+-}
 receiveHost : Decode.Value -> Model -> ( Model, Cmd Msg )
 receiveHost value model =
+    if Host.isClosing value then
+        ( model, Cmd.none )
+
+    else
+        receiveHostEvent value model
+
+
+receiveHostEvent : Decode.Value -> Model -> ( Model, Cmd Msg )
+receiveHostEvent value model =
     case Decode.decodeValue hostEventDecoder value of
         Ok (StateEvent state) ->
             ( { model | state = state }, Cmd.none )

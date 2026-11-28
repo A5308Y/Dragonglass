@@ -2,7 +2,9 @@
   "compilerOptions": {
     "baseUrl": ".",
     "paths": {
-      "@/*": ["src/*"]
+      "@/*": ["src/*"],
+      // One `obsidian` for the plugin and the kit, also when the kit is linked (npm link / file:).
+      "obsidian": ["node_modules/obsidian"]
     },
     "target": "ES2022",
     "module": "ESNext",

@@ -21,9 +21,9 @@ import Browser.Dom
 import Dict exposing (Dict)
 import Gtd.Command.Feeds as Command exposing (Command)
 import Gtd.Feed as Feed exposing (Feed, Feeds, Item)
-import Gtd.Host as Host exposing (Requests)
 import Gtd.Id exposing (FeedId, FeedItemKey)
-import Gtd.Ui as Ui exposing (Key(..))
+import Kit.Host as Host exposing (Requests)
+import Kit.Ui as Ui exposing (Key(..))
 import Html exposing (Html, article, button, div, h2, h3, header, p, section, small, span, text)
 import Html.Attributes exposing (attribute, class, classList, disabled, id, tabindex, title)
 import Html.Events exposing (onClick, onFocus)
@@ -309,8 +309,19 @@ type HostEvent
     | Replied Host.Outcome
 
 
+{-| Nothing here runs on its own, so a closing tab needs nothing stopped.
+-}
 receiveHost : Decode.Value -> Model -> ( Model, Cmd Msg )
 receiveHost value model =
+    if Host.isClosing value then
+        ( model, Cmd.none )
+
+    else
+        receiveHostEvent value model
+
+
+receiveHostEvent : Decode.Value -> Model -> ( Model, Cmd Msg )
+receiveHostEvent value model =
     case Decode.decodeValue hostEventDecoder value of
         Ok (FeedsEvent feeds) ->
             let

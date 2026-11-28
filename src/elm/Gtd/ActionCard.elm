@@ -7,11 +7,12 @@ the card, or, for a running Pomodoro, completes the Action (`done` then shows it
 
 import Gtd.Data as Data exposing (Action)
 import Gtd.Energy as Energy
-import Gtd.Date as Date
 import Gtd.Estimate as Estimate
-import Gtd.Links as Links
 import Gtd.Mode as Mode
 import Gtd.Ui as Ui
+import Kit.Date as Date
+import Kit.Links as Links
+import Kit.Ui as Ui
 import Html exposing (Html, article, div, input, span, text)
 import Html.Attributes exposing (checked, class, classList, disabled, type_)
 import Html.Events exposing (onCheck)

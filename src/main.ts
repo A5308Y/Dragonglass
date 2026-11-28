@@ -1,4 +1,5 @@
 import { Notice, Plugin, TFile, WorkspaceLeaf } from "obsidian";
+import { ErrorBar, configureKit } from "obsidian-elm-kit";
 import { GoogleCalendarSync, type CalendarSyncStatus, type CalendarSyncResult } from "./calendar/calendar-sync";
 import { FeedService, type FeedFetchResult, type FeedSyncStatus } from "./feeds/feed-service";
 import { MailService, type MailImportResult, type MailSyncStatus } from "./mail/mail-service";
@@ -10,7 +11,6 @@ import { weeklyReviewFinished } from "./domain/weekly-review";
 import { unreadItems } from "./domain/feed";
 import { parseCodeAgentSettings } from "./domain/delegation";
 import { RibbonAttention } from "./ui/ribbon-attention";
-import { ErrorBar } from "./ui/error-bar";
 import { describeImport, normalizeMailPort } from "./domain/mail";
 import { ATTACHMENT_LIMIT_MB } from "./domain/mail-attachments";
 import { SavedViewService } from "./state/saved-view-service";
@@ -85,6 +85,8 @@ export default class DragonglassGtdPlugin extends Plugin {
   private viewsMoved = false;
 
   async onload(): Promise<void> {
+    // First: class names, notices and the error bar of the kit's helpers use it.
+    configureKit({ pluginId: this.manifest.id, name: "Dragonglass", prefix: "dg" });
     await this.loadSettings();
     setTimingLog(this.settings.logTimings);
     this.savedViews = new SavedViewService(this.app, () => this.savedViewsChanged(), {
@@ -178,11 +180,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.registerView(POMODORO_VIEW_TYPE, (leaf) => new GtdPomodoroView(leaf, this.services, this.pomodoro, this.checklists));
     this.registerView(CHECKLISTS_VIEW_TYPE, (leaf) => new GtdChecklistsView(leaf, this.services, this.checklists));
     // Uncaught errors from Dragonglass's code show above its views, not only in the console.
-    const errorBar = new ErrorBar(this.app, this.manifest.id, Object.values(LINKED_VIEWS));
-    this.registerDomEvent(window, "error", errorBar.onError);
-    this.registerDomEvent(window, "unhandledrejection", errorBar.onRejection);
-    this.registerEvent(this.app.workspace.on("layout-change", errorBar.onLayoutChange));
-    this.register(() => errorBar.stop());
+    new ErrorBar(this.app, Object.values(LINKED_VIEWS)).register(this);
     this.register(this.pomodoro.start(this.addStatusBarItem()));
     const board = this.addRibbonIcon("list-checks", "Open GTD Action Board", () => void this.activateView(BOARD_VIEW_TYPE));
     const inbox = this.addRibbonIcon("inbox", "Open GTD Inbox", () => void this.activateView(INBOX_VIEW_TYPE));

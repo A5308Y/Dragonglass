@@ -1,4 +1,5 @@
-import { ItemView, WorkspaceLeaf } from "obsidian";
+import type { WorkspaceLeaf } from "obsidian";
+import { ElmItemView, type ElmItemViewOptions, type Surface } from "obsidian-elm-kit";
 import { ElmActionBoardHost } from "./adapter/elm-action-board";
 import { ElmBrainstormHost } from "./adapter/elm-brainstorm";
 import { ElmFeedsHost } from "./adapter/elm-feeds";
@@ -12,7 +13,6 @@ import type { ChecklistService } from "./checklists/checklist-service";
 import type { PomodoroService } from "./pomodoro/pomodoro-service";
 import type { FeedService } from "./feeds/feed-service";
 import type { GtdServices } from "./ui/services";
-import { routeModEnter } from "./ui/mod-enter";
 
 export const BOARD_VIEW_TYPE = "dragonglass-action-board";
 export const BRAINSTORM_VIEW_TYPE = "dragonglass-brainstorm";
@@ -24,173 +24,119 @@ export const SOMEDAY_VIEW_TYPE = "dragonglass-someday-review";
 export const POMODORO_VIEW_TYPE = "dragonglass-pomodoro";
 export const CHECKLISTS_VIEW_TYPE = "dragonglass-checklists";
 
-export class GtdBrainstormView extends ItemView {
-  private host: ElmBrainstormHost | null = null;
+/**
+ * A Dragonglass tab: one Elm surface (obsidian-elm-kit's `ElmItemView`), rendered
+ * straight into `contentEl`, which the error bar sits before.
+ */
+abstract class GtdView<S extends Surface> extends ElmItemView<S> {
+  constructor(leaf: WorkspaceLeaf, protected readonly services: GtdServices, options: ElmItemViewOptions = {}) {
+    super(leaf, options);
+  }
 
-  constructor(leaf: WorkspaceLeaf, private readonly services: GtdServices) { super(leaf); }
-  getViewType(): string { return BRAINSTORM_VIEW_TYPE; }
-  getDisplayText(): string { return "GTD Brainstorm"; }
-  getIcon(): string { return "lightbulb"; }
-  async onOpen(): Promise<void> { this.refresh(); }
-  async onClose(): Promise<void> {
-    this.host?.destroy();
-    this.host = null;
-  }
-  refresh(): void {
-    if (this.host) return this.host.refresh();
+  protected override elmNode(): HTMLElement {
     this.contentEl.empty();
-    this.host = new ElmBrainstormHost(this.contentEl, this.services);
-  }
-  /** Starts a session on a Project, to plan it. */
-  plan(projectId: string): void {
-    if (!this.host) this.refresh();
-    this.host?.plan(projectId);
+    return this.contentEl;
   }
 }
 
-export class GtdProjectReviewView extends ItemView {
-  private host: ElmProjectReviewHost | null = null;
+export class GtdBrainstormView extends GtdView<ElmBrainstormHost> {
+  getViewType(): string { return BRAINSTORM_VIEW_TYPE; }
+  getDisplayText(): string { return "GTD Brainstorm"; }
+  getIcon(): string { return "lightbulb"; }
+  protected mount(node: HTMLElement): ElmBrainstormHost { return new ElmBrainstormHost(node, this.services); }
 
-  constructor(leaf: WorkspaceLeaf, private readonly services: GtdServices) { super(leaf); }
+  /** Starts a session on a Project, to plan it. */
+  plan(projectId: string): void {
+    if (!this.surface) this.refresh();
+    this.surface?.plan(projectId);
+  }
+}
+
+export class GtdProjectReviewView extends GtdView<ElmProjectReviewHost> {
   getViewType(): string { return REVIEW_VIEW_TYPE; }
   getDisplayText(): string { return "GTD Project Review"; }
   getIcon(): string { return "clipboard-check"; }
-  async onOpen(): Promise<void> { this.refresh(); }
-  async onClose(): Promise<void> {
-    this.host?.destroy();
-    this.host = null;
-  }
-  refresh(): void {
-    if (this.host) return this.host.refresh();
-    this.contentEl.empty();
-    this.host = new ElmProjectReviewHost(this.contentEl, this.services, () => {
+  protected mount(node: HTMLElement): ElmProjectReviewHost {
+    return new ElmProjectReviewHost(node, this.services, () => {
       // Same tab: the Someday/Maybe Review is the next step of the same review.
       void this.leaf.setViewState({ type: SOMEDAY_VIEW_TYPE, active: true });
     });
   }
 }
 
-export class GtdSomedayReviewView extends ItemView {
-  private host: ElmSomedayReviewHost | null = null;
-
-  constructor(leaf: WorkspaceLeaf, private readonly services: GtdServices, private readonly checklists: ChecklistService) { super(leaf); }
+export class GtdSomedayReviewView extends GtdView<ElmSomedayReviewHost> {
+  constructor(leaf: WorkspaceLeaf, services: GtdServices, private readonly checklists: ChecklistService) { super(leaf, services); }
   getViewType(): string { return SOMEDAY_VIEW_TYPE; }
   getDisplayText(): string { return "GTD Someday/Maybe Review"; }
   getIcon(): string { return "cloud"; }
-  async onOpen(): Promise<void> { this.refresh(); }
-  async onClose(): Promise<void> {
-    this.host?.destroy();
-    this.host = null;
-  }
-  refresh(): void {
-    if (this.host) return this.host.refresh();
-    this.contentEl.empty();
-    this.host = new ElmSomedayReviewHost(this.contentEl, this.services, this.checklists);
-  }
+  protected mount(node: HTMLElement): ElmSomedayReviewHost { return new ElmSomedayReviewHost(node, this.services, this.checklists); }
 }
 
-export class GtdPomodoroView extends ItemView {
-  private host: ElmPomodoroHost | null = null;
+export class GtdPomodoroView extends GtdView<ElmPomodoroHost> {
   private pending: PomodoroSubject | null = null;
 
   constructor(
     leaf: WorkspaceLeaf,
-    private readonly services: GtdServices,
+    services: GtdServices,
     private readonly pomodoro: PomodoroService,
     private readonly checklists: ChecklistService,
   ) {
-    super(leaf);
-    routeModEnter(this);
+    super(leaf, services, { modEnter: true });
   }
   getViewType(): string { return POMODORO_VIEW_TYPE; }
   getDisplayText(): string { return "GTD Pomodoro"; }
   getIcon(): string { return "timer"; }
-  async onOpen(): Promise<void> { this.refresh(); }
-  async onClose(): Promise<void> {
-    this.host?.destroy();
-    this.host = null;
-  }
 
   /** Chooses the Project or checklist for the next session; a running session is left alone. */
   select(subject: PomodoroSubject): void {
-    if (this.host) this.host.select(subject);
+    if (this.surface) this.surface.select(subject);
     else this.pending = subject;
   }
 
-  refresh(): void {
-    if (this.host) return this.host.refresh();
-    this.contentEl.empty();
-    this.host = new ElmPomodoroHost(this.contentEl, this.services, this.pomodoro, this.checklists, this.pending);
+  protected mount(node: HTMLElement): ElmPomodoroHost {
+    const host = new ElmPomodoroHost(node, this.services, this.pomodoro, this.checklists, this.pending);
     this.pending = null;
+    return host;
   }
 }
 
-export class GtdChecklistsView extends ItemView {
-  private host: ElmChecklistsHost | null = null;
+export class GtdChecklistsView extends GtdView<ElmChecklistsHost> {
   private pendingRunId: string | null = null;
 
-  constructor(leaf: WorkspaceLeaf, private readonly services: GtdServices, private readonly checklists: ChecklistService) { super(leaf); }
+  constructor(leaf: WorkspaceLeaf, services: GtdServices, private readonly checklists: ChecklistService) { super(leaf, services); }
   getViewType(): string { return CHECKLISTS_VIEW_TYPE; }
   getDisplayText(): string { return "GTD Checklists"; }
   getIcon(): string { return "clipboard-list"; }
-  async onOpen(): Promise<void> { this.refresh(); }
-  async onClose(): Promise<void> {
-    this.host?.destroy();
-    this.host = null;
-  }
 
   /** Shows a run, or the list of checklists for `null`. */
   showRun(runId: string | null): void {
-    if (this.host) this.host.showRun(runId);
+    if (this.surface) this.surface.showRun(runId);
     else this.pendingRunId = runId;
   }
 
-  refresh(): void {
-    if (this.host) return void this.host.refresh();
-    this.contentEl.empty();
-    this.host = new ElmChecklistsHost(this.contentEl, this.services, this.checklists, this.pendingRunId);
+  protected mount(node: HTMLElement): ElmChecklistsHost {
+    const host = new ElmChecklistsHost(node, this.services, this.checklists, this.pendingRunId);
     this.pendingRunId = null;
+    return host;
   }
 }
 
-export class GtdFeedsView extends ItemView {
-  private host: ElmFeedsHost | null = null;
-
-  constructor(leaf: WorkspaceLeaf, private readonly services: GtdServices, private readonly feeds: FeedService) { super(leaf); }
+export class GtdFeedsView extends GtdView<ElmFeedsHost> {
+  constructor(leaf: WorkspaceLeaf, services: GtdServices, private readonly feeds: FeedService) { super(leaf, services); }
   getViewType(): string { return FEEDS_VIEW_TYPE; }
   getDisplayText(): string { return "RSS Feeds"; }
   getIcon(): string { return "rss"; }
-  async onOpen(): Promise<void> { this.refresh(); }
-  async onClose(): Promise<void> {
-    this.host?.destroy();
-    this.host = null;
-  }
-  refresh(): void {
-    if (this.host) return this.host.refresh();
-    this.contentEl.empty();
-    this.host = new ElmFeedsHost(this.contentEl, this.services, this.feeds);
-  }
+  protected mount(node: HTMLElement): ElmFeedsHost { return new ElmFeedsHost(node, this.services, this.feeds); }
 }
 
-export class GtdInboxView extends ItemView {
+export class GtdInboxView extends GtdView<ElmInboxHost> {
   private processing = false;
   private processingItemId: string | undefined;
-  private host: ElmInboxHost | null = null;
 
-  constructor(leaf: WorkspaceLeaf, private readonly services: GtdServices) {
-    super(leaf);
-    routeModEnter(this);
-  }
-
+  constructor(leaf: WorkspaceLeaf, services: GtdServices) { super(leaf, services, { modEnter: true }); }
   getViewType(): string { return INBOX_VIEW_TYPE; }
   getDisplayText(): string { return "GTD Inbox"; }
   getIcon(): string { return "inbox"; }
-
-  async onOpen(): Promise<void> { this.refresh(); }
-  async onClose(): Promise<void> {
-    this.host?.destroy();
-    this.host = null;
-  }
 
   startProcessing(itemId?: string): void {
     this.processing = true;
@@ -198,97 +144,61 @@ export class GtdInboxView extends ItemView {
     this.refresh();
   }
 
-  refresh(): void {
-    if (this.host) {
-      this.host.refresh(this.processing, this.processingItemId);
-      this.processing = false;
-      this.processingItemId = undefined;
-      return;
+  override refresh(): void {
+    if (this.surface) {
+      this.surface.refresh(this.processing, this.processingItemId);
+    } else {
+      super.refresh();
+      // A named Item arrives as an event, because the program is only told once at start-up.
+      const mounted = this.surface as ElmInboxHost | null;
+      if (this.processing && this.processingItemId) mounted?.refresh(true, this.processingItemId);
     }
-    this.contentEl.empty();
-    this.host = new ElmInboxHost(this.contentEl, this.services, this.processing);
-    // A named Item arrives as an event, because the program is only told once at start-up.
-    if (this.processing && this.processingItemId) this.host.refresh(true, this.processingItemId);
     this.processing = false;
     this.processingItemId = undefined;
   }
+
+  protected mount(node: HTMLElement): ElmInboxHost { return new ElmInboxHost(node, this.services, this.processing); }
 }
 
-export class ActionBoardView extends ItemView {
-  private host: ElmActionBoardHost | null = null;
-
-  constructor(leaf: WorkspaceLeaf, private readonly services: GtdServices) {
-    super(leaf);
-  }
-
+export class ActionBoardView extends GtdView<ElmActionBoardHost> {
   getViewType(): string { return BOARD_VIEW_TYPE; }
   getDisplayText(): string { return "GTD Actions"; }
   getIcon(): string { return "list-checks"; }
-
-  async onOpen(): Promise<void> { this.refresh(); }
-  async onClose(): Promise<void> {
-    this.host?.destroy();
-    this.host = null;
-  }
-
-  refresh(): void {
-    if (this.host) {
-      this.host.refresh();
-      return;
-    }
-    this.contentEl.empty();
-    this.host = new ElmActionBoardHost(this.contentEl, this.services);
-  }
+  protected mount(node: HTMLElement): ElmActionBoardHost { return new ElmActionBoardHost(node, this.services); }
 }
 
-export class GtdProjectsView extends ItemView {
+export class GtdProjectsView extends GtdView<ElmProjectsHost> {
   private projectId: string | null = null;
-  private host: ElmProjectsHost | null = null;
 
-  constructor(leaf: WorkspaceLeaf, private readonly services: GtdServices) {
-    super(leaf);
-    routeModEnter(this);
-  }
-
+  constructor(leaf: WorkspaceLeaf, services: GtdServices) { super(leaf, services, { modEnter: true }); }
   getViewType(): string { return PROJECTS_VIEW_TYPE; }
   getDisplayText(): string { return "GTD Projects"; }
   getIcon(): string { return "folder-kanban"; }
 
-  async setState(state: unknown, result: { history: boolean }): Promise<void> {
+  override async setState(state: unknown, result: { history: boolean }): Promise<void> {
     if (state && typeof state === "object" && "projectId" in state && typeof state.projectId === "string") this.projectId = state.projectId;
     else this.projectId = null;
     await super.setState(state, result);
-    if (this.host) this.host.setSelection(this.projectId);
+    if (this.surface) this.surface.setSelection(this.projectId);
     else this.refresh();
   }
 
-  getState(): Record<string, unknown> { return this.projectId ? { projectId: this.projectId } : {}; }
-  async onOpen(): Promise<void> { this.refresh(); }
-  async onClose(): Promise<void> {
-    this.host?.destroy();
-    this.host = null;
-  }
+  override getState(): Record<string, unknown> { return this.projectId ? { projectId: this.projectId } : {}; }
 
   showProject(projectId: string): void {
     this.projectId = projectId;
-    if (this.host) this.host.showProject(projectId);
+    if (this.surface) this.surface.showProject(projectId);
     else this.refresh();
   }
 
   /** The board with only the Projects that have an issue. */
   showIssues(): void {
     this.projectId = null;
-    if (!this.host) this.refresh();
-    this.host?.showIssues();
+    if (!this.surface) this.refresh();
+    this.surface?.showIssues();
   }
 
-
-  refresh(): void {
-    if (this.host) {
-      this.host.refresh();
-      return;
-    }
-    this.contentEl.empty();
-    this.host = new ElmProjectsHost(this.contentEl, this.services, this.projectId, (projectId) => { this.projectId = projectId; });
+  protected mount(node: HTMLElement): ElmProjectsHost {
+    return new ElmProjectsHost(node, this.services, this.projectId, (projectId) => { this.projectId = projectId; });
   }
 }

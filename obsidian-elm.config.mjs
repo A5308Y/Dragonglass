@@ -1,0 +1,24 @@
+/** The build (obsidian-elm-kit): see the kit's README. */
+export default {
+  prefix: "dg",
+  name: "Dragonglass",
+  entry: "src/main.ts",
+  elm: {
+    entries: [
+      "src/elm/ActionBoard.elm",
+      "src/elm/Inbox.elm",
+      "src/elm/Projects.elm",
+      "src/elm/ProjectReview.elm",
+      "src/elm/SomedayReview.elm",
+      "src/elm/Pomodoro.elm",
+      "src/elm/Brainstorm.elm",
+      "src/elm/Modals.elm",
+      "src/elm/Feeds.elm",
+      "src/elm/Checklists.elm",
+    ],
+  },
+  styles: "src/styles.css",
+  // When this build was made, shown in the settings so two devices can be compared.
+  define: { __DRAGONGLASS_BUILD__: "build-time" },
+  vaults: ".dragonglass-vaults.json",
+};

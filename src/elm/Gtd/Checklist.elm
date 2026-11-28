@@ -21,7 +21,7 @@ items open as they would in the note.
 -}
 
 import Dict exposing (Dict)
-import Gtd.Ui as Ui
+import Kit.Ui as Ui
 import Html exposing (Html, button, div, input, li, node, span, text, ul)
 import Html.Attributes exposing (attribute, checked, class, classList, id, style, type_)
 import Html.Events exposing (onCheck, onClick)

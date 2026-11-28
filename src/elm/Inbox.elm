@@ -7,15 +7,16 @@ import Gtd.ActionStatus as ActionStatus exposing (ActionStatus)
 import Gtd.Command as Base exposing (ScheduleInput(..))
 import Gtd.Command.Inbox as Command exposing (Command, Disposition(..))
 import Gtd.Data as Data exposing (InboxItem, Project, Snapshot)
-import Gtd.Date as Date
 import Gtd.Energy as Energy exposing (Energy)
 import Gtd.Estimate as Estimate
 import Gtd.Hierarchy as Hierarchy
-import Gtd.Host as Host exposing (Requests)
 import Gtd.Id exposing (InboxItemId, ProjectId)
-import Gtd.Picker as Picker exposing (Picker)
 import Gtd.ProjectStatus as ProjectStatus
-import Gtd.Ui as Ui exposing (Key(..))
+import Gtd.Ui as Ui
+import Kit.Date as Date
+import Kit.Host as Host exposing (Requests)
+import Kit.Picker as Picker exposing (Picker)
+import Kit.Ui as Ui exposing (Key(..))
 import Html exposing (Html, article, audio, button, div, h2, h3, h4, header, img, input, label, li, node, option, p, section, select, small, span, strong, text, textarea, ul)
 import Html.Attributes exposing (alt, attribute, checked, class, classList, controls, for, id, placeholder, preload, selected, src, style, tabindex, title, type_, value)
 import Html.Events exposing (onCheck, onClick, onInput)

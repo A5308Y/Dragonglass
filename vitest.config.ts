@@ -1,15 +1,6 @@
-import { fileURLToPath } from "node:url";
-import { defineConfig } from "vitest/config";
+import { defineConfig, mergeConfig } from "vitest/config";
+import { kitTestConfig } from "obsidian-elm-kit/testing/vitest";
 
-export default defineConfig({
-  test: {
-    dir: "./tests",
-  },
-  resolve: {
-    alias: {
-      // The real package is types-only, so a service that imports it cannot load
-      // under Vitest. The stub supplies the handful of runtime helpers tests reach.
-      obsidian: fileURLToPath(new URL("./tests/stubs/obsidian.ts", import.meta.url)),
-    },
-  },
-});
+// The kit aliases the types-only `obsidian` package to its runtime stub, which holds
+// only what tests actually reach.
+export default mergeConfig(kitTestConfig(), defineConfig({ test: { dir: "./tests" } }));

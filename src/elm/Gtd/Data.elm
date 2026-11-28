@@ -29,7 +29,7 @@ the board, in the Inbox, and inside a modal.
 -}
 
 import Gtd.ActionStatus as ActionStatus exposing (ActionStatus)
-import Gtd.Date as Date
+import Kit.Date as Date
 import Gtd.Energy as Energy exposing (Energy)
 import Gtd.Id exposing (ActionId, InboxItemId, ProjectId)
 import Gtd.ProjectStatus as ProjectStatus exposing (ProjectStatus)

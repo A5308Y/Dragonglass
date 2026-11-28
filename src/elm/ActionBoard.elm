@@ -7,16 +7,12 @@ import Gtd.ActionStatus as ActionStatus exposing (ActionStatus)
 import Gtd.Agenda as Agenda
 import Gtd.Command.ActionBoard as Command exposing (Command, MenuEntry(..))
 import Gtd.Data as Data exposing (Action, Project, Snapshot)
-import Gtd.Date as Date
 import Gtd.Energy as Energy exposing (Energy)
 import Gtd.Estimate as Estimate
 import Gtd.Hierarchy as Hierarchy
-import Gtd.Host as Host exposing (Requests)
 import Gtd.Id exposing (ActionId, ProjectId)
-import Gtd.Links as Links
 import Gtd.Mode as Mode
 import Gtd.ProjectStatus as ProjectStatus exposing (ProjectStatus)
-import Gtd.Ranking as Ranking
 import Gtd.Settings as Settings
     exposing
         ( BoardConfiguration
@@ -28,7 +24,12 @@ import Gtd.Settings as Settings
         , SortField(..)
         , VisibleColumns(..)
         )
-import Gtd.Ui as Ui exposing (Key(..))
+import Gtd.Ui as Ui
+import Kit.Date as Date
+import Kit.Host as Host exposing (Requests)
+import Kit.Links as Links
+import Kit.Ranking as Ranking
+import Kit.Ui as Ui exposing (Key(..))
 import Html exposing (Html, article, button, div, h2, header, input, label, li, option, section, select, span, text, ul)
 import Html.Attributes exposing (attribute, checked, class, classList, disabled, draggable, id, placeholder, selected, tabindex, title, type_, value)
 import Html.Events exposing (custom, on, onCheck, onClick, onInput)

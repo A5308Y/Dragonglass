@@ -16,12 +16,12 @@ import Dict exposing (Dict)
 import Gtd.ActionStatus as ActionStatus
 import Gtd.Command.SomedayReview as Command exposing (Command)
 import Gtd.Data as Data exposing (Project, Snapshot)
-import Gtd.Date as Date
 import Gtd.Hierarchy as Hierarchy
-import Gtd.Host as Host exposing (Requests)
 import Gtd.Id exposing (ProjectId)
 import Gtd.ProjectStatus as ProjectStatus exposing (ProjectStatus)
-import Gtd.Ui as Ui
+import Kit.Date as Date
+import Kit.Host as Host exposing (Requests)
+import Kit.Ui as Ui
 import Html exposing (Html, article, button, div, h2, h3, h4, header, input, label, li, p, section, span, strong, text, ul)
 import Html.Attributes exposing (attribute, class, id, type_, value)
 import Html.Events exposing (onClick, onInput)
@@ -183,8 +183,19 @@ type HostEvent
     | Replied Host.Outcome
 
 
+{-| Nothing here runs on its own, so a closing tab needs nothing stopped.
+-}
 receiveHost : Decode.Value -> Model -> ( Model, Cmd Msg )
 receiveHost value model =
+    if Host.isClosing value then
+        ( model, Cmd.none )
+
+    else
+        receiveHostEvent value model
+
+
+receiveHostEvent : Decode.Value -> Model -> ( Model, Cmd Msg )
+receiveHostEvent value model =
     case Decode.decodeValue hostEventDecoder value of
         Ok (SnapshotEvent snapshot) ->
             ( { model | snapshot = snapshot }, Cmd.none )

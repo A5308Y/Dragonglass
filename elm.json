@@ -1,7 +1,9 @@
 {
     "type": "application",
     "source-directories": [
-        "src/elm"
+        "src/elm",
+        "node_modules/obsidian-elm-kit/elm",
+        ".generated/elm"
     ],
     "elm-version": "0.19.2",
     "dependencies": {

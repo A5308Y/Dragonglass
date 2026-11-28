@@ -1,3 +1,13 @@
+import {
+  PROTOCOL_VERSION,
+  isOneOf,
+  isRecord,
+  isStringArray,
+  parserFor,
+  type CommandValidator,
+  type ElmClosedEvent,
+  type ElmCommandResultEvent,
+} from "obsidian-elm-kit";
 import { inboxCreatedTime } from "../domain/inbox-processing";
 import { isEstimate } from "../domain/estimate";
 import type { FeedStoreData } from "../domain/feed";
@@ -33,7 +43,9 @@ import type {
   SavedView,
 } from "../domain/types";
 
-export const ELM_PROTOCOL_VERSION = 2;
+/** The envelope's version; the envelope itself (`Kit.Host`, `parserFor`) is obsidian-elm-kit's. */
+export const ELM_PROTOCOL_VERSION = PROTOCOL_VERSION;
+export type { ElmClosedEvent, ElmCommandEnvelope, ElmCommandResultEvent } from "obsidian-elm-kit";
 
 export interface ElmFileDto {
   path: string;
@@ -861,14 +873,6 @@ export type ElmChecklistsCommand = SurfaceCommand<"checklists">;
 export type ElmActionBoardMenuEntry = ElmMenuEntry<Exclude<ElmActionBoardCommand, { type: "show-menu" }>>;
 export type ElmProjectsMenuEntry = ElmMenuEntry<Exclude<ElmProjectsCommand, { type: "show-menu" }>>;
 
-export interface ElmCommandEnvelope<C> {
-  protocolVersion: number;
-  requestId: string;
-  command: C;
-}
-
-type CommandValidator<C> = (value: unknown) => value is C;
-
 export const parseActionBoardCommand = parserFor<ElmActionBoardCommand>(isActionBoardCommand);
 export const parseProjectsCommand = parserFor<ElmProjectsCommand>(isProjectsCommand);
 export const parseInboxCommand = parserFor<ElmInboxCommand>(isInboxCommand);
@@ -885,18 +889,6 @@ export const parsePomodoroCommand = parserFor<ElmPomodoroCommand>(
 export const parseChecklistsCommand = parserFor<ElmChecklistsCommand>(
   (value): value is ElmChecklistsCommand => isSurfaceCommand(value, CHECKLISTS_COMMANDS),
 );
-
-function parserFor<C>(validator: CommandValidator<C>): (value: unknown) => ElmCommandEnvelope<C> | null {
-  return (value) => parseCommandEnvelope(value, validator);
-}
-
-function parseCommandEnvelope<C>(value: unknown, validator: CommandValidator<C>): ElmCommandEnvelope<C> | null {
-  if (!isRecord(value)) return null;
-  const candidate = value as Partial<ElmCommandEnvelope<unknown>>;
-  if (candidate.protocolVersion !== ELM_PROTOCOL_VERSION || typeof candidate.requestId !== "string") return null;
-  if (!validator(candidate.command)) return null;
-  return candidate as ElmCommandEnvelope<C>;
-}
 
 function isActionBoardCommand(value: unknown): value is ElmActionBoardCommand {
   return isSurfaceCommand(value, ACTION_BOARD_COMMANDS, isActionBoardMenuItemCommand);
@@ -1278,10 +1270,6 @@ function isOptionalBoolean(value: unknown): boolean {
   return value === undefined || typeof value === "boolean";
 }
 
-function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === "string");
-}
-
 function isScheduleInput(value: unknown): value is ElmScheduleInput {
   if (!isRecord(value)) return false;
   if (value.kind === "all-day") return typeof value.date === "string";
@@ -1343,20 +1331,6 @@ function isProjectChanges(value: unknown): value is ElmProjectChanges {
     && typeof value.parentProjectId === "string";
 }
 
-function isOneOf<T extends string>(allowed: readonly T[], value: unknown): value is T {
-  return typeof value === "string" && (allowed as readonly string[]).includes(value);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
-
-export type ElmCommandResultEvent =
-  | { type: "command-result"; requestId: string; ok: true; value?: unknown }
-  | { type: "command-result"; requestId: string; ok: false; error: string };
-
-/** Sent as a view's tab closes, so its Elm program switches off its timers (`Host.isClosing`). */
-export type ElmClosedEvent = { type: "closed" };
 export type ElmActionBoardEvent = { type: "snapshot"; snapshot: ElmSnapshotDto } | ElmClosedEvent | ElmCommandResultEvent;
 export type ElmProjectsEvent =
   | { type: "snapshot"; snapshot: ElmSnapshotDto }

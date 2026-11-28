@@ -1,5 +1,17 @@
 # Dragonglass — notes for agents
 
+## obsidian-elm-kit
+
+The Elm host (`ElmSurface`, `ElmItemView`, `ElmModal`, the command envelope), the shared
+helpers (Undo, confirm, error bar, `SyncedJsonFile`, dates, ranks), the Elm modules
+`Kit.Host`, `Kit.Ui`, `Kit.Picker`, `Kit.Ranking`, `Kit.Date`, `Kit.Links`, the base styles
+and the build (`obsidian-elm`, configured in `obsidian-elm.config.mjs`) come from
+obsidian-elm-kit (`node_modules/obsidian-elm-kit`; its `CLAUDE.md` has the rules every
+plugin on it follows). The prefix here is `dg`. Fix shared code there, not here; modules
+like `src/ui/undo.ts` or `src/utils/date.ts` only re-export it. `Gtd.Ui` holds only what is
+Dragonglass's own; views import it and `Kit.Ui` both as `Ui`. `styles.css` is built from
+the kit's `base.css` and `src/styles.css`: edit the latter.
+
 ## Styling: flat buttons use `.dg-flat-button`
 
 Obsidian paints every `<button>` with a gray surface, border and shadow through
@@ -56,8 +68,8 @@ button [ class "dg-foo dg-flat-button", onClick ... ] [ ... ]
 
 Obsidian binds Mod+Enter globally, and its keymap takes ⌘+Enter before an Elm
 keydown handler sees it, so a keydown-based chord only works with Ctrl on a Mac.
-Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and call
-`routeModEnter(this)` from `src/ui/mod-enter.ts` in the view's constructor.
+Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
+`{ modEnter: true }` to the view's `ElmItemView` constructor (`routeModEnter` from the kit elsewhere).
 
 ## Destructive actions: Undo first, dialogs for the rest
 
@@ -224,17 +236,18 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and call
 
 ## Building and deploying
 
-- `npm run build` type-checks, compiles Elm, bundles `main.js` and deploys to
-  the configured vaults.
-- `npm run deploy:vaults` only copies the existing `main.js`, `manifest.json`
-  and `styles.css`; it does not build.
-- `npm test` runs the vitest suite.
+- `npm run build` compiles Elm, writes `styles.css`, type-checks and bundles `main.js`.
+- `npm run deploy` builds and copies the plugin into `Test Vault/` and the vaults in
+  `.dragonglass-vaults.json`; `npm run deploy:vaults` only copies the existing `main.js`,
+  `manifest.json` and `styles.css`.
+- `npm test` compiles Elm (for its generated types) and runs the vitest suite.
 
 ## Elm views that keep time
 
 - Elm can't stop a program: when a view's tab closes, its program keeps running unseen,
   and any `Time.every` goes on ticking and redrawing until Obsidian quits. So each host
-  sends `{ type: "closed" }` in `destroy()`, and each view with a timer checks
+  sends `{ type: "closed" }` in `destroy()` (the kit's `ElmSurface` does), every program's
+  host-event decoding accepts it, and each view with a timer checks
   `Host.isClosing` in its `GotHost` branch, sets `closed`, and returns `Sub.none` from
   `subscriptions` once closed. A new view with a timer must do the same.
 - Don't empty a view's `contentEl` in `onClose`: Elm renders into it, and the redraw that
@@ -397,9 +410,9 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and call
 ## Ranking cards
 
 - Board order is an integer rank (`order` on Projects, `priority` on Actions).
-  `ranksForOrder` in `src/domain/ranking.ts` keeps every rank that still fits and
+  `ranksForOrder` (the kit's `src/utils/ranking.ts`) keeps every rank that still fits and
   gives moved cards a rank between their neighbours, so a drop writes one file.
-- `src/elm/Gtd/Ranking.elm` is a step-for-step copy: the Projects view and the
+- The kit's `Kit.Ranking` is a step-for-step copy: the Projects view and the
   Actions board use it to show a drop before the host writes it and to recognise
   the confirming snapshot.
   Change both together, or dropped cards flicker until the next snapshot.

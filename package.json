@@ -8,13 +8,14 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "dev": "node esbuild.config.mjs",
-    "build:elm": "node scripts/build-elm.mjs --optimize",
-    "build": "tsc --noEmit && node esbuild.config.mjs production && node scripts/deploy-vaults.mjs",
-    "deploy:vaults": "node scripts/deploy-vaults.mjs",
-    "deploy:test-vault": "node scripts/deploy-vaults.mjs --test-vault-only",
-    "deploy:reload": "npm run build && obsidian vault=General plugin:reload id=dragonglass-gtd",
-    "test": "vitest run",
+    "dev": "obsidian-elm dev",
+    "build:elm": "obsidian-elm build-elm --optimize",
+    "build": "obsidian-elm build",
+    "deploy": "obsidian-elm build --deploy",
+    "deploy:vaults": "obsidian-elm deploy",
+    "deploy:test-vault": "obsidian-elm deploy --test-vault-only",
+    "deploy:reload": "npm run deploy && obsidian vault=General plugin:reload id=dragonglass-gtd",
+    "test": "obsidian-elm build-elm && vitest run",
     "test:watch": "vitest"
   },
   "keywords": [
@@ -28,6 +29,7 @@
     "@types/node": "^24.5.2",
     "esbuild": "^0.28.2",
     "obsidian": "^1.13.1",
+    "obsidian-elm-kit": "file:../obsidian-elm-kit",
     "typescript": "^5.9.2",
     "vite": "^8.3.0",
     "vitest": "^5.0.1"

@@ -4,11 +4,11 @@ import Browser
 import Gtd.ActionStatus as ActionStatus
 import Gtd.Command.Brainstorm as Command exposing (Command)
 import Gtd.Data as Data exposing (Action, Project, Snapshot)
-import Gtd.Date as Date
-import Gtd.Host as Host exposing (RequestId, Requests)
 import Gtd.Id exposing (ActionId, ProjectId)
 import Gtd.Support as Support
-import Gtd.Ui as Ui
+import Kit.Date as Date
+import Kit.Host as Host exposing (RequestId, Requests)
+import Kit.Ui as Ui
 import Html exposing (Html, button, div, h2, h3, h4, header, img, input, label, li, p, section, small, span, text, textarea, ul)
 import Html.Attributes exposing (alt, attribute, autofocus, class, classList, disabled, for, id, placeholder, src, title, value)
 import Html.Events exposing (on, onClick, onInput)

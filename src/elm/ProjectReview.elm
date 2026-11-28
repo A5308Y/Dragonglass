@@ -5,16 +5,17 @@ import Dict exposing (Dict)
 import Gtd.ActionStatus as ActionStatus
 import Gtd.Command.ProjectReview as Command exposing (Command)
 import Gtd.Data as Data exposing (Action, Project, Snapshot)
-import Gtd.Date as Date
 import Gtd.Energy as Energy
 import Gtd.Estimate as Estimate
 import Gtd.Hierarchy as Hierarchy
-import Gtd.Host as Host exposing (Requests)
 import Gtd.Id exposing (ProjectId)
 import Gtd.Mode as Mode
-import Gtd.Picker as Picker exposing (Picker)
 import Gtd.ProjectStatus as ProjectStatus
 import Gtd.Ui as Ui
+import Kit.Date as Date
+import Kit.Host as Host exposing (Requests)
+import Kit.Picker as Picker exposing (Picker)
+import Kit.Ui as Ui
 import Html exposing (Html, button, div, h2, h3, h4, header, input, label, p, section, span, strong, text, textarea)
 import Html.Attributes exposing (attribute, checked, class, classList, disabled, placeholder, style, title, type_, value)
 import Html.Events exposing (onCheck, onClick, onInput)

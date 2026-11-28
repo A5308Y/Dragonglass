@@ -171,18 +171,9 @@ body.is-phone .workspace-leaf-content:is(
 }
 .dg-toolbar-toggle input { width: 16px; height: 16px; margin: 0; }
 
-/* Flat, text-style buttons: titles, disclosures, collapse toggles, icon and link
-   buttons. Obsidian paints every <button> with a gray surface, border and shadow
-   through `button:not(.clickable-icon)`, which outranks a single-class rule, and
-   the shared hover rule further down would repaint it too. Only `!important`
-   beats both, so the reset lives here once: give such buttons this class instead
-   of repeating it in their own rule. A hover or selected background on a flat
-   button needs `!important` and a more specific selector (see CLAUDE.md). */
-.dg-flat-button {
-  border: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
-}
+/* Flat buttons (`.dg-flat-button`), the shared button hover, Elm modals, the undo
+   notice, hidden names, title links and the error bar are styled by
+   obsidian-elm-kit's base.css, which the build puts ahead of this file. */
 
 .dg-toolbar button,
 .dg-toolbar select,
@@ -2217,38 +2208,8 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
 .dg-ideas-field { flex: 1; display: flex; min-height: 240px; flex-direction: column; }
 .dg-ideas-field textarea { flex: 1; min-height: 190px; }
 
-.modal.dg-modal-shell {
-  width: min(720px, calc(100vw - 32px));
-  max-width: 720px;
-}
-
-.dg-modal { width: 100%; }
-.dg-modal form > h2 { margin-top: 0; }
-.dg-modal .setting-item {
-  display: grid;
-  grid-template-columns: minmax(150px, 0.4fr) minmax(0, 1fr);
-  align-items: center;
-  gap: 16px;
-}
-.dg-modal .setting-item-info,
-.dg-modal .setting-item-control { min-width: 0; }
-.dg-modal .setting-item-control {
-  width: 100%;
-  justify-content: stretch;
-}
-.dg-modal .setting-item-control > .dg-fuzzy-field {
-  width: 100%;
-  max-width: none;
-  flex: 1 1 auto;
-}
+/* Elm modals: the form layout is the kit's (`.dg-modal`, `.dg-modal-actions`). */
 .dg-schedule-setting.is-hidden { display: none; }
-.dg-modal input:not([type="checkbox"]),
-.dg-modal select {
-  width: 100%;
-  max-width: none;
-}
-.dg-modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 18px; }
-.dg-modal-delete { margin-right: auto; }
 .dg-modal .dg-import-input { width: 100%; min-height: 190px; resize: vertical; font-family: var(--font-monospace); }
 
 .dg-import-summary { margin-top: 10px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
@@ -2264,42 +2225,6 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   white-space: nowrap;
 }
 
-/* Buttons with a surface lighten on hover, in every scope Dragonglass renders
-   buttons in. Flat buttons keep their own cues (text colour, underline, card
-   border) and opt out through `.dg-flat-button` near the top of this file. */
-:is(.dg-view, .dg-modal, .dg-button-scope, .dg-settings, .dg-undo-notice) button.mod-cta {
-  color: var(--text-on-accent);
-  font-weight: var(--font-semibold);
-}
-/* Themes often give gray and red buttons a hover colour equal to their normal
-   one, so the hover is mixed here. Gray buttons are white in light themes and
-   can't get lighter, so they darken slightly there instead. */
-:is(.dg-view, .dg-modal, .dg-button-scope, .dg-settings, .dg-undo-notice) { --dg-hover-tint: white; }
-.theme-light :is(.dg-view, .dg-modal, .dg-button-scope, .dg-settings, .dg-undo-notice) { --dg-hover-tint: black; }
-@media (hover: hover) {
-  :is(.dg-view, .dg-modal, .dg-button-scope, .dg-settings, .dg-undo-notice) button:not(:disabled) {
-    cursor: pointer;
-  }
-  :is(.dg-view, .dg-modal, .dg-button-scope, .dg-settings, .dg-undo-notice) button:not(:disabled):not(.dg-flat-button):not(.is-active):not(.mod-cta):not(.mod-warning):hover {
-    background: color-mix(in srgb, var(--interactive-normal) 85%, var(--dg-hover-tint));
-    border-color: var(--background-modifier-border-hover);
-  }
-  /* Obsidian's `setWarning()` adds `mod-destructive mod-cta` (older versions
-     `mod-warning`), so a destructive button is excluded from the accent hover
-     or it turns blue instead of a lighter red. */
-  :is(.dg-view, .dg-modal, .dg-button-scope, .dg-settings, .dg-undo-notice) button.mod-cta:not(.mod-destructive):not(:disabled):hover {
-    background: var(--interactive-accent-hover);
-    color: var(--text-on-accent);
-  }
-  :is(.dg-view, .dg-modal, .dg-button-scope, .dg-settings, .dg-undo-notice) button:is(.mod-warning, .mod-destructive):not(:disabled):hover {
-    background: color-mix(in srgb, var(--background-modifier-error) 85%, white);
-    color: var(--text-on-accent);
-  }
-  /* Active toggles are accent-filled, some with `!important`. */
-  :is(.dg-view, .dg-modal, .dg-button-scope, .dg-settings, .dg-undo-notice) button.is-active:not(:disabled):not(.dg-flat-button):hover {
-    background: var(--interactive-accent-hover) !important;
-  }
-}
 
 @media (max-width: 600px) {
   .dg-view-header {
@@ -2409,19 +2334,6 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   .dg-brainstorm-start { align-items: stretch; flex-direction: column; }
   .dg-brainstorm-start input,
   .dg-brainstorm-start button { width: 100%; min-height: 42px; }
-  .modal.dg-modal-shell { width: calc(100vw - 12px); max-width: none; }
-  .dg-modal .setting-item { display: flex; align-items: stretch; flex-direction: column; gap: 6px; }
-  .dg-modal .setting-item-control { width: 100%; }
-  .dg-modal .setting-item:not(.mod-toggle):not(.setting-item-heading) .setting-item-control > input[type="checkbox"],
-  .dg-modal .setting-item:not(.mod-toggle):not(.setting-item-heading) .setting-item-control > .dg-labelled > input[type="checkbox"] {
-    width: var(--checkbox-size);
-    max-width: var(--checkbox-size);
-    height: var(--checkbox-size);
-    flex: 0 0 var(--checkbox-size);
-    margin-inline-end: auto;
-  }
-  .dg-modal input:not([type="checkbox"]),
-  .dg-modal select { width: 100%; min-height: 42px; }
 }
 
 /* Feeds */
@@ -2675,9 +2587,7 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   .dg-someday-done-mark { animation: none; }
 }
 
-/* Undo, offered in place of asking first. */
-.dg-undo-notice { display: flex; align-items: center; gap: 12px; }
-.dg-undo-notice button { flex: 0 0 auto; }
+/* Undo, offered in place of asking first; the notice is the kit's. */
 .dg-undo-bar { display: flex; align-items: center; gap: 10px; margin: 8px var(--dg-bar-inset, 12px) 0; }
 .dg-undo-bar > span { flex: 1; }
 
@@ -2893,21 +2803,6 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   .dg-pomodoro-session { grid-template-columns: 1fr; gap: 2px; }
   .dg-pomodoro-clock { font-size: 2.6em; }
 }
-
-/* Accessible names without tooltips: Obsidian shows a hover tooltip for every
-   `aria-label`, so names are hidden text instead (see Ui.srOnly / Ui.labelled). */
-.dg-sr-only {
-  position: absolute !important;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-.dg-labelled { display: contents; }
 
 /* The same dot marks, on the Action Board, what the ribbon dot is about: the cards
    that need attention, how many each column holds, and a summary in the header. */
@@ -3276,18 +3171,6 @@ body.is-phone .dg-board-view .dg-board {
 /* On a phone the strip stays above the scrolling list, so a busy day scrolls within it. */
 body.is-phone .dg-today-list { max-height: 35vh; overflow-y: auto; }
 
-/* Links written in an Action's title (see `Gtd/Links.elm`). A Markdown link is
-   followed by where it goes, in muted text. */
-.dg-title-link {
-  color: var(--link-color, var(--text-accent));
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
-  text-underline-offset: 2px;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-}
-.dg-title-link:hover { text-decoration-color: currentColor; }
-.dg-title-link-host { color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: normal; }
 
 /* Inbox zero, in the list and at the end of processing. The picture is one shape
    used as a mask, so it takes the theme's accent colour in light and dark themes;
@@ -3499,24 +3382,6 @@ body.is-phone .dg-today-list { max-height: 35vh; overflow-y: auto; }
   border-color: var(--interactive-accent);
   box-shadow: inset 3px 0 0 var(--interactive-accent);
 }
-
-/* Uncaught errors from Dragonglass's code (`src/ui/error-bar.ts`). The bar sits between
-   the view's header and its content, outside the DOM Elm owns. */
-.dg-error-bar {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: 6px 10px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--background-modifier-error);
-  background: color-mix(in srgb, var(--background-modifier-error) 12%, var(--background-primary));
-  color: var(--text-normal);
-  font-size: var(--font-ui-small);
-}
-.dg-error-bar-icon { color: var(--text-error); font-weight: var(--font-semibold); }
-.dg-error-bar-text { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
-.dg-error-bar-actions { display: flex; gap: 6px; margin-left: auto; }
 
 /* The running Pomodoro's Support Material, one folded block per Project of the session's tree.
    Opened, a block shows the same panels as the Project page's Support tab (`Gtd.Support`). */
