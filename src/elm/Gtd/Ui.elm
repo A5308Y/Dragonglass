@@ -1,5 +1,6 @@
 module Gtd.Ui exposing
-    ( focusBadge
+    ( contextLine
+    , focusBadge
     , issuesView
     , projectLabel
     )
@@ -67,9 +68,16 @@ focusBadge action =
         text ""
 
 
-{-| An Action's Project in its details line, marked 📁 as a context is with @ and focus with ★.
+{-| An Action's Project, on its own line below the title, marked 📁 as a context is with @.
 The contents only, so a view can put them in a span or in a button that opens the Project.
 -}
 projectLabel : String -> List (Html msg)
 projectLabel name =
     [ span [ attribute "aria-hidden" "true" ] [ text "📁 " ], Kit.Ui.srOnly "Project: ", text name ]
+
+
+{-| An Action's context, on its own line below its Project; the rest of its details follow in one line.
+-}
+contextLine : String -> Html msg
+contextLine context =
+    span [ class "dg-context-line" ] [ text ("@" ++ context) ]

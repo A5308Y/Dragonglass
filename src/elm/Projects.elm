@@ -2189,18 +2189,18 @@ viewActionRow place action =
             )
         , div [ class "dg-action-row-main" ]
             [ span [ class "dg-action-row-title" ] (titleLinks action)
+            , Ui.maybeView (place.projectName action) (\name -> span [ class "dg-action-row-project" ] (Ui.projectLabel name))
+            , Ui.maybeView action.context Ui.contextLine
             , div [ class "dg-action-row-meta" ]
-                (Ui.maybeList (place.projectName action) (\name -> span [ class "dg-action-project-label" ] (Ui.projectLabel name))
-                    ++ (if action.status == ActionStatus.Next then
-                            []
+                ((if action.status == ActionStatus.Next then
+                    []
 
-                        else
-                            [ span [ class ("dg-action-status dg-action-status-" ++ ActionStatus.key action.status) ]
-                                [ text (ActionStatus.label action.status) ]
-                            ]
-                       )
+                  else
+                    [ span [ class ("dg-action-status dg-action-status-" ++ ActionStatus.key action.status) ]
+                        [ text (ActionStatus.label action.status) ]
+                    ]
+                 )
                     ++ Ui.maybeList (Data.scheduleText today action) (\schedule -> span [ class "dg-action-schedule" ] [ text ("🗓 " ++ schedule) ])
-                    ++ Ui.maybeList action.context (\context -> span [] [ text ("@" ++ context) ])
                     ++ (if action.focus && not done then
                             [ Ui.focusBadge action ]
 
