@@ -1,18 +1,18 @@
 import { type App, normalizePath, requestUrl } from "obsidian";
 import type { Core, DayRange } from "./elm/core";
-import type { OuraSettings } from "./settings";
+import type { LifeAtlasSettings } from "./settings";
 import { ensureFolder } from "./vault";
 
 /**
  * Hourly radiation and cloud cover at home from Open-Meteo, stored as
- * Oura/weather/YYYY-MM.json. Which requests to make and how to merge them is
- * the Elm core's job (Oura.Weather). Sends only the rounded home coordinates.
+ * Life Atlas/weather/YYYY-MM.json. Which requests to make and how to merge them is
+ * the Elm core's job (Atlas.Weather). Sends only the rounded home coordinates.
  */
 export class WeatherData {
   constructor(
     private readonly app: App,
     private readonly core: Core,
-    private readonly settings: () => OuraSettings,
+    private readonly settings: () => LifeAtlasSettings,
   ) {}
 
   /** Fetches the window; returns the number of month files changed. Does nothing without home coordinates. */

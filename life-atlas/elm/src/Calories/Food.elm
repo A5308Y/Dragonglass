@@ -1,7 +1,7 @@
 module Calories.Food exposing (Food, FoodId(..), all, byId, manualEntry)
 
 {-| The food database the Lamdera app had built in. It is now only the seed
-for Oura/Foods.md (see `Calories.Catalog.seed`), written when a vault has no
+for Life Atlas/Foods.md (see `Calories.Catalog.seed`), written when a vault has no
 foods file yet; after that the file is what counts.
 
 Energy values are kcal per 100 g, uniformly — including for drinks, which are

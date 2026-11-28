@@ -2,7 +2,7 @@ module SummaryTest exposing (suite)
 
 import Expect
 import Json.Encode as E
-import Oura.Summary as Summary exposing (DayData)
+import Atlas.Summary as Summary exposing (DayData)
 import Test exposing (Test, describe, test)
 
 
@@ -43,7 +43,7 @@ showProps =
 
 suite : Test
 suite =
-    describe "Oura.Summary"
+    describe "Atlas.Summary"
         [ describe "mainSleep"
             [ test "prefers the long sleep over naps" <|
                 \_ ->
@@ -106,44 +106,44 @@ suite =
                             , ( "oura_sleep_rem", "90" )
                             , ( "oura_sleep_latency", "10" )
                             , ( "oura_bedtime", "\"23:41\"" )
-                            , ( "oura_outside", "null" )
-                            , ( "oura_daylight_outside", "null" )
-                            , ( "oura_first_daylight_outside", "null" )
-                            , ( "oura_outdoor_light", "null" )
-                            , ( "oura_screen_mac", "null" )
-                            , ( "oura_screen_after_21", "null" )
-                            , ( "oura_screen_before_bed", "null" )
-                            , ( "oura_kcal", "null" )
-                            , ( "oura_last_meal", "null" )
-                            , ( "oura_last_caffeine", "null" )
-                            , ( "oura_tags", "[\"alcohol\",\"sauna\"]" )
+                            , ( "atlas_outside", "null" )
+                            , ( "atlas_daylight_outside", "null" )
+                            , ( "atlas_first_daylight_outside", "null" )
+                            , ( "atlas_outdoor_light", "null" )
+                            , ( "atlas_screen_mac", "null" )
+                            , ( "atlas_screen_after_21", "null" )
+                            , ( "atlas_screen_before_bed", "null" )
+                            , ( "atlas_kcal", "null" )
+                            , ( "atlas_last_meal", "null" )
+                            , ( "atlas_last_caffeine", "null" )
+                            , ( "atlas_tags", "[\"alcohol\",\"sauna\"]" )
                             ]
             , test "has nothing for missing values and no tags" <|
                 \_ ->
                     Summary.properties { data | activity = Nothing } [] Nothing Nothing Nothing
-                        |> List.filter (\( k, _ ) -> k == "oura_steps" || k == "oura_tags")
+                        |> List.filter (\( k, _ ) -> k == "oura_steps" || k == "atlas_tags")
                         |> showProps
-                        |> Expect.equal [ ( "oura_steps", "null" ), ( "oura_tags", "null" ) ]
+                        |> Expect.equal [ ( "oura_steps", "null" ), ( "atlas_tags", "null" ) ]
             ]
         , test "writes location exposure when the day is known" <|
             \_ ->
                 Summary.properties data [] (Just { outside = 210, daylightOutside = Just 192, firstDaylightOutside = Just 480, outdoorLight = Just 23.456 }) Nothing Nothing
                     |> List.filter (\( k, _ ) -> String.contains "outside" k || String.contains "light" k)
                     |> showProps
-                    |> Expect.equal [ ( "oura_outside", "210" ), ( "oura_daylight_outside", "192" ), ( "oura_first_daylight_outside", "\"08:00\"" ), ( "oura_outdoor_light", "23.5" ) ]
+                    |> Expect.equal [ ( "atlas_outside", "210" ), ( "atlas_daylight_outside", "192" ), ( "atlas_first_daylight_outside", "\"08:00\"" ), ( "atlas_outdoor_light", "23.5" ) ]
         , describe "propertyChanges"
             [ test "is empty when the note is up to date" <|
                 \_ ->
                     Summary.propertyChanges
-                        (E.object [ ( "oura_sleep_score", E.int 82 ), ( "oura_tags", E.list E.string [ "alcohol" ] ), ( "other", E.string "x" ) ])
-                        [ ( "oura_sleep_score", Just (E.int 82) ), ( "oura_tags", Just (E.list E.string [ "alcohol" ]) ), ( "oura_hrv", Nothing ) ]
+                        (E.object [ ( "oura_sleep_score", E.int 82 ), ( "atlas_tags", E.list E.string [ "alcohol" ] ), ( "other", E.string "x" ) ])
+                        [ ( "oura_sleep_score", Just (E.int 82) ), ( "atlas_tags", Just (E.list E.string [ "alcohol" ]) ), ( "oura_hrv", Nothing ) ]
                         |> Expect.equal []
             , test "lists changed, added and removed properties" <|
                 \_ ->
                     Summary.propertyChanges
                         (E.object [ ( "oura_sleep_score", E.int 80 ), ( "oura_hrv", E.int 40 ) ])
-                        [ ( "oura_sleep_score", Just (E.int 82) ), ( "oura_tags", Just (E.list E.string [ "alcohol" ]) ), ( "oura_hrv", Nothing ) ]
+                        [ ( "oura_sleep_score", Just (E.int 82) ), ( "atlas_tags", Just (E.list E.string [ "alcohol" ]) ), ( "oura_hrv", Nothing ) ]
                         |> showProps
-                        |> Expect.equal [ ( "oura_sleep_score", "82" ), ( "oura_tags", "[\"alcohol\"]" ), ( "oura_hrv", "null" ) ]
+                        |> Expect.equal [ ( "oura_sleep_score", "82" ), ( "atlas_tags", "[\"alcohol\"]" ), ( "oura_hrv", "null" ) ]
             ]
         ]

@@ -1,4 +1,4 @@
-module Oura.Store exposing
+module Atlas.Store exposing
     ( Collection(..)
     , MonthFile
     , Record
@@ -14,7 +14,7 @@ module Oura.Store exposing
     , serialize
     )
 
-{-| The monthly cache files, Oura/data/YYYY-MM.json.
+{-| The monthly cache files, Life Atlas/data/YYYY-MM.json.
 
 Records are kept exactly as the Oura API returned them; only the key and the
 day are read from them.
@@ -24,7 +24,7 @@ day are read from them.
 import Dict
 import Json.Decode as D
 import Json.Encode as E
-import Oura.Day as Day exposing (Day, Month, Range)
+import Atlas.Day as Day exposing (Day, Month, Range)
 
 
 type Collection

@@ -2,8 +2,8 @@ module TagsTest exposing (suite)
 
 import Expect
 import Helpers exposing (day)
-import Oura.Day as Day
-import Oura.Tags as Tags exposing (Span, Tag)
+import Atlas.Day as Day
+import Atlas.Tags as Tags exposing (Span, Tag)
 import Test exposing (Test, describe, test)
 
 
@@ -41,7 +41,7 @@ tag =
 
 suite : Test
 suite =
-    describe "Oura.Tags"
+    describe "Atlas.Tags"
         [ describe "clockFromString"
             [ test "accepts common ways to write a time" <|
                 \_ ->

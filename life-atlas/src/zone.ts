@@ -1,5 +1,5 @@
 /**
- * The UTC offsets in effect between two instants, for elm/src/Oura/Zone.elm:
+ * The UTC offsets in effect between two instants, for elm/src/Atlas/Zone.elm:
  * one entry per offset, starting at the minute it takes effect.
  */
 export function zoneEras(from: number, to: number): { start: number; offset: number }[] {

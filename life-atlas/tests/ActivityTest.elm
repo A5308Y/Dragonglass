@@ -4,10 +4,10 @@ import Dict
 import Expect
 import Helpers exposing (day)
 import Json.Encode as E
-import Oura.Activity as Activity exposing (Level(..))
-import Oura.Day as Day
-import Oura.Numbers as Numbers
-import Oura.Zone as Zone
+import Atlas.Activity as Activity exposing (Level(..))
+import Atlas.Day as Day
+import Atlas.Numbers as Numbers
+import Atlas.Zone as Zone
 import Test exposing (Test, describe, test)
 
 
@@ -33,7 +33,7 @@ record =
 
 suite : Test
 suite =
-    describe "Oura.Activity"
+    describe "Atlas.Activity"
         [ test "turns a daily_activity record into 5-minute slots from 4:00" <|
             \_ ->
                 Activity.slots record

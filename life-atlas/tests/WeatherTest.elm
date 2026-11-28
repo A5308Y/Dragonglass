@@ -3,8 +3,8 @@ module WeatherTest exposing (suite)
 import Expect
 import Helpers exposing (day, month)
 import Json.Encode as E
-import Oura.Weather as Weather exposing (Hour)
-import Oura.Zone as Zone
+import Atlas.Weather as Weather exposing (Hour)
+import Atlas.Zone as Zone
 import Test exposing (Test, describe, test)
 
 
@@ -30,7 +30,7 @@ leipzig =
 
 suite : Test
 suite =
-    describe "Oura.Weather"
+    describe "Atlas.Weather"
         [ describe "plan"
             [ test "uses the forecast API for recent days and rounds the coordinates" <|
                 \_ ->

@@ -1,4 +1,4 @@
-module Oura.Zone exposing
+module Atlas.Zone exposing
     ( Zone
     , decoder
     , fromEras
@@ -19,7 +19,7 @@ including DST changes, so conversions are right for any day in it.
 -}
 
 import Json.Decode as D
-import Oura.Day as Day exposing (Day)
+import Atlas.Day as Day exposing (Day)
 
 
 {-| Eras sorted by start: from `start` (epoch ms) on, local time is UTC plus

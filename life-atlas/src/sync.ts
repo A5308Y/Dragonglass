@@ -2,7 +2,7 @@ import { type App, normalizePath } from "obsidian";
 import type { CollectionName, Core, DayRange, OuraRecord } from "./elm/core";
 import type { OuraApi } from "./oura/api";
 import { OuraAuthError } from "./oura/auth";
-import type { OuraSettings } from "./settings";
+import type { LifeAtlasSettings } from "./settings";
 import { ensureFolder } from "./vault";
 
 export interface SyncResult {
@@ -21,7 +21,7 @@ export async function runSync(
   app: App,
   core: Core,
   api: OuraApi,
-  settings: OuraSettings,
+  settings: LifeAtlasSettings,
   today: string,
 ): Promise<SyncResult> {
   const plan = await core.call("importPlan", {

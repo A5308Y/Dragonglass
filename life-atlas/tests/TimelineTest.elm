@@ -3,10 +3,10 @@ module TimelineTest exposing (suite)
 import Expect
 import Helpers exposing (day)
 import Json.Encode as E
-import Oura.Day as Day
-import Oura.Tags as Tags exposing (Tag)
-import Oura.Timeline as Timeline exposing (Stage(..))
-import Oura.Zone as Zone exposing (Zone)
+import Atlas.Day as Day
+import Atlas.Tags as Tags exposing (Tag)
+import Atlas.Timeline as Timeline exposing (Stage(..))
+import Atlas.Zone as Zone exposing (Zone)
 import Test exposing (Test, describe, test)
 
 

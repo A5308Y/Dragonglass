@@ -1,12 +1,12 @@
-module Oura.Report exposing (Meta, fixed, render)
+module Atlas.Report exposing (Meta, fixed, render)
 
 {-| Markdown for the tag correlation report.
 -}
 
-import Oura.Day as Day exposing (Range)
-import Oura.Numbers as Numbers
-import Oura.Stats as Stats exposing (Comparison, Options, TagAnalysis)
-import Oura.Summary exposing (Metric)
+import Atlas.Day as Day exposing (Range)
+import Atlas.Numbers as Numbers
+import Atlas.Stats as Stats exposing (Comparison, Options, TagAnalysis)
+import Atlas.Summary exposing (Metric)
 
 
 type alias Meta =
@@ -35,7 +35,7 @@ render meta analyses =
                 ++ Day.toString meta.range.start
                 ++ " to "
                 ++ Day.toString meta.range.end
-                ++ "). Regenerate with **Oura: Create tag report**; this note is overwritten."
+                ++ "). Regenerate with **Life Atlas: Create tag report**; this note is overwritten."
             , ""
             , "> [!info] How to read this"
             , "> A tag on a day is compared with the night after it, and in the last column with the night after that."
@@ -47,7 +47,7 @@ render meta analyses =
                 ++ [ "" ]
     in
     if List.isEmpty analyses then
-        String.join "\n" (intro ++ [ "No tags in this range yet. Add some with **Oura: Add tag**.", "" ])
+        String.join "\n" (intro ++ [ "No tags in this range yet. Add some with **Life Atlas: Add tag**.", "" ])
 
     else
         let

@@ -1,7 +1,7 @@
 /** The build (obsidian-elm-kit): see the kit's README. */
 export default {
-  prefix: "oura",
-  name: "Oura",
+  prefix: "atlas",
+  name: "Life Atlas",
   entry: "src/main.ts",
   elm: {
     entries: ["elm/src/Core.elm", "elm/src/TagDialog.elm", "elm/src/TimelineView.elm", "elm/src/CaloriesView.elm"],
@@ -11,6 +11,6 @@ export default {
   styles: "src/styles.css",
   minify: true,
   // When this build was made, shown in the settings so two devices can be compared.
-  define: { __OURA_BUILD__: "build-time" },
-  vaults: ".oura-vaults.json",
+  define: { __ATLAS_BUILD__: "build-time" },
+  vaults: ".life-atlas-vaults.json",
 };

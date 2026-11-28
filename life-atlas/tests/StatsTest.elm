@@ -3,11 +3,11 @@ module StatsTest exposing (suite)
 import Dict exposing (Dict)
 import Expect
 import Helpers exposing (day)
-import Oura.Day as Day
-import Oura.Report as Report
-import Oura.Stats as Stats exposing (TagAnalysis)
-import Oura.Summary as Summary exposing (NightMetrics)
-import Oura.Tags exposing (Tag)
+import Atlas.Day as Day
+import Atlas.Report as Report
+import Atlas.Stats as Stats exposing (TagAnalysis)
+import Atlas.Summary as Summary exposing (NightMetrics)
+import Atlas.Tags exposing (Tag)
 import Test exposing (Test, describe, test)
 
 
@@ -112,7 +112,7 @@ firstMetric =
 
 suite : Test
 suite =
-    describe "Oura.Stats"
+    describe "Atlas.Stats"
         [ describe "statistics"
             [ test "mean and sample variance" <|
                 \_ ->

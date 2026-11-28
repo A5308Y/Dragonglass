@@ -18,7 +18,7 @@ module Calories.Log exposing
     , values
     )
 
-{-| The calorie log: Oura/calories.json.
+{-| The calorie log: Life Atlas/calories.json.
 
 Like the tags file it is edited from several devices through file sync, so it
 is a last-writer-wins map that two copies can be merged into without a common
@@ -31,8 +31,8 @@ field; clearing one stores an empty value rather than removing the record.
 import Dict exposing (Dict)
 import Json.Decode as D
 import Json.Encode as E
-import Oura.Day as Day exposing (Day)
-import Oura.Tags as Tags
+import Atlas.Day as Day exposing (Day)
+import Atlas.Tags as Tags
 import Set
 
 

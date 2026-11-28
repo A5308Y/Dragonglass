@@ -1,7 +1,7 @@
 import { type App, normalizePath, type TFile } from "obsidian";
 import type { CalorieLogJson, Core, FoodInput } from "./elm/core";
 import type { CatalogFile } from "./elm/compiled.js";
-import type { OuraSettings } from "./settings";
+import type { LifeAtlasSettings } from "./settings";
 import { ensureFolder, parentFolder } from "./vault";
 
 /**
@@ -13,7 +13,7 @@ export class CalorieCatalog {
   constructor(
     private readonly app: App,
     private readonly core: Core,
-    private readonly settings: () => OuraSettings,
+    private readonly settings: () => LifeAtlasSettings,
   ) {}
 
   isCatalogFile(file: TFile): boolean {

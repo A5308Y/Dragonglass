@@ -6,8 +6,8 @@ import Calories.Meals as Meals exposing (Input, Size(..))
 import Dict
 import Expect
 import Helpers exposing (day)
-import Oura.Day as Day exposing (Day)
-import Oura.Tags as Tags
+import Atlas.Day as Day exposing (Day)
+import Atlas.Tags as Tags
 import Test exposing (Test, describe, test)
 
 

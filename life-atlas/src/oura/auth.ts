@@ -7,7 +7,7 @@ import {
   tokenSetFrom,
   type TokenSet,
 } from "../domain/oauth";
-import type { OuraSettings } from "../settings";
+import type { LifeAtlasSettings } from "../settings";
 
 // Fixed secret-storage ids for the tokens the plugin manages itself. Client ID
 // and secret are user-chosen secrets referenced from the settings.
@@ -21,7 +21,7 @@ export class OuraAuth {
 
   constructor(
     private readonly app: App,
-    private readonly settings: () => OuraSettings,
+    private readonly settings: () => LifeAtlasSettings,
     private readonly save: () => Promise<void>,
   ) {}
 

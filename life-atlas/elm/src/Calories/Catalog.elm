@@ -20,9 +20,9 @@ module Calories.Catalog exposing
 {-| The foods and presets, read from two notes in the vault so they can be
 edited in Obsidian, on the phone too:
 
-  - Oura/Foods.md: a table of foods with kcal per 100 g and optional
+  - Life Atlas/Foods.md: a table of foods with kcal per 100 g and optional
     categories (e.g. `caffeine`, `alcohol`).
-  - Oura/Presets.md: one heading per preset, its foods below as
+  - Life Atlas/Presets.md: one heading per preset, its foods below as
     `- Food: grams`. `#favorite` in the heading puts it among the favorites.
 
 The log refers to foods by name, so renaming a food here orphans the entries

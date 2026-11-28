@@ -3,7 +3,7 @@ import type { Core, FoodInput } from "./elm/core";
 import { type LocationLog, startOfDay } from "./location";
 import type { OuraData } from "./ouraData";
 import type { ScreenLog } from "./screen";
-import type { OuraSettings } from "./settings";
+import type { LifeAtlasSettings } from "./settings";
 import type { TagStore } from "./tagStore";
 import { ensureFolder, parentFolder } from "./vault";
 
@@ -23,7 +23,7 @@ export class DailyNotes {
   constructor(
     private readonly app: App,
     private readonly core: Core,
-    private readonly settings: () => OuraSettings,
+    private readonly settings: () => LifeAtlasSettings,
     private readonly data: OuraData,
     private readonly tags: TagStore,
     private readonly locationLog: LocationLog,

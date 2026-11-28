@@ -1,4 +1,4 @@
-module Oura.Timeline exposing
+module Atlas.Timeline exposing
     ( HourRow
     , Interval
     , Placed
@@ -30,10 +30,10 @@ Epoch ms exceed 32 bits, so nothing here uses `//` on them.
 
 import Array
 import Json.Decode as D
-import Oura.Day as Day exposing (Day)
-import Oura.Store exposing (Record)
-import Oura.Tags as Tags exposing (Tag)
-import Oura.Zone as Zone exposing (Zone)
+import Atlas.Day as Day exposing (Day)
+import Atlas.Store exposing (Record)
+import Atlas.Tags as Tags exposing (Tag)
+import Atlas.Zone as Zone exposing (Zone)
 
 
 type alias Interval =

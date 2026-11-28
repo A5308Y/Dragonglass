@@ -1,11 +1,11 @@
 import type * as ChildProcess from "child_process";
 import { type App, normalizePath, Platform, type TFile } from "obsidian";
 import type { Core } from "./elm/core";
-import type { OuraSettings } from "./settings";
+import type { LifeAtlasSettings } from "./settings";
 import { ensureFolder, parentFolder } from "./vault";
 import { zoneEras } from "./zone";
 
-/** What elm/src/Oura/Screen.elm needs: see Screen.inputDecoder. */
+/** What elm/src/Atlas/Screen.elm needs: see Screen.inputDecoder. */
 export interface ScreenInput {
   log: string;
   zone: { start: number; offset: number }[];
@@ -27,7 +27,7 @@ export class ScreenLog {
   constructor(
     private readonly app: App,
     private readonly core: Core,
-    private readonly settings: () => OuraSettings,
+    private readonly settings: () => LifeAtlasSettings,
   ) {}
 
   enabled(): boolean {

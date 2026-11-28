@@ -1,4 +1,4 @@
-module Oura.Screen exposing
+module Atlas.Screen exposing
     ( DayStats
     , Event
     , Input
@@ -19,7 +19,7 @@ module Oura.Screen exposing
     )
 
 {-| When this Mac's display was on, from macOS's power log (`pmset -g log`),
-which keeps about a week. The plugin copies it into Oura/screen-mac.log, so the
+which keeps about a week. The plugin copies it into Life Atlas/screen-mac.log, so the
 history grows beyond that.
 
 The log also records which periods it is complete for ("covered"). A stretch
@@ -33,9 +33,9 @@ until then; locking or closing the lid ends a session right away.
 
 import Dict exposing (Dict)
 import Json.Decode as D
-import Oura.Day as Day exposing (Day)
-import Oura.Timeline exposing (Interval)
-import Oura.Zone as Zone exposing (Zone)
+import Atlas.Day as Day exposing (Day)
+import Atlas.Timeline exposing (Interval)
+import Atlas.Zone as Zone exposing (Zone)
 
 
 type Kind

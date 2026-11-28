@@ -7,7 +7,7 @@
 // costs sleep score, HRV and sleep time; late coffee and late screen time
 // lengthen latency; morning daylight outside helps.
 //
-// Rebuilds Oura/ and Daily/ on every run; the plugin files in .obsidian are kept.
+// Rebuilds Life Atlas/ and Daily/ on every run; the plugin files in .obsidian are kept.
 // Usage: npm run test-vault
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -310,26 +310,26 @@ const window = { start: addDays(days[0], -1), end: today };
 const months = [...new Set([window.start, ...days].map((d) => d.slice(0, 7)))];
 for (const month of months) {
   const data = await call("applyMonth", { month, existing: null, window, fetched: records });
-  write(`Oura/data/${month}.json`, data.text);
+  write(`Life Atlas/data/${month}.json`, data.text);
 }
 const weatherMonths = [...new Set(weatherHours.time.map((t) => t.slice(0, 7)))];
 for (const month of weatherMonths) {
   const weather = await call("applyWeather", { month, existing: null, responses: [{ hourly: weatherHours }] });
-  write(`Oura/weather/${month}.json`, weather.text);
+  write(`Life Atlas/weather/${month}.json`, weather.text);
 }
-write("Oura/tags.json", tagsText);
-write("Oura/calories.json", calorieText);
+write("Life Atlas/tags.json", tagsText);
+write("Life Atlas/calories.json", calorieText);
 const catalog = await call("calorieCatalogSeed", null);
-write("Oura/Foods.md", catalog.foods);
-write("Oura/Presets.md", catalog.presets);
-write("Oura/location.log", locationLog);
+write("Life Atlas/Foods.md", catalog.foods);
+write("Life Atlas/Presets.md", catalog.presets);
+write("Life Atlas/location.log", locationLog);
 const screenLog = await call("mergeScreenLog", {
   existing: null,
   pmset: pmsetLines.join("\n"),
   zone: [{ start: Date.parse(`${days[0]}T00:00:00Z`) - 86_400_000, offset: -new Date().getTimezoneOffset() }],
   now: Date.now(),
 });
-write("Oura/screen-mac.log", screenLog.text);
+write("Life Atlas/screen-mac.log", screenLog.text);
 for (const day of days) write(`Daily/${day}.md`, `# ${day}\n`);
 
 write(".obsidian/community-plugins.json", JSON.stringify(["oura"], null, 2));

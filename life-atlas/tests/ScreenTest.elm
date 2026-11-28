@@ -3,8 +3,8 @@ module ScreenTest exposing (suite)
 import Dict
 import Expect
 import Helpers exposing (day)
-import Oura.Screen as Screen exposing (Kind(..))
-import Oura.Zone as Zone exposing (Zone)
+import Atlas.Screen as Screen exposing (Kind(..))
+import Atlas.Zone as Zone exposing (Zone)
 import Test exposing (Test, describe, test)
 
 
@@ -48,7 +48,7 @@ input =
 
 suite : Test
 suite =
-    describe "Oura.Screen"
+    describe "Atlas.Screen"
         [ test "picks the display events out of pmset's log" <|
             \_ ->
                 Screen.parsePmset berlin pmset

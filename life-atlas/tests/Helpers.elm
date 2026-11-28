@@ -1,6 +1,6 @@
 module Helpers exposing (day, month)
 
-import Oura.Day as Day exposing (Day, Month)
+import Atlas.Day as Day exposing (Day, Month)
 
 
 {-| A day from a literal; a typo in a test is a crash, not a silent default.

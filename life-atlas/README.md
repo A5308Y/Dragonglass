@@ -1,6 +1,8 @@
-# Oura for Obsidian (POC)
+# Life Atlas for Obsidian (POC)
 
-Imports Oura Ring data from the Oura Cloud API v2 into the vault as monthly JSON files.
+Brings Oura Ring data, a calorie log, tags, daylight and Mac screen time together in the vault: a timeline, daily note properties and a tag report. Oura data comes from the Oura Cloud API v2 and is stored as monthly JSON files.
+
+Formerly called "Oura" (plugin id `oura`). On first start, Life Atlas takes over the old plugin's settings and changes paths in `Oura/` to `Life Atlas/`, so move that folder in the vault before you enable it. **Update daily notes** removes the old `oura_*` names of the properties that are now `atlas_*`.
 
 ## Setup
 
@@ -14,14 +16,14 @@ Imports Oura Ring data from the Oura Cloud API v2 into the vault as monthly JSON
    - Pick or create secrets for **Client ID** and **Client secret**.
    - Make sure **Redirect URI** matches the one in the portal.
    - Click **Connect**.
-5. Run the command **Oura: Import Oura data**.
+5. Run the command **Life Atlas: Import Oura data**.
 
 ## What it does
 
 - Fetches `daily_sleep`, `sleep`, `daily_readiness`, `daily_activity` and `heartrate`.
   - The first run fetches the last 30 days.
   - Later runs re-fetch from 7 days before the last import, because Oura revises recent nights.
-- Writes `Oura/data/YYYY-MM.json`, one record per line. Within the fetched window, the cache is replaced, so records Oura removed disappear as well.
+- Writes `Life Atlas/data/YYYY-MM.json`, one record per line. Within the fetched window, the cache is replaced, so records Oura removed disappear as well.
 - Stores tokens in Obsidian's secret storage (`oura-access-token`, `oura-refresh-token`). Refreshes them automatically.
 - If one collection fails, the others are still written. The last-import day doesn't move, so the next run retries.
 - Imports once a day on its own (setting **Sync daily**, on by default): when Obsidian starts, or later that day if it stays open. Automatic imports only show a notice when something fails.
@@ -30,7 +32,7 @@ Heart-rate samples are filed by their UTC date. Everything else uses Oura's `day
 
 ## Tags
 
-Command **Oura: Add tag** (bind it to a hotkey) opens a small dialog:
+Command **Life Atlas: Add tag** (bind it to a hotkey) opens a small dialog:
 
 - **Tag:** free text, autocompleted from the tags you have used. Stored lower-case.
 - **Day:** the day the activity happened. It is compared with the night after it.
@@ -41,27 +43,27 @@ The dialog also lists that day's tags, with edit and delete buttons. On a day wh
 
 **Daily reminder:** each morning from 09:00 (adjustable, or off), if yesterday has no tag, a notice in Obsidian and a system notification remind you. Clicking either opens the tag dialog for yesterday. If Obsidian isn't open at 09:00, the reminder comes when you open it later that day.
 
-Tags are saved to `Oura/tags.json`. Every change is merged with what is on disk, keeping the newest version of each tag. Deleted tags are kept as tombstones, so editing on two devices through file sync neither loses tags nor brings deleted ones back.
+Tags are saved to `Life Atlas/tags.json`. Every change is merged with what is on disk, keeping the newest version of each tag. Deleted tags are kept as tombstones, so editing on two devices through file sync neither loses tags nor brings deleted ones back.
 
 ## Calorie log
 
-**Oura: Open calorie log** (or the utensils icon in the ribbon) opens the calorie log, carried over from the Lamdera app (`calories`). It works on the phone as well as on the Mac.
+**Life Atlas: Open calorie log** (or the utensils icon in the ribbon) opens the calorie log, carried over from the Lamdera app (`calories`). It works on the phone as well as on the Mac.
 
 - **Log:** search a food and enter grams, or pick a meal preset (with a quantity) or a favorite. The amount field does sums: `3×15+20`. For **Manueller Eintrag** the field holds calories, e.g. `150×2.38` for 150 g at 238 kcal per 100 g.
 - **Day:** what's left of the 1500 kcal target, what was eaten minus active calories, weight and a comment. The arrows go back through earlier days.
 - **Active calories:** Oura's `active_calories` from the imported daily activity. Where the vault has none for a day, you can enter them by hand.
 - **Analysis:** the last 30 days against the calorie bands, the weight trend and an estimate of your basal burn, or six months of weight against the goal.
 
-The log is saved to `Oura/calories.json` (setting **Calorie log**). Like the tags file it is merged on every change, keeping the newest version of each entry and of each day's weight, active calories and comment, with deleted entries kept as tombstones. That way, logging on the phone and on the Mac through iCloud neither loses entries nor brings deleted ones back.
+The log is saved to `Life Atlas/calories.json` (setting **Calorie log**). Like the tags file it is merged on every change, keeping the newest version of each entry and of each day's weight, active calories and comment, with deleted entries kept as tombstones. That way, logging on the phone and on the Mac through iCloud neither loses entries nor brings deleted ones back.
 
 ### Foods and presets
 
 Foods and presets are two notes in the vault, so you can change them in Obsidian, on the phone too. The first time the calorie log opens, it creates both from the lists the Lamdera app had built in. The calorie log picks up changes as soon as a note is saved.
 
-- **`Oura/Foods.md`** (setting **Foods**): a table with one food per row, `| Food | kcal per 100 g | Categories |`. Drinks are weighed too, in grams. Categories are optional and comma-separated:
+- **`Life Atlas/Foods.md`** (setting **Foods**): a table with one food per row, `| Food | kcal per 100 g | Categories |`. Drinks are weighed too, in grams. Categories are optional and comma-separated:
   - `caffeine` and `alcohol` are there for the sleep analysis to come.
   - `manual` marks a food whose amount is entered in kcal (**Manueller Eintrag**).
-- **`Oura/Presets.md`** (setting **Presets**): one `## Heading` per preset, with its foods below as `- Food: 150 g`. `#favorite` in the heading makes the preset a one-tap favorite. Favorites appear in the order they have in the note.
+- **`Life Atlas/Presets.md`** (setting **Presets**): one `## Heading` per preset, with its foods below as `- Food: 150 g`. `#favorite` in the heading makes the preset a one-tap favorite. Favorites appear in the order they have in the note.
 
 Picking a preset logs each of its foods as an ordinary entry, so editing a preset never changes what's already logged. Entries refer to foods by name. If you rename a food, its earlier entries keep their grams but lose their calories until the old name is back in the table.
 
@@ -80,7 +82,7 @@ What you log feeds the analysis:
 Where it shows up:
 
 - **Timeline:** a **Food** track with one bar per meal, as tall as its size. Caffeine and alcohol get a tick of their own colour. Hovering a meal lists what was in it. Tiles show the day's calories, last meal and last caffeine, and the table has a **Food** column with kcal per hour.
-- **Daily notes:** `oura_kcal`, `oura_last_meal` and `oura_last_caffeine` (see the table above).
+- **Daily notes:** `atlas_kcal`, `atlas_last_meal` and `atlas_last_caffeine` (see the table above).
 - **Tag report:** six rows, analysed like tags:
   - **caffeine after 14:00**
   - **alcohol** (at any time; needs no times)
@@ -89,11 +91,11 @@ Where it shows up:
   - **last meal within 3h of bed** (against the bedtime Oura recorded that night)
   - **calories above median**
 
-**Moving over from the Lamdera app:** its settings page has **Daten exportieren**, which downloads `calories-export.json`. Run **Oura: Import calories from the Lamdera export** and pick that file. Importing it again changes nothing, and entries you've since edited or deleted stay that way.
+**Moving over from the Lamdera app:** its settings page has **Daten exportieren**, which downloads `calories-export.json`. Run **Life Atlas: Import calories from the Lamdera export** and pick that file. Importing it again changes nothing, and entries you've since edited or deleted stay that way.
 
 ## Daily notes
 
-After each import, and whenever you change a tag or log food, the plugin writes a few `oura_*` properties into the daily note:
+After each import, and whenever you change a tag or log food, the plugin writes a few properties into the daily note: `oura_*` for values from Oura, `atlas_*` for the rest:
 
 | Property | Meaning |
 |---|---|
@@ -102,30 +104,30 @@ After each import, and whenever you change a tag or log food, the plugin writes 
 | `oura_sleep_total`, `oura_sleep_deep`, `oura_sleep_rem`, `oura_sleep_latency` | Minutes |
 | `oura_bedtime` | When the main sleep started, as `HH:MM` |
 | `oura_activity`, `oura_steps` | Activity score and steps for the day |
-| `oura_tags` | Tag types of the day |
-| `oura_outside`, `oura_daylight_outside` | Minutes away from home that day, and how many of them were between sunrise and sunset (see Location) |
-| `oura_first_daylight_outside` | When you were first outside in daylight, as `HH:MM` |
-| `oura_outdoor_light` | Estimated light from time outside, in kilolux-hours (see Weather) |
-| `oura_screen_mac`, `oura_screen_after_21`, `oura_screen_before_bed` | Minutes this Mac's display was on: all day, after 21:00 (until 4:00), and in the hour before bed (see Mac screen time) |
-| `oura_kcal` | Calories eaten that day, from the calorie log |
-| `oura_last_meal`, `oura_last_caffeine` | When the last meal (100 kcal or more) and the last caffeine were, as `HH:MM`, on days where the times are known (see Calorie log) |
+| `atlas_tags` | Tag types of the day |
+| `atlas_outside`, `atlas_daylight_outside` | Minutes away from home that day, and how many of them were between sunrise and sunset (see Location) |
+| `atlas_first_daylight_outside` | When you were first outside in daylight, as `HH:MM` |
+| `atlas_outdoor_light` | Estimated light from time outside, in kilolux-hours (see Weather) |
+| `atlas_screen_mac`, `atlas_screen_after_21`, `atlas_screen_before_bed` | Minutes this Mac's display was on: all day, after 21:00 (until 4:00), and in the hour before bed (see Mac screen time) |
+| `atlas_kcal` | Calories eaten that day, from the calorie log |
+| `atlas_last_meal`, `atlas_last_caffeine` | When the last meal (100 kcal or more) and the last caffeine were, as `HH:MM`, on days where the times are known (see Calorie log) |
 
 Sleep values are for the night *before* the day, as in the Oura app. Activity and tags are for the day itself.
 
 - By default, only existing notes are updated. In the settings you can switch this off, or have missing notes created.
-- The folder and file-name format come from the core Daily notes plugin, unless you set them in the Oura settings.
-- **Oura: Update daily notes from Oura data** backfills every day with data or tags.
+- The folder and file-name format come from the core Daily notes plugin, unless you set them in the Life Atlas settings.
+- **Life Atlas: Update daily notes from Oura data** backfills every day with data or tags.
 - Notes are only written when a value changed. Other properties are left alone.
 
 ## Timeline
 
-**Oura: Open timeline** (or the pulse icon in the ribbon) shows one day. When the active note is a daily note, it opens at that note's day.
+**Life Atlas: Open timeline** (or the pulse icon in the ribbon) shows one day. When the active note is a daily note, it opens at that note's day.
 
 - **Tiles:** sleep score, readiness, HRV, lowest heart rate, total and deep sleep for the night before the day.
 - **Chart:** from 18:00 the evening before until midnight. It has a tag track, the sleep stages (hypnogram) and the heart-rate line, all in local time, DST included.
 - **Activity:** Oura's movement data, separate from heart rate: one bar per 5 minutes, as tall as the MET (metabolic equivalent) above resting, up to 8 MET. The tooltip adds Oura's class (rest, inactive, low, medium, high); hours without the ring stay empty. The table has an **Avg MET** column.
 - **Scrolling:** the mouse wheel or trackpad moves the chart through time, across days. The header follows the day in the middle of the chart. The day buttons jump back to a day's own window.
-- **Sync:** the button imports new data, like **Oura: Import Oura data**.
+- **Sync:** the button imports new data, like **Life Atlas: Import Oura data**.
 - **Tag report:** the button regenerates the tag report and opens it in a new tab.
 - **Tagging:** drag across the chart to tag a span, or click to tag a moment. Click a tag to edit it. Past days without any tag show a **No tags · add** marker in the Tags track.
 - **Hover:** shows heart rate, sleep stage and tags at that time.
@@ -137,7 +139,7 @@ An iPhone Shortcuts automation logs when you leave and arrive home, and the plug
 
 1. In Shortcuts, add two personal automations, **Leave** and **Arrive** at your home address, both set to **Run Immediately**. Each one runs **Append to Text File** with:
    - **Folder:** iCloud Drive › Obsidian › your vault
-   - **File path:** `Oura/location.log`
+   - **File path:** `Life Atlas/location.log`
    - **Text:** `Current Date` (Date Format **ISO 8601**, with time), a space, then `leave home` or `arrive home`
    - **Make New Line:** on
 2. In the plugin settings under **Location**, enter your **Home coordinates** (e.g. `52.52, 13.405`). They're only used for sunrise and sunset, so a few kilometres off doesn't matter.
@@ -149,7 +151,7 @@ How the log is read:
 
 What you get:
 - **Timeline:** a **Place** track (bar: outside, thin line: home, empty: unknown), night shaded between sunset and sunrise, tiles with the day's outside, daylight-outside and first-daylight-outside values, and an **Outside** column in the table.
-- **Daily notes:** `oura_outside`, `oura_daylight_outside`, `oura_first_daylight_outside`.
+- **Daily notes:** `atlas_outside`, `atlas_daylight_outside`, `atlas_first_daylight_outside`.
 - **Tag report:** three extra rows analysed like tags, on days with a complete log: **outside 2h+**, **daylight outside 1h+** and **morning daylight outside** (before 10:00).
 
 The log may put the time before or after the action (`leave home 2026-10-04T17:29:42+02:00` works too). Under the chart, a status line says how many events were read and points out lines it couldn't read.
@@ -158,12 +160,12 @@ Geofence events can come a few minutes late, and "outside" means away from home,
 
 ## Weather and light
 
-With home coordinates set, each import also fetches hourly solar radiation and cloud cover for home from [Open-Meteo](https://open-meteo.com) (free, no account) and stores them in `Oura/weather/YYYY-MM.json`. Only the coordinates, rounded to two decimals (about a kilometre), are sent. Recent days come from the forecast API, anything older than about 80 days from the archive. If the weather fetch fails, the Oura import still counts as done.
+With home coordinates set, each import also fetches hourly solar radiation and cloud cover for home from [Open-Meteo](https://open-meteo.com) (free, no account) and stores them in `Life Atlas/weather/YYYY-MM.json`. Only the coordinates, rounded to two decimals (about a kilometre), are sent. Recent days come from the forecast API, anything older than about 80 days from the archive. If the weather fetch fails, the Oura import still counts as done.
 
 Light is estimated as about 110 lux per W/m² of radiation: an overcast noon (~150 W/m²) is about 16 klx, full summer sun (~850 W/m²) about 95 klx. Each minute outside counts with its hour's value, giving a daily dose in **kilolux-hours** (klx·h).
 
 - **Timeline:** a **Sky** track with the estimated outdoor light per hour, an **Outdoor light** tile for the day, and the value and cloud cover in the tooltip.
-- **Daily notes:** `oura_outdoor_light`.
+- **Daily notes:** `atlas_outdoor_light`.
 - **Tag report:** **outdoor light above median**, which compares days above and below your own median dose.
 
 It is an upper estimate. It assumes open sky, uses the weather at home even when you're elsewhere, and doesn't count indoor or window light.
@@ -172,7 +174,7 @@ It is an upper estimate. It assumes open sky, uses the weather at home even when
 
 On a Mac, the plugin reads when the display was on from macOS's power log (`pmset -g log`), which needs no special permissions. It runs when Obsidian starts, on each sync, when the tag report is created, and when the timeline opens, but at most once an hour unless forced.
 
-- macOS keeps only about a week, so the plugin copies the display events into `Oura/screen-mac.log`. That log also records which periods it is complete for. A stretch the plugin never saw (Obsidian not running for more than a week) counts as unknown, not as "screen off".
+- macOS keeps only about a week, so the plugin copies the display events into `Life Atlas/screen-mac.log`. That log also records which periods it is complete for. A stretch the plugin never saw (Obsidian not running for more than a week) counts as unknown, not as "screen off".
 - **Timeline:** a **Screen** track (bars while the display was on), tiles for the day (total, after 21:00, hour before bed), and a **Screen** column in the table.
 - **Daily notes:** see the table above.
 - **Tag report:** **screen after 22:00 (Mac)** and **screen in the hour before bed (Mac)**, each meaning at least 15 minutes.
@@ -181,7 +183,7 @@ It only knows that the display was on, not which apps or whether you were there.
 
 ## Tag report
 
-**Oura: Create tag report** writes `Oura/Tag report.md` and opens it.
+**Life Atlas: Create tag report** writes `Life Atlas/Tag report.md` and opens it.
 
 For each tag type, every night metric is compared on nights after a tagged day vs. nights after untagged days. The report shows:
 - both averages, with the number of nights on each side
@@ -214,7 +216,7 @@ Needs Elm 0.19.2 and `elm-test` on the `PATH`.
 
 - `npm run dev`: watch build, recompiling Elm on change.
 - `npm run build`: optimized build into `main.js`, and `styles.css` from `src/styles.css`.
-- `npm run deploy`: build, then copy `main.js`, `manifest.json` and `styles.css` into `Test Vault/` (if present) and every vault listed in `.oura-vaults.json` (`{ "vaults": ["/path/to/vault"] }`, gitignored). `npx obsidian-elm deploy --test-vault-only` skips the listed vaults.
+- `npm run deploy`: build, then copy `main.js`, `manifest.json` and `styles.css` into `Test Vault/` (if present) and every vault listed in `.life-atlas-vaults.json` (`{ "vaults": ["/path/to/vault"] }`, gitignored). `npx obsidian-elm deploy --test-vault-only` skips the listed vaults.
 
 The build (`obsidian-elm`, configured in `obsidian-elm.config.mjs`), the Elm core wrapper and the base styles come from [obsidian-elm-kit](../obsidian-elm-kit). The compiled Elm is `.generated/elm-runtime.js`; `src/elm/compiled.ts` gives its ports their message types.
 - `npm run test-vault`: builds `Test Vault/` (gitignored) with four weeks of made-up data and deploys the plugin there. Open it in Obsidian with **Open folder as vault**. It has no Oura account and no network access. A few effects are planted (alcohol, late coffee, morning walks) so the report has something to find. Re-running rebuilds the data; the plugin files stay.

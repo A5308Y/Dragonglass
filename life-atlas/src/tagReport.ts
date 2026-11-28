@@ -3,7 +3,7 @@ import type { Core, FoodInput } from "./elm/core";
 import { type LocationLog, startOfDay } from "./location";
 import type { OuraData } from "./ouraData";
 import type { ScreenLog } from "./screen";
-import type { OuraSettings } from "./settings";
+import type { LifeAtlasSettings } from "./settings";
 import type { TagStore } from "./tagStore";
 import { ensureFolder, localDay, parentFolder } from "./vault";
 
@@ -14,7 +14,7 @@ import { ensureFolder, localDay, parentFolder } from "./vault";
 export async function createTagReport(
   app: App,
   core: Core,
-  settings: OuraSettings,
+  settings: LifeAtlasSettings,
   data: OuraData,
   tags: TagStore,
   location: LocationLog,

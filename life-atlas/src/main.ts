@@ -4,7 +4,7 @@ import { PROTOCOL_ACTION } from "./domain/oauth";
 import { OuraApi } from "./oura/api";
 import { OuraAuth } from "./oura/auth";
 import { AuthorizationFlow } from "./oura/authFlow";
-import { DEFAULT_SETTINGS, OuraSettingTab, type OuraSettings } from "./settings";
+import { DEFAULT_SETTINGS, LifeAtlasSettingTab, type LifeAtlasSettings } from "./settings";
 import { CalorieCatalog } from "./calorieCatalog";
 import { CalorieStore } from "./calorieStore";
 import { DailyNotes, daysBetween } from "./dailyNotes";
@@ -22,8 +22,8 @@ import { TIMELINE_VIEW, TimelineView } from "./ui/timelineView";
 import type { FoodInput } from "./elm/core";
 import { localDay } from "./vault";
 
-export default class OuraPlugin extends Plugin {
-  override settings: OuraSettings = { ...DEFAULT_SETTINGS };
+export default class LifeAtlasPlugin extends Plugin {
+  override settings: LifeAtlasSettings = { ...DEFAULT_SETTINGS };
   auth!: OuraAuth;
   api!: OuraApi;
   core!: Core;
@@ -41,7 +41,7 @@ export default class OuraPlugin extends Plugin {
   private autoSyncDay: string | null = null;
 
   override async onload(): Promise<void> {
-    configureKit({ pluginId: this.manifest.id, name: "Oura", prefix: "oura" });
+    configureKit({ pluginId: this.manifest.id, name: "Life Atlas", prefix: "atlas" });
     await this.loadSettings();
     this.auth = new OuraAuth(this.app, () => this.settings, () => this.saveSettings());
     this.api = new OuraApi((force) => this.auth.accessToken(force));
@@ -78,7 +78,7 @@ export default class OuraPlugin extends Plugin {
       }),
     );
 
-    this.addSettingTab(new OuraSettingTab(this.app, this));
+    this.addSettingTab(new LifeAtlasSettingTab(this.app, this));
     this.registerView(TIMELINE_VIEW, (leaf) => new TimelineView(leaf, this));
     this.addRibbonIcon("activity", "Open Oura timeline", () => void this.openTimeline());
     this.registerView(CALORIES_VIEW, (leaf) => new CaloriesView(leaf, this));
@@ -437,9 +437,28 @@ export default class OuraPlugin extends Plugin {
 
   /** Known settings only, so renamed or removed ones drop out of data.json on the next save. */
   async loadSettings(): Promise<void> {
-    const saved = ((await this.loadData()) ?? {}) as Record<string, unknown>;
+    const own = (await this.loadData()) as Record<string, unknown> | null;
+    const migrated = own ? null : await this.settingsFromOuraPlugin();
+    const saved = own ?? migrated ?? {};
     const known = Object.fromEntries(Object.entries(saved).filter(([key]) => key in DEFAULT_SETTINGS));
-    this.settings = { ...DEFAULT_SETTINGS, ...(known as Partial<OuraSettings>) };
+    this.settings = { ...DEFAULT_SETTINGS, ...(known as Partial<LifeAtlasSettings>) };
+    if (migrated) await this.saveSettings();
+  }
+
+  /**
+   * Settings of the plugin before its rename (id "oura"), with paths in the
+   * vault's Oura/ folder moved to Life Atlas/. Remove once every vault has switched.
+   */
+  private async settingsFromOuraPlugin(): Promise<Record<string, unknown> | null> {
+    const path = `${this.app.vault.configDir}/plugins/oura/data.json`;
+    if (!(await this.app.vault.adapter.exists(path))) return null;
+    const old = JSON.parse(await this.app.vault.adapter.read(path)) as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(old).map(([key, value]) => [
+        key,
+        typeof value === "string" && value.startsWith("Oura/") ? `Life Atlas/${value.slice("Oura/".length)}` : value,
+      ]),
+    );
   }
 
   async saveSettings(): Promise<void> {

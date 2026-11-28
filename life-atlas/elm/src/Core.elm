@@ -14,19 +14,19 @@ import Calories.Meals as Meals
 import Dict
 import Json.Decode as D
 import Json.Encode as E
-import Oura.Activity as Activity
-import Oura.Day as Day
-import Oura.Location as Location
-import Oura.Report as Report
-import Oura.Screen as Screen
-import Oura.Stats as Stats
-import Oura.Store as Store
-import Oura.Summary as Summary
-import Oura.Sun as Sun
-import Oura.Sync as Sync
-import Oura.Tags as Tags
-import Oura.Weather as Weather
-import Oura.Zone as Zone
+import Atlas.Activity as Activity
+import Atlas.Day as Day
+import Atlas.Location as Location
+import Atlas.Report as Report
+import Atlas.Screen as Screen
+import Atlas.Stats as Stats
+import Atlas.Store as Store
+import Atlas.Summary as Summary
+import Atlas.Sun as Sun
+import Atlas.Sync as Sync
+import Atlas.Tags as Tags
+import Atlas.Weather as Weather
+import Atlas.Zone as Zone
 
 
 port requests : (D.Value -> msg) -> Sub msg
@@ -258,7 +258,7 @@ dailyNoteChanges =
 
                                         changes =
                                             Summary.propertyChanges (Maybe.withDefault (E.object []) frontmatter)
-                                                (Summary.properties data tagTypes exposure screenStats foodStats)
+                                                (Summary.properties data tagTypes exposure screenStats foodStats ++ Summary.retiredProperties)
 
                                         nothingToWrite =
                                             not (Summary.hasData data)

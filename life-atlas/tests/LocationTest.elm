@@ -2,10 +2,10 @@ module LocationTest exposing (suite)
 
 import Expect
 import Helpers exposing (day)
-import Oura.Location as Location exposing (Kind(..), Place(..))
-import Oura.Sun as Sun
-import Oura.Tags as Tags
-import Oura.Zone as Zone exposing (Zone)
+import Atlas.Location as Location exposing (Kind(..), Place(..))
+import Atlas.Sun as Sun
+import Atlas.Tags as Tags
+import Atlas.Zone as Zone exposing (Zone)
 import Test exposing (Test, describe, test)
 
 

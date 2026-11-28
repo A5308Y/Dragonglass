@@ -1,4 +1,4 @@
-module Oura.Location exposing
+module Atlas.Location exposing
     ( Event
     , Exposure
     , Input
@@ -18,7 +18,7 @@ module Oura.Location exposing
     )
 
 {-| Home vs. outside, from the arrive/leave log the iPhone writes
-(Oura/location.log), and how much of the outside time was in daylight.
+(Life Atlas/location.log), and how much of the outside time was in daylight.
 
 Each line is `<ISO 8601 time> arrive home` or `<ISO 8601 time> leave home`.
 
@@ -26,12 +26,12 @@ Each line is `<ISO 8601 time> arrive home` or `<ISO 8601 time> leave home`.
 
 import Dict exposing (Dict)
 import Json.Decode as D
-import Oura.Day as Day exposing (Day)
-import Oura.Numbers exposing (median)
-import Oura.Sun as Sun exposing (Coordinates)
-import Oura.Timeline exposing (Interval)
-import Oura.Weather as Weather
-import Oura.Zone as Zone exposing (Zone)
+import Atlas.Day as Day exposing (Day)
+import Atlas.Numbers exposing (median)
+import Atlas.Sun as Sun exposing (Coordinates)
+import Atlas.Timeline exposing (Interval)
+import Atlas.Weather as Weather
+import Atlas.Zone as Zone exposing (Zone)
 
 
 type Kind
@@ -254,7 +254,7 @@ type alias Exposure =
     -- Local minutes after midnight of the first daylight outside.
     , firstDaylightOutside : Maybe Int
 
-    -- Estimated light from time outside, in kilolux-hours (see Oura.Weather).
+    -- Estimated light from time outside, in kilolux-hours (see Atlas.Weather).
     , outdoorLight : Maybe Float
     }
 

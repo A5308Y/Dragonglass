@@ -11,8 +11,8 @@ import Html.Attributes exposing (attribute, class, classList, id, list, placehol
 import Html.Events exposing (onClick, onInput, onSubmit)
 import Json.Decode as D
 import Json.Encode as E
-import Oura.Day as Day exposing (Day)
-import Oura.Tags as Tags exposing (Clock, Tag)
+import Atlas.Day as Day exposing (Day)
+import Atlas.Tags as Tags exposing (Clock, Tag)
 import Task
 
 
@@ -253,7 +253,7 @@ reset model =
 
 focusType : Cmd Msg
 focusType =
-    Task.attempt (\_ -> NoOp) (Dom.focus "oura-tag-type")
+    Task.attempt (\_ -> NoOp) (Dom.focus "atlas-tag-type")
 
 
 encodeDraft : Tags.Draft -> E.Value
@@ -274,20 +274,20 @@ encodeDraft draft =
 
 view : Model -> Html Msg
 view model =
-    div [ class "oura-tag-dialog" ]
+    div [ class "atlas-tag-dialog" ]
         [ form [ onSubmit Submit ]
             [ field "Tag"
                 model.problem
                 [ input
-                    [ id "oura-tag-type"
+                    [ id "atlas-tag-type"
                     , type_ "text"
-                    , list "oura-tag-types"
+                    , list "atlas-tag-types"
                     , placeholder "alcohol, late meal, caffeine…"
                     , value model.tagType
                     , onInput SetType
                     ]
                     []
-                , datalist [ id "oura-tag-types" ] (List.map (\t -> option [ value t ] []) (Tags.types model.tags))
+                , datalist [ id "atlas-tag-types" ] (List.map (\t -> option [ value t ] []) (Tags.types model.tags))
                 ]
             , field "Day" Nothing [ input [ type_ "date", value (Day.toString model.day), onInput SetDay ] [] ]
             , field "Time"
@@ -358,15 +358,15 @@ dayTags model =
             div [ class "setting-item-description" ] [ text "None yet." ]
 
         tags ->
-            div [ class "oura-tag-list" ] (List.map (tagRow model) tags)
+            div [ class "atlas-tag-list" ] (List.map (tagRow model) tags)
 
 
 tagRow : Model -> Tag -> Html Msg
 tagRow model tag =
-    div [ class "setting-item", classList [ ( "oura-tag-editing", model.editing == Just tag.id ) ] ]
+    div [ class "setting-item", classList [ ( "atlas-tag-editing", model.editing == Just tag.id ) ] ]
         [ div [ class "setting-item-info" ]
             [ div [ class "setting-item-name" ]
-                [ Html.span [ class ("oura-tag-swatch oura-tag-color-" ++ String.fromInt (Tags.colorSlot tag.tagType)) ] []
+                [ Html.span [ class ("atlas-tag-swatch atlas-tag-color-" ++ String.fromInt (Tags.colorSlot tag.tagType)) ] []
                 , text tag.tagType
                 ]
             , div [ class "setting-item-description" ]

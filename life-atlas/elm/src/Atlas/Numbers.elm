@@ -1,4 +1,4 @@
-module Oura.Numbers exposing (duration, median, signedDuration)
+module Atlas.Numbers exposing (duration, median, signedDuration)
 
 {-| Small numeric helpers shared by the report's conditions.
 -}

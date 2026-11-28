@@ -1,11 +1,11 @@
-module Oura.Sync exposing (Request, encodeRequest, plan, syncWindow)
+module Atlas.Sync exposing (Request, encodeRequest, plan, syncWindow)
 
 {-| What to fetch on an import run.
 -}
 
 import Json.Encode as E
-import Oura.Day as Day exposing (Day, Range)
-import Oura.Store as Store exposing (Collection(..))
+import Atlas.Day as Day exposing (Day, Range)
+import Atlas.Store as Store exposing (Collection(..))
 
 
 {-| One API call (before pagination).

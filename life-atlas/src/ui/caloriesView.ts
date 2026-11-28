@@ -1,10 +1,10 @@
 import { ItemView, Notice } from "obsidian";
 import { Elm, type CaloriesOut, type CaloriesPorts, type ElmApp } from "../elm/compiled.js";
 import type { CalorieEdit } from "../elm/core";
-import type OuraPlugin from "../main";
+import type LifeAtlasPlugin from "../main";
 import { localDay } from "../vault";
 
-export const CALORIES_VIEW = "oura-calories";
+export const CALORIES_VIEW = "atlas-calories";
 
 /** Oura months sent for active calories: the analysis reaches back about half a year. */
 const OURA_MONTHS_BACK = 7;
@@ -17,7 +17,7 @@ export class CaloriesView extends ItemView {
 
   constructor(
     leaf: ConstructorParameters<typeof ItemView>[0],
-    private readonly plugin: OuraPlugin,
+    private readonly plugin: LifeAtlasPlugin,
   ) {
     super(leaf);
   }
@@ -35,7 +35,7 @@ export class CaloriesView extends ItemView {
   }
 
   override async onOpen(): Promise<void> {
-    this.contentEl.addClass("oura-calories-host");
+    this.contentEl.addClass("atlas-calories-host");
     const node = this.contentEl.createDiv();
     const elm = Elm.CaloriesView.init({ node });
     this.elm = elm;

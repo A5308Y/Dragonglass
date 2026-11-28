@@ -1,4 +1,4 @@
-module Oura.Tags exposing
+module Atlas.Tags exposing
     ( Clock
     , Draft
     , Span
@@ -26,7 +26,7 @@ module Oura.Tags exposing
     , types
     )
 
-{-| Time-slice tags: Oura/tags.json.
+{-| Time-slice tags: Life Atlas/tags.json.
 
 The file can be edited from several devices through file sync, so it is a
 last-writer-wins map: every tag carries `updatedAt`, deletions stay as
@@ -38,7 +38,7 @@ Merging is commutative and idempotent, so no common base copy is needed.
 import Dict
 import Json.Decode as D
 import Json.Encode as E
-import Oura.Day as Day exposing (Day)
+import Atlas.Day as Day exposing (Day)
 import Set
 
 

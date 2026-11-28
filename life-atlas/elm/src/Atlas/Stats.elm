@@ -1,4 +1,4 @@
-module Oura.Stats exposing
+module Atlas.Stats exposing
     ( Comparison
     , Condition
     , Options
@@ -19,9 +19,9 @@ after the activity), and also with D+2 to catch effects that show up later.
 -}
 
 import Dict exposing (Dict)
-import Oura.Day as Day exposing (Day, Range)
-import Oura.Summary as Summary exposing (Metric, NightMetrics)
-import Oura.Tags as Tags exposing (Tag)
+import Atlas.Day as Day exposing (Day, Range)
+import Atlas.Summary as Summary exposing (Metric, NightMetrics)
+import Atlas.Tags as Tags exposing (Tag)
 import Set exposing (Set)
 
 

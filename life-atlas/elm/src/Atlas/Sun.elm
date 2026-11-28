@@ -1,4 +1,4 @@
-module Oura.Sun exposing (Coordinates, Daylight(..), coordinatesDecoder, daylight)
+module Atlas.Sun exposing (Coordinates, Daylight(..), coordinatesDecoder, daylight)
 
 {-| Sunrise and sunset, from the sunrise equation (NOAA's simplified solar
 position). Accurate to a minute or two, which is plenty for "was it light
@@ -6,7 +6,7 @@ outside".
 -}
 
 import Json.Decode as D
-import Oura.Day as Day exposing (Day)
+import Atlas.Day as Day exposing (Day)
 
 
 type alias Coordinates =

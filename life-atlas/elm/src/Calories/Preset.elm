@@ -9,7 +9,7 @@ actual weights — which is what keeps the chart and the daily total honest, and
 means editing a preset here never rewrites what is already logged.
 
 These are the presets the Lamdera app had built in, now only the seed for
-Oura/Presets.md (see `Calories.Catalog.seed`).
+Life Atlas/Presets.md (see `Calories.Catalog.seed`).
 
 -}
 

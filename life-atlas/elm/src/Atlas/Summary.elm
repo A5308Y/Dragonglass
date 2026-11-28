@@ -1,4 +1,4 @@
-module Oura.Summary exposing
+module Atlas.Summary exposing
     ( DayData
     , Metric
     , NightMetrics
@@ -13,6 +13,7 @@ module Oura.Summary exposing
     , nightMetrics
     , properties
     , propertyChanges
+    , retiredProperties
     )
 
 {-| Headline numbers per day, from the month files.
@@ -26,12 +27,12 @@ import Calories.Meals as Meals
 import Dict exposing (Dict)
 import Json.Decode as D
 import Json.Encode as E
-import Oura.Day as Day exposing (Day)
-import Oura.Location exposing (Exposure)
-import Oura.Screen as Screen
-import Oura.Store as Store exposing (Collection(..), MonthFile, Record)
-import Oura.Tags as Tags
-import Oura.Zone as Zone
+import Atlas.Day as Day exposing (Day)
+import Atlas.Location exposing (Exposure)
+import Atlas.Screen as Screen
+import Atlas.Store as Store exposing (Collection(..), MonthFile, Record)
+import Atlas.Tags as Tags
+import Atlas.Zone as Zone
 
 
 type alias DayData =
@@ -247,23 +248,23 @@ properties data tagTypes exposure screen food =
     , ( "oura_sleep_rem", int night.remSleep )
     , ( "oura_sleep_latency", int night.latency )
     , ( "oura_bedtime", bedtime data |> Maybe.map E.string )
-    , ( "oura_outside", Maybe.map (.outside >> E.int) exposure )
-    , ( "oura_daylight_outside", exposure |> Maybe.andThen .daylightOutside |> Maybe.map E.int )
-    , ( "oura_first_daylight_outside"
+    , ( "atlas_outside", Maybe.map (.outside >> E.int) exposure )
+    , ( "atlas_daylight_outside", exposure |> Maybe.andThen .daylightOutside |> Maybe.map E.int )
+    , ( "atlas_first_daylight_outside"
       , exposure
             |> Maybe.andThen .firstDaylightOutside
             |> Maybe.map (Tags.clockFromMinutes >> Tags.clockToString >> E.string)
       )
-    , ( "oura_outdoor_light"
+    , ( "atlas_outdoor_light"
       , exposure |> Maybe.andThen .outdoorLight |> Maybe.map (\l -> E.float (toFloat (round (l * 10)) / 10))
       )
-    , ( "oura_screen_mac", screen |> Maybe.andThen .total |> Maybe.map E.int )
-    , ( "oura_screen_after_21", screen |> Maybe.andThen .after21 |> Maybe.map E.int )
-    , ( "oura_screen_before_bed", screen |> Maybe.andThen .beforeBed |> Maybe.map E.int )
-    , ( "oura_kcal", food |> Maybe.andThen .kcal |> Maybe.map (round >> E.int) )
-    , ( "oura_last_meal", food |> Maybe.andThen .lastMeal |> Maybe.map clockValue )
-    , ( "oura_last_caffeine", food |> Maybe.andThen .lastCaffeine |> Maybe.map clockValue )
-    , ( "oura_tags"
+    , ( "atlas_screen_mac", screen |> Maybe.andThen .total |> Maybe.map E.int )
+    , ( "atlas_screen_after_21", screen |> Maybe.andThen .after21 |> Maybe.map E.int )
+    , ( "atlas_screen_before_bed", screen |> Maybe.andThen .beforeBed |> Maybe.map E.int )
+    , ( "atlas_kcal", food |> Maybe.andThen .kcal |> Maybe.map (round >> E.int) )
+    , ( "atlas_last_meal", food |> Maybe.andThen .lastMeal |> Maybe.map clockValue )
+    , ( "atlas_last_caffeine", food |> Maybe.andThen .lastCaffeine |> Maybe.map clockValue )
+    , ( "atlas_tags"
       , if List.isEmpty tags then
             Nothing
 
@@ -271,6 +272,15 @@ properties data tagTypes exposure screen food =
             Just (E.list E.string tags)
       )
     ]
+
+
+{-| Names from before the rename to Life Atlas, removed from notes on the next
+update; their values now live under `atlas_*`.
+-}
+retiredProperties : List ( String, Maybe E.Value )
+retiredProperties =
+    [ "tags", "kcal", "last_meal", "last_caffeine", "screen_mac", "screen_after_21", "screen_before_bed", "outside", "daylight_outside", "first_daylight_outside", "outdoor_light" ]
+        |> List.map (\name -> ( "oura_" ++ name, Nothing ))
 
 
 {-| "00:30" for minute 1470: times past midnight belong to the day before.

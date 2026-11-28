@@ -4,8 +4,8 @@ import Expect
 import Helpers exposing (day, month)
 import Json.Decode as D
 import Json.Encode as E
-import Oura.Day as Day
-import Oura.Store as Store exposing (Collection(..))
+import Atlas.Day as Day
+import Atlas.Store as Store exposing (Collection(..))
 import Test exposing (Test, describe, test)
 
 
@@ -33,7 +33,7 @@ show collection file =
 
 suite : Test
 suite =
-    describe "Oura.Store"
+    describe "Atlas.Store"
         [ describe "applyWindow"
             [ test "adds fetched records of the file's month, sorted by day" <|
                 \_ ->

@@ -2,8 +2,8 @@ module DayTest exposing (suite)
 
 import Expect
 import Helpers exposing (day)
-import Oura.Day as Day
-import Oura.Sync as Sync
+import Atlas.Day as Day
+import Atlas.Sync as Sync
 import Test exposing (Test, describe, test)
 
 
@@ -19,7 +19,7 @@ showRange r =
 
 suite : Test
 suite =
-    describe "Oura.Day"
+    describe "Atlas.Day"
         [ describe "fromString / toString"
             [ test "round-trips" <|
                 \_ -> Day.fromString "2026-10-01" |> Maybe.map Day.toString |> Expect.equal (Just "2026-10-01")

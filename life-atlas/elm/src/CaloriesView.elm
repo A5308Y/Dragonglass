@@ -43,9 +43,9 @@ import Html.Attributes as Attr
 import Html.Events as Events
 import Json.Decode as D
 import Json.Encode as E
-import Oura.Day as Day
-import Oura.Store as Store
-import Oura.Tags as Tags
+import Atlas.Day as Day
+import Atlas.Store as Store
+import Atlas.Tags as Tags
 import Task
 import Time
 
@@ -867,7 +867,7 @@ view : Model -> Html Msg
 view model =
     Html.div
         [ Attr.classList
-            [ ( "oura-calories", True )
+            [ ( "atlas-calories", True )
             , ( "app", True )
             , ( "app--authenticated", True )
             , ( "app--entry", model.page == EntryPage )
@@ -876,7 +876,7 @@ view model =
         [ viewNavigation model.page
         , case model.error of
             Just message ->
-                Html.p [ Attr.class "oura-calories__error", Attr.attribute "role" "alert" ] [ Html.text message ]
+                Html.p [ Attr.class "atlas-calories__error", Attr.attribute "role" "alert" ] [ Html.text message ]
 
             Nothing ->
                 Html.text ""
@@ -986,7 +986,7 @@ viewProblems model =
         Html.text ""
 
     else
-        Html.details [ Attr.class "oura-calories__problems" ]
+        Html.details [ Attr.class "atlas-calories__problems" ]
             [ Html.summary []
                 [ Html.text
                     (String.fromInt (List.length problems)

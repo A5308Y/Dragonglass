@@ -1,7 +1,7 @@
 {
-  "name": "obsidian-oura",
+  "name": "life-atlas",
   "version": "0.1.0",
-  "description": "Import Oura Ring data into an Obsidian vault via the Oura Cloud API v2.",
+  "description": "Obsidian plugin: Oura Ring data, calories, tags, daylight and screen time in your vault.",
   "main": "main.js",
   "private": true,
   "type": "module",

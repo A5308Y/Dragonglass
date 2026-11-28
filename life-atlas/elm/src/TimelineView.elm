@@ -18,18 +18,18 @@ import Html.Attributes exposing (attribute, class, disabled, style, title)
 import Html.Events exposing (on, onClick, preventDefaultOn)
 import Json.Decode as D
 import Json.Encode as E
-import Oura.Activity as Activity
-import Oura.Day as Day exposing (Day)
-import Oura.Location as Location exposing (Exposure, Place(..))
-import Oura.Numbers as Numbers
-import Oura.Report exposing (fixed)
-import Oura.Screen as Screen
-import Oura.Store as Store exposing (Collection(..))
-import Oura.Summary as Summary exposing (NightMetrics)
-import Oura.Tags as Tags exposing (Tag)
-import Oura.Timeline as Timeline exposing (Interval, Placed, Point, Stage(..), StageSegment)
-import Oura.Weather as Weather
-import Oura.Zone as Zone exposing (Zone)
+import Atlas.Activity as Activity
+import Atlas.Day as Day exposing (Day)
+import Atlas.Location as Location exposing (Exposure, Place(..))
+import Atlas.Numbers as Numbers
+import Atlas.Report exposing (fixed)
+import Atlas.Screen as Screen
+import Atlas.Store as Store exposing (Collection(..))
+import Atlas.Summary as Summary exposing (NightMetrics)
+import Atlas.Tags as Tags exposing (Tag)
+import Atlas.Timeline as Timeline exposing (Interval, Placed, Point, Stage(..), StageSegment)
+import Atlas.Weather as Weather
+import Atlas.Zone as Zone exposing (Zone)
 import Svg exposing (Svg)
 import Svg.Attributes as SA
 
@@ -815,7 +815,7 @@ layoutFor model loaded =
 
 view : Model -> Html Msg
 view model =
-    div [ class "oura-timeline" ]
+    div [ class "atlas-timeline" ]
         (case model.loaded of
             Just loaded ->
                 [ header model loaded
@@ -824,8 +824,8 @@ view model =
                 , dayTiles loaded
                 , allDay loaded
                 , chart model loaded
-                , div [ class "oura-chart-hint" ] [ text "Scroll to move through time. Drag across the chart to tag a span, click to tag a moment, click a tag to edit it." ]
-                , div [ class "oura-chart-hint" ] [ text loaded.locationStatus ]
+                , div [ class "atlas-chart-hint" ] [ text "Scroll to move through time. Drag across the chart to tag a span, click to tag a moment, click a tag to edit it." ]
+                , div [ class "atlas-chart-hint" ] [ text loaded.locationStatus ]
                 , table (layoutFor model loaded) loaded
                 ]
 
@@ -838,7 +838,7 @@ problemLine : Model -> Html Msg
 problemLine model =
     case model.problem of
         Just p ->
-            div [ class "oura-problem" ] [ text p ]
+            div [ class "atlas-problem" ] [ text p ]
 
         Nothing ->
             text ""
@@ -846,11 +846,11 @@ problemLine model =
 
 header : Model -> Loaded -> Html Msg
 header model loaded =
-    div [ class "oura-timeline-header" ]
+    div [ class "atlas-timeline-header" ]
         [ button [ class "clickable-icon", attribute "aria-label" "Previous day", onClick (Navigate (Day.add -1 loaded.day)) ] [ text "‹" ]
         , h4 [] [ text (longDate loaded.day) ]
         , button [ class "clickable-icon", attribute "aria-label" "Next day", onClick (Navigate (Day.add 1 loaded.day)) ] [ text "›" ]
-        , div [ class "oura-spacer" ] []
+        , div [ class "atlas-spacer" ] []
         , button [ onClick Sync, disabled model.syncing ]
             [ text
                 (if model.syncing then
@@ -882,19 +882,19 @@ tiles n =
             durationTile label (Maybe.map (\v -> String.fromInt v ++ unit) value)
 
         durationTile label value =
-            div [ class "oura-tile" ]
-                [ div [ class "oura-tile-label" ] [ text label ]
-                , div [ class "oura-tile-value" ] [ text (Maybe.withDefault "–" value) ]
+            div [ class "atlas-tile" ]
+                [ div [ class "atlas-tile-label" ] [ text label ]
+                , div [ class "atlas-tile-value" ] [ text (Maybe.withDefault "–" value) ]
                 ]
     in
-    div [ class "oura-tiles" ]
+    div [ class "atlas-tiles" ]
         [ tile "Sleep score" n.sleepScore ""
         , tile "Readiness" n.readiness ""
         , tile "HRV" n.hrv " ms"
         , tile "Lowest HR" n.lowestHr " bpm"
         , durationTile "Total sleep" (Maybe.map (toFloat >> Numbers.duration) n.totalSleep)
         , durationTile "Deep sleep" (Maybe.map (toFloat >> Numbers.duration) n.deepSleep)
-        , div [ class "oura-tiles-note" ] [ text "Night before this day" ]
+        , div [ class "atlas-tiles-note" ] [ text "Night before this day" ]
         ]
 
 
@@ -904,9 +904,9 @@ dayTiles : Loaded -> Html Msg
 dayTiles loaded =
     let
         tile label value =
-            div [ class "oura-tile" ]
-                [ div [ class "oura-tile-label" ] [ text label ]
-                , div [ class "oura-tile-value" ] [ text (Maybe.withDefault "–" value) ]
+            div [ class "atlas-tile" ]
+                [ div [ class "atlas-tile-label" ] [ text label ]
+                , div [ class "atlas-tile-value" ] [ text (Maybe.withDefault "–" value) ]
                 ]
 
         minutes =
@@ -987,11 +987,11 @@ dayTiles loaded =
         text ""
 
     else
-        div [ class "oura-tiles" ]
+        div [ class "atlas-tiles" ]
             (locationTiles
                 ++ screenTiles
                 ++ foodTiles
-                ++ [ div [ class "oura-tiles-note" ] [ text (String.join " · " ("This day" :: incomplete)) ] ]
+                ++ [ div [ class "atlas-tiles-note" ] [ text (String.join " · " ("This day" :: incomplete)) ] ]
             )
 
 
@@ -1001,9 +1001,9 @@ allDay loaded =
         text ""
 
     else
-        div [ class "oura-allday" ]
-            (span [ class "oura-allday-label" ] [ text "All day" ]
-                :: List.map (\t -> button [ class ("oura-chip " ++ tagColor t.tagType), onClick (EditTag t) ] [ text t.tagType ]) loaded.allDay
+        div [ class "atlas-allday" ]
+            (span [ class "atlas-allday-label" ] [ text "All day" ]
+                :: List.map (\t -> button [ class ("atlas-chip " ++ tagColor t.tagType), onClick (EditTag t) ] [ text t.tagType ]) loaded.allDay
             )
 
 
@@ -1013,11 +1013,11 @@ chart model loaded =
         layout =
             layoutFor model loaded
     in
-    div [ class "oura-chart", style "height" (pixels layout.height), preventDefaultOn "wheel" wheelDecoder ]
+    div [ class "atlas-chart", style "height" (pixels layout.height), preventDefaultOn "wheel" wheelDecoder ]
         ([ Svg.svg
             [ SA.width (String.fromFloat layout.width)
             , SA.height (String.fromFloat layout.height)
-            , SA.class "oura-svg"
+            , SA.class "atlas-svg"
             , attribute "role" "img"
             , attribute "aria-label" ("Sleep stages, heart rate and tags for " ++ Day.toString loaded.day)
             ]
@@ -1124,7 +1124,7 @@ untaggedMark layout loaded day =
     else
         Just
             (button
-                [ class "oura-untagged"
+                [ class "atlas-untagged"
                 , style "left" (pixels (layout.x noon))
                 , style "top" "3px"
                 , style "height" (pixels (laneHeight - 6))
@@ -1154,7 +1154,7 @@ nightMarks layout loaded =
                     , SA.y "0"
                     , SA.width (String.fromFloat (max 0 (layout.x n.end - layout.x n.start)))
                     , SA.height (String.fromFloat layout.axisTop)
-                    , SA.class "oura-night"
+                    , SA.class "atlas-night"
                     ]
                     []
             )
@@ -1187,7 +1187,7 @@ skyMarks layout loaded =
                         , SA.y (String.fromFloat (layout.skyTop + skyRow - height))
                         , SA.width (String.fromFloat (max 1 (layout.x (h.start + 3600000) - x1)))
                         , SA.height (String.fromFloat height)
-                        , SA.class "oura-sky"
+                        , SA.class "atlas-sky"
                         ]
                         []
                 )
@@ -1208,7 +1208,7 @@ screenMarks layout loaded =
                     , SA.width (String.fromFloat (max 1 (layout.x s.end - layout.x s.start)))
                     , SA.height (String.fromFloat locationRow)
                     , SA.rx "2"
-                    , SA.class "oura-screen"
+                    , SA.class "atlas-screen"
                     ]
                     []
             )
@@ -1241,7 +1241,7 @@ foodMarks layout loaded =
                 , SA.width (String.fromFloat (max 3 (layout.x m.end - layout.x m.start)))
                 , SA.height (String.fromFloat (height m.meal.size))
                 , SA.rx "2"
-                , SA.class "oura-food"
+                , SA.class "atlas-food"
                 ]
                 []
 
@@ -1252,10 +1252,10 @@ foodMarks layout loaded =
                         let
                             kind =
                                 if List.member "alcohol" item.categories then
-                                    Just "oura-food-alcohol"
+                                    Just "atlas-food-alcohol"
 
                                 else if List.member "caffeine" item.categories then
-                                    Just "oura-food-caffeine"
+                                    Just "atlas-food-caffeine"
 
                                 else
                                     Nothing
@@ -1308,7 +1308,7 @@ activityMarks layout loaded =
                                     , SA.y (String.fromFloat (layout.activityTop + activityRow - height))
                                     , SA.width (String.fromFloat (max 1 (layout.x (slot.start + 300000) - x1)))
                                     , SA.height (String.fromFloat height)
-                                    , SA.class ("oura-activity " ++ activityClass slot.level)
+                                    , SA.class ("atlas-activity " ++ activityClass slot.level)
                                     ]
                                     []
                                 )
@@ -1336,10 +1336,10 @@ locationMarks layout loaded =
                 in
                 case s.place of
                     Outside ->
-                        Just (Svg.rect [ SA.x (String.fromFloat x1), SA.y (String.fromFloat layout.locationTop), SA.width w, SA.height (String.fromFloat locationRow), SA.rx "2", SA.class "oura-outside" ] [])
+                        Just (Svg.rect [ SA.x (String.fromFloat x1), SA.y (String.fromFloat layout.locationTop), SA.width w, SA.height (String.fromFloat locationRow), SA.rx "2", SA.class "atlas-outside" ] [])
 
                     Home ->
-                        Just (Svg.rect [ SA.x (String.fromFloat x1), SA.y (String.fromFloat (layout.locationTop + locationRow / 2 - 1)), SA.width w, SA.height "2", SA.class "oura-home" ] [])
+                        Just (Svg.rect [ SA.x (String.fromFloat x1), SA.y (String.fromFloat (layout.locationTop + locationRow / 2 - 1)), SA.width w, SA.height "2", SA.class "atlas-home" ] [])
 
                     Unknown ->
                         Nothing
@@ -1366,15 +1366,15 @@ grid layout loaded =
                 , SA.y2 (String.fromFloat layout.axisTop)
                 , SA.class
                     (if label == "00:00" then
-                        "oura-grid oura-grid-midnight"
+                        "atlas-grid atlas-grid-midnight"
 
                      else
-                        "oura-grid"
+                        "atlas-grid"
                     )
                 ]
                 []
             , Svg.text_
-                [ SA.x (String.fromFloat (layout.x t)), SA.y (String.fromFloat (layout.axisTop + 15)), SA.class "oura-axis-label", SA.textAnchor "middle" ]
+                [ SA.x (String.fromFloat (layout.x t)), SA.y (String.fromFloat (layout.axisTop + 15)), SA.class "atlas-axis-label", SA.textAnchor "middle" ]
                 [ Svg.text label ]
             ]
         )
@@ -1384,7 +1384,7 @@ grid layout loaded =
                 , SA.x2 (String.fromFloat (layout.plotLeft + layout.plotWidth))
                 , SA.y1 (String.fromFloat layout.axisTop)
                 , SA.y2 (String.fromFloat layout.axisTop)
-                , SA.class "oura-baseline"
+                , SA.class "atlas-baseline"
                 ]
                 []
            ]
@@ -1394,7 +1394,7 @@ trackLabels : Layout -> List (Svg Msg)
 trackLabels layout =
     let
         label y t =
-            Svg.text_ [ SA.x "0", SA.y (String.fromFloat y), SA.class "oura-track-label" ] [ Svg.text t ]
+            Svg.text_ [ SA.x "0", SA.y (String.fromFloat y), SA.class "atlas-track-label" ] [ Svg.text t ]
     in
     label 15 "Tags"
         :: (if layout.hasLocation then
@@ -1449,13 +1449,13 @@ stageRowIndex stage =
 
 stageClass : Stage -> String
 stageClass stage =
-    "oura-stage oura-stage-" ++ String.toLower (Timeline.stageLabel stage)
+    "atlas-stage atlas-stage-" ++ String.toLower (Timeline.stageLabel stage)
 
 
 stageMarks : Layout -> Loaded -> List (Svg Msg)
 stageMarks layout loaded =
     if List.isEmpty loaded.segments then
-        [ Svg.text_ [ SA.x (String.fromFloat (layout.plotLeft + 4)), SA.y (String.fromFloat (layout.stagesTop + 30)), SA.class "oura-empty" ]
+        [ Svg.text_ [ SA.x (String.fromFloat (layout.plotLeft + 4)), SA.y (String.fromFloat (layout.stagesTop + 30)), SA.class "atlas-empty" ]
             [ Svg.text "No sleep data for this night" ]
         ]
 
@@ -1514,11 +1514,11 @@ heartRateAxis layout loaded =
                 , SA.x2 (String.fromFloat (layout.plotLeft + layout.plotWidth))
                 , SA.y1 (String.fromFloat (y (toFloat tick)))
                 , SA.y2 (String.fromFloat (y (toFloat tick)))
-                , SA.class "oura-grid"
+                , SA.class "atlas-grid"
                 ]
                 []
             , Svg.text_
-                [ SA.x (String.fromFloat (layout.plotLeft - 6)), SA.y (String.fromFloat (y (toFloat tick) + 4)), SA.class "oura-axis-label", SA.textAnchor "end" ]
+                [ SA.x (String.fromFloat (layout.plotLeft - 6)), SA.y (String.fromFloat (y (toFloat tick) + 4)), SA.class "atlas-axis-label", SA.textAnchor "end" ]
                 [ Svg.text (String.fromInt tick) ]
             ]
         )
@@ -1540,12 +1540,12 @@ heartRateMarks layout loaded =
         line run =
             case run of
                 [ single ] ->
-                    Svg.circle [ SA.cx (String.fromFloat (layout.x single.time)), SA.cy (String.fromFloat (y single.bpm)), SA.r "1.5", SA.class "oura-hr-dot" ] []
+                    Svg.circle [ SA.cx (String.fromFloat (layout.x single.time)), SA.cy (String.fromFloat (y single.bpm)), SA.r "1.5", SA.class "atlas-hr-dot" ] []
 
                 _ ->
                     Svg.path
                         [ SA.d (curve (List.map (\p -> ( layout.x p.time, y p.bpm )) run))
-                        , SA.class "oura-hr-line"
+                        , SA.class "atlas-hr-line"
                         ]
                         []
 
@@ -1557,7 +1557,7 @@ heartRateMarks layout loaded =
                         , SA.y1 (String.fromFloat (y a.bpm))
                         , SA.x2 (String.fromFloat (layout.x b.time))
                         , SA.y2 (String.fromFloat (y b.bpm))
-                        , SA.class "oura-hr-gap"
+                        , SA.class "atlas-hr-gap"
                         ]
                         []
                 )
@@ -1565,7 +1565,7 @@ heartRateMarks layout loaded =
                 (List.head after)
     in
     if List.isEmpty loaded.points then
-        [ Svg.text_ [ SA.x (String.fromFloat (layout.plotLeft + 4)), SA.y (String.fromFloat (layout.hrTop + hrHeight / 2)), SA.class "oura-empty" ]
+        [ Svg.text_ [ SA.x (String.fromFloat (layout.plotLeft + 4)), SA.y (String.fromFloat (layout.hrTop + hrHeight / 2)), SA.class "atlas-empty" ]
             [ Svg.text "No heart-rate data" ]
         ]
 
@@ -1629,7 +1629,7 @@ pointerMarks model layout =
                         , SA.x2 (String.fromFloat (layout.plotLeft + h))
                         , SA.y1 "0"
                         , SA.y2 (String.fromFloat layout.axisTop)
-                        , SA.class "oura-crosshair"
+                        , SA.class "atlas-crosshair"
                         ]
                         []
                     ]
@@ -1645,7 +1645,7 @@ pointerMarks model layout =
                         , SA.y "0"
                         , SA.width (String.fromFloat (abs (d.to - d.from)))
                         , SA.height (String.fromFloat layout.axisTop)
-                        , SA.class "oura-selection"
+                        , SA.class "atlas-selection"
                         ]
                         []
                     ]
@@ -1665,7 +1665,7 @@ overlay layout =
             D.field "offsetX" D.float
     in
     div
-        [ class "oura-hit"
+        [ class "atlas-hit"
         , style "left" (pixels layout.plotLeft)
         , style "width" (pixels layout.plotWidth)
         , style "height" (pixels layout.axisTop)
@@ -1676,11 +1676,11 @@ overlay layout =
         []
 
 
-{-| The CSS class giving a tag its color (styles.css: .oura-tag-color-1 … 8).
+{-| The CSS class giving a tag its color (styles.css: .atlas-tag-color-1 … 8).
 -}
 tagColor : String -> String
 tagColor tagType =
-    "oura-tag-color-" ++ String.fromInt (Tags.colorSlot tagType)
+    "atlas-tag-color-" ++ String.fromInt (Tags.colorSlot tagType)
 
 
 {-| Activity bars are colored by Oura's class, light to dark green.
@@ -1689,16 +1689,16 @@ activityClass : Maybe Activity.Level -> String
 activityClass level =
     case level of
         Just Activity.High ->
-            "oura-activity-high"
+            "atlas-activity-high"
 
         Just Activity.Medium ->
-            "oura-activity-medium"
+            "atlas-activity-medium"
 
         Just Activity.Low ->
-            "oura-activity-low"
+            "atlas-activity-low"
 
         _ ->
-            "oura-activity-inactive"
+            "atlas-activity-inactive"
 
 
 {-| Estimated width of a tag label in pixels (small UI font).
@@ -1742,10 +1742,10 @@ tagMark layout placed =
                 [ span
                     [ class
                         (if inside then
-                            "oura-tag-label oura-tag-label-inside"
+                            "atlas-tag-label atlas-tag-label-inside"
 
                          else
-                            "oura-tag-label"
+                            "atlas-tag-label"
                         )
                     , style "left" (pixels (lx - x1))
                     ]
@@ -1758,7 +1758,7 @@ tagMark layout placed =
         ( mark, labels ) =
             case placed.end of
                 Nothing ->
-                    ( div [ class "oura-tag-mark oura-tag-point", style "left" "-5px", style "top" (pixels (h / 2 - 5)) ] []
+                    ( div [ class "atlas-tag-mark atlas-tag-point", style "left" "-5px", style "top" (pixels (h / 2 - 5)) ] []
                     , label (x1 + 9) False
                     )
 
@@ -1774,7 +1774,7 @@ tagMark layout placed =
                         inside =
                             w >= labelPx
                     in
-                    ( div [ class "oura-tag-mark", style "width" (pixels w), style "height" (pixels h) ] []
+                    ( div [ class "atlas-tag-mark", style "width" (pixels w), style "height" (pixels h) ] []
                     , if inside then
                         label (x1 + 4) True
 
@@ -1783,7 +1783,7 @@ tagMark layout placed =
                     )
     in
     button
-        [ class ("oura-tag " ++ tagColor placed.tag.tagType)
+        [ class ("atlas-tag " ++ tagColor placed.tag.tagType)
         , style "left" (pixels x1)
         , style "top" (pixels top)
         , style "height" (pixels h)
@@ -1819,10 +1819,10 @@ tooltip model layout loaded =
                         layout.plotLeft + h + 14
 
                 row key value label =
-                    div [ class "oura-tooltip-row" ]
-                        [ span [ class ("oura-key " ++ key) ] []
-                        , span [ class "oura-tooltip-value" ] [ text value ]
-                        , span [ class "oura-tooltip-label" ] [ text label ]
+                    div [ class "atlas-tooltip-row" ]
+                        [ span [ class ("atlas-key " ++ key) ] []
+                        , span [ class "atlas-tooltip-value" ] [ text value ]
+                        , span [ class "atlas-tooltip-label" ] [ text label ]
                         ]
 
                 content =
@@ -1832,13 +1832,13 @@ tooltip model layout loaded =
                                 draft =
                                     Timeline.selectionToDraft loaded.zone (layout.timeAt d.from) (layout.timeAt d.to)
                             in
-                            [ div [ class "oura-tooltip-value" ] [ text (String.replace "-" "–" draft.time) ]
-                            , div [ class "oura-tooltip-label" ] [ text "Release to tag" ]
+                            [ div [ class "atlas-tooltip-value" ] [ text (String.replace "-" "–" draft.time) ]
+                            , div [ class "atlas-tooltip-label" ] [ text "Release to tag" ]
                             ]
 
                         Nothing ->
-                            div [ class "oura-tooltip-label" ] [ text (Zone.weekdayName local.day ++ " " ++ clock) ]
-                                :: row "oura-key-hr"
+                            div [ class "atlas-tooltip-label" ] [ text (Zone.weekdayName local.day ++ " " ++ clock) ]
+                                :: row "atlas-key-hr"
                                     (Timeline.nearest loaded.points time |> Maybe.map (\p -> String.fromInt p.bpm ++ " bpm") |> Maybe.withDefault "–")
                                     "Heart rate"
                                 :: (loaded.location
@@ -1852,7 +1852,7 @@ tooltip model layout loaded =
                                         |> Maybe.andThen (\hours -> Weather.hourAt hours time)
                                         |> Maybe.map
                                             (\skyHour ->
-                                                row "oura-key-sky"
+                                                row "atlas-key-sky"
                                                     ("≈ "
                                                         ++ String.fromInt (round (Weather.lux skyHour / 1000))
                                                         ++ " klx"
@@ -1868,7 +1868,7 @@ tooltip model layout loaded =
                                         |> Maybe.withDefault []
                                         |> List.filter (\s -> s.start <= time && time < s.end)
                                         |> List.take 1
-                                        |> List.map (\_ -> row "oura-key-screen" "On" "Mac screen")
+                                        |> List.map (\_ -> row "atlas-key-screen" "On" "Mac screen")
                                    )
                                 ++ (loaded.food
                                         |> Maybe.map .meals
@@ -1877,7 +1877,7 @@ tooltip model layout loaded =
                                         |> List.take 1
                                         |> List.map
                                             (\m ->
-                                                row "oura-key-food"
+                                                row "atlas-key-food"
                                                     (Meals.sizeLabel m.meal.size ++ " · " ++ String.fromInt (round m.meal.kcal) ++ " kcal")
                                                     (m.meal.items |> List.map (\i -> i.food ++ " " ++ String.fromInt i.grams ++ " g") |> String.join ", ")
                                             )
@@ -1885,7 +1885,7 @@ tooltip model layout loaded =
                                 ++ (Activity.slotAt loaded.activity time
                                         |> Maybe.map
                                             (\slot ->
-                                                row "oura-key-activity"
+                                                row "atlas-key-activity"
                                                     ([ Maybe.map (\m -> fixed 1 m ++ " MET") slot.met
                                                      , Maybe.map Activity.levelLabel slot.level
                                                      ]
@@ -1899,27 +1899,27 @@ tooltip model layout loaded =
                                    )
                                 ++ (loaded.segments
                                         |> List.filter (\s -> s.start <= time && time < s.end)
-                                        |> List.map (\s -> row (stageClass s.stage |> String.replace "oura-stage " "oura-key-stage ") (Timeline.stageLabel s.stage) "Sleep stage")
+                                        |> List.map (\s -> row (stageClass s.stage |> String.replace "atlas-stage " "atlas-key-stage ") (Timeline.stageLabel s.stage) "Sleep stage")
                                    )
                                 ++ (layout.placed
                                         |> List.filter (\p -> p.start <= time && time < Maybe.withDefault (p.start + 15 * 60000) p.end)
-                                        |> List.map (\p -> row ("oura-key-tag " ++ tagColor p.tag.tagType) p.tag.tagType (Tags.formatSpan p.tag.span))
+                                        |> List.map (\p -> row ("atlas-key-tag " ++ tagColor p.tag.tagType) p.tag.tagType (Tags.formatSpan p.tag.span))
                                    )
             in
-            div [ class "oura-tooltip", style "left" (pixels (max boxLeft 0)) ] content
+            div [ class "atlas-tooltip", style "left" (pixels (max boxLeft 0)) ] content
 
 
 placeKey : Place -> String
 placeKey place =
     case place of
         Outside ->
-            "oura-key-outside"
+            "atlas-key-outside"
 
         Home ->
-            "oura-key-home"
+            "atlas-key-home"
 
         Unknown ->
-            "oura-key-unknown"
+            "atlas-key-unknown"
 
 
 {-| The visible window per hour, starting at the full hour.
@@ -1998,7 +1998,7 @@ table layout loaded =
                 |> List.sum
                 |> round
     in
-    div [ class "oura-table" ]
+    div [ class "atlas-table" ]
         [ Html.h6 [] [ text "Per hour" ]
         , Html.table []
             [ Html.thead [] [ Html.tr [] (List.map (\h -> Html.th [] [ text h ]) ([ "Hour", "Avg HR", "Min HR", "Max HR", "Avg MET", "Sleep", "Tags" ] ++ onlyWithLocation [ "Outside" ] ++ onlyWithScreen [ "Screen" ] ++ onlyWithFood [ "Food" ])) ]

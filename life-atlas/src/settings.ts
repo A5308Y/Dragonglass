@@ -1,11 +1,11 @@
 import { type App, Notice, PluginSettingTab, SecretComponent, Setting } from "obsidian";
 import type { DailyNoteMode } from "./dailyNotes";
 import { DEFAULT_SCOPES, PROTOCOL_ACTION } from "./domain/oauth";
-import type OuraPlugin from "./main";
+import type LifeAtlasPlugin from "./main";
 
-declare const __OURA_BUILD__: string;
+declare const __ATLAS_BUILD__: string;
 
-export interface OuraSettings {
+export interface LifeAtlasSettings {
   /** Names of entries in Obsidian's secret storage, not the values. */
   clientIdSecret: string;
   clientSecretSecret: string;
@@ -44,30 +44,30 @@ export interface OuraSettings {
   tokenExpiresAt: number | null;
 }
 
-export const DEFAULT_SETTINGS: OuraSettings = {
+export const DEFAULT_SETTINGS: LifeAtlasSettings = {
   clientIdSecret: "",
   clientSecretSecret: "",
   redirectUri: "http://localhost:8723/callback",
   scopes: DEFAULT_SCOPES,
-  dataFolder: "Oura/data",
-  tagsFile: "Oura/tags.json",
-  caloriesFile: "Oura/calories.json",
-  foodsFile: "Oura/Foods.md",
-  presetsFile: "Oura/Presets.md",
+  dataFolder: "Life Atlas/data",
+  tagsFile: "Life Atlas/tags.json",
+  caloriesFile: "Life Atlas/calories.json",
+  foodsFile: "Life Atlas/Foods.md",
+  presetsFile: "Life Atlas/Presets.md",
   checkInTag: "nothing notable",
   tagReminder: true,
   yesterdayReminderTime: "09:00",
   lastReminderDay: null,
-  locationLog: "Oura/location.log",
+  locationLog: "Life Atlas/location.log",
   trackScreen: true,
-  screenLog: "Oura/screen-mac.log",
-  weatherFolder: "Oura/weather",
+  screenLog: "Life Atlas/screen-mac.log",
+  weatherFolder: "Life Atlas/weather",
   homeLatitude: null,
   homeLongitude: null,
   dailyNotes: "existing",
   dailyNoteFolder: "",
   dailyNoteFormat: "",
-  reportFile: "Oura/Tag report.md",
+  reportFile: "Life Atlas/Tag report.md",
   excludedTags: [],
   baselineTaggedOnly: false,
   minNights: 8,
@@ -78,10 +78,10 @@ export const DEFAULT_SETTINGS: OuraSettings = {
   tokenExpiresAt: null,
 };
 
-export class OuraSettingTab extends PluginSettingTab {
+export class LifeAtlasSettingTab extends PluginSettingTab {
   constructor(
     app: App,
-    private readonly plugin: OuraPlugin,
+    private readonly plugin: LifeAtlasPlugin,
   ) {
     super(app, plugin);
   }
@@ -380,7 +380,8 @@ export class OuraSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("Daily note properties")
       .setDesc(
-        "Write sleep score, HRV, sleep durations, steps and the day's tags as oura_* properties. " +
+        "Write Oura's sleep score, HRV, sleep durations and steps as oura_* properties, and the day's tags, " +
+          "calories, daylight and screen time as atlas_* properties. " +
           "Sleep values are for the night before the day, as in the Oura app.",
       )
       .addDropdown((d) =>
@@ -411,7 +412,7 @@ export class OuraSettingTab extends PluginSettingTab {
         }),
       );
 
-    containerEl.createEl("p", { cls: "setting-item-description", text: `Build ${__OURA_BUILD__}.` });
+    containerEl.createEl("p", { cls: "setting-item-description", text: `Build ${__ATLAS_BUILD__}.` });
   }
 }
 

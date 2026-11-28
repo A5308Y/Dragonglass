@@ -1,9 +1,9 @@
 import { type App, normalizePath, TFile } from "obsidian";
-import type { OuraSettings } from "./settings";
+import type { LifeAtlasSettings } from "./settings";
 import type { WeatherData } from "./weather";
 import { zoneEras } from "./zone";
 
-/** What elm/src/Oura/Location.elm needs: see Location.inputDecoder. */
+/** What elm/src/Atlas/Location.elm needs: see Location.inputDecoder. */
 export interface LocationInput {
   log: string;
   home: { latitude: number; longitude: number } | null;
@@ -17,7 +17,7 @@ export interface LocationInput {
 export class LocationLog {
   constructor(
     private readonly app: App,
-    private readonly settings: () => OuraSettings,
+    private readonly settings: () => LifeAtlasSettings,
     private readonly weather: WeatherData,
   ) {}
 

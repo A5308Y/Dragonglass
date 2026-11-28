@@ -1,4 +1,4 @@
-module Oura.Activity exposing (Level(..), Slot, conditions, levelLabel, meanMet, slotAt, slots)
+module Atlas.Activity exposing (Level(..), Slot, conditions, levelLabel, meanMet, slotAt, slots)
 
 {-| Movement through the day, from Oura's daily\_activity records, separate
 from heart rate:
@@ -13,10 +13,10 @@ record's `timestamp`.
 
 import Dict exposing (Dict)
 import Json.Decode as D
-import Oura.Day as Day exposing (Day)
-import Oura.Numbers exposing (median)
-import Oura.Store exposing (Record)
-import Oura.Zone as Zone
+import Atlas.Day as Day exposing (Day)
+import Atlas.Numbers exposing (median)
+import Atlas.Store exposing (Record)
+import Atlas.Zone as Zone
 
 
 type Level

@@ -1,10 +1,10 @@
 import { ItemView, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
 import { Elm, type ElmApp, type TimelineOut, type TimelinePorts } from "../elm/compiled.js";
-import type OuraPlugin from "../main";
+import type LifeAtlasPlugin from "../main";
 import { localDay } from "../vault";
 import { zoneEras } from "../zone";
 
-export const TIMELINE_VIEW = "oura-timeline";
+export const TIMELINE_VIEW = "atlas-timeline";
 
 /** Hosts the Elm timeline (elm/src/TimelineView.elm) and feeds it a day's data. */
 export class TimelineView extends ItemView {
@@ -14,7 +14,7 @@ export class TimelineView extends ItemView {
 
   constructor(
     leaf: WorkspaceLeaf,
-    private readonly plugin: OuraPlugin,
+    private readonly plugin: LifeAtlasPlugin,
   ) {
     super(leaf);
   }

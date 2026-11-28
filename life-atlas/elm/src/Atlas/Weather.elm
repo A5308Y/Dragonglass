@@ -1,4 +1,4 @@
-module Oura.Weather exposing
+module Atlas.Weather exposing
     ( Hour
     , MonthFile
     , Request
@@ -31,10 +31,10 @@ upper estimate.
 import Dict
 import Json.Decode as D
 import Json.Encode as E
-import Oura.Day as Day exposing (Day, Month, Range)
-import Oura.Sun exposing (Coordinates)
-import Oura.Timeline exposing (Interval)
-import Oura.Zone as Zone
+import Atlas.Day as Day exposing (Day, Month, Range)
+import Atlas.Sun exposing (Coordinates)
+import Atlas.Timeline exposing (Interval)
+import Atlas.Zone as Zone
 
 
 {-| One hour from `start` (epoch ms, UTC hour boundary).
@@ -190,7 +190,7 @@ monthOfHour hour =
 
 
 
--- MONTH FILES: Oura/weather/YYYY-MM.json
+-- MONTH FILES: Life Atlas/weather/YYYY-MM.json
 
 
 type alias MonthFile =

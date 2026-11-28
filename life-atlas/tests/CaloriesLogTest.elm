@@ -3,7 +3,7 @@ module CaloriesLogTest exposing (suite)
 import Calories.Log as Log exposing (Log)
 import Expect
 import Helpers exposing (day)
-import Oura.Tags as Tags
+import Atlas.Tags as Tags
 import Test exposing (Test, describe, test)
 
 

@@ -1,4 +1,4 @@
-module Oura.Day exposing
+module Atlas.Day exposing
     ( Day
     , Month
     , Range
