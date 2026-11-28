@@ -288,7 +288,8 @@ export default class LifeAtlasPlugin extends Plugin {
   /** Regenerates the sleep report and opens it; `newTab` keeps the current view open. */
   async openTagReport(newTab = false): Promise<void> {
     try {
-      await this.refreshScreen(true);
+      // No forced pmset read here (over 3 s): the report compares finished nights,
+      // and startup, syncs and the timeline keep the screen log current.
       await createTagReport(
         this.app,
         this.core,

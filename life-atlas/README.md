@@ -172,7 +172,7 @@ It is an upper estimate. It assumes open sky, uses the weather at home even when
 
 ## Mac screen time
 
-On a Mac, the plugin reads when the display was on from macOS's power log (`pmset -g log`), which needs no special permissions. It runs when Obsidian starts, on each sync, when the sleep report is created, and when the timeline opens, but at most once an hour unless forced.
+On a Mac, the plugin reads when the display was on from macOS's power log (`pmset -g log`), which needs no special permissions. It runs when Obsidian starts, on each sync and when the timeline opens, at most once an hour except at startup and on sync. Reading it takes a few seconds, so the sleep report uses the log as it is.
 
 - macOS keeps only about a week, so the plugin copies the display events into `Life Atlas/screen-mac.log`. That log also records which periods it is complete for. A stretch the plugin never saw (Obsidian not running for more than a week) counts as unknown, not as "screen off".
 - **Timeline:** a **Screen** track (bars while the display was on), tiles for the day (total, after 21:00, hour before bed), and a **Screen** column in the table.

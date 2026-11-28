@@ -310,18 +310,33 @@ inputDecoder =
 
 
 dayStats : Input -> Maybe Int -> Day -> DayStats
-dayStats input bedtime day =
-    let
-        local d minutes =
-            Zone.fromLocal input.zone d minutes
+dayStats input =
+    statsWith (prepare input)
 
+
+{-| What every day's stats need from the whole log, worked out once: building
+the sessions per day made the report's cost grow with days times events.
+-}
+type alias Prepared =
+    { input : Input, horizon : Int, on : List Interval }
+
+
+prepare : Input -> Prepared
+prepare input =
+    let
         -- What the log knows about reaches up to its last copy, not to this
         -- very moment; today is measured up to there.
         horizon =
             input.log.covered |> List.map .end |> List.maximum |> Maybe.withDefault input.now |> min input.now
+    in
+    { input = input, horizon = horizon, on = sessions horizon input.log.events }
 
-        on =
-            sessions horizon input.log.events
+
+statsWith : Prepared -> Maybe Int -> Day -> DayStats
+statsWith { input, horizon, on } bedtime day =
+    let
+        local d minutes =
+            Zone.fromLocal input.zone d minutes
 
         measure interval =
             if interval.start < horizon && covered horizon input.log.covered interval then
@@ -346,8 +361,11 @@ of the night after a day.
 conditions : Input -> (Day -> Maybe Int) -> List Day -> List { name : String, description : String, days : Dict Int Bool }
 conditions input bedtimeAfter days =
     let
+        prepared =
+            prepare input
+
         stats =
-            List.map (\day -> ( Day.toInt day, dayStats input (bedtimeAfter day) day )) days
+            List.map (\day -> ( Day.toInt day, statsWith prepared (bedtimeAfter day) day )) days
 
         condition name description get =
             { name = name
