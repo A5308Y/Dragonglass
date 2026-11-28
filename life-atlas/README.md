@@ -213,8 +213,10 @@ The plugin is Elm with a thin TypeScript host:
 Needs Elm 0.19.2 and `elm-test` on the `PATH`.
 
 - `npm run dev`: watch build, recompiling Elm on change.
-- `npm run build`: optimized build into `main.js`.
-- `npm run deploy`: build, then copy `main.js`, `manifest.json` and `styles.css` into `Test Vault/` (if present) and every vault listed in `.oura-vaults.json` (`{ "vaults": ["/path/to/vault"] }`, gitignored). `node scripts/deploy.mjs --test-vault-only` skips the listed vaults.
+- `npm run build`: optimized build into `main.js`, and `styles.css` from `src/styles.css`.
+- `npm run deploy`: build, then copy `main.js`, `manifest.json` and `styles.css` into `Test Vault/` (if present) and every vault listed in `.oura-vaults.json` (`{ "vaults": ["/path/to/vault"] }`, gitignored). `npx obsidian-elm deploy --test-vault-only` skips the listed vaults.
+
+The build (`obsidian-elm`, configured in `obsidian-elm.config.mjs`), the Elm core wrapper and the base styles come from [obsidian-elm-kit](../obsidian-elm-kit). The compiled Elm is `.generated/elm-runtime.js`; `src/elm/compiled.ts` gives its ports their message types.
 - `npm run test-vault`: builds `Test Vault/` (gitignored) with four weeks of made-up data and deploys the plugin there. Open it in Obsidian with **Open folder as vault**. It has no Oura account and no network access. A few effects are planted (alcohol, late coffee, morning walks) so the report has something to find. Re-running rebuilds the data; the plugin files stay.
 - `npm test`: vitest for the TypeScript parts, then `elm-test`.
 - `npm run format`: `elm-format` on all Elm code.

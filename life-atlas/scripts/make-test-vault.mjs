@@ -12,15 +12,14 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildElm } from "./build-elm.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const vault = join(root, "Test Vault");
 const DAYS = 28;
 const HOME = { latitude: 51.34, longitude: 12.37 }; // Leipzig
 
-buildElm({ optimize: false });
-const { Elm } = await import(join(root, "src/elm/compiled.js"));
+// Compiled by `obsidian-elm build-elm`, which `npm run test-vault` runs first.
+const { Elm } = await import(join(root, ".generated/elm-runtime.js"));
 const core = Elm.Core.init();
 const pending = new Map();
 let nextId = 1;

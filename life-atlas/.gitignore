@@ -1,7 +1,8 @@
 node_modules/
 main.js
+styles.css
 data.json
-src/elm/compiled.js
+.generated/
 elm-stuff/
 .oura-vaults.json
 Test Vault/

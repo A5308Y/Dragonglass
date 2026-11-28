@@ -1,5 +1,5 @@
-import { defineConfig } from "vitest/config";
+import { defineConfig, mergeConfig } from "vitest/config";
+import { kitTestConfig } from "obsidian-elm-kit/testing/vitest";
 
-export default defineConfig({
-  test: { include: ["test/**/*.test.ts"] },
-});
+// The kit aliases the types-only `obsidian` package to its runtime stub.
+export default mergeConfig(kitTestConfig(), defineConfig({ test: { include: ["test/**/*.test.ts"] } }));

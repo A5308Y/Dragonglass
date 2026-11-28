@@ -1,4 +1,5 @@
 import { Notice, Plugin, TFile } from "obsidian";
+import { configureKit } from "obsidian-elm-kit";
 import { PROTOCOL_ACTION } from "./domain/oauth";
 import { OuraApi } from "./oura/api";
 import { OuraAuth } from "./oura/auth";
@@ -40,6 +41,7 @@ export default class OuraPlugin extends Plugin {
   private autoSyncDay: string | null = null;
 
   override async onload(): Promise<void> {
+    configureKit({ pluginId: this.manifest.id, name: "Oura", prefix: "oura" });
     await this.loadSettings();
     this.auth = new OuraAuth(this.app, () => this.settings, () => this.saveSettings());
     this.api = new OuraApi((force) => this.auth.accessToken(force));
