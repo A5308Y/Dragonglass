@@ -3,6 +3,8 @@ import type { DailyNoteMode } from "./dailyNotes";
 import { DEFAULT_SCOPES, PROTOCOL_ACTION } from "./domain/oauth";
 import type OuraPlugin from "./main";
 
+declare const __OURA_BUILD__: string;
+
 export interface OuraSettings {
   /** Names of entries in Obsidian's secret storage, not the values. */
   clientIdSecret: string;
@@ -408,6 +410,8 @@ export class OuraSettingTab extends PluginSettingTab {
           await this.plugin.saveSettings();
         }),
       );
+
+    containerEl.createEl("p", { cls: "setting-item-description", text: `Build ${__OURA_BUILD__}.` });
   }
 }
 

@@ -10,5 +10,7 @@ export default {
   },
   styles: "src/styles.css",
   minify: true,
+  // When this build was made, shown in the settings so two devices can be compared.
+  define: { __OURA_BUILD__: "build-time" },
   vaults: ".oura-vaults.json",
 };
