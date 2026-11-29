@@ -37,20 +37,39 @@
   --atlas-tag-ink: #0b0b0b;
   padding: var(--size-4-2) var(--size-4-4);
   user-select: none;
+  -webkit-user-select: none;
+  /* No callout menu when a finger holds still to start a selection. */
+  -webkit-touch-callout: none;
 }
 
-.atlas-timeline-header {
+.is-phone .atlas-timeline {
+  padding: var(--size-4-2) 0;
+}
+
+.atlas-timeline-header,
+.atlas-timeline-date,
+.atlas-timeline-actions {
   display: flex;
   align-items: center;
   gap: var(--size-4-2);
+}
+
+.atlas-timeline-header {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  row-gap: var(--size-4-2);
+}
+
+.atlas-timeline-actions {
+  flex-wrap: wrap;
 }
 
 .atlas-timeline-header h4 {
   margin: 0;
 }
 
-.atlas-spacer {
-  flex: 1;
+.is-phone .atlas-timeline-header h4 {
+  font-size: var(--font-ui-medium);
 }
 
 .atlas-problem {
@@ -64,6 +83,22 @@
   align-items: flex-end;
   gap: var(--size-4-4);
   margin: var(--size-4-4) 0;
+}
+
+/* On a phone the tiles line up in columns instead of a ragged wrap. */
+.is-phone .atlas-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.5em, 1fr));
+  align-items: end;
+  gap: var(--size-4-3) var(--size-4-2);
+}
+
+.is-phone .atlas-tiles-note {
+  grid-column: 1 / -1;
+}
+
+.is-phone .atlas-tile-value {
+  font-size: var(--font-ui-large, var(--font-ui-medium));
 }
 
 .atlas-tile-label,
@@ -146,7 +181,8 @@
   position: absolute;
   top: 0;
   cursor: crosshair;
-  touch-action: none;
+  /* Up and down scrolls the view; sideways is the timeline's own panning. */
+  touch-action: pan-y;
 }
 
 .atlas-tag {
@@ -242,6 +278,17 @@
 
 .atlas-table {
   margin-top: var(--size-4-4);
+  /* The table is wider than a phone; it scrolls on its own, not the whole view. */
+  overflow-x: auto;
+}
+
+.atlas-table td,
+.atlas-table th {
+  white-space: nowrap;
+}
+
+.is-phone .atlas-table table {
+  font-size: var(--font-ui-small);
 }
 
 .atlas-table table {

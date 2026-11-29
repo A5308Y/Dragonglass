@@ -9,15 +9,6 @@ does the rest and asks the host to navigate or open the tag dialog.
 
 -}
 
-import Browser
-import Browser.Events
-import Calories.Meals as Meals
-import Dict
-import Html exposing (Html, button, div, h4, span, text)
-import Html.Attributes exposing (attribute, class, disabled, style, title)
-import Html.Events exposing (on, onClick, preventDefaultOn)
-import Json.Decode as D
-import Json.Encode as E
 import Atlas.Activity as Activity
 import Atlas.Calendar as Calendar
 import Atlas.Day as Day exposing (Day)
@@ -31,8 +22,19 @@ import Atlas.Tags as Tags exposing (Tag)
 import Atlas.Timeline as Timeline exposing (Interval, Placed, Point, Stage(..), StageSegment)
 import Atlas.Weather as Weather
 import Atlas.Zone as Zone exposing (Zone)
+import Browser
+import Browser.Events
+import Calories.Meals as Meals
+import Dict
+import Html exposing (Html, button, div, h4, span, text)
+import Html.Attributes exposing (attribute, class, disabled, style, title)
+import Html.Events exposing (on, onClick, preventDefaultOn)
+import Json.Decode as D
+import Json.Encode as E
+import Process
 import Svg exposing (Svg)
 import Svg.Attributes as SA
+import Task
 
 
 port timelineOut : E.Value -> Cmd msg
@@ -163,7 +165,32 @@ type alias Model =
     -- The day panning asked the host for; its data keeps the panned position.
     , pendingDay : Maybe Day
     , syncing : Bool
+
+    -- Obsidian mobile: bigger tag targets and touch wording in the hint.
+    , touchDevice : Bool
+
+    -- A finger on the plot, and a count that tells a long press's timer
+    -- whether it still belongs to the current touch.
+    , touch : Maybe Touch
+    , touchCount : Int
     }
+
+
+{-| A finger on the plot. It shows the values at a tap, pans when it moves
+sideways, and selects a span to tag after it was held still for a moment.
+Moving up or down scrolls the view instead (the browser cancels the touch).
+-}
+type alias Touch =
+    { startX : Float
+    , lastX : Float
+    , gesture : Gesture
+    }
+
+
+type Gesture
+    = Undecided
+    | Panning
+    | Selecting
 
 
 type Msg
@@ -172,6 +199,12 @@ type Msg
     | Leave
     | DragStart Float
     | DragEnd
+    | TouchStart Float
+    | TouchMove Float
+    | TouchEnd Float
+    | TouchCancel
+    | LongPress Int
+    | NoOp
     | Navigate Day
     | Today
     | AddTag
@@ -192,6 +225,9 @@ init flags =
       , viewStart = Nothing
       , pendingDay = Nothing
       , syncing = False
+      , touchDevice = D.decodeValue (D.field "touch" D.bool) flags |> Result.withDefault False
+      , touch = Nothing
+      , touchCount = 0
       }
     , Cmd.none
     )
@@ -202,8 +238,8 @@ subscriptions model =
     Sub.batch
         [ timelineIn FromHost
 
-        -- The button may be released outside the chart.
-        , if model.drag /= Nothing then
+        -- The button may be released outside the chart. (A touch ends with its own pointerup.)
+        , if model.drag /= Nothing && model.touch == Nothing then
             Browser.Events.onMouseUp (D.succeed DragEnd)
 
           else
@@ -272,32 +308,84 @@ update msg model =
             ( { model | drag = Just { from = px, to = px } }, Cmd.none )
 
         DragEnd ->
-            case ( model.drag, model.loaded ) of
-                ( Just drag, Just loaded ) ->
-                    let
-                        layout =
-                            layoutFor model loaded
+            finishDrag model
 
-                        from =
-                            layout.timeAt drag.from
+        TouchStart px ->
+            let
+                count =
+                    model.touchCount + 1
+            in
+            ( { model | touch = Just { startX = px, lastX = px, gesture = Undecided }, touchCount = count }
+            , Process.sleep longPress |> Task.perform (\_ -> LongPress count)
+            )
 
-                        to =
-                            layout.timeAt drag.to
+        LongPress count ->
+            case model.touch of
+                Just t ->
+                    if count == model.touchCount && t.gesture == Undecided then
+                        ( { model
+                            | touch = Just { t | gesture = Selecting }
+                            , drag = Just { from = t.startX, to = t.lastX }
+                            , hover = Just t.lastX
+                          }
+                        , Cmd.none
+                        )
 
-                        -- A click without a real drag tags a moment.
-                        draft =
-                            if abs (to - from) < 10 * 60000 then
-                                Timeline.selectionToDraft loaded.zone from from
+                    else
+                        ( model, Cmd.none )
+
+                Nothing ->
+                    ( model, Cmd.none )
+
+        TouchMove px ->
+            case ( model.touch, model.loaded ) of
+                ( Just t, Just loaded ) ->
+                    case t.gesture of
+                        Selecting ->
+                            ( { model
+                                | touch = Just { t | lastX = px }
+                                , drag = Maybe.map (\d -> { d | to = px }) model.drag
+                                , hover = Just px
+                              }
+                            , Cmd.none
+                            )
+
+                        Panning ->
+                            -- The chart follows the finger.
+                            pan (t.lastX - px) { model | touch = Just { t | lastX = px } } loaded
+
+                        Undecided ->
+                            if abs (px - t.startX) > touchSlop then
+                                pan (t.startX - px) { model | touch = Just { t | lastX = px, gesture = Panning } } loaded
 
                             else
-                                Timeline.selectionToDraft loaded.zone from to
-                    in
-                    ( { model | drag = Nothing }
-                    , send "tag" (E.object [ ( "day", Day.encode draft.day ), ( "time", E.string draft.time ) ])
-                    )
+                                ( { model | touch = Just { t | lastX = px } }, Cmd.none )
 
                 _ ->
-                    ( { model | drag = Nothing }, Cmd.none )
+                    ( model, Cmd.none )
+
+        TouchEnd px ->
+            case model.touch of
+                Just t ->
+                    case t.gesture of
+                        Selecting ->
+                            finishDrag { model | touch = Nothing, hover = Nothing }
+
+                        Panning ->
+                            ( { model | touch = Nothing }, Cmd.none )
+
+                        Undecided ->
+                            -- A tap shows the values there until the next tap or swipe.
+                            ( { model | touch = Nothing, hover = Just px }, Cmd.none )
+
+                Nothing ->
+                    ( model, Cmd.none )
+
+        TouchCancel ->
+            ( { model | touch = Nothing, drag = Nothing }, Cmd.none )
+
+        NoOp ->
+            ( model, Cmd.none )
 
         Navigate day ->
             ( { model | pendingDay = Nothing }, send "navigate" (Day.encode day) )
@@ -314,7 +402,7 @@ update msg model =
         Wheel delta ->
             case model.loaded of
                 Just loaded ->
-                    pan delta model loaded
+                    pan (delta * panSpeed) model loaded
 
                 Nothing ->
                     ( model, Cmd.none )
@@ -334,7 +422,53 @@ update msg model =
             ( model, send "edit" (E.string tag.id) )
 
 
-{-| Move the visible window by `delta` pixels' worth of time. When the day under
+{-| Send the selection (mouse drag or touch hold) to the host as a tag draft.
+-}
+finishDrag : Model -> ( Model, Cmd Msg )
+finishDrag model =
+    case ( model.drag, model.loaded ) of
+        ( Just drag, Just loaded ) ->
+            let
+                layout =
+                    layoutFor model loaded
+
+                from =
+                    layout.timeAt drag.from
+
+                to =
+                    layout.timeAt drag.to
+
+                -- A click without a real drag tags a moment.
+                draft =
+                    if abs (to - from) < 10 * 60000 then
+                        Timeline.selectionToDraft loaded.zone from from
+
+                    else
+                        Timeline.selectionToDraft loaded.zone from to
+            in
+            ( { model | drag = Nothing }
+            , send "tag" (E.object [ ( "day", Day.encode draft.day ), ( "time", E.string draft.time ) ])
+            )
+
+        _ ->
+            ( { model | drag = Nothing }, Cmd.none )
+
+
+{-| How long a finger has to stay still before it selects instead of panning, in ms.
+-}
+longPress : Float
+longPress =
+    450
+
+
+{-| How far a finger may wander, in px, and still count as a tap or a hold.
+-}
+touchSlop : Float
+touchSlop =
+    8
+
+
+{-| Move the visible window by `delta` pixels of the plot. When the day under
 it changes, ask the host for that day; the data loaded so far covers the gap.
 -}
 pan : Float -> Model -> Loaded -> ( Model, Cmd Msg )
@@ -347,7 +481,7 @@ pan delta model loaded =
             layout.visible.end - layout.visible.start
 
         start =
-            clamp loaded.range.start (loaded.range.end - length) (layout.visible.start + round (delta * panSpeed / layout.plotWidth * toFloat length))
+            clamp loaded.range.start (loaded.range.end - length) (layout.visible.start + round (delta / layout.plotWidth * toFloat length))
 
         -- The day under the middle of the window; for a day's own window that's its morning.
         dayInView =
@@ -616,6 +750,7 @@ type alias Layout =
     { width : Float
     , plotLeft : Float
     , plotWidth : Float
+    , laneHeight : Float
     , lanes : Int
     , hasCalendar : Bool
     , calendarTop : Float
@@ -659,9 +794,15 @@ right =
     12
 
 
-laneHeight : Float
-laneHeight =
-    22
+{-| The height of a tag lane; taller on touch screens, so a tag is easier to hit.
+-}
+laneHeightFor : Bool -> Float
+laneHeightFor touchDevice =
+    if touchDevice then
+        30
+
+    else
+        22
 
 
 gap : Float
@@ -742,6 +883,9 @@ layoutFor model loaded =
             placed |> List.map (\p -> p.lane + 1) |> List.maximum |> Maybe.withDefault 1
 
         -- Optional tracks stack under the tags: Calendar, Place, Sky, Screen, Food, Activity.
+        laneHeight =
+            laneHeightFor model.touchDevice
+
         afterTags =
             toFloat lanes * laneHeight
 
@@ -846,6 +990,7 @@ layoutFor model loaded =
     { width = width
     , plotLeft = left
     , plotWidth = plotWidth
+    , laneHeight = laneHeight
     , lanes = lanes
     , hasCalendar = loaded.calendar /= Nothing
     , calendarTop = calendarTop
@@ -886,7 +1031,15 @@ view model =
                 , dayTiles loaded
                 , allDay loaded
                 , chart model loaded
-                , div [ class "atlas-chart-hint" ] [ text "Scroll to move through time. Drag across the chart to tag a span, click to tag a moment, click a tag to edit it." ]
+                , div [ class "atlas-chart-hint" ]
+                    [ text
+                        (if model.touchDevice then
+                            "Swipe sideways to move through time, tap to see the values. Press and hold to tag a moment, hold and drag to tag a span. Tap a tag to edit it."
+
+                         else
+                            "Scroll to move through time. Drag across the chart to tag a span, click to tag a moment, click a tag to edit it."
+                        )
+                    ]
                 , div [ class "atlas-chart-hint" ] [ text loaded.locationStatus ]
                 , table (layoutFor model loaded) loaded
                 ]
@@ -908,23 +1061,27 @@ problemLine model =
 
 header : Model -> Loaded -> Html Msg
 header model loaded =
+    -- Two groups, so on a narrow screen the buttons wrap below the date as a whole.
     div [ class "atlas-timeline-header" ]
-        [ button [ class "clickable-icon", attribute "aria-label" "Previous day", onClick (Navigate (Day.add -1 loaded.day)) ] [ text "‹" ]
-        , h4 [] [ text (longDate loaded.day) ]
-        , button [ class "clickable-icon", attribute "aria-label" "Next day", onClick (Navigate (Day.add 1 loaded.day)) ] [ text "›" ]
-        , div [ class "atlas-spacer" ] []
-        , button [ onClick Sync, disabled model.syncing ]
-            [ text
-                (if model.syncing then
-                    "Syncing…"
-
-                 else
-                    "Sync"
-                )
+        [ div [ class "atlas-timeline-date" ]
+            [ button [ class "clickable-icon", attribute "aria-label" "Previous day", onClick (Navigate (Day.add -1 loaded.day)) ] [ text "‹" ]
+            , h4 [] [ text (longDate loaded.day) ]
+            , button [ class "clickable-icon", attribute "aria-label" "Next day", onClick (Navigate (Day.add 1 loaded.day)) ] [ text "›" ]
             ]
-        , button [ onClick Report, attribute "aria-label" "Create the sleep report and open it in a new tab" ] [ text "Sleep report" ]
-        , button [ onClick Today ] [ text "Today" ]
-        , button [ class "mod-cta", onClick AddTag ] [ text "Add tag" ]
+        , div [ class "atlas-timeline-actions" ]
+            [ button [ onClick Sync, disabled model.syncing ]
+                [ text
+                    (if model.syncing then
+                        "Syncing…"
+
+                     else
+                        "Sync"
+                    )
+                ]
+            , button [ onClick Report, attribute "aria-label" "Create the sleep report and open it in a new tab" ] [ text "Sleep report" ]
+            , button [ onClick Today ] [ text "Today" ]
+            , button [ class "mod-cta", onClick AddTag ] [ text "Add tag" ]
+            ]
         ]
 
 
@@ -1105,7 +1262,7 @@ chart model loaded =
                         )
                    ]
             )
-         , overlay layout
+         , overlay model layout
          ]
             ++ List.map (tagMark layout) (List.filter (inView layout.visible) layout.placed)
             ++ List.filterMap (untaggedMark layout loaded) loaded.untagged
@@ -1195,7 +1352,7 @@ untaggedMark layout loaded day =
                 [ class "atlas-untagged"
                 , style "left" (pixels (layout.x noon))
                 , style "top" "3px"
-                , style "height" (pixels (laneHeight - 6))
+                , style "height" (pixels (layout.laneHeight - 6))
                 , attribute "aria-label" ("Add tags for " ++ longDate day)
                 , onClick (AddTagFor day)
                 ]
@@ -1507,7 +1664,7 @@ trackLabels layout =
         label y t =
             Svg.text_ [ SA.x "0", SA.y (String.fromFloat y), SA.class "atlas-track-label" ] [ Svg.text t ]
     in
-    label 15 "Tags"
+    label (layout.laneHeight / 2 + 4) "Tags"
         :: (if layout.hasCalendar then
                 [ label (layout.calendarTop + 13) "Calendar" ]
 
@@ -1774,21 +1931,47 @@ pointerMarks model layout =
 
 
 {-| Takes the pointer over the plot; tag marks sit above it so they stay clickable.
+
+A mouse hovers, drags to select and scrolls to pan. A finger taps to see the
+values, swipes sideways to pan and holds to select; up and down it scrolls the
+view (`touch-action: pan-y`), except while selecting.
+
 -}
-overlay : Layout -> Html Msg
-overlay layout =
+overlay : Model -> Layout -> Html Msg
+overlay model layout =
     let
-        offsetX =
-            D.field "offsetX" D.float
+        -- A touch keeps sending its events here even when it leaves the plot,
+        -- so offsetX can fall outside it; the plot clamps it where it matters.
+        byPointer onMouse onTouch =
+            D.map2
+                (\kind x ->
+                    if kind == "touch" then
+                        onTouch x
+
+                    else
+                        onMouse x
+                )
+                (D.field "pointerType" D.string)
+                (D.field "offsetX" D.float)
+
+        selecting =
+            Maybe.map .gesture model.touch == Just Selecting
     in
     div
         [ class "atlas-hit"
         , style "left" (pixels layout.plotLeft)
         , style "width" (pixels layout.plotWidth)
         , style "height" (pixels layout.axisTop)
-        , on "pointerdown" (D.map DragStart offsetX)
-        , on "pointermove" (D.map Hover offsetX)
-        , on "pointerleave" (D.succeed Leave)
+        , on "pointerdown" (byPointer DragStart TouchStart)
+        , on "pointermove" (byPointer Hover TouchMove)
+        , on "pointerup" (byPointer (\_ -> NoOp) TouchEnd)
+        , on "pointercancel" (D.succeed TouchCancel)
+
+        -- A finger lifts off with a pointerleave; the tapped values stay.
+        , on "pointerleave" (byPointer (\_ -> Leave) (\_ -> NoOp))
+
+        -- Once a hold has started a selection, the view mustn't scroll away.
+        , preventDefaultOn "touchmove" (D.succeed ( NoOp, selecting ))
         ]
         []
 
@@ -1829,10 +2012,10 @@ tagMark : Layout -> Placed -> Html Msg
 tagMark layout placed =
     let
         top =
-            toFloat placed.lane * laneHeight + 3
+            toFloat placed.lane * layout.laneHeight + 3
 
         h =
-            laneHeight - 6
+            layout.laneHeight - 6
 
         x1 =
             max (layout.x placed.start) layout.plotLeft

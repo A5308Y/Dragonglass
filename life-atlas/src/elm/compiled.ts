@@ -69,6 +69,6 @@ export interface CaloriesPorts {
 export const Elm = compiled as unknown as {
   Core: { init(options?: { flags?: unknown }): ElmApp<CorePorts> };
   TagDialog: { init(options: { node: HTMLElement; flags: unknown }): ElmApp<TagDialogPorts> };
-  TimelineView: { init(options: { node: HTMLElement; flags: { width: number } }): ElmApp<TimelinePorts> };
+  TimelineView: { init(options: { node: HTMLElement; flags: { width: number; touch: boolean } }): ElmApp<TimelinePorts> };
   CaloriesView: { init(options: { node: HTMLElement }): ElmApp<CaloriesPorts> };
 };

@@ -1,10 +1,16 @@
-import { ItemView, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
+import { ItemView, Platform, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
 import { Elm, type ElmApp, type TimelineOut, type TimelinePorts } from "../elm/compiled.js";
 import type LifeAtlasPlugin from "../main";
 import { localDay } from "../vault";
 import { zoneEras } from "../zone";
 
 export const TIMELINE_VIEW = "atlas-timeline";
+
+/** An element's width inside its padding, in whole pixels. */
+function contentWidth(el: HTMLElement): number {
+  const style = getComputedStyle(el);
+  return Math.floor(el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
+}
 
 /** Hosts the Elm timeline (elm/src/TimelineView.elm) and feeds it a day's data. */
 export class TimelineView extends ItemView {
@@ -44,14 +50,23 @@ export class TimelineView extends ItemView {
 
   override async onOpen(): Promise<void> {
     const node = this.contentEl.createDiv();
-    const elm = Elm.TimelineView.init({ node, flags: { width: this.contentEl.clientWidth } });
+    const elm = Elm.TimelineView.init({
+      node,
+      flags: { width: contentWidth(this.contentEl), touch: Platform.isMobile },
+    });
     this.elm = elm;
 
     const fromElm = (msg: TimelineOut) => this.handle(msg);
     elm.ports.timelineOut.subscribe(fromElm);
     this.register(() => elm.ports.timelineOut.unsubscribe(fromElm));
 
-    const observer = new ResizeObserver(() => elm.ports.timelineIn.send({ width: this.contentEl.clientWidth }));
+    // Elm replaces the node with its root (.atlas-timeline); the chart gets that root's
+    // inner width, so it doesn't run past the padding (on a phone, off the screen).
+    const observer = new ResizeObserver(() => {
+      const root = this.contentEl.firstElementChild;
+      const width = root instanceof HTMLElement ? contentWidth(root) : contentWidth(this.contentEl);
+      elm.ports.timelineIn.send({ width });
+    });
     observer.observe(this.contentEl);
     this.register(() => observer.disconnect());
 
