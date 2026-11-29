@@ -2892,6 +2892,165 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
 .dg-focus-clear:hover { color: var(--text-normal); background: var(--background-modifier-hover) !important; }
 .dg-focus-badge { color: var(--text-accent); font-weight: var(--font-semibold); }
 
+/* What got done today (see `src/domain/progress.ts`): pressed, the grid of recent days opens. */
+.dg-progress-summary,
+.dg-quick-wins-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 10px;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-semibold);
+  white-space: nowrap;
+}
+.dg-progress-summary.has-done { color: var(--color-green); }
+.dg-view-header :is(.dg-progress-summary, .dg-quick-wins-toggle).is-active {
+  color: var(--text-on-accent);
+  background: var(--interactive-accent);
+}
+.dg-quick-wins-toggle { color: var(--text-accent); }
+
+.dg-progress-panel {
+  margin: 0 var(--dg-bar-inset, 10px) 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+}
+.dg-progress-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 8px; }
+.dg-progress-label { font-weight: var(--font-semibold); }
+.dg-progress-streak { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+/* One column a week, Monday at the top. */
+.dg-progress-grid {
+  display: grid;
+  grid-template-rows: repeat(7, 14px);
+  grid-auto-flow: column;
+  grid-auto-columns: 14px;
+  gap: 3px;
+  overflow-x: auto;
+}
+.dg-progress-cell {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border-radius: 3px;
+}
+/* Shades of the accent stand for amounts; the picked day's line says them in words. */
+.dg-progress-cell.is-level-0 { background: var(--background-modifier-border) !important; }
+.dg-progress-cell.is-level-1 { background: color-mix(in srgb, var(--color-green) 30%, var(--background-primary)) !important; }
+.dg-progress-cell.is-level-2 { background: color-mix(in srgb, var(--color-green) 55%, var(--background-primary)) !important; }
+.dg-progress-cell.is-level-3 { background: color-mix(in srgb, var(--color-green) 78%, var(--background-primary)) !important; }
+.dg-progress-cell.is-level-4 { background: var(--color-green) !important; }
+.dg-progress-grid .dg-progress-cell.is-today { outline: 1px solid var(--text-muted); outline-offset: 1px; }
+.dg-progress-grid .dg-progress-cell.is-picked { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
+.dg-progress-day { margin: 8px 0 2px; font-size: var(--font-ui-small); }
+.dg-progress-hint { margin: 0; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.dg-progress-legend { display: inline-flex; align-items: center; gap: 2px; margin-right: 10px; }
+.dg-progress-legend .dg-progress-cell { width: 10px; height: 10px; }
+
+/* The moment after an Action is ticked off: over the bottom of the board while it lasts.
+   The columns scroll inside the view, so the view is what it is placed in. */
+.dg-board-view { position: relative; }
+.dg-celebration-region {
+  position: absolute;
+  right: 0;
+  bottom: 12px;
+  left: 0;
+  z-index: 5;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.dg-celebration {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(520px, calc(100% - 24px));
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--color-green) 50%, var(--background-modifier-border));
+  border-radius: var(--radius-l);
+  background: var(--background-primary);
+  box-shadow: var(--shadow-s);
+  pointer-events: auto;
+  animation: dg-celebration-in 260ms ease-out;
+}
+.dg-celebration-check {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: var(--text-on-accent);
+  background: var(--color-green);
+  font-weight: var(--font-bold);
+  animation: dg-check-pop 420ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.dg-celebration-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dg-celebration-note { color: var(--color-green); font-size: var(--font-ui-small); font-weight: var(--font-semibold); }
+.dg-celebration-memory { color: var(--text-muted); font-size: var(--font-ui-small); }
+.dg-celebration-image { flex: 0 0 auto; max-width: 140px; max-height: 96px; border-radius: var(--radius-s); object-fit: cover; }
+.dg-celebration-dismiss { align-self: flex-start; color: var(--text-muted); }
+/* A Project's last open Action, or something done on time: a bigger check with a ring. */
+.dg-celebration.is-big { border-color: var(--color-green); }
+.dg-celebration.is-big .dg-celebration-check {
+  width: 38px;
+  height: 38px;
+  font-size: var(--font-ui-large);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-green) 60%, transparent);
+  animation: dg-check-pop 420ms cubic-bezier(0.3, 1.6, 0.5, 1), dg-check-ring 900ms ease-out 200ms 2;
+}
+@keyframes dg-celebration-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes dg-check-pop {
+  0% { transform: scale(0.3); }
+  100% { transform: scale(1); }
+}
+@keyframes dg-check-ring {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-green) 60%, transparent); }
+  100% { box-shadow: 0 0 0 14px transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dg-celebration,
+  .dg-celebration-check,
+  .dg-celebration.is-big .dg-celebration-check { animation: none; }
+}
+
+/* Quick wins: one list instead of the columns, each a tap from done. */
+.dg-quick-wins { flex: 1 1 auto; overflow-y: auto; padding: 0 var(--dg-bar-inset, 10px) 12px; }
+.dg-quick-wins-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 6px 0 8px; }
+.dg-quick-wins-label { font-weight: var(--font-semibold); }
+.dg-quick-wins-rule { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.dg-quick-contexts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.dg-quick-context { height: auto; padding: 3px 10px; border-radius: 999px; font-size: var(--font-ui-small); }
+.dg-view .dg-quick-context.is-active { color: var(--text-on-accent); background: var(--interactive-accent); }
+.dg-quick-win-list { display: flex; flex-direction: column; gap: 6px; max-width: 720px; margin: 0; padding: 0; list-style: none; }
+.dg-quick-win {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-primary);
+}
+/* A big target, since this list is meant for a thumb. */
+.dg-quick-win-done {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: var(--font-ui-medium);
+}
+.dg-view .dg-quick-win-done:hover { color: var(--text-on-accent); background: var(--color-green); }
+.dg-quick-win-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: 4px; min-width: 0; padding-top: 6px; }
+.dg-quick-win-title { overflow-wrap: anywhere; }
+
 /* A dot on a ribbon icon whose view has something to do (see `src/domain/attention.ts`). */
 .dg-ribbon-attention { position: relative; }
 .dg-ribbon-attention::after {
@@ -3024,8 +3183,8 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
 .dg-toolbar > .dg-board-controls-toggle { display: none; }
 body.is-phone .dg-toolbar > .dg-board-controls-toggle { display: inline-flex; }
 body.is-phone .dg-board-view:not(.is-controls-open) :is(
-  .dg-view-header > :not(.dg-header-actions):not(:has(.dg-attention-summary, .dg-focus-summary)),
-  .dg-view-header > :not(.dg-header-actions) > :not(.dg-attention-summary, .dg-focus-summary),
+  .dg-view-header > :not(.dg-header-actions):not(:has(.dg-attention-summary, .dg-focus-summary, .dg-progress-summary)),
+  .dg-view-header > :not(.dg-header-actions) > :not(.dg-attention-summary, .dg-focus-summary, .dg-progress-summary, .dg-quick-wins-toggle),
   .dg-header-actions > button:not(.dg-quick-capture),
   .dg-view-picker > button,
   .dg-board-controls,
@@ -3033,7 +3192,7 @@ body.is-phone .dg-board-view:not(.is-controls-open) :is(
 ) { display: none; }
 body.is-phone .dg-board-view:not(.is-controls-open) .dg-header-actions { flex: 1 1 100%; order: -1; }
 /* What needs attention stays in reach on a phone, below Quick Capture. */
-body.is-phone .dg-board-view:not(.is-controls-open) :is(.dg-attention-summary, .dg-focus-summary) { margin-left: 0; }
+body.is-phone .dg-board-view:not(.is-controls-open) :is(.dg-attention-summary, .dg-focus-summary, .dg-progress-summary, .dg-quick-wins-toggle) { margin-left: 0; }
 body.is-phone .dg-board-view:not(.is-controls-open) .dg-quick-capture { flex: 1 1 auto; }
 body.is-phone .dg-view-picker { flex: 1 1 auto; }
 body.is-phone .dg-view-picker select { flex: 1 1 auto; min-width: 0; }

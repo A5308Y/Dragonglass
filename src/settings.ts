@@ -123,6 +123,14 @@ export class GtdSettingTab extends PluginSettingTab {
       }));
 
     new Setting(containerEl)
+      .setName("Sound when an Action is done")
+      .setDesc("A soft chime when an Action is ticked off on the Action Board, a little brighter for the last open Action of a Project.")
+      .addToggle((toggle) => toggle.setValue(this.plugin.settings.doneSound).onChange(async (value) => {
+        this.plugin.settings.doneSound = value;
+        await this.plugin.saveSettings();
+      }));
+
+    new Setting(containerEl)
       .setName("Weekly Review day")
       .setDesc("The Project Review falls due on this day and stays due until every Project tree is reviewed, so it can be finished on a later day. "
         + (this.plugin.settings.lastWeeklyReview

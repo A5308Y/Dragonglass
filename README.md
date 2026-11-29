@@ -143,6 +143,14 @@ Keyboard navigation inside the board uses Up/Down to move between cards and `D` 
 
 Marking an Action done writes `status: done` and an ISO completion timestamp. Reopening through the quick action sets `status: next` and clears `completed`. Action dates never change Action statuses automatically.
 
+### Progress, streaks and quick wins
+
+The board's header says what got done today, for example "✓ 4 done today · 2 Sittings · 9-day streak". It counts Done Actions by their `completed` day and Sittings by the day they ended, so nothing new is stored. Pressed, it opens a grid of the last twelve weeks, one column a week from Monday down, each day shaded by how much got done; picking a day says what it held. A day with something done adds to the streak. Up to two days a week with nothing done are rest days and don't end it; the third does. Today doesn't count against it until it is over.
+
+Ticking an Action off on the board (a card, the Today strip, the card menu or a quick win) shows a moment at the bottom of the board: a check and how many are done today. The last open Action of a Project, or one done on its planned day or by its due date, gets a bigger check that says so. Now and then the moment also shows an image from the Brainstorm inspiration folder, or something finished about a month ago. **Sound when an Action is done** (off by default) adds a soft chime. Undo works as before, from the notice.
+
+**Quick wins** in the header swaps the columns for one list: Next Actions of current work that need low energy (🪫), or, at normal energy, are estimated at 15 minutes or less. High-energy Actions never count. The list ignores the saved view's filters, puts Actions in focus first and then the shortest, and can be narrowed to one context. Each has a large ✓ to finish it in one tap. The switch is kept per device, so a phone can open on the list.
+
 ## Feeds
 
 Feeds are an optional RSS and Atom reader whose only job is to decide what deserves the Inbox. It is off by default; enable it in settings, then subscribe from the Feeds view or the settings tab.

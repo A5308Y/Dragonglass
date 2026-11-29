@@ -24,11 +24,11 @@ one place.
 
 import Gtd.ActionStatus as ActionStatus exposing (ActionStatus)
 import Gtd.Checklist as Checklist exposing (MarkState)
-import Gtd.Id exposing (ActionId, FeedItemKey, InboxItemId, ProjectId)
-import Gtd.SittingOutcome as SittingOutcome exposing (SittingOutcome)
 import Gtd.Energy as Energy exposing (Energy)
+import Gtd.Id exposing (ActionId, FeedItemKey, InboxItemId, ProjectId)
 import Gtd.ProjectStatus as ProjectStatus exposing (ProjectStatus)
 import Gtd.Settings as Settings exposing (SavedView)
+import Gtd.SittingOutcome as SittingOutcome exposing (SittingOutcome)
 import Json.Encode as Encode
 
 
@@ -59,6 +59,7 @@ type Command
     | SetActionFocus ActionId Bool
     | ClearFocus
     | SetFocusOnly Bool
+    | SetQuickWins Bool
     | TrashAction ActionId
     | DelegateActionByEmail ActionId
     | MoveActionToInbox ActionId
@@ -386,6 +387,9 @@ encode command =
 
         SetFocusOnly on ->
             object "set-focus-only" [ ( "on", Encode.bool on ) ]
+
+        SetQuickWins on ->
+            object "set-quick-wins" [ ( "on", Encode.bool on ) ]
 
         TrashAction actionId ->
             object "trash-action" [ ( "actionId", Encode.string actionId ) ]

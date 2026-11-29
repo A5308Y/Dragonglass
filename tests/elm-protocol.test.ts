@@ -295,6 +295,8 @@ describe("Elm adapter protocol", () => {
     expect(parseActionBoardCommand(envelope({ type: "clear-focus" }))?.command.type).toBe("clear-focus");
     expect(parseActionBoardCommand(envelope({ type: "set-focus-only", on: true }))?.command.type).toBe("set-focus-only");
     expect(parseActionBoardCommand(envelope({ type: "set-focus-only" }))).toBeNull();
+    expect(parseActionBoardCommand(envelope({ type: "set-quick-wins", on: false }))?.command.type).toBe("set-quick-wins");
+    expect(parseActionBoardCommand(envelope({ type: "set-quick-wins", on: "yes" }))).toBeNull();
 
     expect(parseActionBoardCommand(envelope({ type: "upsert-saved-view", view, activate: true }))?.command.type)
       .toBe("upsert-saved-view");

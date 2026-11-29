@@ -63,6 +63,7 @@ export function defaultSettings(): GtdSettings {
     projectBoardSections: "none",
     defaultActionStatus: "next",
     showDoneColumn: true,
+    doneSound: false,
     projectBoardColumns: [...DEFAULT_PROJECT_BOARD_COLUMNS],
     savedViews: createDefaultViews(),
     activeSavedViewId: null,

@@ -270,6 +270,8 @@ export interface GtdSettings {
   projectBoardSections: ProjectBoardSections;
   defaultActionStatus: ActionStatus;
   showDoneColumn: boolean;
+  /** A soft chime when an Action is ticked off on the Action Board. */
+  doneSound: boolean;
   projectBoardColumns: ProjectStatus[];
   /**
    * The Action Board's saved views and the one open on this device, as `SavedViewService`

@@ -161,10 +161,11 @@ export class GtdInboxView extends GtdView<ElmInboxHost> {
 }
 
 export class ActionBoardView extends GtdView<ElmActionBoardHost> {
+  constructor(leaf: WorkspaceLeaf, services: GtdServices, private readonly sitting: SittingService) { super(leaf, services); }
   getViewType(): string { return BOARD_VIEW_TYPE; }
   getDisplayText(): string { return "GTD Actions"; }
   getIcon(): string { return "list-checks"; }
-  protected mount(node: HTMLElement): ElmActionBoardHost { return new ElmActionBoardHost(node, this.services); }
+  protected mount(node: HTMLElement): ElmActionBoardHost { return new ElmActionBoardHost(node, this.services, this.sitting); }
 }
 
 export class GtdProjectsView extends GtdView<ElmProjectsHost> {

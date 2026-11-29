@@ -127,6 +127,21 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   that each device migrates on start; never write new passwords there.
   The Google Calendar shared secret works the same way (`CalendarSecret`).
 
+## Progress and rewards on the Action Board
+
+- The rules are in `src/domain/progress.ts` (tested in `tests/progress.test.ts`): counts per day, the
+  streak (two rest days a week, Monday to Sunday) and the moment after an Action is done (`celebration`).
+  They read only `completed` on Done Actions and `endedAt` on filed Sittings. Keep it that way: no
+  progress store, no counters in settings, nothing to merge between devices.
+- The board host sends `progress` on every index or Sitting change, and `celebrate` after a Done write
+  from the board (`set-action-status`). Done elsewhere (Project page, Sitting) counts in the tally but
+  shows no moment.
+- Rewards are for finished work: a check, a note for a Project's last open Action or finishing on time,
+  and now and then an inspiration image or an Action finished about a month ago. No points, badges or
+  levels. The chime (`src/ui/done-chime.ts`, setting `doneSound`) is off by default.
+- Quick wins (`isQuickWin` in `ActionBoard.elm`): Next Actions of current work, low energy, or normal
+  energy with an estimate of at most `quickWinMinutes`. The switch is per device (`dragonglass-quick-wins`).
+
 ## Checklists
 
 - Every note in the checklists folder (setting `checklists.directory`) is a checklist:

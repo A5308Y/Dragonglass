@@ -11,6 +11,12 @@ import type { GtdServices } from "../ui/services";
 import { ElmModal } from "./elm-modals";
 import { localDate } from "../utils/date";
 import { assertNever } from "./elm-host";
+import { celebration, progress, type Progress } from "../domain/progress";
+import type { Action } from "../domain/types";
+import type { SittingService } from "../sitting/sitting-service";
+import { DoneChime } from "../ui/done-chime";
+import { isVaultImage } from "../ui/image-input";
+import { isPathInDirectory } from "../utils/path";
 import {
   elmSnapshot,
   type ElmActionBoardCommand,
@@ -23,11 +29,17 @@ import {
 /** Whether this device's board shows only the Actions in focus; per device, like the open view. */
 const FOCUS_ONLY_KEY = "dragonglass-focus-only";
 
+/** Whether this device's board shows its Quick wins list instead of the columns. */
+const QUICK_WINS_KEY = "dragonglass-quick-wins";
+
 export class ElmActionBoardHost extends ElmSurface<ElmActionBoardEvent> {
-  constructor(node: HTMLElement, private readonly services: GtdServices) {
+  private readonly chime = new DoneChime();
+
+  constructor(node: HTMLElement, private readonly services: GtdServices, private readonly sitting: SittingService) {
     super("Action board");
     const focusOnly = services.app.loadLocalStorage(FOCUS_ONLY_KEY) === true;
-    const app = Elm.ActionBoard.init({ node, flags: { ...this.snapshot(), focusOnly } });
+    const quickWins = services.app.loadLocalStorage(QUICK_WINS_KEY) === true;
+    const app = Elm.ActionBoard.init({ node, flags: { ...this.snapshot(), focusOnly, quickWins, progress: this.progress() } });
     this.connect({
       fromHost: app.ports.fromHost,
       toHost: app.ports.toHost,
@@ -38,6 +50,8 @@ export class ElmActionBoardHost extends ElmSurface<ElmActionBoardEvent> {
       },
     });
     this.listen(services.repository.index.subscribe(() => this.sendSnapshot(), "Action board"));
+    this.listen(sitting.subscribe(() => this.sendProgress()));
+    this.listen(() => this.chime.close());
   }
 
   refresh(): void {
@@ -48,9 +62,46 @@ export class ElmActionBoardHost extends ElmSurface<ElmActionBoardEvent> {
     return elmSnapshot(this.services.repository.index.getSnapshot(), this.services.getSettings(), localDate());
   }
 
+  /** What got done day by day, from the Done Actions and the Sitting log. */
+  private progress(): Progress {
+    return progress(this.services.repository.index.getSnapshot().actions, this.sitting.getStore().sessions, localDate());
+  }
+
   private sendSnapshot(): void {
     // Building a snapshot isn't free; a closed board doesn't need one.
-    if (!this.closed) this.send({ type: "snapshot", snapshot: this.snapshot() });
+    if (this.closed) return;
+    this.send({ type: "snapshot", snapshot: this.snapshot() });
+    this.sendProgress();
+  }
+
+  private sendProgress(): void {
+    if (!this.closed) this.send({ type: "progress", progress: this.progress() });
+  }
+
+  /** The inspiration folder's images, as addresses the view can show. */
+  private inspirations(): string[] {
+    const folder = this.services.getSettings().brainstorm.imagesDirectory;
+    return this.services.app.vault.getFiles()
+      .filter((file) => isVaultImage(file) && isPathInDirectory(file.path, folder))
+      .map((file) => this.services.app.vault.getResourcePath(file));
+  }
+
+  /** A moment for an Action just ticked off: `before` is the Action as it was. */
+  private celebrate(before: Action): void {
+    const snapshot = this.services.repository.index.getSnapshot();
+    const now = snapshot.actionsById.get(before.id);
+    // The index may not have read the write yet: count the Action as done today.
+    const done = { ...(now ?? before), status: "done" as const, completed: now?.completed ?? new Date().toISOString() };
+    const result = celebration({
+      action: before,
+      actions: [...snapshot.actions.filter((action) => action.id !== before.id), done],
+      projectTitle: (id) => snapshot.projectsById.get(id)?.title,
+      today: localDate(),
+      images: this.inspirations(),
+      random: Math.random,
+    });
+    if (this.services.getSettings().doneSound) this.chime.play(result.big);
+    this.send({ type: "celebrate", celebration: result });
   }
 
   /** Takes every Action out of focus, after asking: it writes one file per Action. */
@@ -110,6 +161,7 @@ export class ElmActionBoardHost extends ElmSurface<ElmActionBoardEvent> {
         await this.services.repository.setActionStatus(command.actionId, command.status);
         // Done Actions may leave the board entirely, so finishing one can be taken back.
         if (command.status === "done" && action.status !== "done") {
+          this.celebrate(action);
           showUndoNotice(`Done: “${action.title}”.`, () => this.services.repository.setActionStatus(action.id, action.status));
         }
         return;
@@ -127,6 +179,9 @@ export class ElmActionBoardHost extends ElmSurface<ElmActionBoardEvent> {
         return;
       case "set-focus-only":
         this.services.app.saveLocalStorage(FOCUS_ONLY_KEY, command.on);
+        return;
+      case "set-quick-wins":
+        this.services.app.saveLocalStorage(QUICK_WINS_KEY, command.on);
         return;
       case "clear-focus":
         return this.clearFocus();

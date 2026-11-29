@@ -170,7 +170,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     // `obsidian://dragonglass?view=inbox` opens a view, from a note, a checklist or outside Obsidian.
     registerObsidianMarkdown(this.app, (link) => void this.followLink(link));
     this.registerObsidianProtocolHandler(VIEW_LINK_ACTION, (params) => void this.followLink(params));
-    this.registerView(BOARD_VIEW_TYPE, (leaf) => new ActionBoardView(leaf, this.services));
+    this.registerView(BOARD_VIEW_TYPE, (leaf) => new ActionBoardView(leaf, this.services, this.sitting));
     this.registerView(BRAINSTORM_VIEW_TYPE, (leaf) => new GtdBrainstormView(leaf, this.services));
     this.registerView(FEEDS_VIEW_TYPE, (leaf) => new GtdFeedsView(leaf, this.services, this.feeds));
     this.registerView(INBOX_VIEW_TYPE, (leaf) => new GtdInboxView(leaf, this.services));
@@ -251,6 +251,7 @@ export default class DragonglassGtdPlugin extends Plugin {
         : defaults.weeklyReviewDay,
       lastWeeklyReview: typeof saved?.lastWeeklyReview === "string" ? saved.lastWeeklyReview : defaults.lastWeeklyReview,
       logTimings: saved?.logTimings === true,
+      doneSound: saved?.doneSound === true,
       projectBoardColumns: Array.isArray(saved?.projectBoardColumns)
         ? saved.projectBoardColumns.filter((status) => isProjectStatus(status))
         : defaults.projectBoardColumns,

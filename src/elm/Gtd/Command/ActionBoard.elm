@@ -26,6 +26,7 @@ type Command
     | SetActionFocus ActionId Bool
     | ClearFocus
     | SetFocusOnly Bool
+    | SetQuickWins Bool
     | TrashAction ActionId
     | DelegateActionByEmail ActionId
     | MoveActionToInbox ActionId
@@ -93,6 +94,9 @@ toBase command =
 
         SetFocusOnly on ->
             Base.SetFocusOnly on
+
+        SetQuickWins on ->
+            Base.SetQuickWins on
 
         TrashAction actionId ->
             Base.TrashAction actionId

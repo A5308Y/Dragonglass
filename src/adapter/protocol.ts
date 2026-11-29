@@ -13,6 +13,7 @@ import { isEstimate } from "../domain/estimate";
 import type { FeedStoreData } from "../domain/feed";
 import { SITTING_OUTCOMES, type SittingOutcome, type SittingStore } from "../domain/sitting";
 import { isSavedView } from "../domain/saved-views";
+import type { Celebration, Progress } from "../domain/progress";
 import { ITEM_KINDS, type ProcessingRequest } from "../domain/processing-partner";
 import {
   MARK_STATES,
@@ -657,6 +658,7 @@ export type ElmNonMenuCommand =
   | { type: "update-action"; actionId: string; projectId?: string; context?: string; mode?: string; focus?: boolean }
   | { type: "clear-focus" }
   | { type: "set-focus-only"; on: boolean }
+  | { type: "set-quick-wins"; on: boolean }
   | { type: "trash-action"; actionId: string }
   | { type: "delegate-action"; actionId: string }
   | { type: "move-action-to-inbox"; actionId: string }
@@ -804,7 +806,7 @@ export const SURFACE_COMMANDS = {
   actionBoard: [
     "create-action", "quick-capture", "open-inbox", "show-project", "edit-action", "set-action-status", "update-action",
     "set-action-priorities", "trash-action", "delegate-action", "move-action-to-inbox", "set-active-saved-view", "upsert-saved-view", "delete-saved-view", "prompt",
-    "clear-focus", "set-focus-only",
+    "clear-focus", "set-focus-only", "set-quick-wins",
     "show-menu", "open-file", "open-link", "open-note-link",
   ],
   projects: [
@@ -1174,6 +1176,7 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
     case "clear-focus":
       return true;
     case "set-focus-only":
+    case "set-quick-wins":
       return typeof value.on === "boolean";
     case "open-file":
       return typeof value.path === "string";
@@ -1331,7 +1334,12 @@ function isProjectChanges(value: unknown): value is ElmProjectChanges {
     && typeof value.parentProjectId === "string";
 }
 
-export type ElmActionBoardEvent = { type: "snapshot"; snapshot: ElmSnapshotDto } | ElmClosedEvent | ElmCommandResultEvent;
+export type ElmActionBoardEvent =
+  | { type: "snapshot"; snapshot: ElmSnapshotDto }
+  | { type: "progress"; progress: Progress }
+  | { type: "celebrate"; celebration: Celebration }
+  | ElmClosedEvent
+  | ElmCommandResultEvent;
 export type ElmProjectsEvent =
   | { type: "snapshot"; snapshot: ElmSnapshotDto }
   | { type: "project-meta"; projectMeta: ElmProjectMetaDto[] }

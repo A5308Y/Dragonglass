@@ -25,16 +25,17 @@ import Gtd.Settings as Settings
         , VisibleColumns(..)
         )
 import Gtd.Ui as Ui
+import Html exposing (Html, article, button, div, h2, header, img, input, label, li, option, p, section, select, span, strong, text, ul)
+import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, draggable, id, placeholder, selected, src, tabindex, title, type_, value)
+import Html.Events exposing (custom, on, onCheck, onClick, onInput)
+import Json.Decode as Decode exposing (Decoder)
+import Json.Encode as Encode
 import Kit.Date as Date
 import Kit.Host as Host exposing (Requests)
 import Kit.Links as Links
 import Kit.Ranking as Ranking
 import Kit.Ui as Ui exposing (Key(..))
-import Html exposing (Html, article, button, div, h2, header, input, label, li, option, section, select, span, text, ul)
-import Html.Attributes exposing (attribute, checked, class, classList, disabled, draggable, id, placeholder, selected, tabindex, title, type_, value)
-import Html.Events exposing (custom, on, onCheck, onClick, onInput)
-import Json.Decode as Decode exposing (Decoder)
-import Json.Encode as Encode
+import Process
 import Task
 import Time
 
@@ -118,6 +119,28 @@ type alias PendingRank =
     { priority : Int, confirmed : Bool }
 
 
+{-| One day's count, as `src/domain/progress.ts` makes it.
+-}
+type alias DayProgress =
+    { date : String, done : Int, sittings : Int }
+
+
+type alias Progress =
+    { today : DayProgress
+    , days : List DayProgress
+    , streak : { days : Int, restDaysLeft : Int }
+    }
+
+
+type alias Celebration =
+    { headline : String
+    , big : Bool
+    , note : Maybe String
+    , memory : Maybe String
+    , image : Maybe String
+    }
+
+
 type alias Model =
     { snapshot : Snapshot
     , activeViewId : Maybe String
@@ -136,6 +159,21 @@ type alias Model =
 
     -- Shows only the Actions in focus, among those the view shows; kept per device by the host.
     , focusOnly : Bool
+
+    -- Shows the quick wins instead of the columns, narrowed to one context or not; the
+    -- switch is kept per device by the host.
+    , quickWins : Bool
+    , quickContext : Maybe (Maybe String)
+
+    -- What got done day by day, from the host; the grid is open, and a day picked in it.
+    , progress : Maybe Progress
+    , progressOpen : Bool
+    , pickedDay : Maybe String
+
+    -- The moment after an Action is ticked off, until it times out or is dismissed. The
+    -- number tells a timer for an earlier one from the timer for this one.
+    , celebration : Maybe Celebration
+    , celebrationCount : Int
 
     -- The local day and minute, for today's Calendar Actions; `Nothing` until first read.
     , zone : Time.Zone
@@ -162,6 +200,12 @@ type Msg
     | ToggleControls
     | ToggleAttentionOnly
     | ToggleFocusOnly
+    | ToggleQuickWins
+    | PickQuickContext (Maybe (Maybe String))
+    | ToggleProgress
+    | PickDay String
+    | DismissCelebration
+    | CelebrationOver Int
     | GotZone Time.Zone
     | Tick Time.Posix
     | ToggleViewMenu
@@ -229,7 +273,11 @@ init flags =
                 model =
                     initialModel snapshot active configuration
             in
-            ( { model | focusOnly = Decode.decodeValue (Decode.field "focusOnly" Decode.bool) flags |> Result.withDefault False }
+            ( { model
+                | focusOnly = Decode.decodeValue (Decode.field "focusOnly" Decode.bool) flags |> Result.withDefault False
+                , quickWins = Decode.decodeValue (Decode.field "quickWins" Decode.bool) flags |> Result.withDefault False
+                , progress = Decode.decodeValue (Decode.field "progress" progressDecoder) flags |> Result.toMaybe
+              }
             , Task.perform GotZone Time.here
             )
 
@@ -253,6 +301,13 @@ initialModel snapshot active configuration =
     , controlsOpen = False
     , attentionOnly = False
     , focusOnly = False
+    , quickWins = False
+    , quickContext = Nothing
+    , progress = Nothing
+    , progressOpen = False
+    , pickedDay = Nothing
+    , celebration = Nothing
+    , celebrationCount = 0
     , zone = Time.utc
     , now = Nothing
     , draft = initialDraft snapshot.today
@@ -304,6 +359,37 @@ update msg model =
 
         ToggleFocusOnly ->
             send IgnoreReply (Command.SetFocusOnly (not model.focusOnly)) { model | focusOnly = not model.focusOnly }
+
+        ToggleQuickWins ->
+            send IgnoreReply (Command.SetQuickWins (not model.quickWins)) { model | quickWins = not model.quickWins }
+
+        PickQuickContext context ->
+            ( { model | quickContext = context }, Cmd.none )
+
+        ToggleProgress ->
+            ( { model | progressOpen = not model.progressOpen, pickedDay = Nothing }, Cmd.none )
+
+        PickDay day ->
+            ( { model
+                | pickedDay =
+                    if model.pickedDay == Just day then
+                        Nothing
+
+                    else
+                        Just day
+              }
+            , Cmd.none
+            )
+
+        DismissCelebration ->
+            ( { model | celebration = Nothing }, Cmd.none )
+
+        CelebrationOver count ->
+            if count == model.celebrationCount then
+                ( { model | celebration = Nothing }, Cmd.none )
+
+            else
+                ( model, Cmd.none )
 
         GotZone zone ->
             ( { model | zone = zone }, Task.perform Tick Time.now )
@@ -805,6 +891,8 @@ deleteCurrentView model =
 
 type HostEvent
     = SnapshotEvent Snapshot
+    | ProgressEvent Progress
+    | CelebrateEvent Celebration
     | Replied Host.Outcome
 
 
@@ -820,6 +908,29 @@ receiveHost value model =
                 , fatalError = Nothing
               }
             , Cmd.none
+            )
+
+        Ok (ProgressEvent progress) ->
+            ( { model | progress = Just progress }, Cmd.none )
+
+        Ok (CelebrateEvent celebration) ->
+            let
+                count =
+                    model.celebrationCount + 1
+
+                -- Long enough to read; an image is given a little longer to look at.
+                shown =
+                    if celebration.image /= Nothing then
+                        9000
+
+                    else if celebration.big || celebration.memory /= Nothing then
+                        7000
+
+                    else
+                        4000
+            in
+            ( { model | celebration = Just celebration, celebrationCount = count }
+            , Process.sleep shown |> Task.perform (\_ -> CelebrationOver count)
             )
 
         Ok (Replied outcome) ->
@@ -1001,8 +1112,8 @@ boardView model =
         anyFocus =
             List.any .focus model.snapshot.actions
     in
-    div [ classList [ ( "dg-view dg-board-view", True ), ( "is-controls-open", model.controlsOpen ) ] ]
-        [ header [ class "dg-view-header" ]
+    div [ classList [ ( "dg-view dg-board-view", True ), ( "is-controls-open", model.controlsOpen ), ( "is-quick-wins", model.quickWins ) ] ]
+        ([ header [ class "dg-view-header" ]
             [ div []
                 [ h2 [] [ text "Actions" ]
                 , span [ classList [ ( "dg-action-count", True ), ( "is-focused", focused ) ] ]
@@ -1087,6 +1198,20 @@ boardView model =
 
                   else
                     text ""
+                , Ui.maybeView model.progress (progressSummary model)
+                , button
+                    [ classList [ ( "dg-quick-wins-toggle", True ), ( "is-active", model.quickWins ) ]
+                    , attribute "aria-pressed" (Ui.boolAttribute model.quickWins)
+                    , onClick ToggleQuickWins
+                    ]
+                    [ text
+                        (if model.quickWins then
+                            "Quick wins · Show the board"
+
+                         else
+                            "Quick wins"
+                        )
+                    ]
                 ]
             , div [ class "dg-header-actions" ]
                 [ button [ class "mod-cta", onClick (Send IgnoreReply (Command.NewActionModal Nothing)) ] [ text "New Action" ]
@@ -1094,39 +1219,52 @@ boardView model =
                 , button [ onClick (Send IgnoreReply Command.OpenInbox) ] [ text "Open Inbox" ]
                 ]
             ]
-        , Ui.issuesView (\path -> Send IgnoreReply (Command.OpenFile path)) model.snapshot.issues
-        , toolbar model
-        , div [ class "dg-board-refinements" ]
-            [ if model.filterOpen then
-                filterPanel model
+         , Ui.issuesView (\path -> Send IgnoreReply (Command.OpenFile path)) model.snapshot.issues
+         , if model.progressOpen then
+            Ui.maybeView model.progress (progressPanel model)
 
-              else
-                text ""
-            , filterChips model
-            ]
-        , todayView model today
-        , div [ class "dg-shortcut-bar" ]
-            [ span [ class "dg-shortcut-hint" ] [ text "On a selected card: ↑↓ move · N Next · W Waiting · C Calendar · D Done · F Focus · E or Enter edit" ] ]
-        , div [ classList [ ( "dg-board", True ), ( "is-single-column", List.length groups == 1 ) ], attribute "role" "list" ]
-            (if List.isEmpty groups then
-                [ div [ class "dg-empty" ]
-                    [ text
-                        (if model.attentionOnly then
-                            "Nothing needs attention."
+           else
+            text ""
+         ]
+            ++ (if model.quickWins then
+                    [ todayView model today, quickWinsView model ]
 
-                         else if model.focusOnly then
-                            "No Actions in focus here. Press F on a card, or use its menu, to put one in focus."
+                else
+                    [ toolbar model
+                    , div [ class "dg-board-refinements" ]
+                        [ if model.filterOpen then
+                            filterPanel model
+
+                          else
+                            text ""
+                        , filterChips model
+                        ]
+                    , todayView model today
+                    , div [ class "dg-shortcut-bar" ]
+                        [ span [ class "dg-shortcut-hint" ] [ text "On a selected card: ↑↓ move · N Next · W Waiting · C Calendar · D Done · F Focus · E or Enter edit" ] ]
+                    , div [ classList [ ( "dg-board", True ), ( "is-single-column", List.length groups == 1 ) ], attribute "role" "list" ]
+                        (if List.isEmpty groups then
+                            [ div [ class "dg-empty" ]
+                                [ text
+                                    (if model.attentionOnly then
+                                        "Nothing needs attention."
+
+                                     else if model.focusOnly then
+                                        "No Actions in focus here. Press F on a card, or use its menu, to put one in focus."
+
+                                     else
+                                        "No Actions match this view."
+                                    )
+                                ]
+                            ]
 
                          else
-                            "No Actions match this view."
+                            List.map (groupView model) groups
                         )
                     ]
-                ]
-
-             else
-                List.map (groupView model) groups
-            )
-        ]
+               )
+            ++ [ celebrationView model ]
+        )
 
 
 {-| The saved-view picker, then search, filters and layout. On a phone the board
@@ -1426,18 +1564,18 @@ columnPicker model =
     div [ class "dg-panel dg-column-picker" ]
         (span [ class "dg-panel-label" ] [ text "Columns" ]
             :: List.map
-            (\key ->
-                label []
-                    [ input
-                        [ type_ "checkbox"
-                        , checked (List.member (groupKeyString key) visible)
-                        , onCheck (\_ -> ToggleColumn key)
+                (\key ->
+                    label []
+                        [ input
+                            [ type_ "checkbox"
+                            , checked (List.member (groupKeyString key) visible)
+                            , onCheck (\_ -> ToggleColumn key)
+                            ]
+                            []
+                        , text (" " ++ groupLabel model key)
                         ]
-                        []
-                    , text (" " ++ groupLabel model key)
-                    ]
-            )
-            candidates
+                )
+                candidates
         )
 
 
@@ -1687,6 +1825,362 @@ cardView model action =
                 )
             ]
         ]
+
+
+
+-- PROGRESS
+
+
+{-| What got done today, and the streak once it is two days long: a button that
+opens the grid of recent days.
+-}
+progressSummary : Model -> Progress -> Html Msg
+progressSummary model progress =
+    let
+        parts =
+            [ if progress.today.done == 0 && progress.today.sittings == 0 then
+                "Nothing done yet today"
+
+              else
+                "✓ " ++ String.fromInt progress.today.done ++ " done today"
+            , if progress.today.sittings > 0 then
+                Ui.plural progress.today.sittings "Sitting"
+
+              else
+                ""
+            , if progress.streak.days >= 2 then
+                String.fromInt progress.streak.days ++ "-day streak"
+
+              else
+                ""
+            ]
+                |> List.filter ((/=) "")
+    in
+    button
+        [ classList [ ( "dg-progress-summary", True ), ( "is-active", model.progressOpen ), ( "has-done", progress.today.done + progress.today.sittings > 0 ) ]
+        , attribute "aria-expanded" (Ui.boolAttribute model.progressOpen)
+        , attribute "aria-controls" "dg-progress-panel"
+        , onClick ToggleProgress
+        ]
+        [ text (String.join " · " parts) ]
+
+
+{-| The last weeks, one column a week from Monday down, each day shaded by how
+much got done. A day is a button: picked, the line below says what it held.
+-}
+progressPanel : Model -> Progress -> Html Msg
+progressPanel model progress =
+    let
+        picked =
+            model.pickedDay
+                |> Maybe.andThen (\day -> List.filter (\entry -> entry.date == day) progress.days |> List.head)
+                |> Maybe.withDefault progress.today
+
+        streak =
+            progress.streak
+    in
+    section [ id "dg-progress-panel", class "dg-progress-panel", attribute "aria-labelledby" "dg-progress-label" ]
+        [ div [ class "dg-progress-head" ]
+            [ span [ id "dg-progress-label", class "dg-progress-label" ] [ text "Done, day by day" ]
+            , span [ class "dg-progress-streak" ]
+                [ text
+                    ((if streak.days == 0 then
+                        "No streak yet"
+
+                      else
+                        Ui.plural streak.days "day" ++ " in a row"
+                     )
+                        ++ " · "
+                        ++ (if streak.restDaysLeft == 1 then
+                                "1 rest day"
+
+                            else
+                                String.fromInt streak.restDaysLeft ++ " rest days"
+                           )
+                        ++ " left this week"
+                    )
+                ]
+            ]
+        , div [ class "dg-progress-grid" ] (List.map (progressCell model progress.today.date) progress.days)
+        , p [ class "dg-progress-day", attribute "aria-live" "polite" ] [ text (dayText progress.today.date picked) ]
+        , p [ class "dg-progress-hint" ]
+            [ span [ class "dg-progress-legend", attribute "aria-hidden" "true" ]
+                (text "Less "
+                    :: List.map (\level -> span [ class ("dg-progress-cell is-level-" ++ String.fromInt level) ] []) [ 0, 1, 2, 3, 4 ]
+                    ++ [ text " More" ]
+                )
+            , text "Counts Actions done and Sittings. Up to two days a week with nothing done don't break a streak."
+            ]
+        ]
+
+
+progressCell : Model -> String -> DayProgress -> Html Msg
+progressCell model today day =
+    let
+        total =
+            day.done + day.sittings
+
+        level =
+            if total == 0 then
+                0
+
+            else if total <= 2 then
+                1
+
+            else if total <= 4 then
+                2
+
+            else if total <= 7 then
+                3
+
+            else
+                4
+    in
+    button
+        [ classList
+            [ ( "dg-progress-cell dg-flat-button", True )
+            , ( "is-level-" ++ String.fromInt level, True )
+            , ( "is-today", day.date == today )
+            , ( "is-picked", model.pickedDay == Just day.date )
+            ]
+        , attribute "aria-pressed" (Ui.boolAttribute (model.pickedDay == Just day.date))
+        , onClick (PickDay day.date)
+        ]
+        [ Ui.srOnly (dayText today day) ]
+
+
+dayText : String -> DayProgress -> String
+dayText today day =
+    (if day.date == today then
+        "Today"
+
+     else
+        Date.display day.date
+    )
+        ++ ": "
+        ++ (if day.done == 0 && day.sittings == 0 then
+                if day.date == today then
+                    "nothing done yet"
+
+                else
+                    "nothing done"
+
+            else
+                [ if day.done > 0 then
+                    Ui.plural day.done "Action" ++ " done"
+
+                  else
+                    ""
+                , if day.sittings > 0 then
+                    Ui.plural day.sittings "Sitting"
+
+                  else
+                    ""
+                ]
+                    |> List.filter ((/=) "")
+                    |> String.join ", "
+           )
+
+
+
+-- CELEBRATION
+
+
+{-| A moment after an Action is ticked off: a check, how many today, and now and
+then an image from the inspiration folder or something finished a while ago. The
+region stays in the page so screen readers announce what appears in it.
+-}
+celebrationView : Model -> Html Msg
+celebrationView model =
+    div [ class "dg-celebration-region", attribute "role" "status" ]
+        [ case model.celebration of
+            Nothing ->
+                text ""
+
+            Just celebration ->
+                div
+                    [ classList [ ( "dg-celebration", True ), ( "is-big", celebration.big ), ( "has-image", celebration.image /= Nothing ) ]
+
+                    -- A new one is a new element, so its animation plays again.
+                    , attribute "data-count" (String.fromInt model.celebrationCount)
+                    ]
+                    [ span [ class "dg-celebration-check", attribute "aria-hidden" "true" ] [ text "✓" ]
+                    , div [ class "dg-celebration-text" ]
+                        [ strong [] [ text celebration.headline ]
+                        , Ui.maybeView celebration.note (\note -> span [ class "dg-celebration-note" ] [ text note ])
+                        , Ui.maybeView celebration.memory (\memory -> span [ class "dg-celebration-memory" ] [ text memory ])
+                        ]
+                    , Ui.maybeView celebration.image (\url -> img [ class "dg-celebration-image", src url, alt "" ] [])
+                    , button [ class "dg-icon-button dg-flat-button dg-celebration-dismiss", onClick DismissCelebration ]
+                        (Ui.iconLabel "×" "Dismiss")
+                    ]
+        ]
+
+
+
+-- QUICK WINS
+
+
+{-| The longest estimate, in minutes, that makes a Next Action a quick win.
+-}
+quickWinMinutes : Int
+quickWinMinutes =
+    15
+
+
+{-| Something to finish in a spare moment: a Next Action of current work that
+needs little energy or takes a quarter of an hour at most, and isn't marked as
+needing much energy.
+-}
+isQuickWin : Model -> Action -> Bool
+isQuickWin model action =
+    let
+        short =
+            action.estimate |> Maybe.map (\minutes -> minutes <= quickWinMinutes) |> Maybe.withDefault False
+
+        light =
+            case action.energy of
+                Just Energy.Low ->
+                    True
+
+                Just Energy.High ->
+                    False
+
+                Nothing ->
+                    short
+    in
+    action.status == ActionStatus.Next && belongsToActiveProject model action && light
+
+
+{-| Every quick win, whatever the view filters, with the contexts they need as
+choices, and one tap each to finish.
+-}
+quickWinsView : Model -> Html Msg
+quickWinsView model =
+    let
+        wins =
+            model.snapshot.actions
+                |> List.map (effectiveAction model)
+                |> List.filter (isQuickWin model)
+                |> List.sortWith
+                    (\left right ->
+                        case compare (Maybe.withDefault 999 left.estimate) (Maybe.withDefault 999 right.estimate) of
+                            EQ ->
+                                comparePriority left right
+
+                            other ->
+                                other
+                    )
+                |> Data.focusFirst
+
+        contexts =
+            wins
+                |> List.map (.context >> Maybe.map String.trim >> Maybe.andThen nonEmpty)
+                |> List.foldl
+                    (\context counts ->
+                        Dict.update (Maybe.withDefault "" context) (Maybe.withDefault 0 >> (+) 1 >> Just) counts
+                    )
+                    Dict.empty
+                |> Dict.toList
+
+        shown =
+            case model.quickContext of
+                Nothing ->
+                    wins
+
+                Just context ->
+                    List.filter (\action -> (action.context |> Maybe.map String.trim |> Maybe.andThen nonEmpty) == context) wins
+
+        chip pressed label msg =
+            button
+                [ classList [ ( "dg-quick-context", True ), ( "is-active", pressed ) ]
+                , attribute "aria-pressed" (Ui.boolAttribute pressed)
+                , onClick msg
+                ]
+                label
+    in
+    section [ class "dg-quick-wins", attribute "aria-labelledby" "dg-quick-wins-label" ]
+        [ div [ class "dg-quick-wins-head" ]
+            [ span [ id "dg-quick-wins-label", class "dg-quick-wins-label" ] [ text "Quick wins" ]
+            , span [ class "dg-quick-wins-rule" ]
+                [ text ("Next Actions with low energy (🪫) or " ++ String.fromInt quickWinMinutes ++ " minutes or less") ]
+            ]
+        , if List.length contexts > 1 then
+            div [ class "dg-quick-contexts", attribute "role" "group", attribute "aria-labelledby" "dg-quick-wins-label" ]
+                (chip (model.quickContext == Nothing) [ text ("All · " ++ String.fromInt (List.length wins)) ] (PickQuickContext Nothing)
+                    :: List.map
+                        (\( key, count ) ->
+                            let
+                                context =
+                                    nonEmpty key
+                            in
+                            chip (model.quickContext == Just context)
+                                (case context of
+                                    Just name ->
+                                        Ui.contextLabel name ++ [ text (" · " ++ String.fromInt count) ]
+
+                                    Nothing ->
+                                        [ text ("No context · " ++ String.fromInt count) ]
+                                )
+                                (PickQuickContext (Just context))
+                        )
+                        contexts
+                )
+
+          else
+            text ""
+        , if List.isEmpty shown then
+            div [ class "dg-empty" ]
+                [ text
+                    ("No quick wins right now. A Next Action becomes one when it needs low energy or has an estimate of "
+                        ++ String.fromInt quickWinMinutes
+                        ++ " minutes or less."
+                    )
+                ]
+
+          else
+            ul [ class "dg-quick-win-list" ] (List.map (quickWinItem model) shown)
+        ]
+
+
+quickWinItem : Model -> Action -> Html Msg
+quickWinItem model action =
+    let
+        project =
+            action.projectId |> Maybe.andThen (\projectId -> Data.findProject projectId model.snapshot.projects)
+    in
+    li [ class "dg-quick-win" ]
+        [ button [ class "dg-quick-win-done", onClick (ToggleDone action.id True) ]
+            (Ui.iconLabel "✓" ("Mark done: " ++ action.title))
+        , div [ class "dg-quick-win-body" ]
+            [ span [ class "dg-quick-win-title" ] (titleLinks action)
+            , div [ class "dg-card-meta" ]
+                [ Ui.maybeView project
+                    (\owner ->
+                        button [ class "dg-project-link dg-flat-button", onClick (Send IgnoreReply (Command.ShowProject owner.id)) ]
+                            [ text ("📁 " ++ owner.title) ]
+                    )
+                , Ui.maybeView action.context (\context -> span [] (Ui.contextLabel context))
+                , Ui.focusBadge action
+                , Ui.maybeView action.energy Energy.badge
+                , Ui.maybeView action.estimate Estimate.badge
+                ]
+            ]
+        , button
+            [ class "dg-icon-button dg-flat-button"
+            , Ui.onPointer (\x y -> Send IgnoreReply (actionMenu x y model action))
+            ]
+            (Ui.iconLabel "•••" ("Actions for " ++ action.title))
+        ]
+
+
+nonEmpty : String -> Maybe String
+nonEmpty value =
+    if value == "" then
+        Nothing
+
+    else
+        Just value
 
 
 
@@ -2269,6 +2763,7 @@ Actions outside the current filters keep theirs.
 
 Actions in focus are shown ahead of the rest, so the order is ranked only among
 the cards on the target's side of that split; the other side's ranks stay as they are.
+
 -}
 priorityOrder : Model -> ActionId -> ActionId -> List ActionId
 priorityOrder model actionId targetId =
@@ -2852,9 +3347,45 @@ hostEventDecoder =
                     "snapshot" ->
                         Decode.map SnapshotEvent (Decode.field "snapshot" Data.snapshotDecoder)
 
+                    "progress" ->
+                        Decode.map ProgressEvent (Decode.field "progress" progressDecoder)
+
+                    "celebrate" ->
+                        Decode.map CelebrateEvent (Decode.field "celebration" celebrationDecoder)
+
                     "command-result" ->
                         Decode.map Replied Host.outcomeDecoder
 
                     _ ->
                         Decode.fail ("Unknown host event: " ++ kind)
             )
+
+
+progressDecoder : Decoder Progress
+progressDecoder =
+    let
+        day =
+            Decode.map3 DayProgress
+                (Decode.field "date" Decode.string)
+                (Decode.field "done" Decode.int)
+                (Decode.field "sittings" Decode.int)
+    in
+    Decode.map3 Progress
+        (Decode.field "today" day)
+        (Decode.field "days" (Decode.list day))
+        (Decode.field "streak"
+            (Decode.map2 (\days left -> { days = days, restDaysLeft = left })
+                (Decode.field "days" Decode.int)
+                (Decode.field "restDaysLeft" Decode.int)
+            )
+        )
+
+
+celebrationDecoder : Decoder Celebration
+celebrationDecoder =
+    Decode.map5 Celebration
+        (Decode.field "headline" Decode.string)
+        (Decode.field "big" Decode.bool)
+        (Decode.maybe (Decode.field "note" Decode.string))
+        (Decode.maybe (Decode.field "memory" Decode.string))
+        (Decode.maybe (Decode.field "image" Decode.string))
