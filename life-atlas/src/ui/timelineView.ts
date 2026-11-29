@@ -18,6 +18,7 @@ export class TimelineView extends ItemView {
   private elm: ElmApp<TimelinePorts> | null = null;
   private loadToken = 0;
   private syncAction: HTMLElement | null = null;
+  private hidden: string[] = [];
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -38,13 +39,19 @@ export class TimelineView extends ItemView {
     return "activity";
   }
 
+  // Folded tracks are view state, so the phone and the desktop (separate
+  // workspace files) each keep their own.
   override getState(): Record<string, unknown> {
-    return { day: this.day };
+    return { day: this.day, hidden: this.hidden };
   }
 
   override async setState(state: unknown, result: ViewStateResult): Promise<void> {
-    const day = (state as { day?: unknown } | null)?.day;
+    const { day, hidden } = (state ?? {}) as { day?: unknown; hidden?: unknown };
     if (typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day)) this.day = day;
+    if (Array.isArray(hidden)) {
+      this.hidden = hidden.filter((h): h is string => typeof h === "string");
+      this.elm?.ports.timelineIn.send({ hidden: this.hidden });
+    }
     await super.setState(state, result);
     await this.refresh();
   }
@@ -60,6 +67,7 @@ export class TimelineView extends ItemView {
     const fromElm = (msg: TimelineOut) => this.handle(msg);
     elm.ports.timelineOut.subscribe(fromElm);
     this.register(() => elm.ports.timelineOut.unsubscribe(fromElm));
+    elm.ports.timelineIn.send({ hidden: this.hidden });
 
     // Elm replaces the node with its root (.atlas-timeline); the chart gets that root's
     // inner width, so it doesn't run past the padding (on a phone, off the screen).
@@ -140,6 +148,10 @@ export class TimelineView extends ItemView {
     if ("navigate" in msg) void this.showDay(msg.navigate);
     else if ("pan" in msg) void this.showDay(msg.pan);
     else if ("today" in msg) void this.showDay(localDay());
+    else if ("hidden" in msg) {
+      this.hidden = msg.hidden;
+      this.app.workspace.requestSaveLayout();
+    }
     else if ("add" in msg) this.plugin.openTagDialog({ day: msg.add });
     else if ("tag" in msg) this.plugin.openTagDialog(msg.tag);
     else if ("edit" in msg) {

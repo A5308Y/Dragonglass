@@ -34,6 +34,7 @@ import Json.Encode as E
 import Process
 import Svg exposing (Svg)
 import Svg.Attributes as SA
+import Svg.Events
 import Task
 
 
@@ -92,7 +93,7 @@ type alias Loaded =
     , calendar : Maybe CalendarView
 
     -- What was read from the location log, or why there is nothing.
-    , locationStatus : String
+    , locationStatus : { text : String, problem : Bool }
     }
 
 
@@ -174,6 +175,12 @@ type alias Model =
     -- The night and day tiles, or just a line with the main numbers.
     , tilesOpen : Bool
 
+    -- The per-hour table, folded away until asked for.
+    , tableOpen : Bool
+
+    -- Tracks folded to a thin row (trackKey); kept in the view's state by the host.
+    , hidden : List String
+
     -- A finger on the plot, and a count that tells a long press's timer
     -- whether it still belongs to the current touch.
     , touch : Maybe Touch
@@ -242,6 +249,92 @@ type Msg
     | WheelZoom Float
     | ZoomTo (Maybe Int)
     | ToggleTiles
+    | ToggleTable
+    | ToggleTrack Track
+    | Key Shortcut
+
+
+{-| The chart's tracks under the tags, top to bottom; each can be folded.
+-}
+type Track
+    = CalendarTrack
+    | PlaceTrack
+    | SkyTrack
+    | ScreenTrack
+    | FoodTrack
+    | ActivityTrack
+    | SleepTrack
+    | HeartTrack
+
+
+trackKey : Track -> String
+trackKey track =
+    case track of
+        CalendarTrack ->
+            "calendar"
+
+        PlaceTrack ->
+            "place"
+
+        SkyTrack ->
+            "sky"
+
+        ScreenTrack ->
+            "screen"
+
+        FoodTrack ->
+            "food"
+
+        ActivityTrack ->
+            "activity"
+
+        SleepTrack ->
+            "sleep"
+
+        HeartTrack ->
+            "heart"
+
+
+trackName : Track -> String
+trackName track =
+    case track of
+        CalendarTrack ->
+            "Calendar"
+
+        PlaceTrack ->
+            "Place"
+
+        SkyTrack ->
+            "Sky"
+
+        ScreenTrack ->
+            "Screen"
+
+        FoodTrack ->
+            "Food"
+
+        ActivityTrack ->
+            "Activity"
+
+        SleepTrack ->
+            "Sleep"
+
+        HeartTrack ->
+            "HR"
+
+
+{-| Keys while the timeline has the focus.
+-}
+type Shortcut
+    = Earlier
+    | Later
+    | PreviousDay
+    | NextDay
+    | ShowToday
+    | NewTag
+    | ZoomIn
+    | ZoomOut
+    | WholeDay
 
 
 init : D.Value -> ( Model, Cmd Msg )
@@ -260,6 +353,8 @@ init flags =
       , pendingDay = Nothing
       , touchDevice = touchDevice
       , tilesOpen = not touchDevice
+      , tableOpen = False
+      , hidden = []
       , touch = Nothing
       , touchCount = 0
       }
@@ -292,6 +387,9 @@ update msg model =
             case D.decodeValue hostDecoder value of
                 Ok (Width w) ->
                     ( { model | width = w }, Cmd.none )
+
+                Ok (Hidden hidden) ->
+                    ( { model | hidden = hidden }, Cmd.none )
 
                 Ok (Data result) ->
                     case result of
@@ -525,6 +623,31 @@ update msg model =
         ToggleTiles ->
             ( { model | tilesOpen = not model.tilesOpen }, Cmd.none )
 
+        ToggleTable ->
+            ( { model | tableOpen = not model.tableOpen }, Cmd.none )
+
+        ToggleTrack track ->
+            let
+                key =
+                    trackKey track
+
+                hidden =
+                    if List.member key model.hidden then
+                        List.filter ((/=) key) model.hidden
+
+                    else
+                        key :: model.hidden
+            in
+            ( { model | hidden = hidden, hover = Nothing }, send "hidden" (E.list E.string hidden) )
+
+        Key shortcut ->
+            case model.loaded of
+                Just loaded ->
+                    shortcutUpdate shortcut model loaded
+
+                Nothing ->
+                    ( model, Cmd.none )
+
         AddTag ->
             case model.loaded of
                 Just loaded ->
@@ -538,6 +661,106 @@ update msg model =
 
         EditTag tag ->
             ( model, send "edit" (E.string tag.id) )
+
+
+shortcutUpdate : Shortcut -> Model -> Loaded -> ( Model, Cmd Msg )
+shortcutUpdate shortcut model loaded =
+    let
+        layout =
+            layoutFor model loaded
+
+        middle =
+            layout.plotWidth / 2
+
+        zoomBy factor =
+            zoom (Just (round (toFloat (visibleLength model loaded) * factor))) (layout.timeAt middle) middle model loaded
+    in
+    case shortcut of
+        Earlier ->
+            pan (-layout.plotWidth / 6) model loaded
+
+        Later ->
+            pan (layout.plotWidth / 6) model loaded
+
+        PreviousDay ->
+            update (Navigate (Day.add -1 loaded.day)) model
+
+        NextDay ->
+            update (Navigate (Day.add 1 loaded.day)) model
+
+        ShowToday ->
+            update Today model
+
+        NewTag ->
+            update AddTag model
+
+        ZoomIn ->
+            zoomBy 0.5
+
+        ZoomOut ->
+            zoomBy 2
+
+        WholeDay ->
+            update (ZoomTo Nothing) model
+
+
+{-| A key the timeline handles, unless it was typed into a field or comes with
+a modifier (those belong to Obsidian's hotkeys). Handled keys go no further.
+-}
+keyDecoder : D.Decoder { message : Msg, stopPropagation : Bool, preventDefault : Bool }
+keyDecoder =
+    D.map3
+        (\key modified tag ->
+            if modified || List.member tag [ "INPUT", "TEXTAREA", "SELECT" ] then
+                Nothing
+
+            else
+                case key of
+                    "ArrowLeft" ->
+                        Just Earlier
+
+                    "ArrowRight" ->
+                        Just Later
+
+                    "[" ->
+                        Just PreviousDay
+
+                    "]" ->
+                        Just NextDay
+
+                    "t" ->
+                        Just ShowToday
+
+                    "n" ->
+                        Just NewTag
+
+                    "+" ->
+                        Just ZoomIn
+
+                    "=" ->
+                        Just ZoomIn
+
+                    "-" ->
+                        Just ZoomOut
+
+                    "0" ->
+                        Just WholeDay
+
+                    _ ->
+                        Nothing
+        )
+        (D.field "key" D.string)
+        (D.map3 (\c m a -> c || m || a) (D.field "ctrlKey" D.bool) (D.field "metaKey" D.bool) (D.field "altKey" D.bool))
+        (D.oneOf [ D.at [ "target", "tagName" ] D.string, D.succeed "" ])
+        |> D.andThen
+            (\shortcut ->
+                case shortcut of
+                    Just s ->
+                        D.succeed { message = Key s, stopPropagation = True, preventDefault = True }
+
+                    Nothing ->
+                        D.fail "not a timeline key"
+            )
 
 
 {-| One finger moving: select, pan, or decide which of the two it is.
@@ -737,6 +960,7 @@ send kind value =
 
 type FromHost
     = Width Int
+    | Hidden (List String)
     | Data (Result String Loaded)
 
 
@@ -744,6 +968,7 @@ hostDecoder : D.Decoder FromHost
 hostDecoder =
     D.oneOf
         [ D.field "width" D.int |> D.map Width
+        , D.field "hidden" (D.list D.string) |> D.map Hidden
         , D.field "data" dataDecoder |> D.map Data
         ]
 
@@ -863,13 +1088,15 @@ foodView zone day range input =
 
 
 {-| One line on what the location log contained, so a log that doesn't parse
-or isn't where the plugin looks doesn't fail silently.
+or isn't where the plugin looks doesn't fail silently. A problem: lines that
+weren't understood, or no home to work out daylight from. Without any log it
+isn't one, since not everyone keeps a location log.
 -}
-locationStatus : String -> Maybe Location.Input -> String
+locationStatus : String -> Maybe Location.Input -> { text : String, problem : Bool }
 locationStatus path input =
     case input of
         Nothing ->
-            "No location log at " ++ path ++ "."
+            { text = "No location log at " ++ path ++ ".", problem = False }
 
         Just { settings, events, skipped } ->
             let
@@ -922,7 +1149,9 @@ locationStatus path input =
                     else
                         ""
             in
-            "Location log: " ++ count (List.length events) "event" ++ last ++ "." ++ problems ++ daylight
+            { text = "Location log: " ++ count (List.length events) "event" ++ last ++ "." ++ problems ++ daylight
+            , problem = problems /= "" || daylight /= ""
+            }
 
 
 locationView : Day -> Interval -> Location.Input -> LocationView
@@ -966,21 +1195,22 @@ type alias Layout =
     , plotWidth : Float
     , laneHeight : Float
     , lanes : Int
-    , hasCalendar : Bool
+
+    -- The tracks this day has data for, top to bottom, with where they are.
+    , rows : List TrackRow
+
+    -- Unfolded and present.
+    , shows : Track -> Bool
     , calendarTop : Float
     , calendarPlaced : List PlacedEvent
-    , hasLocation : Bool
-    , hasSky : Bool
     , skyTop : Float
-    , hasScreen : Bool
     , screenTop : Float
-    , hasFood : Bool
     , foodTop : Float
-    , hasActivity : Bool
     , activityTop : Float
     , locationTop : Float
     , stagesTop : Float
     , hrTop : Float
+    , hrHeight : Float
     , axisTop : Float
     , height : Float
     , visible : Interval
@@ -988,6 +1218,21 @@ type alias Layout =
     , x : Int -> Float
     , timeAt : Float -> Int
     }
+
+
+type alias TrackRow =
+    { track : Track
+    , top : Float
+    , height : Float
+    , folded : Bool
+    }
+
+
+{-| The height of a folded track: just room for its label.
+-}
+foldedRow : Float
+foldedRow =
+    12
 
 
 type alias PlacedEvent =
@@ -1029,9 +1274,15 @@ stageRow =
     14
 
 
-hrHeight : Float
-hrHeight =
-    120
+{-| The heart-rate area; lower on a phone, where height is scarce.
+-}
+hrHeightFor : Bool -> Float
+hrHeightFor touchDevice =
+    if touchDevice then
+        90
+
+    else
+        120
 
 
 locationRow : Float
@@ -1114,86 +1365,93 @@ layoutFor model loaded =
         calendarLanes =
             calendarPlaced |> List.map (\p -> p.lane + 1) |> List.maximum |> Maybe.withDefault 1
 
-        calendarTop =
-            afterTags + 4
+        hrHeight =
+            hrHeightFor model.touchDevice
 
-        afterCalendar =
-            if loaded.calendar == Nothing then
-                afterTags
+        present =
+            [ ( CalendarTrack, loaded.calendar /= Nothing )
+            , ( PlaceTrack, loaded.location /= Nothing )
+            , ( SkyTrack, (loaded.location |> Maybe.map (.weather >> List.isEmpty >> not)) == Just True )
+            , ( ScreenTrack, loaded.screen /= Nothing )
+            , ( FoodTrack, loaded.food /= Nothing )
+            , ( ActivityTrack, not (List.isEmpty loaded.activity) )
+            , ( SleepTrack, True )
+            , ( HeartTrack, True )
+            ]
+                |> List.filter Tuple.second
+                |> List.map Tuple.first
 
-            else
-                calendarTop + toFloat calendarLanes * calendarLane
+        fullHeight track =
+            case track of
+                CalendarTrack ->
+                    toFloat calendarLanes * calendarLane
 
-        locationTop =
-            afterCalendar + 4
+                PlaceTrack ->
+                    locationRow
 
-        afterPlace =
-            if loaded.location == Nothing then
-                afterCalendar
+                SkyTrack ->
+                    skyRow
 
-            else
-                locationTop + locationRow
+                ScreenTrack ->
+                    locationRow
 
-        hasSky =
-            (loaded.location |> Maybe.map (.weather >> List.isEmpty >> not)) == Just True
+                FoodTrack ->
+                    foodRow
 
-        skyTop =
-            afterPlace + 4
+                ActivityTrack ->
+                    activityRow
 
-        afterSky =
-            if hasSky then
-                skyTop + skyRow
+                SleepTrack ->
+                    toFloat (List.length Timeline.stages) * stageRow
 
-            else
-                afterPlace
+                HeartTrack ->
+                    hrHeight
 
-        hasScreen =
-            loaded.screen /= Nothing
+        -- The small tracks sit close together; sleep and heart rate get more air.
+        spaceBefore track =
+            case track of
+                SleepTrack ->
+                    gap
 
-        screenTop =
-            afterSky + 4
+                HeartTrack ->
+                    gap
 
-        afterScreen =
-            if hasScreen then
-                screenTop + locationRow
+                _ ->
+                    4
 
-            else
-                afterSky
+        ( rowsReversed, bottom ) =
+            List.foldl
+                (\track ( acc, y ) ->
+                    let
+                        folded =
+                            List.member (trackKey track) model.hidden
 
-        hasFood =
-            loaded.food /= Nothing
+                        top =
+                            y + spaceBefore track
 
-        foodTop =
-            afterScreen + 4
+                        height =
+                            if folded then
+                                foldedRow
 
-        afterFood =
-            if hasFood then
-                foodTop + foodRow
+                            else
+                                fullHeight track
+                    in
+                    ( { track = track, top = top, height = height, folded = folded } :: acc, top + height )
+                )
+                ( [], afterTags )
+                present
 
-            else
-                afterScreen
+        rows =
+            List.reverse rowsReversed
 
-        hasActivity =
-            not (List.isEmpty loaded.activity)
+        topOf track =
+            rows |> List.filter (\r -> r.track == track) |> List.head |> Maybe.map .top |> Maybe.withDefault 0
 
-        activityTop =
-            afterFood + 4
-
-        afterActivity =
-            if hasActivity then
-                activityTop + activityRow
-
-            else
-                afterFood
-
-        stagesTop =
-            afterActivity + gap
-
-        hrTop =
-            stagesTop + toFloat (List.length Timeline.stages) * stageRow + gap
+        shows track =
+            List.any (\r -> r.track == track && not r.folded) rows
 
         axisTop =
-            hrTop + hrHeight
+            bottom
 
         length =
             visibleLength model loaded
@@ -1214,21 +1472,18 @@ layoutFor model loaded =
     , plotWidth = plotWidth
     , laneHeight = laneHeight
     , lanes = lanes
-    , hasCalendar = loaded.calendar /= Nothing
-    , calendarTop = calendarTop
+    , rows = rows
+    , shows = shows
+    , calendarTop = topOf CalendarTrack
     , calendarPlaced = calendarPlaced
-    , hasLocation = loaded.location /= Nothing
-    , hasSky = hasSky
-    , skyTop = skyTop
-    , hasScreen = hasScreen
-    , screenTop = screenTop
-    , hasFood = hasFood
-    , foodTop = foodTop
-    , hasActivity = hasActivity
-    , activityTop = activityTop
-    , locationTop = locationTop
-    , stagesTop = stagesTop
-    , hrTop = hrTop
+    , skyTop = topOf SkyTrack
+    , screenTop = topOf ScreenTrack
+    , foodTop = topOf FoodTrack
+    , activityTop = topOf ActivityTrack
+    , locationTop = topOf PlaceTrack
+    , stagesTop = topOf SleepTrack
+    , hrTop = topOf HeartTrack
+    , hrHeight = hrHeight
     , axisTop = axisTop
     , height = axisTop + 22
     , visible = { start = visibleStart, end = visibleStart + length }
@@ -1244,7 +1499,8 @@ layoutFor model loaded =
 
 view : Model -> Html Msg
 view model =
-    div [ class "atlas-timeline" ]
+    -- Focusable, so the keys work once you click into the timeline.
+    div [ class "atlas-timeline", attribute "tabindex" "0", Html.Events.custom "keydown" keyDecoder ]
         (case model.loaded of
             Just loaded ->
                 [ header loaded
@@ -1253,6 +1509,13 @@ view model =
                     div []
                         [ tiles loaded.night
                         , dayTiles loaded
+
+                        -- What the location log holds, with the location tiles it explains.
+                        , if loaded.locationStatus.problem then
+                            text ""
+
+                          else
+                            div [ class "atlas-tiles-note" ] [ text loaded.locationStatus.text ]
                         , button [ class "atlas-summary-less", onClick ToggleTiles ] [ text "Show less" ]
                         ]
 
@@ -1264,14 +1527,20 @@ view model =
                 , div [ class "atlas-chart-hint" ]
                     [ text
                         (if model.touchDevice then
-                            "Swipe sideways to move through time, pinch to zoom, tap to see the values. Press and hold to tag a moment, hold and drag to tag a span. Tap a tag to edit it."
+                            "Swipe sideways to move through time, pinch to zoom, tap to see the values. Press and hold to tag a moment, hold and drag to tag a span. Tap a tag to edit it, a track's name to fold it."
 
                          else
-                            "Scroll to move through time, ⌘- or Ctrl-scroll (or pinch) to zoom. Drag across the chart to tag a span, click to tag a moment, click a tag to edit it."
+                            "Scroll to move through time, ⌘- or Ctrl-scroll (or pinch) to zoom. Drag across the chart to tag a span, click to tag a moment, click a tag to edit it, a track's name to fold it. Keys: ← → move, [ ] day, + − 0 zoom, T today, N new tag."
                         )
                     ]
-                , div [ class "atlas-chart-hint" ] [ text loaded.locationStatus ]
-                , table (layoutFor model loaded) loaded
+
+                -- A log that's there but not understood is worth a line on every day.
+                , if loaded.locationStatus.problem then
+                    div [ class "atlas-chart-hint atlas-chart-problem" ] [ text loaded.locationStatus.text ]
+
+                  else
+                    text ""
+                , table model (layoutFor model loaded) loaded
                 ]
 
             Nothing ->
@@ -1526,28 +1795,38 @@ chart model loaded =
     let
         layout =
             layoutFor model loaded
+
+        -- A folded track's marks are left out.
+        when track marks =
+            if layout.shows track then
+                marks
+
+            else
+                []
     in
     div [ class "atlas-chart", style "height" (pixels layout.height), preventDefaultOn "wheel" wheelDecoder ]
         ([ Svg.svg
             [ SA.width (String.fromFloat layout.width)
             , SA.height (String.fromFloat layout.height)
             , SA.class "atlas-svg"
-            , attribute "role" "img"
+
+            -- A group, not an image: the track labels in it are buttons.
+            , attribute "role" "group"
             , attribute "aria-label" ("Sleep stages, heart rate and tags for " ++ Day.toString loaded.day)
             ]
             (grid layout loaded
                 ++ trackLabels layout
-                ++ heartRateAxis layout loaded
+                ++ when HeartTrack (heartRateAxis layout loaded)
                 ++ [ plotArea layout
                         (nightMarks layout loaded
-                            ++ calendarMarks layout
-                            ++ locationMarks layout loaded
+                            ++ when CalendarTrack (calendarMarks layout)
+                            ++ when PlaceTrack (locationMarks layout loaded)
                             ++ skyMarks layout loaded
-                            ++ screenMarks layout loaded
-                            ++ foodMarks layout loaded
-                            ++ activityMarks layout loaded
-                            ++ stageMarks layout loaded
-                            ++ heartRateMarks layout loaded
+                            ++ when ScreenTrack (screenMarks layout loaded)
+                            ++ when FoodTrack (foodMarks layout loaded)
+                            ++ when ActivityTrack (activityMarks layout loaded)
+                            ++ when SleepTrack (stageMarks layout loaded)
+                            ++ when HeartTrack (heartRateMarks layout loaded)
                             ++ pointerMarks model layout
                         )
                    ]
@@ -1739,7 +2018,7 @@ track's baseline.
 -}
 skyMarks : Layout -> Loaded -> List (Svg Msg)
 skyMarks layout loaded =
-    if not layout.hasSky then
+    if not (layout.shows SkyTrack) then
         []
 
     else
@@ -2007,51 +2286,117 @@ grid layout loaded =
            ]
 
 
+{-| The labels left of the plot. Clicking a track's label folds it to a thin
+row, and clicking it again unfolds it; a folded track shows a dotted line.
+-}
 trackLabels : Layout -> List (Svg Msg)
 trackLabels layout =
     let
         label y t =
             Svg.text_ [ SA.x "0", SA.y (String.fromFloat y), SA.class "atlas-track-label" ] [ Svg.text t ]
+
+        toggle row y t =
+            Svg.text_
+                [ SA.x "0"
+                , SA.y (String.fromFloat y)
+                , SA.class
+                    (if row.folded then
+                        "atlas-track-label atlas-track-toggle is-folded"
+
+                     else
+                        "atlas-track-label atlas-track-toggle"
+                    )
+                , attribute "role" "button"
+                , attribute "tabindex" "0"
+                , attribute "aria-expanded"
+                    (if row.folded then
+                        "false"
+
+                     else
+                        "true"
+                    )
+                , attribute "aria-label"
+                    ((if row.folded then
+                        "Show "
+
+                      else
+                        "Fold "
+                     )
+                        ++ trackName row.track
+                    )
+                , Svg.Events.onClick (ToggleTrack row.track)
+                , on "keydown"
+                    (D.field "key" D.string
+                        |> D.andThen
+                            (\k ->
+                                if k == "Enter" || k == " " then
+                                    D.succeed (ToggleTrack row.track)
+
+                                else
+                                    D.fail "other key"
+                            )
+                    )
+                ]
+                [ Svg.title []
+                    [ Svg.text
+                        (if row.folded then
+                            "Click to show"
+
+                         else
+                            "Click to fold"
+                        )
+                    ]
+                , Svg.text t
+                ]
+
+        -- Where each track's label sits, from its top.
+        offset track =
+            case track of
+                CalendarTrack ->
+                    13
+
+                PlaceTrack ->
+                    10
+
+                SkyTrack ->
+                    14
+
+                ScreenTrack ->
+                    10
+
+                FoodTrack ->
+                    13
+
+                ActivityTrack ->
+                    18
+
+                SleepTrack ->
+                    11
+
+                HeartTrack ->
+                    11
+
+        rowLabels row =
+            if row.folded then
+                [ toggle row (row.top + 10) (trackName row.track)
+                , Svg.line
+                    [ SA.x1 (String.fromFloat layout.plotLeft)
+                    , SA.x2 (String.fromFloat (layout.plotLeft + layout.plotWidth))
+                    , SA.y1 (String.fromFloat (row.top + foldedRow / 2))
+                    , SA.y2 (String.fromFloat (row.top + foldedRow / 2))
+                    , SA.class "atlas-track-folded"
+                    ]
+                    []
+                ]
+
+            else if row.track == SleepTrack then
+                List.indexedMap (\i stage -> toggle row (row.top + toFloat i * stageRow + 11) (Timeline.stageLabel stage)) Timeline.stages
+
+            else
+                [ toggle row (row.top + offset row.track) (trackName row.track) ]
     in
     label (layout.laneHeight / 2 + 4) "Tags"
-        :: (if layout.hasCalendar then
-                [ label (layout.calendarTop + 13) "Calendar" ]
-
-            else
-                []
-           )
-        ++ (if layout.hasLocation then
-                label (layout.locationTop + 10) "Place"
-                    :: (if layout.hasSky then
-                            [ label (layout.skyTop + 14) "Sky" ]
-
-                        else
-                            []
-                       )
-
-            else
-                []
-           )
-        ++ (if layout.hasScreen then
-                [ label (layout.screenTop + 10) "Screen" ]
-
-            else
-                []
-           )
-        ++ (if layout.hasFood then
-                [ label (layout.foodTop + 13) "Food" ]
-
-            else
-                []
-           )
-        ++ (if layout.hasActivity then
-                [ label (layout.activityTop + 18) "Activity" ]
-
-            else
-                []
-           )
-        ++ List.indexedMap (\i stage -> label (layout.stagesTop + toFloat i * stageRow + 11) (Timeline.stageLabel stage)) Timeline.stages
-        ++ [ label (layout.hrTop + 11) "HR" ]
+        :: List.concatMap rowLabels layout.rows
 
 
 stageRowIndex : Stage -> Int
@@ -2117,7 +2462,7 @@ heartRateScale layout loaded =
         scale =
             Timeline.bpmScale loaded.points
     in
-    { y = \bpm -> layout.hrTop + hrHeight - (bpm - toFloat scale.min) / toFloat (scale.max - scale.min) * hrHeight
+    { y = \bpm -> layout.hrTop + layout.hrHeight - (bpm - toFloat scale.min) / toFloat (scale.max - scale.min) * layout.hrHeight
     , ticks = scale.ticks
     }
 
@@ -2188,7 +2533,7 @@ heartRateMarks layout loaded =
                 (List.head after)
     in
     if List.isEmpty loaded.points then
-        [ Svg.text_ [ SA.x (String.fromFloat (layout.plotLeft + 4)), SA.y (String.fromFloat (layout.hrTop + hrHeight / 2)), SA.class "atlas-empty" ]
+        [ Svg.text_ [ SA.x (String.fromFloat (layout.plotLeft + 4)), SA.y (String.fromFloat (layout.hrTop + layout.hrHeight / 2)), SA.class "atlas-empty" ]
             [ Svg.text "No heart-rate data" ]
         ]
 
@@ -2509,16 +2854,20 @@ readout model layout loaded =
 
                         Nothing ->
                             div [ class "atlas-readout-time" ] [ text (Zone.weekdayName local.day ++ " " ++ clock) ]
-                                :: row "atlas-key-hr"
-                                    (Timeline.nearest loaded.points time |> Maybe.map (\p -> String.fromInt p.bpm ++ " bpm") |> Maybe.withDefault "–")
-                                    "Heart rate"
-                                :: (loaded.location
+                                :: when HeartTrack
+                                    [ row "atlas-key-hr"
+                                        (Timeline.nearest loaded.points time |> Maybe.map (\p -> String.fromInt p.bpm ++ " bpm") |> Maybe.withDefault "–")
+                                        "Heart rate"
+                                    ]
+                                ++ when PlaceTrack
+                                    (loaded.location
                                         |> Maybe.map .spans
                                         |> Maybe.withDefault []
                                         |> List.filter (\s -> s.start <= time && time < s.end)
                                         |> List.map (\s -> row (placeKey s.place) (Location.placeLabel s.place) "Location")
-                                   )
-                                ++ (loaded.location
+                                    )
+                                ++ when SkyTrack
+                                    (loaded.location
                                         |> Maybe.map .weather
                                         |> Maybe.andThen (\hours -> Weather.hourAt hours time)
                                         |> Maybe.map
@@ -2533,15 +2882,17 @@ readout model layout loaded =
                                             )
                                         |> Maybe.map List.singleton
                                         |> Maybe.withDefault []
-                                   )
-                                ++ (loaded.screen
+                                    )
+                                ++ when ScreenTrack
+                                    (loaded.screen
                                         |> Maybe.map .sessions
                                         |> Maybe.withDefault []
                                         |> List.filter (\s -> s.start <= time && time < s.end)
                                         |> List.take 1
                                         |> List.map (\_ -> row "atlas-key-screen" "On" "Mac screen")
-                                   )
-                                ++ (loaded.food
+                                    )
+                                ++ when FoodTrack
+                                    (loaded.food
                                         |> Maybe.map .meals
                                         |> Maybe.withDefault []
                                         |> List.filter (\m -> m.start <= time && time < m.end)
@@ -2552,8 +2903,9 @@ readout model layout loaded =
                                                     (Meals.sizeLabel m.meal.size ++ " · " ++ String.fromInt (round m.meal.kcal) ++ " kcal")
                                                     (m.meal.items |> List.map (\i -> i.food ++ " " ++ String.fromInt i.grams ++ " g") |> String.join ", ")
                                             )
-                                   )
-                                ++ (Activity.slotAt loaded.activity time
+                                    )
+                                ++ when ActivityTrack
+                                    (Activity.slotAt loaded.activity time
                                         |> Maybe.map
                                             (\slot ->
                                                 row "atlas-key-activity"
@@ -2567,16 +2919,18 @@ readout model layout loaded =
                                             )
                                         |> Maybe.map List.singleton
                                         |> Maybe.withDefault []
-                                   )
-                                ++ (loaded.segments
+                                    )
+                                ++ when SleepTrack
+                                    (loaded.segments
                                         |> List.filter (\s -> s.start <= time && time < s.end)
                                         |> List.map (\s -> row (stageClass s.stage |> String.replace "atlas-stage " "atlas-key-stage ") (Timeline.stageLabel s.stage) "Sleep stage")
-                                   )
+                                    )
                                 ++ (layout.placed
                                         |> List.filter (\p -> p.start <= time && time < Maybe.withDefault (p.start + 15 * 60000) p.end)
                                         |> List.map (\p -> row ("atlas-key-tag " ++ tagColor p.tag.tagType) p.tag.tagType (Tags.formatSpan p.tag.span))
                                    )
-                                ++ (layout.calendarPlaced
+                                ++ when CalendarTrack
+                                    (layout.calendarPlaced
                                         |> List.filter (\p -> p.start <= time && time < p.end)
                                         |> List.map
                                             (\p ->
@@ -2584,7 +2938,15 @@ readout model layout loaded =
                                                     p.event.title
                                                     (clockAt loaded.zone p.start ++ "–" ++ clockAt loaded.zone p.end ++ " · " ++ p.event.calendar)
                                             )
-                                   )
+                                    )
+
+                -- Folded tracks stay out of the readout too.
+                when track rows =
+                    if layout.shows track then
+                        rows
+
+                    else
+                        []
             in
             div [ class "atlas-readout" ] content
 
@@ -2609,8 +2971,8 @@ placeKey place =
 
 {-| The visible window per hour, starting at the full hour.
 -}
-table : Layout -> Loaded -> Html Msg
-table layout loaded =
+table : Model -> Layout -> Loaded -> Html Msg
+table model layout loaded =
     let
         cell s =
             Html.td [] [ text s ]
@@ -2694,72 +3056,159 @@ table layout loaded =
                 |> List.filterMap (Tuple.second >> .kcal)
                 |> List.sum
                 |> round
-    in
-    div [ class "atlas-table" ]
-        [ Html.h6 [] [ text "Per hour" ]
-        , Html.table []
-            [ Html.thead [] [ Html.tr [] (List.map (\h -> Html.th [] [ text h ]) ([ "Hour", "Avg HR", "Min HR", "Max HR", "Avg MET", "Sleep", "Tags" ] ++ onlyWithCalendar [ "Calendar" ] ++ onlyWithLocation [ "Outside" ] ++ onlyWithScreen [ "Screen" ] ++ onlyWithFood [ "Food" ])) ]
-            , Html.tbody []
+
+        minutesIf n =
+            if n > 0 then
+                String.fromInt n ++ "m"
+
+            else
+                ""
+
+        kcalIf n =
+            if n > 0 then
+                String.fromInt n ++ " kcal"
+
+            else
+                ""
+
+        sleep r =
+            r.stageMinutes |> List.map (\( s, m ) -> Timeline.stageLabel s ++ " " ++ String.fromInt m ++ "m") |> String.join ", "
+
+        rows =
+            Timeline.hourRows hours loaded.points loaded.segments layout.placed outside
+                -- Hours without anything to show are left out.
+                |> List.filter
+                    (\r ->
+                        r.avgHr
+                            /= Nothing
+                            || not (List.isEmpty r.stageMinutes)
+                            || not (List.isEmpty r.tagTypes)
+                            || not (List.isEmpty (hourEvents r.start))
+                            || r.outsideMinutes
+                            > 0
+                            || hourMet r.start
+                            /= Nothing
+                            || hourScreen r.start
+                            > 0
+                            || hourKcal r.start
+                            > 0
+                    )
+
+        -- The hour under the crosshair.
+        current r =
+            case model.hover of
+                Just h ->
+                    let
+                        t =
+                            layout.timeAt h
+                    in
+                    r.start <= t && t < r.start + 3600000
+
+                Nothing ->
+                    False
+
+        currentClass r =
+            if current r then
+                class "is-current"
+
+            else
+                class ""
+
+        asTable =
+            Html.table []
+                [ Html.thead [] [ Html.tr [] (List.map (\h -> Html.th [] [ text h ]) ([ "Hour", "Avg HR", "Min HR", "Max HR", "Avg MET", "Sleep", "Tags" ] ++ onlyWithCalendar [ "Calendar" ] ++ onlyWithLocation [ "Outside" ] ++ onlyWithScreen [ "Screen" ] ++ onlyWithFood [ "Food" ])) ]
+                , Html.tbody []
+                    (List.map
+                        (\r ->
+                            Html.tr [ currentClass r ]
+                                ([ cell (hourLabel r.start)
+                                 , cell (maybeInt r.avgHr)
+                                 , cell (maybeInt r.minHr)
+                                 , cell (maybeInt r.maxHr)
+                                 , cell (hourMet r.start |> Maybe.map (fixed 1) |> Maybe.withDefault "–")
+                                 , cell (sleep r)
+                                 , cell (String.join ", " r.tagTypes)
+                                 ]
+                                    ++ onlyWithCalendar [ cell (String.join ", " (hourEvents r.start)) ]
+                                    ++ onlyWithLocation [ cell (minutesIf r.outsideMinutes) ]
+                                    ++ onlyWithScreen [ cell (minutesIf (hourScreen r.start)) ]
+                                    ++ onlyWithFood [ cell (kcalIf (hourKcal r.start)) ]
+                                )
+                        )
+                        rows
+                    )
+                ]
+
+        -- On a phone: one line per hour with only what that hour has.
+        asList =
+            Html.ul [ class "atlas-hour-list" ]
                 (List.map
                     (\r ->
-                        Html.tr []
-                            ([ cell (hourLabel r.start)
-                             , cell (maybeInt r.avgHr)
-                             , cell (maybeInt r.minHr)
-                             , cell (maybeInt r.maxHr)
-                             , cell (hourMet r.start |> Maybe.map (fixed 1) |> Maybe.withDefault "–")
-                             , cell (r.stageMinutes |> List.map (\( s, m ) -> Timeline.stageLabel s ++ " " ++ String.fromInt m ++ "m") |> String.join ", ")
-                             , cell (String.join ", " r.tagTypes)
-                             ]
-                                ++ onlyWithCalendar [ cell (String.join ", " (hourEvents r.start)) ]
-                                ++ onlyWithLocation
-                                    [ cell
-                                        (if r.outsideMinutes > 0 then
-                                            String.fromInt r.outsideMinutes ++ "m"
+                        let
+                            facts =
+                                List.filter ((/=) "")
+                                    [ case ( r.avgHr, r.minHr, r.maxHr ) of
+                                        ( Just avg, Just low, Just high ) ->
+                                            "HR " ++ String.fromInt avg ++ " (" ++ String.fromInt low ++ "–" ++ String.fromInt high ++ ")"
 
-                                         else
-                                            ""
-                                        )
-                                    ]
-                                ++ onlyWithScreen
-                                    [ cell
-                                        (if hourScreen r.start > 0 then
-                                            String.fromInt (hourScreen r.start) ++ "m"
+                                        ( Just avg, _, _ ) ->
+                                            "HR " ++ String.fromInt avg
 
-                                         else
+                                        _ ->
                                             ""
-                                        )
+                                    , hourMet r.start |> Maybe.map (\m -> fixed 1 m ++ " MET") |> Maybe.withDefault ""
+                                    , sleep r
+                                    , String.join ", " r.tagTypes
+                                    , String.join ", " (hourEvents r.start)
+                                    , minutesIf r.outsideMinutes |> appendIfAny " outside"
+                                    , minutesIf (hourScreen r.start) |> appendIfAny " screen"
+                                    , kcalIf (hourKcal r.start)
                                     ]
-                                ++ onlyWithFood
-                                    [ cell
-                                        (if hourKcal r.start > 0 then
-                                            String.fromInt (hourKcal r.start) ++ " kcal"
-
-                                         else
-                                            ""
-                                        )
-                                    ]
-                            )
+                        in
+                        Html.li [ currentClass r ]
+                            [ span [ class "atlas-hour-list-hour" ] [ text (hourLabel r.start) ]
+                            , span [] [ text (String.join " · " facts) ]
+                            ]
                     )
-                    (Timeline.hourRows hours loaded.points loaded.segments layout.placed outside
-                        -- Hours without anything to show are left out.
-                        |> List.filter
-                            (\r ->
-                                r.avgHr
-                                    /= Nothing
-                                    || not (List.isEmpty r.stageMinutes)
-                                    || not (List.isEmpty r.tagTypes)
-                                    || not (List.isEmpty (hourEvents r.start))
-                                    || r.outsideMinutes
-                                    > 0
-                                    || hourMet r.start
-                                    /= Nothing
-                                    || hourScreen r.start
-                                    > 0
-                                    || hourKcal r.start
-                                    > 0
-                            )
-                    )
+                    rows
+                )
+    in
+    div [ class "atlas-table" ]
+        (button
+            [ class "atlas-table-toggle"
+            , attribute "aria-expanded"
+                (if model.tableOpen then
+                    "true"
+
+                 else
+                    "false"
+                )
+            , onClick ToggleTable
+            ]
+            [ text
+                (if model.tableOpen then
+                    "Per hour ▾"
+
+                 else
+                    "Per hour ▸"
                 )
             ]
-        ]
+            :: (if not model.tableOpen then
+                    []
+
+                else if model.touchDevice then
+                    [ asList ]
+
+                else
+                    [ asTable ]
+               )
+        )
+
+
+appendIfAny : String -> String -> String
+appendIfAny suffix s =
+    if s == "" then
+        ""
+
+    else
+        s ++ suffix

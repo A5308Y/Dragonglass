@@ -438,8 +438,79 @@
   white-space: nowrap;
 }
 
-.is-phone .atlas-table table {
+.atlas-timeline .atlas-table-toggle {
+  height: auto;
+  padding: 0;
+  margin-bottom: var(--size-4-2);
   font-size: var(--font-ui-small);
+  font-weight: var(--font-semibold);
+  color: var(--text-muted);
+  background: none;
+  border: none;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.atlas-timeline .atlas-table-toggle:hover {
+  color: var(--text-normal);
+}
+
+/* The hour under the crosshair. */
+.atlas-table tr.is-current td,
+.atlas-hour-list li.is-current {
+  background: var(--background-modifier-hover);
+}
+
+/* On a phone: one line per hour. */
+.atlas-hour-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: var(--font-ui-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.atlas-hour-list li {
+  padding: var(--size-4-1) var(--size-4-1);
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.atlas-hour-list-hour {
+  font-weight: var(--font-semibold);
+  margin-right: var(--size-4-2);
+}
+
+/* Track names fold their track. */
+.atlas-track-toggle {
+  cursor: pointer;
+}
+
+.atlas-track-toggle:hover {
+  fill: var(--text-normal);
+}
+
+.atlas-track-toggle:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+}
+
+.atlas-track-toggle.is-folded {
+  fill: var(--text-faint);
+}
+
+.atlas-track-folded {
+  stroke: var(--text-faint);
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+}
+
+/* Focusable for the keys, without a ring when clicked into. */
+.atlas-timeline:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.atlas-chart-problem {
+  color: var(--text-warning, var(--text-muted));
 }
 
 .atlas-table table {

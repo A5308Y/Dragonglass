@@ -133,7 +133,10 @@ Sleep values are for the night *before* the day, as in the Oura app. Activity an
 - **Tagging:** drag across the chart to tag a span, or click to tag a moment. On a phone, press and hold to tag a moment, hold and drag for a span. Click or tap a tag to edit it. Past days without any tag show a **No tags · add** marker in the Tags track.
 - **Calendar:** Google Calendar events in their own track, when turned on (see [Google Calendar](#google-calendar)).
 - **Readout:** the strip above the chart shows heart rate, sleep stage, tags, calendar events and the other tracks at the pointer (on a phone: where you tapped). It stays at the top while you scroll.
-- **Table:** what the chart shows, as numbers per hour.
+- **Folding tracks:** click or tap a track's name (Calendar, Place, Sky, Screen, Food, Activity, the sleep stages, HR) to fold it to a thin dotted row, and again to bring it back. Folded tracks are left out of the readout as well. The timeline remembers them per device.
+- **Keys** (after clicking into the timeline): ← → move through time, `[` `]` previous and next day, `+` `−` zoom, `0` the whole day, `T` today, `N` add a tag.
+- **Table:** **Per hour** under the chart unfolds what the chart shows as numbers per hour, for the visible stretch. The hour under the crosshair is highlighted. On a phone it's a list, one line per hour with only what that hour has.
+- **Location log status:** what the log holds is in the unfolded tiles. Under the chart it only shows up when there's a problem: lines that weren't understood, or no home coordinates.
 
 ## Location
 
