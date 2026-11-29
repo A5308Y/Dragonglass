@@ -81,7 +81,7 @@ What you log feeds the analysis:
 
 Where it shows up:
 
-- **Timeline:** a **Food** track with one bar per meal, as tall as its size. Caffeine and alcohol get a tick of their own colour. Hovering a meal lists what was in it. Tiles show the day's calories, last meal and last caffeine, and the table has a **Food** column with kcal per hour.
+- **Timeline:** a **Food** track with one bar per meal, as tall as its size. Caffeine and alcohol get a tick of their own colour. Pointing at or tapping a meal lists what was in it. Tiles show the day's calories, last meal and last caffeine, and the table has a **Food** column with kcal per hour.
 - **Daily notes:** `atlas_kcal`, `atlas_last_meal` and `atlas_last_caffeine` (see the table above).
 - **Sleep report:** six rows, analysed like tags:
   - **caffeine after 14:00**
@@ -123,15 +123,16 @@ Sleep values are for the night *before* the day, as in the Oura app. Activity an
 
 **Life Atlas: Open personal timeline** (or the pulse icon in the ribbon) shows one day. When the active note is a daily note, it opens at that note's day.
 
-- **Tiles:** sleep score, readiness, HRV, lowest heart rate, total and deep sleep for the night before the day.
+- **Date:** click or tap it to pick any day.
+- **Tiles:** sleep score, readiness, HRV, lowest heart rate, total and deep sleep for the night before the day. On a phone they start folded into one line with the main numbers; tap it for the tiles, **Show less** folds them again (on the desktop too).
 - **Chart:** from 18:00 the evening before until midnight. It has a tag track, the sleep stages (hypnogram) and the heart-rate line, all in local time, DST included.
-- **Activity:** Oura's movement data, separate from heart rate: one bar per 5 minutes, as tall as the MET (metabolic equivalent) above resting, up to 8 MET. The tooltip adds Oura's class (rest, inactive, low, medium, high); hours without the ring stay empty. The table has an **Avg MET** column.
-- **Scrolling:** the mouse wheel or trackpad moves the chart through time, across days. The header follows the day in the middle of the chart. The day buttons jump back to a day's own window.
-- **Sync:** the button imports new data, like **Life Atlas: Import Oura data**.
-- **Sleep report:** the button regenerates the sleep report and opens it in a new tab.
-- **Tagging:** drag across the chart to tag a span, or click to tag a moment. Click a tag to edit it. Past days without any tag show a **No tags · add** marker in the Tags track.
+- **Activity:** Oura's movement data, separate from heart rate: one bar per 5 minutes, as tall as the MET (metabolic equivalent) above resting, up to 8 MET. The readout adds Oura's class (rest, inactive, low, medium, high); hours without the ring stay empty. The table has an **Avg MET** column.
+- **Scrolling:** the mouse wheel or trackpad moves the chart through time, across days; on a phone, swipe sideways. The header follows the day in the middle of the chart. The day buttons jump back to a day's own window.
+- **Zoom:** **Day / 12h / 6h** above the chart, ⌘- or Ctrl-scroll or a trackpad pinch on the desktop, a two-finger pinch on a phone. Zoomed in, the day buttons keep the time of day.
+- **Sync** and **Sleep report:** the arrows and moon icons in the view's header. Sync imports new data, like **Life Atlas: Import Oura data** (the arrows turn while it runs); the sleep report is regenerated and opens in a new tab.
+- **Tagging:** drag across the chart to tag a span, or click to tag a moment. On a phone, press and hold to tag a moment, hold and drag for a span. Click or tap a tag to edit it. Past days without any tag show a **No tags · add** marker in the Tags track.
 - **Calendar:** Google Calendar events in their own track, when turned on (see [Google Calendar](#google-calendar)).
-- **Hover:** shows heart rate, sleep stage, tags and calendar events at that time.
+- **Readout:** the strip above the chart shows heart rate, sleep stage, tags, calendar events and the other tracks at the pointer (on a phone: where you tapped). It stays at the top while you scroll.
 - **Table:** what the chart shows, as numbers per hour.
 
 ## Location
@@ -165,7 +166,7 @@ With home coordinates set, each import also fetches hourly solar radiation and c
 
 Light is estimated as about 110 lux per W/m² of radiation: an overcast noon (~150 W/m²) is about 16 klx, full summer sun (~850 W/m²) about 95 klx. Each minute outside counts with its hour's value, giving a daily dose in **kilolux-hours** (klx·h).
 
-- **Timeline:** a **Sky** track with the estimated outdoor light per hour, an **Outdoor light** tile for the day, and the value and cloud cover in the tooltip.
+- **Timeline:** a **Sky** track with the estimated outdoor light per hour, an **Outdoor light** tile for the day, and the value and cloud cover in the readout.
 - **Daily notes:** `atlas_outdoor_light`.
 - **Sleep report:** **outdoor light above median**, which compares days above and below your own median dose.
 
@@ -189,7 +190,7 @@ How it works:
 - **On a failure:** if the calendar fetch fails, the Oura import still counts as done, and the notice says why.
 
 What you get:
-- **Timeline:** a **Calendar** track under the tags with each event as a bar with its title, one color per calendar and overlapping events in separate lanes. All-day events go in the **All day** row. The tooltip shows the event, its time and its calendar, and the table gets a **Calendar** column.
+- **Timeline:** a **Calendar** track under the tags with each event as a bar with its title, one color per calendar and overlapping events in separate lanes. All-day events go in the **All day** row. The readout shows the event, its time and its calendar, and the table gets a **Calendar** column.
 
 The calendar is only fetched as part of the Oura import, so it needs an Oura connection. Keep the bridge URL and secret private: with both, anyone can read every calendar your Google account can see and change Dragonglass's events.
 

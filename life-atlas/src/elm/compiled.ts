@@ -20,8 +20,6 @@ export type TimelineOut =
   | { navigate: string }
   | { pan: string }
   | { today: null }
-  | { sync: null }
-  | { report: null }
   | { add: string }
   | { edit: string }
   | { tag: { day: string; time: string } };
@@ -30,7 +28,6 @@ export interface TimelinePorts {
   timelineOut: OutPort<TimelineOut>;
   timelineIn: InPort<
     | { width: number }
-    | { syncing: boolean }
     | {
         data: {
           day: string;

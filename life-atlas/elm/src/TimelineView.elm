@@ -26,8 +26,8 @@ import Browser
 import Browser.Events
 import Calories.Meals as Meals
 import Dict
-import Html exposing (Html, button, div, h4, span, text)
-import Html.Attributes exposing (attribute, class, disabled, style, title)
+import Html exposing (Html, button, div, h4, input, span, text)
+import Html.Attributes exposing (attribute, class, style, title, type_, value)
 import Html.Events exposing (on, onClick, preventDefaultOn)
 import Json.Decode as D
 import Json.Encode as E
@@ -162,12 +162,17 @@ type alias Model =
     -- Start of the visible window after panning (epoch ms); Nothing: the day's own window.
     , viewStart : Maybe Int
 
+    -- How much time the window shows after zooming in (ms); Nothing: the whole day's window.
+    , length : Maybe Int
+
     -- The day panning asked the host for; its data keeps the panned position.
     , pendingDay : Maybe Day
-    , syncing : Bool
 
-    -- Obsidian mobile: bigger tag targets and touch wording in the hint.
+    -- Obsidian mobile: bigger tag targets and touch wording in the hints.
     , touchDevice : Bool
+
+    -- The night and day tiles, or just a line with the main numbers.
+    , tilesOpen : Bool
 
     -- A finger on the plot, and a count that tells a long press's timer
     -- whether it still belongs to the current touch.
@@ -177,11 +182,13 @@ type alias Model =
 
 
 {-| A finger on the plot. It shows the values at a tap, pans when it moves
-sideways, and selects a span to tag after it was held still for a moment.
-Moving up or down scrolls the view instead (the browser cancels the touch).
+sideways, and selects a span to tag after it was held still for a moment;
+with a second finger it zooms. Moving up or down scrolls the view instead
+(the browser cancels the touch).
 -}
 type alias Touch =
-    { startX : Float
+    { id : Int
+    , startX : Float
     , lastX : Float
     , gesture : Gesture
     }
@@ -191,6 +198,27 @@ type Gesture
     = Undecided
     | Panning
     | Selecting
+    | Pinching Pinch
+
+
+{-| Two fingers: the time that was under their midpoint stays under it, and
+the window's length changes with their distance.
+-}
+type alias Pinch =
+    { otherId : Int
+    , otherX : Float
+    , startDistance : Float
+    , startLength : Int
+    , anchor : Int
+    }
+
+
+{-| A pointer event on the plot: which pointer, and where, in px from the plot's left edge.
+-}
+type alias Pointer =
+    { id : Int
+    , x : Float
+    }
 
 
 type Msg
@@ -199,9 +227,9 @@ type Msg
     | Leave
     | DragStart Float
     | DragEnd
-    | TouchStart Float
-    | TouchMove Float
-    | TouchEnd Float
+    | TouchStart Pointer
+    | TouchMove Pointer
+    | TouchEnd Pointer
     | TouchCancel
     | LongPress Int
     | NoOp
@@ -211,21 +239,27 @@ type Msg
     | EditTag Tag
     | AddTagFor Day
     | Wheel Float
-    | Sync
-    | Report
+    | WheelZoom Float
+    | ZoomTo (Maybe Int)
+    | ToggleTiles
 
 
 init : D.Value -> ( Model, Cmd Msg )
 init flags =
+    let
+        touchDevice =
+            D.decodeValue (D.field "touch" D.bool) flags |> Result.withDefault False
+    in
     ( { width = D.decodeValue (D.field "width" D.int) flags |> Result.withDefault 600
       , loaded = Nothing
       , problem = Nothing
       , hover = Nothing
       , drag = Nothing
       , viewStart = Nothing
+      , length = Nothing
       , pendingDay = Nothing
-      , syncing = False
-      , touchDevice = D.decodeValue (D.field "touch" D.bool) flags |> Result.withDefault False
+      , touchDevice = touchDevice
+      , tilesOpen = not touchDevice
       , touch = Nothing
       , touchCount = 0
       }
@@ -259,17 +293,23 @@ update msg model =
                 Ok (Width w) ->
                     ( { model | width = w }, Cmd.none )
 
-                Ok (Syncing syncing) ->
-                    ( { model | syncing = syncing }, Cmd.none )
-
                 Ok (Data result) ->
                     case result of
                         Ok loaded ->
                             let
                                 -- A refresh of the same day, or the day panning reached,
-                                -- keeps the position; anything else starts at the day's window.
+                                -- keeps the position. Another day starts at its own window,
+                                -- or when zoomed in, at the same time of day as before.
                                 keep =
                                     Maybe.map .day model.loaded == Just loaded.day || model.pendingDay == Just loaded.day
+
+                                sameTimeOfDay =
+                                    case ( model.loaded, model.viewStart, model.length ) of
+                                        ( Just old, Just start, Just length ) ->
+                                            Just (clamp loaded.range.start (loaded.range.end - length) (loaded.base.start + start - old.base.start))
+
+                                        _ ->
+                                            Nothing
                             in
                             -- The previous day stays on screen until the new one is here.
                             ( { model
@@ -281,7 +321,7 @@ update msg model =
                                         model.viewStart
 
                                     else
-                                        Nothing
+                                        sameTimeOfDay
                                 , pendingDay =
                                     if model.pendingDay == Just loaded.day then
                                         Nothing
@@ -310,14 +350,46 @@ update msg model =
         DragEnd ->
             finishDrag model
 
-        TouchStart px ->
-            let
-                count =
-                    model.touchCount + 1
-            in
-            ( { model | touch = Just { startX = px, lastX = px, gesture = Undecided }, touchCount = count }
-            , Process.sleep longPress |> Task.perform (\_ -> LongPress count)
-            )
+        TouchStart p ->
+            case ( model.touch, model.loaded ) of
+                ( Just t, Just loaded ) ->
+                    case t.gesture of
+                        Pinching _ ->
+                            ( model, Cmd.none )
+
+                        _ ->
+                            -- A second finger: zoom around the point between the two.
+                            let
+                                layout =
+                                    layoutFor model loaded
+                            in
+                            ( { model
+                                | touch =
+                                    Just
+                                        { t
+                                            | gesture =
+                                                Pinching
+                                                    { otherId = p.id
+                                                    , otherX = p.x
+                                                    , startDistance = max 30 (abs (p.x - t.lastX))
+                                                    , startLength = visibleLength model loaded
+                                                    , anchor = layout.timeAt ((p.x + t.lastX) / 2)
+                                                    }
+                                        }
+                                , drag = Nothing
+                                , hover = Nothing
+                              }
+                            , Cmd.none
+                            )
+
+                _ ->
+                    let
+                        count =
+                            model.touchCount + 1
+                    in
+                    ( { model | touch = Just { id = p.id, startX = p.x, lastX = p.x, gesture = Undecided }, touchCount = count }
+                    , Process.sleep longPress |> Task.perform (\_ -> LongPress count)
+                    )
 
         LongPress count ->
             case model.touch of
@@ -337,34 +409,45 @@ update msg model =
                 Nothing ->
                     ( model, Cmd.none )
 
-        TouchMove px ->
+        TouchMove p ->
+            let
+                px =
+                    p.x
+            in
             case ( model.touch, model.loaded ) of
                 ( Just t, Just loaded ) ->
                     case t.gesture of
-                        Selecting ->
-                            ( { model
-                                | touch = Just { t | lastX = px }
-                                , drag = Maybe.map (\d -> { d | to = px }) model.drag
-                                , hover = Just px
-                              }
-                            , Cmd.none
-                            )
+                        Pinching pinch ->
+                            let
+                                ( x1, x2 ) =
+                                    if p.id == t.id then
+                                        ( px, pinch.otherX )
 
-                        Panning ->
-                            -- The chart follows the finger.
-                            pan (t.lastX - px) { model | touch = Just { t | lastX = px } } loaded
+                                    else if p.id == pinch.otherId then
+                                        ( t.lastX, px )
 
-                        Undecided ->
-                            if abs (px - t.startX) > touchSlop then
-                                pan (t.startX - px) { model | touch = Just { t | lastX = px, gesture = Panning } } loaded
+                                    else
+                                        ( t.lastX, pinch.otherX )
+
+                                length =
+                                    round (toFloat pinch.startLength * pinch.startDistance / max 30 (abs (x2 - x1)))
+
+                                ( zoomed, cmd ) =
+                                    zoom (Just length) pinch.anchor ((x1 + x2) / 2) model loaded
+                            in
+                            ( { zoomed | touch = Just { t | lastX = x1, gesture = Pinching { pinch | otherX = x2 } } }, cmd )
+
+                        _ ->
+                            if p.id /= t.id then
+                                ( model, Cmd.none )
 
                             else
-                                ( { model | touch = Just { t | lastX = px } }, Cmd.none )
+                                touchMove t px model loaded
 
                 _ ->
                     ( model, Cmd.none )
 
-        TouchEnd px ->
+        TouchEnd p ->
             case model.touch of
                 Just t ->
                     case t.gesture of
@@ -376,7 +459,11 @@ update msg model =
 
                         Undecided ->
                             -- A tap shows the values there until the next tap or swipe.
-                            ( { model | touch = Nothing, hover = Just px }, Cmd.none )
+                            ( { model | touch = Nothing, hover = Just p.x }, Cmd.none )
+
+                        Pinching _ ->
+                            -- The finger left on the screen does nothing until it lifts too.
+                            ( { model | touch = Nothing }, Cmd.none )
 
                 Nothing ->
                     ( model, Cmd.none )
@@ -393,12 +480,6 @@ update msg model =
         Today ->
             ( { model | pendingDay = Nothing }, send "today" E.null )
 
-        Sync ->
-            ( { model | syncing = True }, send "sync" E.null )
-
-        Report ->
-            ( model, send "report" E.null )
-
         Wheel delta ->
             case model.loaded of
                 Just loaded ->
@@ -406,6 +487,43 @@ update msg model =
 
                 Nothing ->
                     ( model, Cmd.none )
+
+        WheelZoom delta ->
+            case model.loaded of
+                Just loaded ->
+                    let
+                        layout =
+                            layoutFor model loaded
+
+                        -- Around the pointer; a mouse wheel notch is about a factor of 1.6.
+                        px =
+                            Maybe.withDefault (layout.plotWidth / 2) model.hover
+
+                        length =
+                            round (toFloat (visibleLength model loaded) * e ^ (clamp -50 50 delta * 0.01))
+
+                        ( zoomed, cmd ) =
+                            zoom (Just length) (layout.timeAt px) px model loaded
+                    in
+                    ( { zoomed | hover = model.hover }, cmd )
+
+                Nothing ->
+                    ( model, Cmd.none )
+
+        ZoomTo length ->
+            case model.loaded of
+                Just loaded ->
+                    let
+                        layout =
+                            layoutFor model loaded
+                    in
+                    zoom length (layout.timeAt (layout.plotWidth / 2)) (layout.plotWidth / 2) model loaded
+
+                Nothing ->
+                    ( model, Cmd.none )
+
+        ToggleTiles ->
+            ( { model | tilesOpen = not model.tilesOpen }, Cmd.none )
 
         AddTag ->
             case model.loaded of
@@ -420,6 +538,35 @@ update msg model =
 
         EditTag tag ->
             ( model, send "edit" (E.string tag.id) )
+
+
+{-| One finger moving: select, pan, or decide which of the two it is.
+-}
+touchMove : Touch -> Float -> Model -> Loaded -> ( Model, Cmd Msg )
+touchMove t px model loaded =
+    case t.gesture of
+        Selecting ->
+            ( { model
+                | touch = Just { t | lastX = px }
+                , drag = Maybe.map (\d -> { d | to = px }) model.drag
+                , hover = Just px
+              }
+            , Cmd.none
+            )
+
+        Panning ->
+            -- The chart follows the finger.
+            pan (t.lastX - px) { model | touch = Just { t | lastX = px } } loaded
+
+        Undecided ->
+            if abs (px - t.startX) > touchSlop then
+                pan (t.startX - px) { model | touch = Just { t | lastX = px, gesture = Panning } } loaded
+
+            else
+                ( { model | touch = Just { t | lastX = px } }, Cmd.none )
+
+        Pinching _ ->
+            ( model, Cmd.none )
 
 
 {-| Send the selection (mouse drag or touch hold) to the host as a tag draft.
@@ -468,24 +615,92 @@ touchSlop =
     8
 
 
-{-| Move the visible window by `delta` pixels of the plot. When the day under
-it changes, ask the host for that day; the data loaded so far covers the gap.
+{-| Move the visible window by `delta` pixels of the plot.
 -}
 pan : Float -> Model -> Loaded -> ( Model, Cmd Msg )
 pan delta model loaded =
     let
         layout =
             layoutFor model loaded
+    in
+    moveTo (layout.visible.start + round (delta / layout.plotWidth * toFloat (visibleLength model loaded))) model loaded
 
+
+{-| Show `length` ms of time (Nothing: the whole day's window), keeping the
+time `anchor` at `px` from the plot's left edge.
+-}
+zoom : Maybe Int -> Int -> Float -> Model -> Loaded -> ( Model, Cmd Msg )
+zoom length anchor px model loaded =
+    let
+        dayLength =
+            loaded.base.end - loaded.base.start
+
+        newLength =
+            case length of
+                Just l ->
+                    if l >= dayLength then
+                        Nothing
+
+                    else
+                        Just (max minLength l)
+
+                Nothing ->
+                    Nothing
+
+        zoomed =
+            { model | length = newLength }
+
+        layout =
+            layoutFor zoomed loaded
+    in
+    moveTo (anchor - round (px / layout.plotWidth * toFloat (visibleLength zoomed loaded))) zoomed loaded
+
+
+{-| The shortest window zooming goes to.
+-}
+minLength : Int
+minLength =
+    2 * 3600000
+
+
+{-| Zoom steps of the switch above the chart.
+-}
+zoomSteps : List ( String, Maybe Int )
+zoomSteps =
+    [ ( "Day", Nothing ), ( "12h", Just (12 * 3600000) ), ( "6h", Just (6 * 3600000) ) ]
+
+
+visibleLength : Model -> Loaded -> Int
+visibleLength model loaded =
+    let
+        dayLength =
+            loaded.base.end - loaded.base.start
+    in
+    model.length |> Maybe.map (min dayLength) |> Maybe.withDefault dayLength
+
+
+{-| Start the visible window at `start`, within the loaded data. When its
+middle leaves the day's window, ask the host for the day there; the data
+loaded so far covers the gap.
+-}
+moveTo : Int -> Model -> Loaded -> ( Model, Cmd Msg )
+moveTo wanted model loaded =
+    let
         length =
-            layout.visible.end - layout.visible.start
+            visibleLength model loaded
 
         start =
-            clamp loaded.range.start (loaded.range.end - length) (layout.visible.start + round (delta / layout.plotWidth * toFloat length))
+            clamp loaded.range.start (loaded.range.end - length) wanted
 
-        -- The day under the middle of the window; for a day's own window that's its morning.
+        middle =
+            start + length // 2
+
         dayInView =
-            (Zone.toLocal loaded.zone (start + length // 2)).day
+            if middle >= loaded.base.start && middle < loaded.base.end then
+                loaded.day
+
+            else
+                (Zone.toLocal loaded.zone middle).day
 
         request =
             dayInView /= loaded.day && model.pendingDay /= Just dayInView
@@ -522,7 +737,6 @@ send kind value =
 
 type FromHost
     = Width Int
-    | Syncing Bool
     | Data (Result String Loaded)
 
 
@@ -530,7 +744,6 @@ hostDecoder : D.Decoder FromHost
 hostDecoder =
     D.oneOf
         [ D.field "width" D.int |> D.map Width
-        , D.field "syncing" D.bool |> D.map Syncing
         , D.field "data" dataDecoder |> D.map Data
         ]
 
@@ -748,6 +961,7 @@ locationView day range input =
 
 type alias Layout =
     { width : Float
+    , tickHours : Int
     , plotLeft : Float
     , plotWidth : Float
     , laneHeight : Float
@@ -870,7 +1084,7 @@ layoutFor model loaded =
             width - left - right
 
         span =
-            toFloat (loaded.base.end - loaded.base.start)
+            toFloat (visibleLength model loaded)
 
         -- The time a tag's label covers at this zoom, plus a little air.
         labelRoom tag =
@@ -982,12 +1196,20 @@ layoutFor model loaded =
             hrTop + hrHeight
 
         length =
-            loaded.base.end - loaded.base.start
+            visibleLength model loaded
 
         visibleStart =
             Maybe.withDefault loaded.base.start model.viewStart
+
+        -- Hour labels at least 48 px apart.
+        tickHours =
+            [ 1, 2, 3, 6, 12 ]
+                |> List.filter (\h -> plotWidth * toFloat (h * 3600000) / span >= 48)
+                |> List.head
+                |> Maybe.withDefault 24
     in
     { width = width
+    , tickHours = tickHours
     , plotLeft = left
     , plotWidth = plotWidth
     , laneHeight = laneHeight
@@ -1025,19 +1247,27 @@ view model =
     div [ class "atlas-timeline" ]
         (case model.loaded of
             Just loaded ->
-                [ header model loaded
+                [ header loaded
                 , problemLine model
-                , tiles loaded.night
-                , dayTiles loaded
+                , if model.tilesOpen then
+                    div []
+                        [ tiles loaded.night
+                        , dayTiles loaded
+                        , button [ class "atlas-summary-less", onClick ToggleTiles ] [ text "Show less" ]
+                        ]
+
+                  else
+                    summary loaded
                 , allDay loaded
+                , chartBar model loaded
                 , chart model loaded
                 , div [ class "atlas-chart-hint" ]
                     [ text
                         (if model.touchDevice then
-                            "Swipe sideways to move through time, tap to see the values. Press and hold to tag a moment, hold and drag to tag a span. Tap a tag to edit it."
+                            "Swipe sideways to move through time, pinch to zoom, tap to see the values. Press and hold to tag a moment, hold and drag to tag a span. Tap a tag to edit it."
 
                          else
-                            "Scroll to move through time. Drag across the chart to tag a span, click to tag a moment, click a tag to edit it."
+                            "Scroll to move through time, ⌘- or Ctrl-scroll (or pinch) to zoom. Drag across the chart to tag a span, click to tag a moment, click a tag to edit it."
                         )
                     ]
                 , div [ class "atlas-chart-hint" ] [ text loaded.locationStatus ]
@@ -1059,29 +1289,89 @@ problemLine model =
             text ""
 
 
-header : Model -> Loaded -> Html Msg
-header model loaded =
+{-| The day with its arrows, and the two everyday buttons. Sync and the sleep
+report are actions in the view's own header (src/ui/timelineView.ts).
+-}
+header : Loaded -> Html Msg
+header loaded =
     -- Two groups, so on a narrow screen the buttons wrap below the date as a whole.
     div [ class "atlas-timeline-header" ]
         [ div [ class "atlas-timeline-date" ]
             [ button [ class "clickable-icon", attribute "aria-label" "Previous day", onClick (Navigate (Day.add -1 loaded.day)) ] [ text "‹" ]
-            , h4 [] [ text (longDate loaded.day) ]
+            , datePicker loaded.day
             , button [ class "clickable-icon", attribute "aria-label" "Next day", onClick (Navigate (Day.add 1 loaded.day)) ] [ text "›" ]
             ]
         , div [ class "atlas-timeline-actions" ]
-            [ button [ onClick Sync, disabled model.syncing ]
-                [ text
-                    (if model.syncing then
-                        "Syncing…"
-
-                     else
-                        "Sync"
-                    )
-                ]
-            , button [ onClick Report, attribute "aria-label" "Create the sleep report and open it in a new tab" ] [ text "Sleep report" ]
-            , button [ onClick Today ] [ text "Today" ]
+            [ button [ onClick Today ] [ text "Today" ]
             , button [ class "mod-cta", onClick AddTag ] [ text "Add tag" ]
             ]
+        ]
+
+
+{-| The date as a heading; a see-through date input on top of it opens the
+system's date picker (styles.css stretches its picker button over the field).
+-}
+datePicker : Day -> Html Msg
+datePicker day =
+    let
+        picked =
+            D.at [ "target", "value" ] D.string
+                |> D.andThen
+                    (\s ->
+                        case Day.fromString s of
+                            Just d ->
+                                D.succeed (Navigate d)
+
+                            Nothing ->
+                                D.fail "no day"
+                    )
+    in
+    div [ class "atlas-date-picker" ]
+        [ h4 [] [ text (longDate day) ]
+        , input
+            [ type_ "date"
+            , value (Day.toString day)
+            , attribute "aria-label" "Go to a day"
+            , title "Go to a day"
+            , on "change" picked
+            ]
+            []
+        ]
+
+
+{-| The night's and the day's main numbers in one line; tapping it shows the tiles.
+-}
+summary : Loaded -> Html Msg
+summary loaded =
+    let
+        n =
+            loaded.night
+
+        minutes =
+            Maybe.map (toFloat >> Numbers.duration)
+
+        facts =
+            List.filterMap identity
+                [ Maybe.map (\v -> "Sleep " ++ String.fromInt v) n.sleepScore
+                , Maybe.map (\v -> "Readiness " ++ String.fromInt v) n.readiness
+                , Maybe.map (\v -> "HRV " ++ String.fromInt v ++ " ms") n.hrv
+                , minutes n.totalSleep |> Maybe.map (\v -> v ++ " asleep")
+                , loaded.location |> Maybe.andThen .exposure |> Maybe.map .outside |> minutes |> Maybe.map (\v -> v ++ " outside")
+                , loaded.screen |> Maybe.andThen (.stats >> .total) |> minutes |> Maybe.map (\v -> v ++ " screen")
+                , loaded.food |> Maybe.andThen (.stats >> .kcal) |> Maybe.map (\k -> String.fromInt (round k) ++ " kcal")
+                ]
+    in
+    button [ class "atlas-summary", attribute "aria-expanded" "false", onClick ToggleTiles ]
+        [ span []
+            [ text
+                (if List.isEmpty facts then
+                    "No numbers for this day yet"
+
+                 else
+                    String.join " · " facts
+                )
+            ]
+        , span [ class "atlas-summary-more" ] [ text "More ▾" ]
         ]
 
 
@@ -1266,14 +1556,73 @@ chart model loaded =
          ]
             ++ List.map (tagMark layout) (List.filter (inView layout.visible) layout.placed)
             ++ List.filterMap (untaggedMark layout loaded) loaded.untagged
-            ++ [ tooltip model layout loaded ]
         )
 
 
-{-| Vertical or horizontal scrolling, whichever is larger, in pixels.
+{-| Above the chart: the values under the pointer, and the zoom switch. It
+stays at the top of the view while the chart scrolls under it.
+-}
+chartBar : Model -> Loaded -> Html Msg
+chartBar model loaded =
+    let
+        length =
+            visibleLength model loaded
+
+        step ( label, steplength ) =
+            let
+                active =
+                    case steplength of
+                        Just l ->
+                            l == length
+
+                        Nothing ->
+                            model.length == Nothing
+            in
+            button
+                [ class
+                    (if active then
+                        "atlas-zoom-step is-active"
+
+                     else
+                        "atlas-zoom-step"
+                    )
+                , attribute "aria-pressed"
+                    (if active then
+                        "true"
+
+                     else
+                        "false"
+                    )
+                , onClick (ZoomTo steplength)
+                ]
+                [ text label ]
+    in
+    div [ class "atlas-chart-bar" ]
+        [ readout model (layoutFor model loaded) loaded
+        , div [ class "atlas-zoom", attribute "role" "group", attribute "aria-label" "Zoom" ] (List.map step zoomSteps)
+        ]
+
+
+{-| Vertical or horizontal scrolling, whichever is larger, in pixels. With
+Ctrl or ⌘ held it zooms; a trackpad pinch arrives as Ctrl-scrolling too.
 -}
 wheelDecoder : D.Decoder ( Msg, Bool )
 wheelDecoder =
+    D.map3
+        (\zooming dy msg ->
+            if zooming then
+                ( WheelZoom dy, True )
+
+            else
+                ( msg, True )
+        )
+        (D.map2 (||) (D.field "ctrlKey" D.bool) (D.field "metaKey" D.bool))
+        (D.field "deltaY" D.float)
+        panDecoder
+
+
+panDecoder : D.Decoder Msg
+panDecoder =
     D.map3
         (\dx dy mode ->
             let
@@ -1296,7 +1645,7 @@ wheelDecoder =
                         _ ->
                             1
             in
-            ( Wheel (delta * scale), True )
+            Wheel (delta * scale)
         )
         (D.field "deltaX" D.float)
         (D.field "deltaY" D.float)
@@ -1623,7 +1972,7 @@ grid : Layout -> Loaded -> List (Svg Msg)
 grid layout loaded =
     let
         ticks =
-            Timeline.hourTicks loaded.zone layout.visible 3
+            Timeline.hourTicks loaded.zone layout.visible layout.tickHours
     in
     List.concatMap
         (\( t, label ) ->
@@ -1932,9 +2281,10 @@ pointerMarks model layout =
 
 {-| Takes the pointer over the plot; tag marks sit above it so they stay clickable.
 
-A mouse hovers, drags to select and scrolls to pan. A finger taps to see the
-values, swipes sideways to pan and holds to select; up and down it scrolls the
-view (`touch-action: pan-y`), except while selecting.
+A mouse hovers, drags to select, scrolls to pan and zooms with Ctrl or ⌘. A
+finger taps to see the values, swipes sideways to pan and holds to select;
+two fingers zoom. Up and down a finger scrolls the view (`touch-action: pan-y`),
+except while selecting or zooming.
 
 -}
 overlay : Model -> Layout -> Html Msg
@@ -1943,19 +2293,28 @@ overlay model layout =
         -- A touch keeps sending its events here even when it leaves the plot,
         -- so offsetX can fall outside it; the plot clamps it where it matters.
         byPointer onMouse onTouch =
-            D.map2
-                (\kind x ->
+            D.map3
+                (\kind id x ->
                     if kind == "touch" then
-                        onTouch x
+                        onTouch { id = id, x = x }
 
                     else
                         onMouse x
                 )
                 (D.field "pointerType" D.string)
+                (D.field "pointerId" D.int)
                 (D.field "offsetX" D.float)
 
-        selecting =
-            Maybe.map .gesture model.touch == Just Selecting
+        holding =
+            case Maybe.map .gesture model.touch of
+                Just Selecting ->
+                    True
+
+                Just (Pinching _) ->
+                    True
+
+                _ ->
+                    False
     in
     div
         [ class "atlas-hit"
@@ -1970,8 +2329,8 @@ overlay model layout =
         -- A finger lifts off with a pointerleave; the tapped values stay.
         , on "pointerleave" (byPointer (\_ -> Leave) (\_ -> NoOp))
 
-        -- Once a hold has started a selection, the view mustn't scroll away.
-        , preventDefaultOn "touchmove" (D.succeed ( NoOp, selecting ))
+        -- While selecting or pinching, the view mustn't scroll away.
+        , preventDefaultOn "touchmove" (D.succeed ( NoOp, holding ))
         ]
         []
 
@@ -2094,11 +2453,22 @@ tagMark layout placed =
         (mark :: labels)
 
 
-tooltip : Model -> Layout -> Loaded -> Html Msg
-tooltip model layout loaded =
+{-| The values at the crosshair, in a fixed strip rather than a box over the
+chart, so nothing under the pointer or finger gets covered.
+-}
+readout : Model -> Layout -> Loaded -> Html Msg
+readout model layout loaded =
     case model.hover of
         Nothing ->
-            text ""
+            div [ class "atlas-readout atlas-readout-empty" ]
+                [ text
+                    (if model.touchDevice then
+                        "Tap the chart to see the values there."
+
+                     else
+                        "Point at the chart to see the values there."
+                    )
+                ]
 
         Just h ->
             let
@@ -2111,18 +2481,11 @@ tooltip model layout loaded =
                 clock =
                     Tags.clockToString (Tags.clockFromMinutes local.minutes)
 
-                boxLeft =
-                    if layout.plotLeft + h + 14 + 180 > layout.width then
-                        layout.plotLeft + h - 14 - 180
-
-                    else
-                        layout.plotLeft + h + 14
-
                 row key value label =
-                    div [ class "atlas-tooltip-row" ]
+                    div [ class "atlas-readout-row", title label ]
                         [ span [ class ("atlas-key " ++ key) ] []
-                        , span [ class "atlas-tooltip-value" ] [ text value ]
-                        , span [ class "atlas-tooltip-label" ] [ text label ]
+                        , span [ class "atlas-readout-value" ] [ text value ]
+                        , span [ class "atlas-readout-label" ] [ text label ]
                         ]
 
                 content =
@@ -2132,12 +2495,20 @@ tooltip model layout loaded =
                                 draft =
                                     Timeline.selectionToDraft loaded.zone (layout.timeAt d.from) (layout.timeAt d.to)
                             in
-                            [ div [ class "atlas-tooltip-value" ] [ text (String.replace "-" "–" draft.time) ]
-                            , div [ class "atlas-tooltip-label" ] [ text "Release to tag" ]
+                            [ div [ class "atlas-readout-time" ] [ text (String.replace "-" "–" draft.time) ]
+                            , div [ class "atlas-readout-label" ]
+                                [ text
+                                    (if model.touchDevice then
+                                        "Lift to tag"
+
+                                     else
+                                        "Release to tag"
+                                    )
+                                ]
                             ]
 
                         Nothing ->
-                            div [ class "atlas-tooltip-label" ] [ text (Zone.weekdayName local.day ++ " " ++ clock) ]
+                            div [ class "atlas-readout-time" ] [ text (Zone.weekdayName local.day ++ " " ++ clock) ]
                                 :: row "atlas-key-hr"
                                     (Timeline.nearest loaded.points time |> Maybe.map (\p -> String.fromInt p.bpm ++ " bpm") |> Maybe.withDefault "–")
                                     "Heart rate"
@@ -2215,7 +2586,7 @@ tooltip model layout loaded =
                                             )
                                    )
             in
-            div [ class "atlas-tooltip", style "left" (pixels (max boxLeft 0)) ] content
+            div [ class "atlas-readout" ] content
 
 
 clockAt : Zone -> Int -> String

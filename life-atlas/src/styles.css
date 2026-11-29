@@ -228,33 +228,184 @@
   color: var(--atlas-tag-ink);
 }
 
-.atlas-tooltip {
-  position: absolute;
+/* Above the chart: the values at the crosshair and the zoom switch. It sticks
+   to the top of the view, so the values stay in sight while the chart scrolls,
+   and keeps its height when empty, so the chart doesn't jump. */
+.atlas-chart-bar {
+  position: sticky;
   top: 0;
-  z-index: 2;
-  width: 180px;
-  padding: var(--size-4-2);
-  pointer-events: none;
+  z-index: 3;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--size-4-2);
+  padding: var(--size-4-1) 0;
+  margin-bottom: var(--size-4-1);
   background: var(--background-primary);
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.atlas-readout {
+  flex: 1;
+  min-width: 0;
+  min-height: calc(2 * 1.5em);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--size-4-3);
+  font-size: var(--font-ui-small);
+  line-height: 1.5;
+}
+
+.is-phone .atlas-readout {
+  min-height: calc(3 * 1.5em);
+}
+
+.atlas-readout-empty {
+  color: var(--text-faint);
+}
+
+.atlas-readout-time {
+  font-weight: var(--font-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.atlas-readout-row {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-1);
+  min-width: 0;
+}
+
+.atlas-readout-value {
+  font-weight: var(--font-semibold);
+  color: var(--text-normal);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.atlas-readout-label {
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 16em;
+}
+
+.atlas-zoom {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.atlas-timeline .atlas-zoom-step {
+  padding: 0 var(--size-4-2);
+  height: auto;
+  min-height: 1.9em;
+  font-size: var(--font-ui-small);
+  border-radius: 0;
+  box-shadow: none;
   border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-m);
-  box-shadow: var(--shadow-s);
+  background: var(--interactive-normal);
+}
+
+.atlas-timeline .atlas-zoom-step + .atlas-zoom-step {
+  border-left: none;
+}
+
+.atlas-timeline .atlas-zoom-step:first-child {
+  border-radius: var(--radius-s) 0 0 var(--radius-s);
+}
+
+.atlas-timeline .atlas-zoom-step:last-child {
+  border-radius: 0 var(--radius-s) var(--radius-s) 0;
+}
+
+.atlas-timeline .atlas-zoom-step.is-active {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+/* The date heading with a see-through date input over it. Stretching
+   Chromium's picker button over the whole input makes a click anywhere on the
+   date open the picker; on iOS and Android a tap on the input does that anyway. */
+.atlas-date-picker {
+  position: relative;
+}
+
+.atlas-date-picker input[type="date"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.atlas-date-picker input[type="date"]::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  cursor: pointer;
+}
+
+.atlas-date-picker:hover h4,
+.atlas-date-picker:focus-within h4 {
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+}
+
+/* The folded tiles: one line with the main numbers. */
+.atlas-timeline .atlas-summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--size-4-2);
+  width: 100%;
+  height: auto;
+  margin: var(--size-4-2) 0;
+  padding: var(--size-4-1) 0;
+  text-align: left;
+  white-space: normal;
+  font-size: var(--font-ui-small);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-normal);
+  background: none;
+  border: none;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.atlas-summary-more,
+.atlas-timeline .atlas-summary-less {
+  flex-shrink: 0;
+  color: var(--text-muted);
   font-size: var(--font-ui-small);
 }
 
-.atlas-tooltip-row {
-  display: flex;
-  align-items: center;
-  gap: var(--size-4-2);
+.atlas-timeline .atlas-summary-less {
+  height: auto;
+  margin: calc(-1 * var(--size-4-2)) 0 var(--size-4-2);
+  padding: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+  cursor: pointer;
 }
 
-.atlas-tooltip-value {
-  font-weight: var(--font-semibold);
+.atlas-summary:hover .atlas-summary-more,
+.atlas-timeline .atlas-summary-less:hover {
   color: var(--text-normal);
 }
 
-.atlas-tooltip-label {
-  color: var(--text-muted);
+/* The view header's sync action turns while a sync runs. */
+.atlas-syncing svg {
+  animation: atlas-spin 1s linear infinite;
+}
+
+@keyframes atlas-spin {
+  to { transform: rotate(360deg); }
 }
 
 /* Line keys, not boxes. */

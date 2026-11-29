@@ -17,6 +17,7 @@ export class TimelineView extends ItemView {
   private day = localDay();
   private elm: ElmApp<TimelinePorts> | null = null;
   private loadToken = 0;
+  private syncAction: HTMLElement | null = null;
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -70,6 +71,13 @@ export class TimelineView extends ItemView {
     observer.observe(this.contentEl);
     this.register(() => observer.disconnect());
 
+    // Used now and then, so they sit in the view's header (on a phone, its menu)
+    // instead of taking room above the chart.
+    this.addAction("moon", "Create the sleep report", () => void this.plugin.openTagReport(true));
+    this.syncAction = this.addAction("refresh-cw", "Sync Oura data", () => {
+      if (!this.plugin.isSyncing()) void this.plugin.sync();
+    });
+
     this.registerEvent(this.plugin.tags.on("changed", () => void this.refresh()));
     this.showSyncing(this.plugin.isSyncing());
     await this.refresh();
@@ -82,7 +90,10 @@ export class TimelineView extends ItemView {
   }
 
   showSyncing(syncing: boolean): void {
-    this.elm?.ports.timelineIn.send({ syncing });
+    const action = this.syncAction;
+    if (!action) return;
+    action.toggleClass("atlas-syncing", syncing);
+    action.setAttribute("aria-label", syncing ? "Syncing Oura data…" : "Sync Oura data");
   }
 
   /**
@@ -129,8 +140,6 @@ export class TimelineView extends ItemView {
     if ("navigate" in msg) void this.showDay(msg.navigate);
     else if ("pan" in msg) void this.showDay(msg.pan);
     else if ("today" in msg) void this.showDay(localDay());
-    else if ("sync" in msg) void this.plugin.sync().finally(() => this.showSyncing(this.plugin.isSyncing()));
-    else if ("report" in msg) void this.plugin.openTagReport(true);
     else if ("add" in msg) this.plugin.openTagDialog({ day: msg.add });
     else if ("tag" in msg) this.plugin.openTagDialog(msg.tag);
     else if ("edit" in msg) {
