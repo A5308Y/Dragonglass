@@ -1728,6 +1728,9 @@ cardView model action =
 
         followUpDue =
             Maybe.map (\date -> date <= model.snapshot.today) followUp |> Maybe.withDefault False
+
+        inFocus =
+            action.focus && ActionStatus.isOpen action.status
     in
     article
         [ classList
@@ -1736,6 +1739,7 @@ cardView model action =
             , ( "is-follow-up-due", followUpDue )
             , ( "needs-attention", needsAttention model.snapshot.today action )
             , ( "is-done", action.status == ActionStatus.Done )
+            , ( "dg-in-focus", inFocus )
             ]
         , attribute "role" "listitem"
         , attribute "data-card" action.id
@@ -1772,6 +1776,7 @@ cardView model action =
               else
                 text ""
             , span [ class "dg-card-title dg-action-card-title" ] (titleLinks action)
+            , Ui.focusBadge inFocus
             , button
                 [ class "dg-icon-button dg-flat-button"
                 , Ui.onPointer (\x y -> Send IgnoreReply (actionMenu x y model action))
@@ -1792,7 +1797,6 @@ cardView model action =
             [ Ui.maybeView action.context (\context -> span [] (Ui.contextLabel context))
             , Ui.maybeView (Data.scheduleText model.snapshot.today action) (\schedule -> span [ class "dg-card-schedule" ] [ text ("🗓 " ++ schedule) ])
             , Ui.maybeView action.mode Mode.badge
-            , Ui.focusBadge action
             , Ui.maybeView action.energy Energy.badge
             , Ui.maybeView action.estimate Estimate.badge
             , Ui.maybeView action.due
@@ -2149,11 +2153,14 @@ quickWinItem model action =
         project =
             action.projectId |> Maybe.andThen (\projectId -> Data.findProject projectId model.snapshot.projects)
     in
-    li [ class "dg-quick-win" ]
+    li [ classList [ ( "dg-quick-win", True ), ( "dg-in-focus", action.focus ) ] ]
         [ button [ class "dg-quick-win-done", onClick (ToggleDone action.id True) ]
             (Ui.iconLabel "✓" ("Mark done: " ++ action.title))
         , div [ class "dg-quick-win-body" ]
-            [ span [ class "dg-quick-win-title" ] (titleLinks action)
+            [ div [ class "dg-title-line" ]
+                [ span [ class "dg-quick-win-title" ] (titleLinks action)
+                , Ui.focusBadge action.focus
+                ]
             , div [ class "dg-card-meta" ]
                 [ Ui.maybeView project
                     (\owner ->
@@ -2161,7 +2168,6 @@ quickWinItem model action =
                             [ text ("📁 " ++ owner.title) ]
                     )
                 , Ui.maybeView action.context (\context -> span [] (Ui.contextLabel context))
-                , Ui.focusBadge action
                 , Ui.maybeView action.energy Energy.badge
                 , Ui.maybeView action.estimate Estimate.badge
                 ]

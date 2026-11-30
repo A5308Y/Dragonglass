@@ -1018,7 +1018,6 @@ button.dg-action-row-title:hover { color: var(--text-accent); }
   background: var(--background-modifier-hover) !important;
 }
 .dg-action-row-delete:hover { background: color-mix(in srgb, var(--color-red) 10%, transparent) !important; }
-.dg-action-row.is-focus { border-color: color-mix(in srgb, var(--interactive-accent) 40%, var(--background-modifier-border)); }
 .dg-action-row:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: -2px; }
 .dg-board-view .dg-board,
 .dg-project-board { align-items: flex-start; }
@@ -2848,7 +2847,6 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   border-radius: 50%;
   background: var(--interactive-accent);
 }
-.dg-card.needs-attention { border-color: color-mix(in srgb, var(--interactive-accent) 55%, var(--background-modifier-border)); }
 .dg-column-counts { display: inline-flex; align-items: center; gap: 10px; }
 .dg-column-attention,
 .dg-attention-summary {
@@ -2890,7 +2888,34 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   font-size: var(--font-ui-smaller);
 }
 .dg-focus-clear:hover { color: var(--text-normal); background: var(--background-modifier-hover) !important; }
-.dg-focus-badge { color: var(--text-accent); font-weight: var(--font-semibold); }
+
+/* An Action in focus, wherever it is drawn (`dg-in-focus` and `Ui.focusBadge`): a faint accent
+   wash behind the text, a hatched accent edge on the left and a filled "★ Focus" pill on the
+   title line. The stripes stay on the edge, since behind text they would hurt reading. Accent
+   on a card means focus and nothing else ("needs attention" has its dot); a due follow-up's
+   orange edge wins, and a picked card's solid edge in the Sitting picker draws over the hatching. */
+:is(.dg-card, .dg-action-row, .dg-quick-win).dg-in-focus {
+  border-color: color-mix(in srgb, var(--interactive-accent) 50%, var(--background-modifier-border));
+  background:
+    repeating-linear-gradient(-45deg, var(--interactive-accent) 0 2px, transparent 2px 4px) 0 0 / 5px 100% no-repeat,
+    color-mix(in srgb, var(--interactive-accent) 8%, var(--background-primary));
+}
+:is(.dg-card, .dg-action-row, .dg-quick-win).dg-in-focus:hover { border-color: var(--interactive-accent); }
+.dg-card.is-follow-up-due.dg-in-focus { background: color-mix(in srgb, var(--interactive-accent) 8%, var(--background-primary)); }
+.dg-title-line { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.dg-title-line > :first-child { flex: 0 1 auto; min-width: 0; }
+.dg-focus-badge {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  padding: 0 7px;
+  border-radius: 999px;
+  color: var(--text-on-accent);
+  background: var(--interactive-accent);
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-semibold);
+  line-height: 1.6;
+  white-space: nowrap;
+}
 
 /* What got done today (see `src/domain/progress.ts`): pressed, the grid of recent days opens. */
 .dg-progress-summary,

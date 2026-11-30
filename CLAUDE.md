@@ -202,6 +202,9 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 
 - `focus: true` marks an Action to work on for now (`Ui.focusBadge`, ★). Set it with F on a board card,
   the card menu, the New Action / Edit dialog, or "Focus" (and F) on a Project page's Action rows.
+- It looks the same in every Action list: an open Action in focus gets `dg-in-focus` on its card or row
+  (accent wash, hatched left edge) and `Ui.focusBadge` as a filled "★ Focus" pill on the title line, not in
+  the details. Keep the stripes on the edge, never behind text, and keep accent on a card for focus alone.
 - A Project page's "Open Actions" lists the open Actions of the whole tree, the Project and its Active
   sub-projects (`treeOpenActions`, as for a Sitting), for picking what to focus on: one list, in focus
   first, each row from a sub-project naming it (Child, then Grandchild indented). Completed Actions stay the Project's own.

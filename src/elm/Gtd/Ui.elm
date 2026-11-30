@@ -58,10 +58,13 @@ issuesView openFile issues =
 
 
 {-| The mark of an Action in focus, said in words to screen readers; nothing otherwise.
+A filled pill at the end of the title line (`.dg-focus-badge`), with the `dg-in-focus`
+class on the card or row around it, so focus reads the same in every Action list.
+Given whether to show it: only open Actions are drawn as in focus.
 -}
-focusBadge : { a | focus : Bool } -> Html msg
-focusBadge action =
-    if action.focus then
+focusBadge : Bool -> Html msg
+focusBadge inFocus =
+    if inFocus then
         span [ class "dg-focus-badge" ] [ span [ attribute "aria-hidden" "true" ] [ text "★ Focus" ], Kit.Ui.srOnly "In focus" ]
 
     else

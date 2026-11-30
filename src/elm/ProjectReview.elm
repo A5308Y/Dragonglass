@@ -838,7 +838,11 @@ viewActions model actions =
 
 viewActionRow : Model -> Action -> Html Msg
 viewActionRow model action =
-    div [ class "dg-action-row" ]
+    let
+        inFocus =
+            action.focus && action.status /= ActionStatus.Done
+    in
+    div [ classList [ ( "dg-action-row", True ), ( "dg-in-focus", inFocus ) ] ]
         [ input
             [ class "dg-action-row-checkbox"
             , type_ "checkbox"
@@ -847,7 +851,10 @@ viewActionRow model action =
             ]
             []
         , div [ class "dg-action-row-main" ]
-            [ button [ class "dg-action-row-title dg-flat-button", onClick (Send IgnoreReply (Command.OpenFile action.file.path)) ] [ text action.title ]
+            [ div [ class "dg-title-line" ]
+                [ button [ class "dg-action-row-title dg-flat-button", onClick (Send IgnoreReply (Command.OpenFile action.file.path)) ] [ text action.title ]
+                , Ui.focusBadge inFocus
+                ]
             , Ui.maybeView action.projectId
                 (\projectId ->
                     case Data.findProject projectId model.snapshot.projects of
@@ -862,7 +869,6 @@ viewActionRow model action =
                 (Ui.maybeList action.context (\context -> span [] (Ui.contextLabel context))
                     ++ Ui.maybeList (Data.scheduleText model.snapshot.today action) (\schedule -> span [ class "dg-action-schedule" ] [ text ("🗓 " ++ schedule) ])
                     ++ Ui.maybeList action.mode Mode.badge
-                    ++ [ Ui.focusBadge action ]
                     ++ Ui.maybeList action.energy Energy.badge
                     ++ Ui.maybeList action.estimate Estimate.badge
                     ++ Ui.maybeList action.due (\due -> span [] [ text ("Due " ++ Date.display due) ])

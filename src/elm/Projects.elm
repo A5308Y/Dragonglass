@@ -2165,7 +2165,7 @@ viewActionRow place action =
             rowDomId place action
     in
     article
-        [ classList [ ( "dg-action-row", True ), ( "is-focus", action.focus && not done ) ]
+        [ classList [ ( "dg-action-row", True ), ( "dg-in-focus", action.focus && not done ) ]
         , id rowId
         , tabindex 0
         , onRowKey rowId action.id
@@ -2188,7 +2188,10 @@ viewActionRow place action =
                 []
             )
         , div [ class "dg-action-row-main" ]
-            [ span [ class "dg-action-row-title" ] (titleLinks action)
+            [ div [ class "dg-title-line" ]
+                [ span [ class "dg-action-row-title" ] (titleLinks action)
+                , Ui.focusBadge (action.focus && not done)
+                ]
             , Ui.maybeView (place.projectName action) (\titles -> span [ class "dg-action-row-project" ] (Ui.projectLines titles))
             , div [ class "dg-action-row-meta" ]
                 ((if action.status == ActionStatus.Next then
@@ -2201,12 +2204,6 @@ viewActionRow place action =
                  )
                     ++ Ui.maybeList action.context (\context -> span [] (Ui.contextLabel context))
                     ++ Ui.maybeList (Data.scheduleText today action) (\schedule -> span [ class "dg-action-schedule" ] [ text ("🗓 " ++ schedule) ])
-                    ++ (if action.focus && not done then
-                            [ Ui.focusBadge action ]
-
-                        else
-                            []
-                       )
                     ++ Ui.maybeList action.energy Energy.badge
                     ++ Ui.maybeList action.estimate Estimate.badge
                     ++ Ui.maybeList action.due (\due -> span [] [ text ("Due " ++ Date.display due) ])
