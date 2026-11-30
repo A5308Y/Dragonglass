@@ -861,7 +861,19 @@ resetCurrent current =
                     , fileOriginal = False
                     , error = Nothing
                 }
-                |> Tuple.mapSecond (\loadCmd -> Cmd.batch [ loadCmd, focus nextActionId ])
+                |> Tuple.mapSecond (\loadCmd -> Cmd.batch [ loadCmd, focusFormFromTop ])
+
+
+{-| Focuses the Next Action field, then shows the new Item from its top: whatever
+button moved on, the processor would otherwise keep the old Item's scroll position, and
+focusing scrolls the field into view.
+-}
+focusFormFromTop : Cmd Msg
+focusFormFromTop =
+    Browser.Dom.focus nextActionId
+        |> Task.onError (\_ -> Task.succeed ())
+        |> Task.andThen (\_ -> Browser.Dom.setViewportOf processorId 0 0)
+        |> Task.attempt (\_ -> Focused)
 
 
 titlePrefill : InboxItem -> String
@@ -940,6 +952,11 @@ focus domId =
 listId : String
 listId =
     "dg-inbox-list"
+
+
+processorId : String
+processorId =
+    "dg-inbox-processor"
 
 
 {-| Focuses a row, scrolling the list only as far as needed to show it, as a mail
@@ -1662,7 +1679,7 @@ processorView model =
                     else
                         toFloat processed / toFloat model.sessionTotal * 100
             in
-            div [ class "dg-processor", onProcessorChord, Ui.onModEnter (ProcessorChord ProcessChord) ]
+            div [ id processorId, class "dg-processor", onProcessorChord, Ui.onModEnter (ProcessorChord ProcessChord) ]
                 [ div [ class "dg-workflow-progress" ]
                     [ span [] [ text (String.fromInt processed ++ " / " ++ String.fromInt model.sessionTotal ++ " processed") ]
                     , if model.projectIssues > 0 then
