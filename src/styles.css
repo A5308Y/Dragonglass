@@ -2936,6 +2936,15 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
 }
 .dg-quick-wins-toggle { color: var(--text-accent); }
 
+/* The board's header holds the title, the count and up to five switches beside three buttons,
+   more than fits at many widths. It wraps rather than letting them run under each other: the
+   buttons move to a row of their own on the right, and the switches wrap among themselves.
+   Spacing comes from the gaps, so a switch starting a row isn't indented. */
+.dg-board-view > .dg-view-header { flex-wrap: wrap; row-gap: 8px; }
+.dg-board-view > .dg-view-header > div:not(.dg-header-actions) { flex: 1 1 auto; flex-wrap: wrap; row-gap: 6px; }
+.dg-board-view > .dg-view-header > .dg-header-actions { margin-left: auto; }
+.dg-board-view > .dg-view-header :is(.dg-attention-summary, .dg-focus-summary, .dg-focus-clear, .dg-progress-summary, .dg-quick-wins-toggle) { margin-left: 0; }
+
 .dg-progress-panel {
   margin: 0 var(--dg-bar-inset, 10px) 10px;
   padding: 10px 12px;
