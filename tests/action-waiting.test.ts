@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TFile } from "obsidian";
-import { actionKeepsContext, actionRequiresContext, followUpFor, waitingSinceFor } from "../src/domain/action-status";
+import { actionKeepsContext, actionKeepsFocus, actionRequiresContext, followUpFor, waitingSinceFor } from "../src/domain/action-status";
 import { parseAction } from "../src/domain/validation";
 
 const file = { path: "GTD/Actions/Chase invoice.md" } as TFile;
@@ -73,7 +73,12 @@ describe("Context, mode and energy on Waiting Actions", () => {
 });
 
 describe("Focus", () => {
-  it("is read only from `focus: true`, and kept by every status", () => {
+  it("is kept by open Actions and given up by finished ones", () => {
+    for (const status of ["next", "waiting", "scheduled"] as const) expect(actionKeepsFocus(status)).toBe(true);
+    for (const status of ["done", "cancelled"] as const) expect(actionKeepsFocus(status)).toBe(false);
+  });
+
+  it("is read only from `focus: true`, also on a finished Action marked before the rule, so it can be cleared", () => {
     expect(parseAction(frontmatter({ focus: true }), file).focus).toBe(true);
     expect(parseAction(frontmatter({ status: "done", focus: true }), file).focus).toBe(true);
     expect(parseAction(frontmatter({ focus: "yes" }), file).focus).toBeUndefined();

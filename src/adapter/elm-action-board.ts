@@ -6,7 +6,7 @@ import { confirmDialog } from "../ui/confirm";
 import { ElmSurface } from "obsidian-elm-kit";
 import { Elm } from "../../.generated/elm-runtime.js";
 import { actionSchedule } from "../domain/schedule";
-import { actionRequiresContext } from "../domain/action-status";
+import { actionKeepsFocus, actionRequiresContext } from "../domain/action-status";
 import type { GtdServices } from "../ui/services";
 import { ElmModal } from "./elm-modals";
 import { localDate } from "../utils/date";
@@ -104,13 +104,22 @@ export class ElmActionBoardHost extends ElmSurface<ElmActionBoardEvent> {
     this.send({ type: "celebrate", celebration: result });
   }
 
-  /** Takes every Action out of focus, after asking: it writes one file per Action. */
+  /**
+   * Takes every Action out of focus, after asking: it writes one file per Action. Finished
+   * Actions leave focus when they are finished, but ones finished before that rule still carry
+   * the mark unseen; they are cleared too, and named apart so the count matches the board.
+   */
   private async clearFocus(): Promise<boolean> {
     const focused = this.services.repository.index.getSnapshot().actions.filter((action) => action.focus);
     if (!focused.length) return true;
+    const open = focused.filter((action) => actionKeepsFocus(action.status)).length;
+    const finished = focused.length - open;
+    const actions = (count: number) => (count === 1 ? "1 Action" : `${count} Actions`);
     if (!await confirmDialog(this.services.app, {
       title: "Clear focus?",
-      message: `${focused.length === 1 ? "1 Action leaves" : `${focused.length} Actions leave`} focus. The Actions themselves stay as they are.`,
+      message: (open ? `${actions(open)} ${open === 1 ? "leaves" : "leave"} focus.` : "No open Action is in focus.")
+        + (finished ? ` ${actions(finished)} already finished still ${finished === 1 ? "carries" : "carry"} the mark unseen and ${finished === 1 ? "loses" : "lose"} it too.` : "")
+        + " The Actions themselves stay as they are.",
       confirmText: "Clear focus",
     })) return false;
     for (const action of focused) await this.services.repository.updateAction(action.id, { focus: false });
@@ -162,7 +171,9 @@ export class ElmActionBoardHost extends ElmSurface<ElmActionBoardEvent> {
         // Done Actions may leave the board entirely, so finishing one can be taken back.
         if (command.status === "done" && action.status !== "done") {
           this.celebrate(action);
-          showUndoNotice(`Done: “${action.title}”.`, () => this.services.repository.setActionStatus(action.id, action.status));
+          // Done took it out of focus too; Undo puts that back with the status.
+          showUndoNotice(`Done: “${action.title}”.`, () =>
+            this.services.repository.updateAction(action.id, { status: action.status, ...(action.focus ? { focus: true } : {}) }));
         }
         return;
       }

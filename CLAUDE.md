@@ -215,7 +215,10 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   columns, the Project page, the Project Review and the Sitting picker. A drag on the board ranks only
   among the cards on the target's side of that split (`priorityOrder`), so the other side keeps its ranks. The board's "in focus" button shows only those, among what the
   view shows (the Today strip stays); that switch is per device (`app.saveLocalStorage`).
-- "Clear focus" takes it off every Action after `confirmDialog`, since it writes one file each.
+- Focus is for open Actions (`actionKeepsFocus`): Done or Cancelled takes it off in `updateAction`, and
+  reopening doesn't bring it back; the board's Done Undo restores it explicitly.
+- "Clear focus" takes it off every Action after `confirmDialog`, since it writes one file each. It also
+  clears finished Actions marked before that rule, and its message counts those apart from the open ones.
 - `updateAction` checks the context rule only when status or context change, so marking an Action
   that lacks a context doesn't fail.
 

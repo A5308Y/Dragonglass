@@ -23,7 +23,7 @@ import { isProjectSupportMaterialPath, normalizeProjectTags, projectSupportFileC
 import { ranksForOrder } from "../domain/ranking";
 import { externalLinksInNote, formatExternalLink, parseExternalLink } from "../domain/external-links";
 import { mailProcessingBody } from "../domain/mail-note";
-import { actionKeepsContext, actionRequiresContext, followUpFor, waitingSinceFor } from "../domain/action-status";
+import { actionKeepsContext, actionKeepsFocus, actionRequiresContext, followUpFor, waitingSinceFor } from "../domain/action-status";
 import { parseProjectPath, projectBreadcrumb, projectHierarchyIssue, wouldCreateProjectCycle } from "../domain/project-hierarchy";
 import { ancestorsToActivate, projectStatusLabel, projectsReopenedByOpenAction, statusChangeProblem } from "../domain/project-tree";
 import { linkedFileEntry, normalizeScheduledStart } from "../domain/validation";
@@ -516,7 +516,10 @@ export class GtdRepository {
           if (changes.energy !== undefined) frontmatter.energy = changes.energy || null;
           if (changes.estimate !== undefined) frontmatter.estimate_minutes = changes.estimate;
         }
-        if (changes.focus !== undefined) frontmatter.focus = changes.focus ? true : null;
+        // A finished Action leaves focus.
+        if (!actionKeepsFocus(resolvedStatus)) {
+          if (frontmatter.focus != null) frontmatter.focus = null;
+        } else if (changes.focus !== undefined) frontmatter.focus = changes.focus ? true : null;
         if (changes.due !== undefined) frontmatter.due = changes.due || null;
         if (changes.delegatedTo !== undefined) frontmatter.delegated_to = changes.delegatedTo.trim() || null;
         if (changes.scheduledStart !== undefined) frontmatter.scheduled_start = changes.scheduledStart || null;
@@ -840,7 +843,7 @@ export class GtdRepository {
       project: project ? wikiLink(project) : null,
       context: actionKeepsContext(status) ? context || null : null,
       mode: actionKeepsContext(status) ? input.mode?.trim() || null : null,
-      ...(input.focus ? { focus: true } : {}),
+      ...(input.focus && actionKeepsFocus(status) ? { focus: true } : {}),
       energy: actionKeepsContext(status) ? input.energy || null : null,
       estimate_minutes: actionKeepsContext(status) ? input.estimate ?? null : null,
       due: input.due || null,

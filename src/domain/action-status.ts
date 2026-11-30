@@ -26,6 +26,15 @@ export function actionKeepsContext(status: ActionStatus): boolean {
 }
 
 /**
+ * Whether an Action with this status can be in focus. Focus marks what to work on now, so a
+ * Done or Cancelled Action gives it up when it is finished, and opening it again doesn't
+ * bring it back.
+ */
+export function actionKeepsFocus(status: ActionStatus): boolean {
+  return status === "next" || status === "waiting" || status === "scheduled";
+}
+
+/**
  * Resolves the `follow_up` date an Action should carry for a status.
  *
  * Only a Waiting Action has one, and only when asked for: an explicitly supplied value
