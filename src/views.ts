@@ -11,6 +11,7 @@ import { ElmSittingHost, type SittingSubject } from "./adapter/elm-sitting";
 import { ElmChecklistsHost } from "./adapter/elm-checklists";
 import type { ChecklistService } from "./checklists/checklist-service";
 import type { SittingService } from "./sitting/sitting-service";
+import type { MiteSync } from "./sitting/mite-sync";
 import type { FeedService } from "./feeds/feed-service";
 import type { GtdServices } from "./ui/services";
 
@@ -80,6 +81,7 @@ export class GtdSittingView extends GtdView<ElmSittingHost> {
     services: GtdServices,
     private readonly sitting: SittingService,
     private readonly checklists: ChecklistService,
+    private readonly mite: MiteSync,
   ) {
     super(leaf, services, { modEnter: true });
   }
@@ -94,7 +96,7 @@ export class GtdSittingView extends GtdView<ElmSittingHost> {
   }
 
   protected mount(node: HTMLElement): ElmSittingHost {
-    const host = new ElmSittingHost(node, this.services, this.sitting, this.checklists, this.pending);
+    const host = new ElmSittingHost(node, this.services, this.sitting, this.checklists, this.mite, this.pending);
     this.pending = null;
     return host;
   }

@@ -177,7 +177,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.registerView(PROJECTS_VIEW_TYPE, (leaf) => new GtdProjectsView(leaf, this.services));
     this.registerView(REVIEW_VIEW_TYPE, (leaf) => new GtdProjectReviewView(leaf, this.services));
     this.registerView(SOMEDAY_VIEW_TYPE, (leaf) => new GtdSomedayReviewView(leaf, this.services, this.checklists));
-    this.registerView(SITTING_VIEW_TYPE, (leaf) => new GtdSittingView(leaf, this.services, this.sitting, this.checklists));
+    this.registerView(SITTING_VIEW_TYPE, (leaf) => new GtdSittingView(leaf, this.services, this.sitting, this.checklists, this.mite));
     this.registerView(CHECKLISTS_VIEW_TYPE, (leaf) => new GtdChecklistsView(leaf, this.services, this.checklists));
     // Uncaught errors from Dragonglass's code show above its views, not only in the console.
     new ErrorBar(this.app, Object.values(LINKED_VIEWS)).register(this);

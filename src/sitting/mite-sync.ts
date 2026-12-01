@@ -1,6 +1,8 @@
 import { requestUrl, type App } from "obsidian";
-import { MITE, miteEntry, miteTargetFor, unsentSessions, type MiteSettings } from "../domain/mite";
+import { MITE, miteEntry, miteMinutesIn, miteTargetFor, unsentSessions, type MiteSettings } from "../domain/mite";
 import type { Project } from "../domain/types";
+import { balanceRange, workBalance, type WorkBalance } from "../domain/work-balance";
+import { localDate } from "../utils/date";
 import type { SittingService } from "./sitting-service";
 
 export type MiteRequest = (request: {
@@ -25,6 +27,17 @@ export interface MiteChoice {
   name: string;
 }
 
+/** The working time balance as the Sitting History shows it. */
+export type WorkBalanceReport =
+  | { state: "off" }
+  | { state: "loading" }
+  | { state: "error"; message: string }
+  /** `unsent`: finished Sittings not in mite yet, so not in the balance. */
+  | { state: "ready"; balance: WorkBalance; unsent: number; checkedAt: Date; refreshing: boolean };
+
+/** How long minutes read from mite are shown before they are read again in the background. */
+const BALANCE_FRESH_MS = 10 * 60 * 1000;
+
 // mite asks every client to name itself and a contact.
 const USER_AGENT = "Dragonglass GTD (Obsidian plugin dragonglass-gtd)";
 
@@ -35,6 +48,11 @@ const USER_AGENT = "Dragonglass GTD (Obsidian plugin dragonglass-gtd)";
  */
 export class MiteSync {
   private running: Promise<MiteSyncResult> | null = null;
+  /** Minutes read from mite for the balance, for one account, key, start day and today. */
+  private worked: { key: string; before: number; today: number; checkedAt: Date } | null = null;
+  private balanceError: { key: string; message: string } | null = null;
+  private balanceLoad: { key: string; promise: Promise<void> } | null = null;
+  private readonly balanceListeners = new Set<() => void>();
 
   constructor(
     private readonly app: App,
@@ -66,9 +84,59 @@ export class MiteSync {
     if (this.running) return this.running;
     const run = this.send().finally(() => {
       this.running = null;
+    }).then((result) => {
+      // New entries change the balance; a view showing it reads mite again.
+      if (result.sent && this.balanceListeners.size) void this.loadBalance(localDate(), true);
+      else if (result.sent) this.worked = null;
+      return result;
     });
     this.running = run;
     return run;
+  }
+
+  /**
+   * The working time balance from the minutes last read from mite. Reading them starts here
+   * when there are none for today yet, or they are old; listeners hear when they arrive.
+   */
+  workBalance(today = localDate()): WorkBalanceReport {
+    const settings = this.getSettings();
+    if (!settings.balance.enabled) return { state: "off" };
+    if (!settings.account || !this.apiKey()) return { state: "error", message: "Set the mite account and API key in the Sitting settings." };
+    const key = this.balanceKey(today);
+    // A failed read is shown rather than older minutes that look current.
+    if (this.balanceError?.key === key) return { state: "error", message: this.balanceError.message };
+    const worked = this.worked?.key === key ? this.worked : null;
+    if (worked) {
+      if (Date.now() - worked.checkedAt.getTime() > BALANCE_FRESH_MS) void this.loadBalance(today);
+      return {
+        state: "ready",
+        balance: workBalance(settings.balance, today, worked.before, worked.today),
+        unsent: settings.enabled ? this.pending().unsent : 0,
+        checkedAt: worked.checkedAt,
+        refreshing: this.balanceLoad !== null,
+      };
+    }
+    void this.loadBalance(today);
+    return { state: "loading" };
+  }
+
+  /** Reads the minutes from mite again, now. */
+  refreshWorkBalance(): Promise<void> {
+    this.balanceError = null;
+    return this.loadBalance(localDate(), true);
+  }
+
+  /** Tells the views showing the balance that it changed. */
+  subscribeBalance(listener: () => void): () => void {
+    this.balanceListeners.add(listener);
+    return () => {
+      this.balanceListeners.delete(listener);
+    };
+  }
+
+  /** The balance settings changed: views redraw it, and read mite again if the start day or key changed. */
+  balanceSettingsChanged(): void {
+    this.notifyBalance();
   }
 
   async projects(): Promise<MiteChoice[]> {
@@ -111,6 +179,46 @@ export class MiteSync {
       }
     }
     return result;
+  }
+
+  /**
+   * Reads your minutes in mite from the start day through yesterday, and today's, summed by mite
+   * (`group_by=user`) so a year of entries is one short reply. One read per key at a time.
+   */
+  private loadBalance(today: string, force = false): Promise<void> {
+    const key = this.balanceKey(today);
+    if (this.balanceLoad?.key === key && !force) return this.balanceLoad.promise;
+    const settings = this.getSettings().balance;
+    const minutes = async (from: string, to: string) =>
+      miteMinutesIn(await this.get(`/time_entries.json?user_id=current&from=${from}&to=${to}&group_by=user`));
+    const range = balanceRange(settings, today);
+    // Only the latest read is kept: an earlier one answering late would bring back older minutes.
+    const latest = () => this.balanceLoad?.promise === promise;
+    const promise: Promise<void> = Promise.all([
+      range ? minutes(range.from, range.to) : Promise.resolve(0),
+      settings.start <= today ? minutes(today, today) : Promise.resolve(0),
+    ]).then(([before, todayMinutes]) => {
+      if (!latest()) return;
+      this.worked = { key, before, today: todayMinutes, checkedAt: new Date() };
+      this.balanceError = null;
+    }, (error: unknown) => {
+      if (latest()) this.balanceError = { key, message: error instanceof Error ? error.message : String(error) };
+    }).finally(() => {
+      if (!latest()) return;
+      this.balanceLoad = null;
+      this.notifyBalance();
+    });
+    this.balanceLoad = { key, promise };
+    return promise;
+  }
+
+  private balanceKey(today: string): string {
+    const settings = this.getSettings();
+    return [settings.account, settings.apiKeySecret, settings.balance.start, today].join("|");
+  }
+
+  private notifyBalance(): void {
+    for (const listener of this.balanceListeners) listener();
   }
 
   private async get(path: string): Promise<unknown> {

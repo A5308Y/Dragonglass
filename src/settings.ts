@@ -2,6 +2,15 @@ import { App, Notice, PluginSettingTab, SecretComponent, Setting } from "obsidia
 import { languageCode } from "./domain/transcription";
 import { confirmDialog } from "./ui/confirm";
 import { miteAccount } from "./domain/mite";
+import {
+  dailyTargetMinutes,
+  formatHours,
+  HOLIDAY_REGION_NAMES,
+  HOLIDAY_REGIONS,
+  parseDaysOff,
+  parseHours,
+  type HolidayRegion,
+} from "./domain/work-balance";
 import { codeRepositoryLabel, type CodeRepository } from "./domain/delegation";
 import { projectBreadcrumbs } from "./domain/project-hierarchy";
 import type { MiteChoice } from "./sitting/mite-sync";
@@ -615,7 +624,8 @@ export class GtdSettingTab extends PluginSettingTab {
     sectionEl.createEl("h4", { text: "mite" });
     sectionEl.createEl("p", {
       text: "Sends each finished Sitting to mite as its own time entry: the focused minutes, plus the break for a completed "
-        + "one. A Sitting stopped early counts only what was focused. Each is sent once, from whichever device is online.",
+        + "one. A Sitting stopped early counts only what was focused. Each is sent once, from whichever device is online. "
+        + "Separately, the Sitting History can show your working time balance from mite.",
     });
 
     new Setting(sectionEl)
@@ -627,7 +637,18 @@ export class GtdSettingTab extends PluginSettingTab {
         await save();
         this.display();
       }));
-    if (!mite.enabled) return;
+
+    new Setting(sectionEl)
+      .setName("Working time balance")
+      .setDesc("Shows in the Sitting History how far ahead of or behind your working hours you are, from what you logged in mite "
+        + "(every entry, not only Sittings). It only reads from mite.")
+      .addToggle((toggle) => toggle.setValue(mite.balance.enabled).onChange(async (value) => {
+        mite.balance.enabled = value;
+        await save();
+        this.plugin.mite.balanceSettingsChanged();
+        this.display();
+      }));
+    if (!mite.enabled && !mite.balance.enabled) return;
 
     new Setting(sectionEl)
       .setName("Account")
@@ -636,6 +657,7 @@ export class GtdSettingTab extends PluginSettingTab {
         mite.account = miteAccount(value);
         this.miteChoices = null;
         await save();
+        this.plugin.mite.balanceSettingsChanged();
       }));
 
     new Setting(sectionEl)
@@ -646,7 +668,12 @@ export class GtdSettingTab extends PluginSettingTab {
         mite.apiKeySecret = value;
         this.miteChoices = null;
         await save();
+        this.plugin.mite.balanceSettingsChanged();
       }));
+
+    if (mite.balance.enabled) this.displayWorkBalance(sectionEl);
+    if (!mite.enabled) return;
+    sectionEl.createEl("h5", { text: "Sending Sittings" });
 
     new Setting(sectionEl)
       .setName("Break after a Sitting")
@@ -778,6 +805,105 @@ export class GtdSettingTab extends PluginSettingTab {
         await this.plugin.sendToMite(true);
         this.display();
       }));
+  }
+
+  /**
+   * What the working time balance counts: the rules are in `src/domain/work-balance.ts`.
+   * An open Sitting History shows a change at once.
+   */
+  private displayWorkBalance(sectionEl: HTMLElement): void {
+    const balance = this.plugin.settings.sitting.mite.balance;
+    const save = async () => {
+      await this.plugin.saveSettings(false);
+      this.plugin.mite.balanceSettingsChanged();
+    };
+    sectionEl.createEl("h5", { text: "Working time balance" });
+
+    new Setting(sectionEl)
+      .setName("Count from")
+      .setDesc("The first day counted. Everything you logged in mite since then counts, against the hours owed since then.")
+      .addText((text) => {
+        text.inputEl.type = "date";
+        text.setValue(balance.start).onChange(async (value) => {
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return;
+          balance.start = value;
+          await save();
+        });
+      });
+
+    new Setting(sectionEl)
+      .setName("Balance carried over")
+      .setDesc("Hours ahead (or behind, with a minus) before that day, e.g. 12:30 or -3.5. Change both together to start a new year.")
+      .addText((text) => text.setPlaceholder("0:00").setValue(balance.carriedMinutes ? formatHours(balance.carriedMinutes) : "").onChange(async (value) => {
+        const minutes = value.trim() ? parseHours(value) : 0;
+        if (minutes === null) return;
+        balance.carriedMinutes = minutes;
+        await save();
+      }));
+
+    const hours = new Setting(sectionEl).setName("Hours per week");
+    const describeHours = () => {
+      const daily = dailyTargetMinutes(balance);
+      hours.setDesc(balance.workdays.length
+        ? `Spread evenly over the workdays: ${formatHours(daily)} h a day.`
+        : "Choose at least one workday below.");
+    };
+    describeHours();
+    hours.addText((text) => {
+      text.inputEl.type = "number";
+      text.inputEl.min = "0";
+      text.inputEl.max = "100";
+      text.inputEl.step = "0.5";
+      text.setValue(String(balance.weeklyHours)).onChange(async (value) => {
+        const weekly = Number(value);
+        if (!value.trim() || !Number.isFinite(weekly) || weekly < 0 || weekly > 100) return;
+        balance.weeklyHours = weekly;
+        describeHours();
+        await save();
+      });
+    });
+
+    const workdays = new Setting(sectionEl).setName("Workdays");
+    ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].forEach((name, index) => {
+      const day = index + 1;
+      const label = workdays.controlEl.createEl("label", { cls: "dg-workday" });
+      const box = label.createEl("input", { type: "checkbox" });
+      box.checked = balance.workdays.includes(day);
+      label.appendText(` ${name}`);
+      box.addEventListener("change", () => {
+        balance.workdays = box.checked ? [...balance.workdays, day].sort() : balance.workdays.filter((other) => other !== day);
+        describeHours();
+        void save();
+      });
+    });
+
+    new Setting(sectionEl)
+      .setName("Public holidays")
+      .setDesc("Nothing is owed on these. Holidays kept only in some towns, such as Mariä Himmelfahrt in Bavaria, go in days off.")
+      .addDropdown((dropdown) => {
+        for (const region of HOLIDAY_REGIONS) dropdown.addOption(region, HOLIDAY_REGION_NAMES[region]);
+        dropdown.setValue(balance.holidays).onChange(async (value) => {
+          balance.holidays = value as HolidayRegion;
+          await save();
+        });
+      });
+
+    const daysOff = new Setting(sectionEl).setName("Days off");
+    const describeDaysOff = () => {
+      const invalid = parseDaysOff(balance.daysOff).invalidLines;
+      daysOff.setDesc(invalid.length
+        ? `Not read: line${invalid.length === 1 ? "" : "s"} ${invalid.join(", ")}. Write a day or a range, then any note.`
+        : "Leave, part-time days and the like, one per line: a day (24.12.2026) or a range (03.08.2026 .. 14.08.2026), then any note.");
+    };
+    describeDaysOff();
+    daysOff.addTextArea((text) => {
+      text.inputEl.rows = 6;
+      text.setPlaceholder("24.12.2026 Heiligabend\n03.08.2026 .. 14.08.2026 Urlaub").setValue(balance.daysOff).onChange(async (value) => {
+        balance.daysOff = value;
+        describeDaysOff();
+        await save();
+      });
+    });
   }
 
   /**

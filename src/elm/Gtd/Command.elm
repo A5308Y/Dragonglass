@@ -120,6 +120,7 @@ type Command
       -- A session that wasn't timed; `start` is local `YYYY-MM-DDTHH:MM`.
     | LogSitting { projectId : ProjectId, start : String, minutes : Int, intention : String, outcome : Maybe SittingOutcome, reflection : String }
     | SetSittingSound String
+    | RefreshWorkBalance
     | CompleteSittingAction ActionId
     | StartChecklistSitting { path : String, intention : String, minutes : Int }
       -- A session on the Actions in focus, across Projects; `focusActionIds` are the ones picked.
@@ -659,6 +660,9 @@ encode command =
 
         SetSittingSound sound ->
             object "set-sitting-sound" [ ( "sound", Encode.string sound ) ]
+
+        RefreshWorkBalance ->
+            object "refresh-work-balance" []
 
         CompleteSittingAction actionId ->
             object "complete-sitting-action" [ ( "actionId", Encode.string actionId ) ]

@@ -206,6 +206,9 @@ type alias Model =
     , sessionSupport : List Support.Material
     , support : Dict.Dict ProjectId Support.State
     , supportOpen : Set ProjectId
+
+    -- The working time balance from mite, as the host reads it.
+    , workBalance : WorkBalance
     , requests : Requests Pending
     , error : Maybe String
 
@@ -247,6 +250,31 @@ type Msg
     | SupportMsg ProjectId Support.Msg
     | Send Command
     | NoOp
+
+
+{-| The working time balance: minutes logged in mite since a start day against the hours owed,
+counted through yesterday, with today apart. The host works it out (`src/domain/work-balance.ts`).
+-}
+type WorkBalance
+    = BalanceOff
+    | BalanceLoading
+    | BalanceFailed String
+    | BalanceReady ReadyBalance
+
+
+type alias ReadyBalance =
+    { balanceMinutes : Int
+    , through : Maybe String
+    , start : String
+    , todayWorkedMinutes : Int
+    , todayTargetMinutes : Int
+
+    -- Why nothing is owed today: a holiday, a day off, not a workday.
+    , todayOff : Maybe String
+    , unsent : Int
+    , checkedTime : String
+    , refreshing : Bool
+    }
 
 
 {-| What a host reply should finish.
@@ -313,6 +341,7 @@ initialModel snapshot state nowMs =
     , sessionSupport = []
     , support = Dict.empty
     , supportOpen = Set.empty
+    , workBalance = BalanceOff
     , requests = Host.noRequests
     , error = Nothing
     , closed = False
@@ -763,6 +792,7 @@ type HostEvent
     | SelectProjectEvent ProjectId
     | SelectChecklistEvent String
     | SessionSupportEvent (List Support.Material)
+    | WorkBalanceEvent WorkBalance
     | Replied Host.Outcome
 
 
@@ -861,6 +891,9 @@ receiveHost value model =
 
         Ok (SessionSupportEvent materials) ->
             ( { model | sessionSupport = materials }, Cmd.none )
+
+        Ok (WorkBalanceEvent balance) ->
+            ( { model | workBalance = balance }, Cmd.none )
 
         Ok (Replied outcome) ->
             let
@@ -2004,6 +2037,7 @@ historyView model =
             , totalTile "This week" week (total week)
             , totalTile "All time" sessions (total sessions)
             ]
+        , workBalanceView model.workBalance
         , if List.isEmpty sessions then
             p [ class "dg-muted" ] [ text "No finished Sittings yet." ]
 
@@ -2122,6 +2156,96 @@ totalTile caption sessions minutes =
         , strong [] [ text (duration minutes) ]
         , span [] [ text (Ui.plural (List.length sessions) "Sitting") ]
         ]
+
+
+{-| Everything logged in mite, not only Sittings, so it doesn't change with the History's scope.
+Ahead or behind is said in words, not only by colour.
+-}
+workBalanceView : WorkBalance -> Html Msg
+workBalanceView balance =
+    let
+        frame body footer =
+            section [ class "dg-work-balance", attribute "aria-labelledby" "dg-work-balance-title" ]
+                (span [ id "dg-work-balance-title", class "dg-work-balance-caption" ] [ text "Working time balance" ]
+                    :: body
+                    ++ [ div [ class "dg-work-balance-footer" ] footer ]
+                )
+
+        refresh caption busy =
+            button [ class "dg-work-balance-refresh", disabled busy, onClick (Send Command.RefreshWorkBalance) ] [ text caption ]
+    in
+    case balance of
+        BalanceOff ->
+            text ""
+
+        BalanceLoading ->
+            frame [ p [ class "dg-muted" ] [ text "Reading your hours from mite…" ] ] []
+
+        BalanceFailed message ->
+            frame [ p [ class "dg-work-balance-error" ] [ text ("⚠ " ++ message) ] ] [ refresh "Try again" False ]
+
+        BalanceReady ready ->
+            let
+                ( figure, standing ) =
+                    if ready.balanceMinutes > 0 then
+                        ( "+" ++ hours ready.balanceMinutes, "ahead" )
+
+                    else if ready.balanceMinutes < 0 then
+                        ( "−" ++ hours (abs ready.balanceMinutes), "behind" )
+
+                    else
+                        ( "0 h", "even" )
+
+                counted =
+                    case ready.through of
+                        Just through ->
+                            "through " ++ Date.display through ++ ", counted from " ++ Date.display ready.start
+
+                        Nothing ->
+                            "counting starts " ++ Date.display ready.start
+
+                today =
+                    case ready.todayOff of
+                        Just reason ->
+                            "Today: " ++ hours ready.todayWorkedMinutes ++ " logged, nothing owed (" ++ reason ++ ")"
+
+                        Nothing ->
+                            "Today: " ++ hours ready.todayWorkedMinutes ++ " of " ++ hours ready.todayTargetMinutes
+            in
+            frame
+                [ p [ class "dg-work-balance-figure" ]
+                    [ strong [ classList [ ( "is-ahead", ready.balanceMinutes > 0 ), ( "is-behind", ready.balanceMinutes < 0 ) ] ] [ text figure ]
+                    , span [] [ text (" " ++ standing ++ ", " ++ counted) ]
+                    ]
+                , p [ class "dg-work-balance-today" ] [ text today ]
+                , if ready.unsent > 0 then
+                    p [ class "dg-muted" ]
+                        [ text (Ui.plural ready.unsent "finished Sitting" ++ " not sent to mite yet, so not counted.") ]
+
+                  else
+                    text ""
+                ]
+                [ span [ class "dg-muted" ] [ text ("Read from mite at " ++ ready.checkedTime) ]
+                , if ready.refreshing then
+                    refresh "Reading…" True
+
+                  else
+                    refresh "Refresh" False
+                ]
+
+
+{-| `6 h`, `45 min`, `12 h 5 min`.
+-}
+hours : Int -> String
+hours minutes =
+    if minutes < 60 then
+        String.fromInt minutes ++ " min"
+
+    else if modBy 60 minutes == 0 then
+        String.fromInt (minutes // 60) ++ " h"
+
+    else
+        String.fromInt (minutes // 60) ++ " h " ++ String.fromInt (modBy 60 minutes) ++ " min"
 
 
 duration : Int -> String
@@ -2316,6 +2440,39 @@ andMap =
     Decode.map2 (|>)
 
 
+workBalanceDecoder : Decoder WorkBalance
+workBalanceDecoder =
+    Decode.field "state" Decode.string
+        |> Decode.andThen
+            (\state ->
+                case state of
+                    "off" ->
+                        Decode.succeed BalanceOff
+
+                    "loading" ->
+                        Decode.succeed BalanceLoading
+
+                    "error" ->
+                        Decode.map BalanceFailed (Decode.field "message" Decode.string)
+
+                    "ready" ->
+                        Decode.succeed ReadyBalance
+                            |> andMap (Decode.field "balanceMinutes" Decode.int)
+                            |> andMap (Decode.field "through" (Decode.nullable Decode.string))
+                            |> andMap (Decode.field "start" Decode.string)
+                            |> andMap (Decode.field "todayWorkedMinutes" Decode.int)
+                            |> andMap (Decode.field "todayTargetMinutes" Decode.int)
+                            |> andMap (Decode.field "todayOff" (Decode.nullable Decode.string))
+                            |> andMap (Decode.field "unsent" Decode.int)
+                            |> andMap (Decode.field "checkedTime" Decode.string)
+                            |> andMap (Decode.field "refreshing" Decode.bool)
+                            |> Decode.map BalanceReady
+
+                    _ ->
+                        Decode.fail ("Unknown work balance state: " ++ state)
+            )
+
+
 hostEventDecoder : Decoder HostEvent
 hostEventDecoder =
     Decode.field "type" Decode.string
@@ -2336,6 +2493,9 @@ hostEventDecoder =
 
                     "session-support" ->
                         Decode.map SessionSupportEvent (Decode.field "projects" (Decode.list Support.materialDecoder))
+
+                    "work-balance" ->
+                        Decode.map WorkBalanceEvent (Decode.field "balance" workBalanceDecoder)
 
                     "command-result" ->
                         Decode.map Replied Host.outcomeDecoder

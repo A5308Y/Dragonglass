@@ -135,6 +135,54 @@ describe("Sending to mite", () => {
     expect(requests.map((sent) => sent.method)).toEqual(["POST"]);
   });
 
+  it("reads the working time balance from mite's sums, without writing anything", async () => {
+    const store: SittingStore = { version: 1, active: null, sessions: [] };
+    const sitting = { load: async () => undefined, getStore: () => store, recordExternal: async () => undefined } as unknown as SittingService;
+    const app = { secretStorage: { getSecret: () => "secret" } } as unknown as App;
+    const urls: string[] = [];
+    const request: MiteRequest = async (sent) => {
+      urls.push(`${sent.method} ${sent.url}`);
+      const groups = sent.url.includes("from=2026-11-30&to=2026-11-30")
+        ? [{ time_entry_group: { minutes: 30 } }]
+        : [{ time_entry_group: { minutes: 400 } }, { time_entry_group: { minutes: 20 } }];
+      return { status: 200, text: JSON.stringify(groups) };
+    };
+    const balanceSettings = settings({ balance: { ...settings().balance, enabled: true, start: "2026-11-27", weeklyHours: 30 } });
+    const sync = new MiteSync(app, sitting, () => balanceSettings, () => [], request);
+    let heard = 0;
+    sync.subscribeBalance(() => {
+      heard += 1;
+    });
+
+    expect(sync.workBalance("2026-11-30")).toEqual({ state: "loading" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(heard).toBe(1);
+    expect(urls).toEqual([
+      "GET https://acme.mite.de/time_entries.json?user_id=current&from=2026-11-27&to=2026-11-29&group_by=user",
+      "GET https://acme.mite.de/time_entries.json?user_id=current&from=2026-11-30&to=2026-11-30&group_by=user",
+    ]);
+    const report = sync.workBalance("2026-11-30");
+    expect(report.state === "ready" && report.balance).toEqual({
+      // Friday 27 November owed 6 h; the weekend nothing.
+      balanceMinutes: 420 - 360,
+      through: "2026-11-29",
+      start: "2026-11-27",
+      today: { workedMinutes: 30, targetMinutes: 360, off: null },
+    });
+    expect(urls).toHaveLength(2);
+  });
+
+  it("shows a failed balance read instead of guessing", async () => {
+    const store: SittingStore = { version: 1, active: null, sessions: [] };
+    const sitting = { getStore: () => store } as unknown as SittingService;
+    const app = { secretStorage: { getSecret: () => "wrong" } } as unknown as App;
+    const sync = new MiteSync(app, sitting, () => settings({ balance: { ...settings().balance, enabled: true } }), () => [], async () => ({ status: 401, text: "" }));
+    sync.workBalance("2026-11-30");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sync.workBalance("2026-11-30")).toEqual({ state: "error", message: "mite: the API key was refused (HTTP 401)." });
+  });
+
   it("stops at a refused key instead of trying every session", async () => {
     const store: SittingStore = { version: 1, active: null, sessions: [session("a"), session("b", { startedAt: "2026-09-27T09:00:00.000Z" })] };
     const sitting = { load: async () => undefined, getStore: () => store, recordExternal: async () => undefined } as unknown as SittingService;

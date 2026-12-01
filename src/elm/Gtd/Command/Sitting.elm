@@ -20,6 +20,7 @@ type Command
     | LogSitting { projectId : ProjectId, start : String, minutes : Int, intention : String, outcome : Maybe SittingOutcome, reflection : String }
       -- "off", "ticking" or "folder".
     | SetSound String
+    | RefreshWorkBalance
     | OpenLink String
     | OpenNoteLink String String
     | CompleteSittingAction ActionId
@@ -67,6 +68,9 @@ encode command =
 
             SetSound sound ->
                 Base.SetSittingSound sound
+
+            RefreshWorkBalance ->
+                Base.RefreshWorkBalance
 
             OpenLink url ->
                 Base.OpenLink url

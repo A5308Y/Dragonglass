@@ -122,6 +122,13 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   updates or deletes anything in mite, and removing a mapping leaves sent entries alone. The API key is
   in Obsidian's secret storage (`app.secretStorage`, per device); settings hold only
   the secret's name. New integrations with credentials should do the same.
+- The working time balance (setting `sitting.mite.balance`, shown in the Sitting History) reads mite back:
+  every entry of yours (`user_id=current`, summed by `group_by=user`), not only Sittings, from a start day
+  against the hours owed since (weekly hours over chosen workdays, minus German public holidays for a region
+  and typed days off), plus a carried-over balance. It counts through yesterday and shows today apart; it
+  never resets by itself at a new year. Rules: `src/domain/work-balance.ts` (tested in
+  `tests/work-balance.test.ts`); reading: `MiteSync.workBalance`. It only reads (GET). It replaced the
+  personal-dashboard's fixed 2026 figure.
 - Mail app passwords are in secret storage too (`MailPasswords`, id
   `dragonglass-mail-<account id>`). `settings.mail.passwords` only holds old copies
   that each device migrates on start; never write new passwords there.

@@ -2802,6 +2802,23 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
 }
 .dg-sitting-total > span { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .dg-sitting-total > strong { font-size: var(--font-ui-large); font-variant-numeric: tabular-nums; }
+.dg-work-balance {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+}
+.dg-work-balance p { margin: 0; }
+.dg-work-balance-caption { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.dg-work-balance-figure > strong { font-size: var(--font-ui-large); font-variant-numeric: tabular-nums; }
+.dg-work-balance-figure > strong.is-ahead { color: var(--color-green); }
+.dg-work-balance-figure > strong.is-behind { color: var(--text-error); }
+.dg-work-balance-today { font-variant-numeric: tabular-nums; }
+.dg-work-balance-error { color: var(--text-error); }
+.dg-work-balance-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--font-ui-smaller); }
+.dg-workday { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; }
 .dg-sitting-days { display: flex; flex-direction: column; gap: 14px; }
 .dg-sitting-day-heading {
   display: flex;

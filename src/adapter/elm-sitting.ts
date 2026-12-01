@@ -4,6 +4,7 @@ import { checklistItems, findRun } from "../domain/checklist";
 import { projectBreadcrumb } from "../domain/project-hierarchy";
 import type { ChecklistService } from "../checklists/checklist-service";
 import type { SittingService } from "../sitting/sitting-service";
+import type { MiteSync } from "../sitting/mite-sync";
 import type { GtdServices } from "../ui/services";
 import { localDate } from "../utils/date";
 import { openWebLink } from "../ui/open-link";
@@ -16,6 +17,7 @@ import {
   elmChecklistRun,
   elmSitting,
   elmSnapshot,
+  elmWorkBalance,
   parseSittingCommand,
   type ElmSittingChecklists,
   type ElmSittingCommand,
@@ -43,6 +45,7 @@ export class ElmSittingHost extends ElmSurface<ElmSittingEvent> {
     private readonly services: GtdServices,
     private readonly sitting: SittingService,
     private readonly checklists: ChecklistService,
+    private readonly mite: MiteSync,
     initial: SittingSubject | null,
   ) {
     super("Sitting");
@@ -77,14 +80,22 @@ export class ElmSittingHost extends ElmSurface<ElmSittingEvent> {
       void this.sendSessionSupport(false);
     }));
     this.listen(checklists.subscribe(() => void this.readChecklists()));
+    this.listen(mite.subscribeBalance(() => this.sendWorkBalance()));
     void this.readChecklists();
     void this.sendSessionSupport(true);
+    this.sendWorkBalance();
   }
 
   refresh(): void {
     this.send({ type: "snapshot", snapshot: this.snapshot() });
     void this.readChecklists();
     void this.sendSessionSupport(true);
+    this.sendWorkBalance();
+  }
+
+  /** The working time balance; asking for it reads mite when what was read is missing or old. */
+  private sendWorkBalance(): void {
+    this.send({ type: "work-balance", balance: elmWorkBalance(this.mite.workBalance()) });
   }
 
   select(subject: SittingSubject): void {
@@ -195,6 +206,12 @@ export class ElmSittingHost extends ElmSurface<ElmSittingEvent> {
         this.sitting.soundChanged();
         this.send({ type: "sitting", sitting: this.state() });
         return;
+      }
+      case "refresh-work-balance": {
+        const read = this.mite.refreshWorkBalance();
+        // Shows that it is reading; the listener sends the result.
+        this.sendWorkBalance();
+        return read;
       }
       case "start-checklist-sitting": {
         const run = await this.checklists.begin(command.path);

@@ -28,6 +28,7 @@ import {
   type MarkState,
 } from "../domain/checklist";
 import { addLocalDays, localDate, localDateTime } from "../utils/date";
+import type { WorkBalanceReport } from "../sitting/mite-sync";
 import { feedItemAge } from "../domain/feed-triage";
 import { isAllDaySchedule } from "../domain/schedule";
 import { ACTION_STATUSES, BOARD_PROJECT_STATUSES, ENERGY_LEVELS, SITTING_SOUNDS, PROJECT_STATUSES, type Energy, type SittingSound } from "../domain/types";
@@ -277,6 +278,41 @@ export interface ElmSittingChecklists {
 
 /** How many finished sessions the view is sent; the log itself keeps more. */
 const SITTING_HISTORY_LIMIT = 500;
+
+/** The working time balance for the Sitting History; days are ISO, `checkedTime` is `HH:MM`. */
+export type ElmWorkBalanceDto =
+  | { state: "off" }
+  | { state: "loading" }
+  | { state: "error"; message: string }
+  | {
+    state: "ready";
+    balanceMinutes: number;
+    through: string | null;
+    start: string;
+    todayWorkedMinutes: number;
+    todayTargetMinutes: number;
+    todayOff: string | null;
+    unsent: number;
+    checkedTime: string;
+    refreshing: boolean;
+  };
+
+export function elmWorkBalance(report: WorkBalanceReport): ElmWorkBalanceDto {
+  if (report.state !== "ready") return report;
+  const { balance } = report;
+  return {
+    state: "ready",
+    balanceMinutes: balance.balanceMinutes,
+    through: balance.through,
+    start: balance.start,
+    todayWorkedMinutes: balance.today.workedMinutes,
+    todayTargetMinutes: balance.today.targetMinutes,
+    todayOff: balance.today.off,
+    unsent: report.unsent,
+    checkedTime: localDateTime(report.checkedAt).slice(11),
+    refreshing: report.refreshing,
+  };
+}
 
 export function elmSitting(
   store: SittingStore,
@@ -714,6 +750,8 @@ export type ElmNonMenuCommand =
   | { type: "discard-sitting" }
   | { type: "set-sitting-notes"; notes: string }
   | { type: "set-sitting-sound"; sound: SittingSound }
+  /** Reads the working time balance from mite again. */
+  | { type: "refresh-work-balance" }
   | { type: "complete-sitting-action"; actionId: string }
   | { type: "start-checklist-sitting"; path: string; intention: string; minutes: number }
   | { type: "start-focus-sitting"; intention: string; focusActionIds: string[]; minutes: number }
@@ -842,7 +880,7 @@ export const SURFACE_COMMANDS = {
   sitting: [
     "start-sitting", "pause-sitting", "resume-sitting", "finish-sitting", "discard-sitting", "log-sitting", "set-sitting-notes",
     "complete-sitting-action", "show-project", "start-checklist-sitting", "start-focus-sitting", "mark-checklist-item", "open-checklist-run",
-    "set-sitting-sound", "open-link", "open-note-link",
+    "set-sitting-sound", "refresh-work-balance", "open-link", "open-note-link",
     // The session's Support Material, as on the Project page (`src/adapter/project-detail.ts`).
     "open-file", "create-support-note", "create-support-folder", "read-support-note", "update-support-note",
     "link-project-file", "unlink-project-file", "add-project-link", "remove-project-link",
@@ -995,6 +1033,7 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
     case "pause-sitting":
     case "resume-sitting":
     case "discard-sitting":
+    case "refresh-work-balance":
       return true;
     case "set-sitting-sound":
       return isOneOf(SITTING_SOUNDS, value.sound);
@@ -1398,5 +1437,6 @@ export type ElmSittingEvent =
   | { type: "select-checklist"; path: string }
   /** The running session's Project tree's Support Material: the root and its Active sub-projects. */
   | { type: "session-support"; projects: ElmProjectDetailDto[] }
+  | { type: "work-balance"; balance: ElmWorkBalanceDto }
   | ElmCommandResultEvent;
 export type ElmChecklistsEvent = { type: "checklists"; checklists: ElmChecklistsDto } | ElmCommandResultEvent;

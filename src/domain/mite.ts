@@ -7,12 +7,15 @@
  * inherited by its sub-projects. Sessions are sent once: the entry's id is recorded in
  * `session.external.mite`, and the log merges between devices, so a second device
  * doesn't send them again.
+ *
+ * mite is also read back, for the working time balance (`./work-balance.ts`): only GETs.
  */
 
 import type { SittingSession, SittingStore } from "./sitting";
 import { nearestMapped } from "./project-tree";
 import type { Project } from "./types";
 import { localDate } from "../utils/date";
+import { parseWorkBalanceSettings, type WorkBalanceSettings } from "./work-balance";
 
 export const MITE = "mite";
 
@@ -39,6 +42,8 @@ export interface MiteSettings {
   sendFrom: string;
   /** Dragonglass Project id → where its sessions (and its sub-projects') go. */
   projects: Record<string, MiteTarget>;
+  /** The working time balance read back from mite, shown in the Sitting History. */
+  balance: WorkBalanceSettings;
 }
 
 export interface MiteEntry {
@@ -125,7 +130,20 @@ export function parseMiteSettings(raw: unknown, today: string): MiteSettings {
       : 5,
     sendFrom: typeof value.sendFrom === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.sendFrom) ? value.sendFrom : today,
     projects,
+    balance: parseWorkBalanceSettings(value.balance, today),
   };
+}
+
+/**
+ * The minutes in a list of mite time entries, or of grouped entries (`group_by`), which carry
+ * the sum of their group. Anything else counts nothing.
+ */
+export function miteMinutesIn(list: unknown): number {
+  if (!Array.isArray(list)) return 0;
+  return list.reduce<number>((total, item) => {
+    const entry = isRecord(item) ? (isRecord(item.time_entry_group) ? item.time_entry_group : isRecord(item.time_entry) ? item.time_entry : null) : null;
+    return total + (entry && Number.isInteger(entry.minutes) ? entry.minutes as number : 0);
+  }, 0);
 }
 
 /** `acme`, `acme.mite.de` or `https://acme.mite.de/` all mean the account `acme`. */
