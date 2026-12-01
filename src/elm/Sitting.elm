@@ -2187,14 +2187,11 @@ workBalanceView balance =
         BalanceReady ready ->
             let
                 ( figure, standing ) =
-                    if ready.balanceMinutes > 0 then
-                        ( "+" ++ hours ready.balanceMinutes, "ahead" )
+                    signedHours ready.balanceMinutes
 
-                    else if ready.balanceMinutes < 0 then
-                        ( "−" ++ hours (abs ready.balanceMinutes), "behind" )
-
-                    else
-                        ( "0 h", "even" )
+                -- What the balance would be if the day ended now: today's hours owed in full.
+                ( withToday, standingWithToday ) =
+                    signedHours (ready.balanceMinutes + ready.todayWorkedMinutes - ready.todayTargetMinutes)
 
                 counted =
                     case ready.through of
@@ -2218,6 +2215,7 @@ workBalanceView balance =
                     , span [] [ text (" " ++ standing ++ ", " ++ counted) ]
                     ]
                 , p [ class "dg-work-balance-today" ] [ text today ]
+                , p [ class "dg-work-balance-today" ] [ text ("Including today: " ++ withToday ++ " " ++ standingWithToday) ]
                 , if ready.unsent > 0 then
                     p [ class "dg-muted" ]
                         [ text (Ui.plural ready.unsent "finished Sitting" ++ " not sent to mite yet, so not counted.") ]
@@ -2232,6 +2230,20 @@ workBalanceView balance =
                   else
                     refresh "Refresh" False
                 ]
+
+
+{-| A balance with its sign, and whether that is ahead or behind, in words.
+-}
+signedHours : Int -> ( String, String )
+signedHours minutes =
+    if minutes > 0 then
+        ( "+" ++ hours minutes, "ahead" )
+
+    else if minutes < 0 then
+        ( "−" ++ hours (abs minutes), "behind" )
+
+    else
+        ( "0 h", "even" )
 
 
 {-| `6 h`, `45 min`, `12 h 5 min`.
