@@ -167,6 +167,9 @@ type alias Settings =
     , savedViews : List SavedView
     , activeSavedViewId : Maybe String
     , defaultDurationMinutes : Int
+
+    -- The reading list's context: Read in Feeds and + Read on a newsletter make Next Actions in it.
+    , readingContext : String
     }
 
 
@@ -181,6 +184,7 @@ empty =
     , savedViews = []
     , activeSavedViewId = Nothing
     , defaultDurationMinutes = 30
+    , readingContext = "Read/Review"
     }
 
 
@@ -283,6 +287,7 @@ decoder =
         |> required "savedViews" (knownList savedViewDecoder)
         |> required "activeSavedViewId" (Decode.maybe Decode.string)
         |> required "defaultDurationMinutes" Decode.int
+        |> required "readingContext" Decode.string
 
 
 savedViewDecoder : Decoder SavedView

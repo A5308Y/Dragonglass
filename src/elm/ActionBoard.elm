@@ -1599,7 +1599,8 @@ groupView model group =
         [ header [ class "dg-column-header" ]
             [ span [] [ text (groupLabel model group.key) ]
             , span [ class "dg-column-counts" ]
-                [ case List.length (List.filter (needsAttention model.snapshot.today) group.actions) of
+                [ readingLimitButton model group.key
+                , case List.length (List.filter (needsAttention model.snapshot.today) group.actions) of
                     0 ->
                         text ""
 
@@ -1631,10 +1632,47 @@ sectionView model ( key, actions ) =
     section [ class "dg-board-section" ]
         (Html.h3 [ class "dg-board-section-heading" ]
             [ span [] [ text (groupLabel model key) ]
+            , readingLimitButton model key
             , span [ class "dg-board-section-count" ] [ text (String.fromInt (List.length actions)) ]
             ]
             :: List.map (cardView model) actions
         )
+
+
+{-| On the reading list's column or section, once it holds more than `readingListKeep` Next
+Actions: cancels all but the newest, after the host asks (`src/domain/reading-list.ts` has the
+rule). It counts every such Action, not only those the view shows, since the host cancels them all.
+-}
+readingLimitButton : Model -> GroupKey -> Html Msg
+readingLimitButton model key =
+    let
+        readingContext =
+            String.trim model.snapshot.settings.readingContext
+
+        over =
+            model.snapshot.actions
+                |> List.filter
+                    (\action ->
+                        action.status == ActionStatus.Next
+                            && not action.focus
+                            && (Maybe.map String.trim action.context == Just readingContext)
+                    )
+                |> List.length
+                |> (\count -> count - readingListKeep)
+    in
+    if key == ContextGroup (Just readingContext) && over > 0 then
+        button [ class "dg-reading-limit dg-flat-button", onClick (Send IgnoreReply Command.LimitReadingList) ]
+            [ text ("Keep newest " ++ String.fromInt readingListKeep) ]
+
+    else
+        text ""
+
+
+{-| `READING_LIST_KEEP` in `src/domain/reading-list.ts`: change both together.
+-}
+readingListKeep : Int
+readingListKeep =
+    5
 
 
 {-| A column's Actions split by another field, keeping the column's order inside

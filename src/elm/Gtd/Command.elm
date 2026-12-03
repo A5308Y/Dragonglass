@@ -58,6 +58,7 @@ type Command
     | SetActionMode ActionId String
     | SetActionFocus ActionId Bool
     | ClearFocus
+    | LimitReadingList
     | SetFocusOnly Bool
     | SetQuickWins Bool
     | TrashAction ActionId
@@ -385,6 +386,9 @@ encode command =
 
         ClearFocus ->
             object "clear-focus" []
+
+        LimitReadingList ->
+            object "limit-reading-list" []
 
         SetFocusOnly on ->
             object "set-focus-only" [ ( "on", Encode.bool on ) ]

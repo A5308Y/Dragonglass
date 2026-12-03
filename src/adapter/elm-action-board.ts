@@ -3,6 +3,7 @@ import { Menu, Notice, TFile } from "obsidian";
 import { openWebLink } from "../ui/open-link";
 import { showUndoNotice, trashWithUndo } from "../ui/undo";
 import { confirmDialog } from "../ui/confirm";
+import { limitReadingList } from "../ui/limit-reading-list";
 import { ElmSurface } from "obsidian-elm-kit";
 import { Elm } from "../../.generated/elm-runtime.js";
 import { actionSchedule } from "../domain/schedule";
@@ -196,6 +197,8 @@ export class ElmActionBoardHost extends ElmSurface<ElmActionBoardEvent> {
         return;
       case "clear-focus":
         return this.clearFocus();
+      case "limit-reading-list":
+        return limitReadingList(this.services);
       case "delegate-action":
         await delegateActionByEmail(this.services, command.actionId);
         return;

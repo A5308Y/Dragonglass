@@ -229,6 +229,17 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - `updateAction` checks the context rule only when status or context change, so marking an Action
   that lacks a context doesn't fail.
 
+## The reading list
+
+- Read in the Feeds view and + Read on a newsletter while processing make a Next Action without a Project in
+  the reading context (setting `feeds.readingContext`, default "Read/Review"); the board gets it as
+  `settings.readingContext`.
+- "Keep newest 5" (on that context's column or section heading once it holds more, and the command "Keep
+  the newest 5 on the reading list") cancels its Next Actions past the newest five, by `created` and then
+  ULID, after `confirmDialog`, with one Undo. Actions in focus, Scheduled or Waiting stay and don't count.
+  Rules: `src/domain/reading-list.ts` (tested in `tests/reading-list.test.ts`); `readingListKeep` in
+  `ActionBoard.elm` copies `READING_LIST_KEEP`: change both together.
+
 ## Delegating Actions by email
 
 - "Delegate by email…" (Action Board menu, "Delegate" on the Project page's Action rows) makes the Action

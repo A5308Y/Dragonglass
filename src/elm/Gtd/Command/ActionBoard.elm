@@ -25,6 +25,7 @@ type Command
     | SetActionMode ActionId String
     | SetActionFocus ActionId Bool
     | ClearFocus
+    | LimitReadingList
     | SetFocusOnly Bool
     | SetQuickWins Bool
     | TrashAction ActionId
@@ -91,6 +92,9 @@ toBase command =
 
         ClearFocus ->
             Base.ClearFocus
+
+        LimitReadingList ->
+            Base.LimitReadingList
 
         SetFocusOnly on ->
             Base.SetFocusOnly on

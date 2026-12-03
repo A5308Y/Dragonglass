@@ -2906,6 +2906,20 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
 }
 .dg-focus-clear:hover { color: var(--text-normal); background: var(--background-modifier-hover) !important; }
 
+/* "Keep newest 5" on the reading list's column or section heading. */
+.dg-reading-limit {
+  height: auto;
+  margin-left: auto;
+  padding: 2px 6px;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-normal);
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+}
+.dg-reading-limit:hover { color: var(--text-normal); background: var(--background-modifier-hover) !important; }
+
 /* An Action in focus, wherever it is drawn (`dg-in-focus` and `Ui.focusBadge`): a faint accent
    wash behind the text, a hatched accent edge on the left and a filled "★ Focus" pill on the
    title line. The stripes stay on the edge, since behind text they would hurt reading. Accent

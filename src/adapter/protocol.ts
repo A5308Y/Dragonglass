@@ -514,6 +514,8 @@ export interface ElmSettingsDto {
   savedViews: SavedView[];
   activeSavedViewId: string | null;
   defaultDurationMinutes: number;
+  /** The context of the reading list (`feeds.readingContext`). */
+  readingContext: string;
 }
 
 /** The Feeds payload, built from the store and the fetcher's status. */
@@ -590,6 +592,7 @@ export function elmSnapshot(
       savedViews: structuredClone(settings.savedViews),
       activeSavedViewId: settings.activeSavedViewId,
       defaultDurationMinutes: settings.googleCalendar.defaultDurationMinutes,
+      readingContext: settings.feeds.readingContext.trim() || "Read/Review",
     },
   };
 }
@@ -693,6 +696,8 @@ export type ElmNonMenuCommand =
   | { type: "set-action-priorities"; actionIds: string[] }
   | { type: "update-action"; actionId: string; projectId?: string; context?: string; mode?: string; focus?: boolean }
   | { type: "clear-focus" }
+  /** Cancels the reading list's Next Actions past the newest five, after asking. */
+  | { type: "limit-reading-list" }
   | { type: "set-focus-only"; on: boolean }
   | { type: "set-quick-wins"; on: boolean }
   | { type: "trash-action"; actionId: string }
@@ -844,7 +849,7 @@ export const SURFACE_COMMANDS = {
   actionBoard: [
     "create-action", "quick-capture", "open-inbox", "show-project", "edit-action", "set-action-status", "update-action",
     "set-action-priorities", "trash-action", "delegate-action", "move-action-to-inbox", "set-active-saved-view", "upsert-saved-view", "delete-saved-view", "prompt",
-    "clear-focus", "set-focus-only", "set-quick-wins",
+    "clear-focus", "limit-reading-list", "set-focus-only", "set-quick-wins",
     "show-menu", "open-file", "open-link", "open-note-link",
   ],
   projects: [
@@ -1213,6 +1218,7 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
         && (value.mode === undefined || typeof value.mode === "string")
         && isOptionalBoolean(value.focus);
     case "clear-focus":
+    case "limit-reading-list":
       return true;
     case "set-focus-only":
     case "set-quick-wins":

@@ -38,6 +38,8 @@ import { CalendarSecret } from "./calendar/calendar-secret";
 import { parseMiteSettings } from "./domain/mite";
 import { AgentService } from "./agent/agent-service";
 import { checkDeviceCopy } from "./ui/check-device-copy";
+import { limitReadingList } from "./ui/limit-reading-list";
+import { READING_LIST_KEEP } from "./domain/reading-list";
 import { exportProjectTree } from "./ui/export-project";
 import { delegateProject } from "./ui/delegate";
 import { confirmDeleteAgentRun } from "./ui/delete-agent-run";
@@ -522,6 +524,11 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.addCommand({ id: "send-sittings-to-mite", name: "Send Sittings to mite", callback: () => void this.sendToMite(true) });
     this.addCommand({ id: "open-feeds", name: "Open RSS Feeds", callback: () => void this.activateView(FEEDS_VIEW_TYPE) });
     this.addCommand({ id: "fetch-feeds", name: "Fetch RSS Feeds", callback: () => void this.fetchFeedsWithNotice() });
+    this.addCommand({
+      id: "limit-reading-list",
+      name: `Keep the newest ${READING_LIST_KEEP} on the reading list`,
+      callback: () => void limitReadingList(this.services).catch((error: unknown) => new Notice(error instanceof Error ? error.message : String(error))),
+    });
     this.addCommand({ id: "import-email", name: "Import Email", callback: () => void this.importMailWithNotice() });
     this.addCommand({
       id: "quick-capture-inbox-item",
