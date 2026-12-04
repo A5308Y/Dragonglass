@@ -31,7 +31,7 @@
     "obsidian": "^1.13.1",
     "obsidian-elm-kit": "file:../obsidian-elm-kit",
     "typescript": "^5.9.2",
-    "vite": "^8.3.0",
+    "vite": "^8.3.4",
     "vitest": "^5.0.1"
   }
 }
