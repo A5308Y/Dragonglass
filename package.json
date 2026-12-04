@@ -32,6 +32,6 @@
     "obsidian-elm-kit": "file:../obsidian-elm-kit",
     "typescript": "^5.9.2",
     "vite": "^8.3.0",
-    "vitest": "^5.0.1"
+    "vitest": "^5.0.5"
   }
 }
