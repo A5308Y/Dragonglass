@@ -65,7 +65,9 @@ export class ElmChatHost extends ElmSurface<ElmChatEvent> {
     }
     const preferred = this.services.getSettings().chat.model;
     const conversations = this.chat.conversations();
-    if (this.currentPath && !conversations.some((entry) => entry.path === this.currentPath)) this.currentPath = null;
+    // Only a note that is gone ends the conversation shown. A note just created isn't listed
+    // until Obsidian has read its properties, and the view must stay on it meanwhile.
+    if (this.currentPath && !(this.services.app.vault.getAbstractFileByPath(this.currentPath) instanceof TFile)) this.currentPath = null;
     const current = this.currentPath ? await this.chat.read(this.currentPath) : null;
     return {
       available: status.available,

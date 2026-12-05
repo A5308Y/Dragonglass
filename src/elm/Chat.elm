@@ -197,7 +197,13 @@ receiveHost value model =
         Ok (StateEvent state) ->
             ( { model
                 | state = state
-                , asked = Nothing
+                , asked =
+                    -- The question sent stays shown until the note holds it, or nothing is being answered any more.
+                    if state.sending == "" || lastRole state == Just "user" then
+                        Nothing
+
+                    else
+                        model.asked
                 , streaming =
                     if state.sending == "" then
                         Nothing
@@ -225,6 +231,13 @@ receiveHost value model =
 
         Err problem ->
             ( { model | error = Just (Decode.errorToString problem) }, Cmd.none )
+
+
+lastRole : State -> Maybe String
+lastRole state =
+    state.current
+        |> Maybe.andThen (\conversation -> List.reverse conversation.turns |> List.head)
+        |> Maybe.map .role
 
 
 scrollToEnd : Cmd Msg
