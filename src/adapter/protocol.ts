@@ -1047,8 +1047,6 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
       return typeof value.projectId === "string";
     case "answer-agent-question":
       return typeof value.runId === "string" && typeof value.questionId === "string" && typeof value.answer === "string";
-    case "stop-agent-run":
-    case "rerun-agent-run":
     case "plan-project":
       return typeof value.projectId === "string";
     case "organise-idea":
@@ -1056,6 +1054,8 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
         && typeof value.path === "string"
         && typeof value.text === "string"
         && (value.as === "action" || value.as === "subproject" || value.as === "someday" || value.as === "done");
+    case "stop-agent-run":
+    case "rerun-agent-run":
     case "update-code-run":
     case "delete-agent-run":
       return typeof value.runId === "string";

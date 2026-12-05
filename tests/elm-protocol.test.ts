@@ -129,6 +129,11 @@ describe("Elm adapter protocol", () => {
     expect(parseProjectsCommand(envelope({ type: "save-project-preferences", columns: ["active", "someday"], showImages: true, columnsBy: "status", sections: "none" }))?.command.type)
       .toBe("save-project-preferences");
     expect(parseProjectsCommand(envelope({ type: "save-project-preferences", columns: ["active"], showImages: true }))).toBeNull();
+    // Agent run commands name the run, as `Gtd.Command` encodes them, not the Project.
+    for (const type of ["stop-agent-run", "rerun-agent-run", "update-code-run", "delete-agent-run"]) {
+      expect(parseProjectsCommand(envelope({ type, runId: "run-1" }))?.command.type).toBe(type);
+      expect(parseProjectsCommand(envelope({ type, projectId: "P1" }))).toBeNull();
+    }
     expect(parseSomedayReviewCommand(envelope({ type: "review-someday-project", projectId: "P3", activateAt: "2026-10-01" }))?.command.type)
       .toBe("review-someday-project");
     expect(parseSomedayReviewCommand(envelope({ type: "review-someday-project", projectId: "P3", activateAt: "" }))?.command.type)
