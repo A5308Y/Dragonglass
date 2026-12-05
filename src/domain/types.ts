@@ -1,6 +1,7 @@
 import type { TFile } from "obsidian";
 import type { MiteSettings } from "./mite";
 import type { TranscriptionSettings } from "./transcription";
+import type { ChatSettings } from "./chat";
 
 export const ACTION_STATUSES = [
   "next",
@@ -288,6 +289,8 @@ export interface GtdSettings {
   processingPartner: ProcessingPartnerSettings;
   /** Voice memos in the Inbox, transcribed with whisper.cpp while processing; see `transcription.ts`. */
   transcription: TranscriptionSettings;
+  /** Conversations with the ChatGPT plan, each a note; see `chat.ts`. */
+  chat: ChatSettings;
   agent: AgentSettings;
   /** The weekday the Weekly Review falls due, as `Date.getDay()` counts: 0 is Sunday. */
   weeklyReviewDay: number;

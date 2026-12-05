@@ -42,6 +42,7 @@ export class GtdSettingTab extends PluginSettingTab {
   private checklistsExpanded = false;
   private partnerExpanded = false;
   private transcriptionExpanded = false;
+  private chatExpanded = false;
 
   constructor(app: App, private readonly plugin: DragonglassGtdPlugin) {
     super(app, plugin);
@@ -174,6 +175,7 @@ export class GtdSettingTab extends PluginSettingTab {
 
     this.displayProcessingPartner(containerEl);
     this.displayTranscription(containerEl);
+    this.displayChat(containerEl);
     this.displaySitting(containerEl);
     this.displayChecklists(containerEl);
     this.displayFeeds(containerEl);
@@ -538,6 +540,60 @@ export class GtdSettingTab extends PluginSettingTab {
       .setDesc("Converts the recording to what whisper.cpp reads. Empty looks where Homebrew installs it.")
       .addText((text) => text.setPlaceholder("/opt/homebrew/bin/ffmpeg").setValue(settings.ffmpegPath).onChange(async (value) => {
         settings.ffmpegPath = value.trim();
+        await this.plugin.saveSettings(false);
+      }));
+  }
+
+  /** Chatting with the ChatGPT plan: this device's sign-in and the folder conversations go to. */
+  private displayChat(containerEl: HTMLElement): void {
+    const settings = this.plugin.settings.chat;
+    const plan = this.plugin.chatPlan;
+    const section = containerEl.createEl("details", { cls: "dg-settings-section" });
+    section.open = this.chatExpanded;
+    section.createEl("summary", { text: "Chat", cls: "dg-settings-section-summary" });
+    section.addEventListener("toggle", () => {
+      this.chatExpanded = section.open;
+    });
+    const sectionEl = section.createDiv({ cls: "dg-settings-section-content" });
+    sectionEl.createEl("p", {
+      text: "The Chat view talks to ChatGPT on your ChatGPT plan, through “Sign in with ChatGPT”: replies count toward the plan's "
+        + "usage (shared with Codex), not an API account. Each conversation is a note in the folder below and can be edited "
+        + "like any note; what it holds is what the next question sends. The sign-in is kept on this device only, and signing "
+        + "in needs the desktop app.",
+    });
+
+    const status = plan.status();
+    const signIn = new Setting(sectionEl)
+      .setName("ChatGPT plan")
+      .setDesc(!status.available
+        ? "Signing in needs the desktop app."
+        : status.signedIn
+          ? `Signed in on this device${status.account ? ` as ${status.account}` : ""}.`
+          : "Not signed in on this device.");
+    if (status.available && !status.signedIn) {
+      signIn.addButton((button) => button.setButtonText("Sign in with ChatGPT").setCta().onClick(async () => {
+        button.setDisabled(true).setButtonText("Waiting for the browser…");
+        try {
+          await plan.signIn();
+          new Notice("Signed in with ChatGPT.");
+        } catch (error) {
+          new Notice(error instanceof Error ? error.message : "Signing in didn't work.");
+        }
+        this.display();
+      }));
+    } else if (status.signedIn) {
+      signIn.addButton((button) => button.setButtonText("Sign out").onClick(async () => {
+        button.setDisabled(true);
+        await plan.signOut();
+        this.display();
+      }));
+    }
+
+    new Setting(sectionEl)
+      .setName("Folder")
+      .setDesc("Where new conversation notes are written. The Chat view lists the conversations in this folder.")
+      .addText((text) => text.setPlaceholder("Chats").setValue(settings.directory).onChange(async (value) => {
+        settings.directory = normalizeVaultPath(value) || "Chats";
         await this.plugin.saveSettings(false);
       }));
   }

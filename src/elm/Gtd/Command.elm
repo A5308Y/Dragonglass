@@ -135,6 +135,14 @@ type Command
     | FinishChecklistRun String
     | DiscardChecklistRun String
     | CaptureFromChecklist { path : String, text : String }
+      -- Chat; an empty path in SendChat starts a new conversation.
+    | ChatSignIn
+    | OpenChat String
+    | NewChat
+    | SendChat { path : String, text : String, model : String }
+    | RetryChat { path : String, model : String }
+    | StopChat
+    | SetChatModel String
       -- Review
     | LoadReviewProject ProjectId
     | CreateReviewAction { title : String, projectId : ProjectId, context : String, mode : String }
@@ -712,6 +720,31 @@ encode command =
 
         CaptureFromChecklist fields ->
             object "capture-from-checklist" [ ( "path", Encode.string fields.path ), ( "text", Encode.string fields.text ) ]
+
+        ChatSignIn ->
+            object "chat-sign-in" []
+
+        OpenChat path ->
+            object "open-chat" [ ( "path", Encode.string path ) ]
+
+        NewChat ->
+            object "new-chat" []
+
+        SendChat fields ->
+            object "send-chat"
+                [ ( "path", Encode.string fields.path )
+                , ( "text", Encode.string fields.text )
+                , ( "model", Encode.string fields.model )
+                ]
+
+        RetryChat fields ->
+            object "retry-chat" [ ( "path", Encode.string fields.path ), ( "model", Encode.string fields.model ) ]
+
+        StopChat ->
+            object "stop-chat" []
+
+        SetChatModel model ->
+            object "set-chat-model" [ ( "model", Encode.string model ) ]
 
         LoadReviewProject projectId ->
             object "load-review-project" [ ( "projectId", Encode.string projectId ) ]

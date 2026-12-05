@@ -27,7 +27,7 @@ import { localDate } from "./utils/date";
 import { normalizeVaultPath } from "./utils/path";
 import { createUlid } from "./utils/ulid";
 import { setTimingLog } from "./utils/timing";
-import { ActionBoardView, BOARD_VIEW_TYPE, BRAINSTORM_VIEW_TYPE, CHECKLISTS_VIEW_TYPE, FEEDS_VIEW_TYPE, GtdBrainstormView, GtdChecklistsView, GtdFeedsView, GtdInboxView, GtdProjectReviewView, GtdProjectsView, GtdSittingView, GtdSomedayReviewView, INBOX_VIEW_TYPE, SITTING_VIEW_TYPE, PROJECTS_VIEW_TYPE, REVIEW_VIEW_TYPE, SOMEDAY_VIEW_TYPE } from "./views";
+import { ActionBoardView, BOARD_VIEW_TYPE, BRAINSTORM_VIEW_TYPE, CHAT_VIEW_TYPE, CHECKLISTS_VIEW_TYPE, GtdChatView, FEEDS_VIEW_TYPE, GtdBrainstormView, GtdChecklistsView, GtdFeedsView, GtdInboxView, GtdProjectReviewView, GtdProjectsView, GtdSittingView, GtdSomedayReviewView, INBOX_VIEW_TYPE, SITTING_VIEW_TYPE, PROJECTS_VIEW_TYPE, REVIEW_VIEW_TYPE, SOMEDAY_VIEW_TYPE } from "./views";
 import { registerObsidianMarkdown } from "./adapter/obsidian-markdown";
 import { VIEW_LINK_ACTION, VIEW_LINK_NAMES, captureRequest, viewLinkName, type ViewLinkName } from "./domain/view-links";
 import { SittingService } from "./sitting/sitting-service";
@@ -45,6 +45,9 @@ import { delegateProject } from "./ui/delegate";
 import { confirmDeleteAgentRun } from "./ui/delete-agent-run";
 import type { SittingSession } from "./domain/sitting";
 import { parseTranscriptionSettings } from "./domain/transcription";
+import { parseChatSettings } from "./domain/chat";
+import { ChatGptPlan } from "./ai/chatgpt-plan";
+import { ChatService } from "./chat/chat-service";
 import { Transcriber } from "./inbox/transcriber";
 
 /** The view each Dragonglass link name opens. */
@@ -75,6 +78,8 @@ export default class DragonglassGtdPlugin extends Plugin {
   mailPasswords!: MailPasswords;
   calendarSecret!: CalendarSecret;
   agent!: AgentService;
+  chatPlan!: ChatGptPlan;
+  private chat!: ChatService;
   private services!: GtdServices;
   private activationRun: Promise<void> | null = null;
   savedViews!: SavedViewService;
@@ -131,6 +136,9 @@ export default class DragonglassGtdPlugin extends Plugin {
     });
     this.mite = new MiteSync(this.app, this.sitting, () => this.settings.sitting.mite, () => this.index.getSnapshot().projects);
     this.agent = new AgentService(this.app, this.repository, () => this.settings.agent);
+    this.chatPlan = new ChatGptPlan(this.app);
+    this.chat = new ChatService(this.app, this.chatPlan, () => this.settings.chat);
+    this.register(this.chat.start());
     this.services = {
       app: this.app,
       repository: this.repository,
@@ -181,8 +189,9 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.registerView(SOMEDAY_VIEW_TYPE, (leaf) => new GtdSomedayReviewView(leaf, this.services, this.checklists));
     this.registerView(SITTING_VIEW_TYPE, (leaf) => new GtdSittingView(leaf, this.services, this.sitting, this.checklists, this.mite));
     this.registerView(CHECKLISTS_VIEW_TYPE, (leaf) => new GtdChecklistsView(leaf, this.services, this.checklists));
+    this.registerView(CHAT_VIEW_TYPE, (leaf) => new GtdChatView(leaf, this.services, this.chat, this.chatPlan));
     // Uncaught errors from Dragonglass's code show above its views, not only in the console.
-    new ErrorBar(this.app, Object.values(LINKED_VIEWS)).register(this);
+    new ErrorBar(this.app, [...Object.values(LINKED_VIEWS), CHAT_VIEW_TYPE]).register(this);
     this.register(this.sitting.start(this.addStatusBarItem()));
     const board = this.addRibbonIcon("list-checks", "Open GTD Action Board", () => void this.activateView(BOARD_VIEW_TYPE));
     const inbox = this.addRibbonIcon("inbox", "Open GTD Inbox", () => void this.activateView(INBOX_VIEW_TYPE));
@@ -194,6 +203,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.addRibbonIcon("timer", "Open GTD Sitting", () => void this.openSitting());
     const checklists = this.addRibbonIcon("clipboard-list", "Open GTD Checklists", () => void this.openChecklists());
     const feeds = this.addRibbonIcon("rss", "Open RSS Feeds", () => void this.activateView(FEEDS_VIEW_TYPE));
+    this.addRibbonIcon("messages-square", "Open Chat", () => void this.activateView(CHAT_VIEW_TYPE));
     this.ribbonAttention = new RibbonAttention({ board, inbox, projects, review, feeds, checklists }, () =>
       attention(
         this.index.getSnapshot(),
@@ -223,6 +233,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     for (const leaf of this.app.workspace.getLeavesOfType(REVIEW_VIEW_TYPE)) leaf.detach();
     for (const leaf of this.app.workspace.getLeavesOfType(SOMEDAY_VIEW_TYPE)) leaf.detach();
     for (const leaf of this.app.workspace.getLeavesOfType(SITTING_VIEW_TYPE)) leaf.detach();
+    for (const leaf of this.app.workspace.getLeavesOfType(CHAT_VIEW_TYPE)) leaf.detach();
   }
 
   async loadSettings(): Promise<void> {
@@ -304,6 +315,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       },
       checklists: checklistSettings(saved?.checklists, defaults.checklists),
       transcription: parseTranscriptionSettings(saved?.transcription),
+      chat: parseChatSettings(saved?.chat),
       processingPartner: {
         provider: PROCESSING_PARTNER_PROVIDERS.find((provider) => provider === saved?.processingPartner?.provider)
           ?? defaults.processingPartner.provider,
@@ -523,6 +535,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.addCommand({ id: "run-daily-checklist", name: "Run the daily checklist", callback: () => void this.runDailyChecklist() });
     this.addCommand({ id: "send-sittings-to-mite", name: "Send Sittings to mite", callback: () => void this.sendToMite(true) });
     this.addCommand({ id: "open-feeds", name: "Open RSS Feeds", callback: () => void this.activateView(FEEDS_VIEW_TYPE) });
+    this.addCommand({ id: "open-chat", name: "Open Chat", callback: () => void this.activateView(CHAT_VIEW_TYPE) });
     this.addCommand({ id: "fetch-feeds", name: "Fetch RSS Feeds", callback: () => void this.fetchFeedsWithNotice() });
     this.addCommand({
       id: "limit-reading-list",

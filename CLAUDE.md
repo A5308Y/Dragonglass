@@ -378,6 +378,21 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   without the sandbox because the partner sees the page and nothing more and can't act; giving it
   more to read means the sandbox.
 
+## Chat
+
+- The Chat view replaces the AI providers' chat apps: conversations with ChatGPT on the user's ChatGPT plan
+  ("Sign in with ChatGPT" for locally hosted apps), never an API account. Only providers that let the user spend
+  a subscription belong here; Claude is out for now (its plan only works in the unmodified Claude Code binary).
+- Each conversation is a note in the chat folder (setting `chat.directory`), frontmatter `dragonglass: chat`;
+  `## You` / `## ChatGPT · model` lines outside code blocks start turns, and headings in a turn are moved two
+  levels down when saved. The note is the conversation: it is read again before every reply, so hand edits count.
+  Rules: `src/domain/chat.ts` (tested in `tests/chat.test.ts`); notes: `src/chat/chat-service.ts`.
+- The sign-in (`src/ai/chatgpt-plan.ts`) registers a client per device on the first sign-in, keeps it, the host
+  id and the tokens in secret storage, and renews the hour-long access token one renewal at a time. Signing in
+  needs a loopback listener, and replies stream over Node's `https`, so the view works on the desktop app only.
+- Requests send `store: false`, `stream: true` and `instructions` (no system message), as the plan's preview
+  requires. A failed reply is dropped so the question can be asked again; a stopped one keeps what arrived.
+
 ## Transcribing voice memos
 
 - A recording in the Inbox processor gets "Transcribe": whisper.cpp on this Mac (`src/inbox/transcriber.ts`,

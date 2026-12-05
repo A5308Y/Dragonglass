@@ -768,6 +768,15 @@ export type ElmNonMenuCommand =
   | { type: "finish-checklist-run"; runId: string }
   | { type: "discard-checklist-run"; runId: string }
   | { type: "capture-from-checklist"; path: string; text: string }
+  /** Chat (`src/chat/chat-service.ts`): sign in to the ChatGPT plan on this device. */
+  | { type: "chat-sign-in" }
+  | { type: "open-chat"; path: string }
+  | { type: "new-chat" }
+  /** A question to the conversation at `path`, or to a new one for an empty path. */
+  | { type: "send-chat"; path: string; text: string; model: string }
+  | { type: "retry-chat"; path: string; model: string }
+  | { type: "stop-chat" }
+  | { type: "set-chat-model"; model: string }
   | { type: "load-review-project"; projectId: string }
   | { type: "create-review-action"; title: string; projectId: string; context: string; mode?: string }
   | { type: "complete-project-review"; projectId: string; desiredOutcome: string; activeProjectIds: string[] }
@@ -894,6 +903,7 @@ export const SURFACE_COMMANDS = {
     "start-checklist-run", "show-checklist-run", "mark-checklist-item", "finish-checklist-run", "discard-checklist-run",
     "capture-from-checklist", "open-checklist-sitting", "open-file",
   ],
+  chat: ["chat-sign-in", "open-chat", "new-chat", "send-chat", "retry-chat", "stop-chat", "set-chat-model", "open-file"],
   modals: [
     "save-new-action", "save-action", "schedule-action", "convert-action-to-subproject", "save-new-project", "save-project",
     "trash-project", "add-project-tags", "set-projects-parent", "set-project-blockers", "parse-import-list",
@@ -914,6 +924,7 @@ export type ElmModalCommand = SurfaceCommand<"modals">;
 export type ElmSomedayReviewCommand = SurfaceCommand<"somedayReview">;
 export type ElmSittingCommand = SurfaceCommand<"sitting">;
 export type ElmChecklistsCommand = SurfaceCommand<"checklists">;
+export type ElmChatCommand = SurfaceCommand<"chat">;
 
 export type ElmActionBoardMenuEntry = ElmMenuEntry<Exclude<ElmActionBoardCommand, { type: "show-menu" }>>;
 export type ElmProjectsMenuEntry = ElmMenuEntry<Exclude<ElmProjectsCommand, { type: "show-menu" }>>;
@@ -933,6 +944,9 @@ export const parseSittingCommand = parserFor<ElmSittingCommand>(
 );
 export const parseChecklistsCommand = parserFor<ElmChecklistsCommand>(
   (value): value is ElmChecklistsCommand => isSurfaceCommand(value, CHECKLISTS_COMMANDS),
+);
+export const parseChatCommand = parserFor<ElmChatCommand>(
+  (value): value is ElmChatCommand => isSurfaceCommand(value, CHAT_COMMANDS),
 );
 
 function isActionBoardCommand(value: unknown): value is ElmActionBoardCommand {
@@ -998,6 +1012,7 @@ const MODAL_COMMANDS: ReadonlySet<string> = new Set(SURFACE_COMMANDS.modals);
 const SOMEDAY_REVIEW_COMMANDS: ReadonlySet<string> = new Set(SURFACE_COMMANDS.somedayReview);
 const SITTING_COMMANDS: ReadonlySet<string> = new Set(SURFACE_COMMANDS.sitting);
 const CHECKLISTS_COMMANDS: ReadonlySet<string> = new Set(SURFACE_COMMANDS.checklists);
+const CHAT_COMMANDS: ReadonlySet<string> = new Set(SURFACE_COMMANDS.chat);
 
 function isSurfaceCommand(value: unknown, allowed: ReadonlySet<string>, nested?: CommandValidator<unknown>): boolean {
   if (!isRecord(value) || typeof value.type !== "string" || !allowed.has(value.type)) return false;
@@ -1107,6 +1122,18 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
       return typeof value.runId === "string" && typeof value.key === "string" && isOneOf(MARK_STATES, value.state);
     case "capture-from-checklist":
       return typeof value.path === "string" && typeof value.text === "string";
+    case "chat-sign-in":
+    case "new-chat":
+    case "stop-chat":
+      return true;
+    case "open-chat":
+      return typeof value.path === "string";
+    case "send-chat":
+      return typeof value.path === "string" && typeof value.text === "string" && typeof value.model === "string";
+    case "retry-chat":
+      return typeof value.path === "string" && typeof value.model === "string";
+    case "set-chat-model":
+      return typeof value.model === "string";
     case "show-project":
       return typeof value.projectId === "string";
     case "edit-action":
@@ -1446,3 +1473,26 @@ export type ElmSittingEvent =
   | { type: "work-balance"; balance: ElmWorkBalanceDto }
   | ElmCommandResultEvent;
 export type ElmChecklistsEvent = { type: "checklists"; checklists: ElmChecklistsDto } | ElmCommandResultEvent;
+
+/** What the Chat view shows; built in `src/adapter/elm-chat.ts`. */
+export interface ElmChatDto {
+  /** Whether this device can chat (the desktop app, for now). */
+  available: boolean;
+  signedIn: boolean;
+  account: string;
+  models: string[];
+  /** The model the next question goes to. */
+  model: string;
+  /** Why the models couldn't be listed, or empty. */
+  modelsError: string;
+  conversations: { path: string; title: string; updated: string }[];
+  current: { path: string; title: string; turns: { role: "user" | "assistant"; text: string; model: string }[] } | null;
+  /** The conversation a reply is being written to, or empty. */
+  sending: string;
+}
+
+export type ElmChatEvent =
+  | { type: "chat"; chat: ElmChatDto }
+  /** All of the reply so far, while it arrives. */
+  | { type: "chat-stream"; path: string; text: string }
+  | ElmCommandResultEvent;

@@ -9,7 +9,10 @@ import { ElmProjectReviewHost } from "./adapter/elm-project-review";
 import { ElmSomedayReviewHost } from "./adapter/elm-someday-review";
 import { ElmSittingHost, type SittingSubject } from "./adapter/elm-sitting";
 import { ElmChecklistsHost } from "./adapter/elm-checklists";
+import { ElmChatHost } from "./adapter/elm-chat";
 import type { ChecklistService } from "./checklists/checklist-service";
+import type { ChatService } from "./chat/chat-service";
+import type { ChatGptPlan } from "./ai/chatgpt-plan";
 import type { SittingService } from "./sitting/sitting-service";
 import type { MiteSync } from "./sitting/mite-sync";
 import type { FeedService } from "./feeds/feed-service";
@@ -24,6 +27,7 @@ export const REVIEW_VIEW_TYPE = "dragonglass-project-review";
 export const SOMEDAY_VIEW_TYPE = "dragonglass-someday-review";
 export const SITTING_VIEW_TYPE = "dragonglass-sitting";
 export const CHECKLISTS_VIEW_TYPE = "dragonglass-checklists";
+export const CHAT_VIEW_TYPE = "dragonglass-chat";
 
 /**
  * A Dragonglass tab: one Elm surface (obsidian-elm-kit's `ElmItemView`), rendered
@@ -121,6 +125,16 @@ export class GtdChecklistsView extends GtdView<ElmChecklistsHost> {
     this.pendingRunId = null;
     return host;
   }
+}
+
+export class GtdChatView extends GtdView<ElmChatHost> {
+  constructor(leaf: WorkspaceLeaf, services: GtdServices, private readonly chat: ChatService, private readonly plan: ChatGptPlan) {
+    super(leaf, services, { modEnter: true });
+  }
+  getViewType(): string { return CHAT_VIEW_TYPE; }
+  getDisplayText(): string { return "Chat"; }
+  getIcon(): string { return "messages-square"; }
+  protected mount(node: HTMLElement): ElmChatHost { return new ElmChatHost(node, this.services, this.chat, this.plan); }
 }
 
 export class GtdFeedsView extends GtdView<ElmFeedsHost> {
