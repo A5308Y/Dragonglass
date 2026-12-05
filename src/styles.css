@@ -2920,17 +2920,18 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
 }
 .dg-reading-limit:hover { color: var(--text-normal); background: var(--background-modifier-hover) !important; }
 
-/* "✕ Skip" on a reading card's title row, before its menu. */
-.dg-card-skip {
+/* "Skip" on a reading card's title row, before its menu: a small real button (Obsidian's surface,
+   border and shadow), so it reads as something to press. `button.` outranks Obsidian's
+   `button:not(.clickable-icon)` size rules, which load earlier. */
+button.dg-card-skip {
   flex: 0 0 auto;
+  align-self: center;
   height: auto;
-  padding: 0 4px;
-  color: var(--text-muted);
+  padding: 1px 8px;
   font-size: var(--font-ui-smaller);
-  line-height: inherit;
+  line-height: 1.4;
   white-space: nowrap;
 }
-.dg-card-skip:hover { color: var(--text-normal); background: var(--background-modifier-hover) !important; }
 
 /* An Action in focus, wherever it is drawn (`dg-in-focus` and `Ui.focusBadge`): a faint accent
    wash behind the text, a hatched accent edge on the left and a filled "★ Focus" pill on the

@@ -1727,9 +1727,8 @@ isReading model action =
 skipButton : Model -> Action -> Html Msg
 skipButton model action =
     if ActionStatus.isOpen action.status && isReading model action then
-        button [ class "dg-card-skip dg-flat-button", onClick (CancelCard action.id) ]
-            [ span [ attribute "aria-hidden" "true" ] [ text "✕ " ]
-            , text "Skip"
+        button [ class "dg-card-skip", onClick (CancelCard action.id) ]
+            [ text "Skip"
             , Ui.srOnly (": " ++ action.title)
             ]
 

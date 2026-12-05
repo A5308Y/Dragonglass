@@ -239,7 +239,7 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   ULID, after `confirmDialog`, with one Undo. Actions in focus, Scheduled or Waiting stay and don't count.
   Rules: `src/domain/reading-list.ts` (tested in `tests/reading-list.test.ts`); `readingListKeep` in
   `ActionBoard.elm` copies `READING_LIST_KEEP`: change both together.
-- One at a time: open reading cards have "✕ Skip" (Cancelled) next to their menu; other cards don't, so
+- One at a time: open reading cards have a small "Skip" button (Cancelled) next to their menu; other cards don't, so
   the button isn't hit by accident elsewhere. `x` on any selected card cancels it too and selects the
   next card. Cancelling from the board, like Done, happens at once with Undo (status and focus back).
 
