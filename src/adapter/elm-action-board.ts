@@ -176,6 +176,11 @@ export class ElmActionBoardHost extends ElmSurface<ElmActionBoardEvent> {
           showUndoNotice(`Done: “${action.title}”.`, () =>
             this.services.repository.updateAction(action.id, { status: action.status, ...(action.focus ? { focus: true } : {}) }));
         }
+        // Cancelling (Skip, x, the menu) is one click too, so it can be taken back the same way.
+        if (command.status === "cancelled" && action.status !== "cancelled") {
+          showUndoNotice(`Cancelled: “${action.title}”.`, () =>
+            this.services.repository.updateAction(action.id, { status: action.status, ...(action.focus ? { focus: true } : {}) }));
+        }
         return;
       }
       case "set-action-priorities":

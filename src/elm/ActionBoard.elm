@@ -232,6 +232,7 @@ type Msg
     | DropOn ActionStatus
     | DropBefore ActionId
     | CardKey ActionId Key
+    | CancelCard ActionId
     | ToggleDone ActionId Bool
     | Focused (Result Browser.Dom.Error ())
     | Send Pending Command
@@ -665,6 +666,15 @@ update msg model =
                 Character "c" ->
                     moveAction actionId ActionStatus.Scheduled model
 
+                -- Cancelled cards usually leave the board, so the keyboard moves on to the
+                -- next card (the previous at the end) and a list can be gone through with ↓ x.
+                Character "x" ->
+                    let
+                        ( moved, command ) =
+                            moveAction actionId ActionStatus.Cancelled model
+                    in
+                    ( moved, Cmd.batch [ command, focusAfterLeaving actionId model ] )
+
                 Character "e" ->
                     send IgnoreReply (Command.EditActionModal actionId) model
 
@@ -687,6 +697,10 @@ update msg model =
 
                 _ ->
                     ( model, Cmd.none )
+
+        -- "Skip" on a reading card.
+        CancelCard actionId ->
+            moveAction actionId ActionStatus.Cancelled model
 
         Focused _ ->
             ( model, Cmd.none )
@@ -790,6 +804,40 @@ focusAdjacent offset actionId model =
             ids |> List.indexedMap Tuple.pair |> List.filter (\( _, id ) -> id == actionId) |> List.head |> Maybe.map Tuple.first
     in
     case position |> Maybe.andThen (\index -> List.drop (index + offset) ids |> List.head) of
+        Just target ->
+            Browser.Dom.focus (cardDomId target) |> Task.attempt Focused
+
+        Nothing ->
+            Cmd.none
+
+
+{-| Focus the card after one about to leave the board, or the one before it at the end.
+-}
+focusAfterLeaving : ActionId -> Model -> Cmd Msg
+focusAfterLeaving actionId model =
+    let
+        ids =
+            buildGroups model |> List.concatMap (.actions >> List.map .id)
+
+        position =
+            ids |> List.indexedMap Tuple.pair |> List.filter (\( _, id ) -> id == actionId) |> List.head |> Maybe.map Tuple.first
+
+        at index =
+            if index < 0 then
+                Nothing
+
+            else
+                List.drop index ids |> List.head
+
+        neighbour index =
+            case at (index + 1) of
+                Just next ->
+                    Just next
+
+                Nothing ->
+                    at (index - 1)
+    in
+    case position |> Maybe.andThen neighbour of
         Just target ->
             Browser.Dom.focus (cardDomId target) |> Task.attempt Focused
 
@@ -1241,7 +1289,7 @@ boardView model =
                         ]
                     , todayView model today
                     , div [ class "dg-shortcut-bar" ]
-                        [ span [ class "dg-shortcut-hint" ] [ text "On a selected card: ↑↓ move · N Next · W Waiting · C Calendar · D Done · F Focus · E or Enter edit" ] ]
+                        [ span [ class "dg-shortcut-hint" ] [ text "On a selected card: ↑↓ move · N Next · W Waiting · C Calendar · D Done · X Cancel · F Focus · E or Enter edit" ] ]
                     , div [ classList [ ( "dg-board", True ), ( "is-single-column", List.length groups == 1 ) ], attribute "role" "list" ]
                         (if List.isEmpty groups then
                             [ div [ class "dg-empty" ]
@@ -1651,18 +1699,39 @@ readingLimitButton model key =
 
         over =
             model.snapshot.actions
-                |> List.filter
-                    (\action ->
-                        action.status == ActionStatus.Next
-                            && not action.focus
-                            && (Maybe.map String.trim action.context == Just readingContext)
-                    )
+                |> List.filter (\action -> action.status == ActionStatus.Next && not action.focus && isReading model action)
                 |> List.length
                 |> (\count -> count - readingListKeep)
     in
     if key == ContextGroup (Just readingContext) && over > 0 then
         button [ class "dg-reading-limit dg-flat-button", onClick (Send IgnoreReply Command.LimitReadingList) ]
             [ text ("Keep newest " ++ String.fromInt readingListKeep) ]
+
+    else
+        text ""
+
+
+{-| On the reading list: in the reading context (`feeds.readingContext`).
+-}
+isReading : Model -> Action -> Bool
+isReading model action =
+    let
+        readingContext =
+            String.trim model.snapshot.settings.readingContext
+    in
+    readingContext /= "" && Maybe.map String.trim action.context == Just readingContext
+
+
+{-| "Skip" on an open reading card: the other way a reading Action ends besides Done.
+-}
+skipButton : Model -> Action -> Html Msg
+skipButton model action =
+    if ActionStatus.isOpen action.status && isReading model action then
+        button [ class "dg-card-skip dg-flat-button", onClick (CancelCard action.id) ]
+            [ span [ attribute "aria-hidden" "true" ] [ text "✕ " ]
+            , text "Skip"
+            , Ui.srOnly (": " ++ action.title)
+            ]
 
     else
         text ""
@@ -1815,6 +1884,7 @@ cardView model action =
                 text ""
             , span [ class "dg-card-title dg-action-card-title" ] (titleLinks action)
             , Ui.focusBadge inFocus
+            , skipButton model action
             , button
                 [ class "dg-icon-button dg-flat-button"
                 , Ui.onPointer (\x y -> Send IgnoreReply (actionMenu x y model action))

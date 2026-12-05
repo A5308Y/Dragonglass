@@ -2920,6 +2920,18 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
 }
 .dg-reading-limit:hover { color: var(--text-normal); background: var(--background-modifier-hover) !important; }
 
+/* "✕ Skip" on a reading card's title row, before its menu. */
+.dg-card-skip {
+  flex: 0 0 auto;
+  height: auto;
+  padding: 0 4px;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  line-height: inherit;
+  white-space: nowrap;
+}
+.dg-card-skip:hover { color: var(--text-normal); background: var(--background-modifier-hover) !important; }
+
 /* An Action in focus, wherever it is drawn (`dg-in-focus` and `Ui.focusBadge`): a faint accent
    wash behind the text, a hatched accent edge on the left and a filled "★ Focus" pill on the
    title line. The stripes stay on the edge, since behind text they would hurt reading. Accent
