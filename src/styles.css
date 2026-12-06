@@ -4057,3 +4057,53 @@ button.dg-chat-chip-title { display: inline-flex; align-items: center; gap: 4px;
 .dg-chat-attach { height: auto; padding: 2px 6px; color: var(--text-accent); }
 .dg-chat-send,
 .dg-chat-stop { flex: 0 0 auto; }
+
+
+/* ONE SCALE, ONE CHIP
+   Spacing comes in steps of 4px, and every small rounded label (status, focus, filters, attached notes, today's
+   Done, the progress ranges) shares one shape: a pill of the same height, padding and type size. New styles
+   should use these rather than their own numbers. Set on `body`, so modals outside a view have them too. */
+body {
+  --dg-space-1: 4px;
+  --dg-space-2: 8px;
+  --dg-space-3: 12px;
+  --dg-space-4: 16px;
+  --dg-space-5: 24px;
+  --dg-chip-radius: 999px;
+  --dg-chip-padding: 1px var(--dg-space-2);
+  --dg-chip-font: var(--font-ui-smaller);
+  --dg-chip-line: 1.6;
+}
+.dg-chip,
+.dg-status,
+.dg-focus-badge,
+.dg-done-today-chip,
+.dg-progress-range {
+  padding: var(--dg-chip-padding);
+  border-radius: var(--dg-chip-radius) !important;
+  font-size: var(--dg-chip-font);
+  line-height: var(--dg-chip-line);
+}
+/* Chips that are buttons: Obsidian's `button:not(.clickable-icon)` sets a taller height and its own padding. */
+button:is(.dg-chip, .dg-done-today-chip, .dg-progress-range) { height: auto; padding: var(--dg-chip-padding); }
+/* An attached note's chip holds two buttons, so the pill is its outline and they keep their own padding. */
+.dg-chat-chip { border-radius: var(--dg-chip-radius); }
+.dg-chat-chip-title { padding: 1px var(--dg-space-1) 1px var(--dg-space-2); line-height: var(--dg-chip-line); }
+.dg-chat-chip-remove { padding: 1px var(--dg-space-2) 1px var(--dg-space-1); line-height: var(--dg-chip-line); }
+.dg-chat-chip-thumb { border-radius: 50%; }
+
+/* Calmer headers: the title carries the weight, the bar around it doesn't. */
+.dg-view-header { gap: var(--dg-space-3); }
+.dg-view-header h2 { font-weight: var(--font-semibold); letter-spacing: -0.01em; }
+.dg-view-header > div,
+.dg-detail-heading,
+.dg-header-actions { gap: var(--dg-space-2); }
+.dg-detail-heading .dg-status { align-self: center; }
+
+/* The rows and strips added with the rewards follow the same steps. */
+.dg-done-today { gap: var(--dg-space-2); padding: var(--dg-space-1) var(--dg-space-3); }
+.dg-done-today-list { gap: var(--dg-space-1); }
+.dg-chat-attached { gap: var(--dg-space-1) var(--dg-space-2); padding: var(--dg-space-2) max(var(--dg-space-4), calc((100% - 820px) / 2)) 0; }
+.dg-empty-state { padding: var(--dg-space-5) var(--dg-space-5) calc(var(--dg-space-5) + var(--dg-space-2)); }
+.dg-finished-body { gap: var(--dg-space-2); padding: var(--dg-space-4) var(--dg-space-5) var(--dg-space-5); }
+.dg-finished-facts { gap: var(--dg-space-2) var(--dg-space-4); }

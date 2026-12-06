@@ -35,6 +35,13 @@ button [ class "dg-foo dg-flat-button", onClick ... ] [ ... ]
 - Buttons meant to look like buttons (`mod-cta`, toolbar buttons, the decision
   buttons in reviews) keep Obsidian's surface and don't get the class.
 
+## Spacing and chips
+
+- Spacing comes in 4px steps (`--dg-space-1` … `--dg-space-5`), and small rounded labels share one chip shape
+  (`--dg-chip-radius`, `--dg-chip-padding`, `--dg-chip-font`, `--dg-chip-line`). Both are set on `body` in the
+  "ONE SCALE, ONE CHIP" block at the end of `src/styles.css`, with the chips that use them; new styles take
+  these instead of their own numbers. Older rules still carry literal values; move them over when touching them.
+
 ## No tooltips; accessible names as hidden text
 
 - Don't use `title` attributes or Obsidian's `setTooltip`: the user finds the
