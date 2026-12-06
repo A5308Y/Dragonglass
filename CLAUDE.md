@@ -463,10 +463,13 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   checklists (daily, Focus Reset), the body (walk, food, drink, break, nap, wind down), the reading list, and list notes
   in `nextMove.listsDirectory` (each open list line one suggestion; frontmatter `minutes`, `energy`, `when`). List notes
   are read, never written, like checklists. A new kind of list is a new note, not code.
-- `ruleRank` orders them at once (no bucket more than three of the first five); then the ChatGPT plan reorders them
-  (`src/domain/next-move-ranking.ts`, `src/next-move/ranker.ts`): it sees candidates by short ids (`c1`…), picks up to
-  five with a reason each, suggests a time slice, and may add one wildcard. Unknown ids are dropped; an answer with no
-  usable pick keeps the rules' order. Don't put the model call before the first draw.
+- Two columns: "By the rules" (`ruleRank`, no bucket more than three of the first five) is drawn at once and never
+  reordered while the session is shown; "ChatGPT's picks" fills in beside it when the plan answers
+  (`src/domain/next-move-ranking.ts`, `src/next-move/ranker.ts`). The user found one list that reorders itself a few
+  seconds in confusing, so don't merge the model's order into the rules' column. The model sees candidates by short
+  ids (`c1`…), picks up to five with a reason each, suggests a time slice, and may add one wildcard; unknown ids are
+  dropped. "Ask again" asks only the model; the rules' column changes only with a new check-in. Don't put the model
+  call before the first draw.
 - "Do this" records the choice and opens what it points at (the Action, the Sitting view, the Inbox processor, a
   checklist run, the list note); body suggestions only record it. Nothing is written to Actions or Projects.
 

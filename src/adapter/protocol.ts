@@ -1609,8 +1609,6 @@ export interface ElmSuggestionDto {
   project: string;
   context: string;
   focus: boolean;
-  /** The model's one line on why it fits, or empty. */
-  reason: string;
 }
 
 /** What "What to do next?" shows; built in `src/adapter/elm-next-move.ts`. */
@@ -1627,13 +1625,19 @@ export interface ElmNextMoveSessionDto {
   answers: CheckInAnswers;
   /** The health values read for it, as lines ("Readiness 82"). */
   health: string[];
-  /** `asking` while the model is asked; `model` or `rules` for who ordered what is shown. */
-  ranking: "asking" | "model" | "rules";
-  /** Why the model's order isn't shown (an error, or not signed in), or empty. */
+  /**
+   * The ChatGPT column: `asking` while the model is asked, `model` once it answered, `none` when it
+   * has nothing to show (`rankingNote` says why: an error, not signed in).
+   */
+  ranking: "asking" | "model" | "none";
   rankingNote: string;
-  slice: { minutes: number; line: string };
+  /** The rules' time slice, for the rules' column. */
+  ruleSlice: { minutes: number; line: string };
+  /** The model's picks (ids among `suggestions`), its slice and its own idea. */
+  picks: { id: string; reason: string }[];
+  modelSlice: { minutes: number; line: string } | null;
   wildcard: { title: string; reason: string } | null;
-  /** Every suggestion, best first. */
+  /** Every suggestion in the rules' order; it never changes while the session is shown. */
   suggestions: ElmSuggestionDto[];
   /** The id chosen (`wildcard` for the model's own), or empty. */
   chosen: string;

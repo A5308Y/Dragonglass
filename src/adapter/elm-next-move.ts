@@ -17,7 +17,7 @@ import {
   type NextMoveInput,
   type SittingFacts,
 } from "../domain/next-move";
-import { applyRanking, recentForRanking, type Ranking } from "../domain/next-move-ranking";
+import { recentForRanking, type Ranking } from "../domain/next-move-ranking";
 import { unreadItems } from "../domain/feed";
 import { focusedSeconds } from "../domain/sitting";
 import { projectBreadcrumbs } from "../domain/project-hierarchy";
@@ -48,19 +48,18 @@ interface Session {
   checkInId: string;
   answers: CheckInAnswers;
   health: DayHealth;
-  /** Best first: the model's order once it answered, the rules' until then. */
-  order: Candidate[];
+  /** Every candidate in the rules' order, fixed for the session so its column never moves. */
   ruled: Candidate[];
-  ranking: "asking" | "model" | "rules";
+  /** The model's column, shown beside the rules' one. */
+  ranking: "asking" | "model" | "none";
   rankingNote: string;
-  reasons: Map<string, string>;
-  slice: { minutes: number; line: string };
-  wildcard: Ranking["wildcard"];
+  model: Ranking | null;
 }
 
 /**
  * Hosts "What to do next?": a check-in, then suggestions from fixed buckets (`next-move.ts`),
- * ordered by rules at once and by the ChatGPT plan when it answers (`next-move-ranking.ts`).
+ * in two columns: the rules' order at once, and the ChatGPT plan's picks beside it when it answers
+ * (`next-move-ranking.ts`). The rules' column never moves, so the answer arriving changes nothing under the reader.
  * Check-ins are kept by `CheckInService`; the suggestions live only while the view is open.
  */
 export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
@@ -119,9 +118,11 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
           health: healthLines(session.health),
           ranking: session.ranking,
           rankingNote: session.rankingNote,
-          slice: session.slice,
-          wildcard: session.wildcard,
-          suggestions: session.order.map((candidate) => suggestionDto(candidate, session.reasons.get(candidate.id) ?? "")),
+          ruleSlice: ruleSlice(session.ruled[0], session.answers),
+          picks: session.model?.picks ?? [],
+          modelSlice: session.model?.slice ?? null,
+          wildcard: session.model?.wildcard ?? null,
+          suggestions: session.ruled.map(suggestionDto),
           chosen: checkIn?.chosen ? chosenId(checkIn.chosen, session) : "",
           dismissed: (checkIn?.dismissed ?? []).map((pick) => `${pick.bucket}:${pick.ref}`),
         }
@@ -139,7 +140,7 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
       case "check-in":
         return this.checkIn(command.answers);
       case "rank-again":
-        return this.gather();
+        return this.askModel();
       case "new-check-in":
         this.stopAsking();
         this.session = null;
@@ -163,39 +164,37 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
       checkInId: checkIn.id,
       answers: cleanAnswers(checkIn),
       health: checkIn.health,
-      order: [],
       ruled: [],
-      ranking: "rules",
+      ranking: "none",
       rankingNote: "",
-      reasons: new Map(),
-      slice: ruleSlice(undefined, checkIn),
-      wildcard: null,
+      model: null,
     };
-    await this.gather();
-  }
-
-  /** Gathers the candidates, shows the rules' order at once, then asks the model. */
-  private async gather(): Promise<void> {
     const session = this.session;
-    if (!session) return;
-    this.stopAsking();
     const ruled = ruleRank(candidates(await this.input(session.answers, session.health, session.checkInId)));
     if (this.session !== session) return;
     session.ruled = ruled;
-    session.order = ruled;
-    session.reasons = new Map();
-    session.wildcard = null;
-    session.slice = ruleSlice(ruled[0], session.answers);
-    session.rankingNote = "";
+    await this.askModel();
+  }
+
+  /**
+   * Asks the model for its column. The rules' column stays as gathered at the check-in, so
+   * asking again changes only this one.
+   */
+  private async askModel(): Promise<void> {
+    const session = this.session;
+    if (!session) return;
+    this.stopAsking();
+    session.model = null;
     if (!this.planReady()) {
-      session.ranking = "rules";
+      session.ranking = "none";
       session.rankingNote = this.plan.status().available
-        ? "Ordered by rules: sign in with ChatGPT in the Chat settings to have them ranked."
-        : "Ordered by rules: ranking with ChatGPT needs the desktop app.";
+        ? "Sign in with ChatGPT in the Chat settings to get its picks here."
+        : "ChatGPT's picks need the desktop app.";
       this.refresh();
       return;
     }
     session.ranking = "asking";
+    session.rankingNote = "";
     this.refresh();
     void this.rank(session);
   }
@@ -216,20 +215,17 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
       }, controller.signal);
       if (generation !== this.generation || this.session !== session) return;
       if (!ranking) {
-        session.ranking = "rules";
-        session.rankingNote = "ChatGPT's answer had nothing usable, so the rules' order stays.";
+        session.ranking = "none";
+        session.rankingNote = "ChatGPT's answer had nothing usable.";
       } else {
         session.ranking = "model";
-        session.order = applyRanking(session.ruled, ranking);
-        session.reasons = new Map(ranking.picks.map((pick) => [pick.id, pick.reason]));
-        if (ranking.slice) session.slice = ranking.slice;
-        session.wildcard = ranking.wildcard;
+        session.model = ranking;
         await this.checkIns.rankedBy(session.checkInId, "model");
       }
     } catch (error) {
       if (error instanceof StoppedError || generation !== this.generation || this.session !== session) return;
-      session.ranking = "rules";
-      session.rankingNote = `Ordered by rules: ${error instanceof Error ? error.message : String(error)}`;
+      session.ranking = "none";
+      session.rankingNote = error instanceof Error ? error.message : String(error);
     } finally {
       if (this.asking === controller) this.asking = null;
     }
@@ -303,8 +299,11 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
   private pick(id: string): CheckInPick | null {
     const session = this.session;
     if (!session) return null;
-    if (id === "wildcard") return session.wildcard ? { bucket: "wildcard", ref: "", title: session.wildcard.title } : null;
-    const candidate = session.order.find((other) => other.id === id);
+    if (id === "wildcard") {
+      const wildcard = session.model?.wildcard;
+      return wildcard ? { bucket: "wildcard", ref: "", title: wildcard.title } : null;
+    }
+    const candidate = session.ruled.find((other) => other.id === id);
     return candidate ? { bucket: candidate.bucket, ref: candidate.ref, title: candidate.title } : null;
   }
 
@@ -312,7 +311,7 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
     const pick = this.pick(id);
     if (!pick) throw new Error("This suggestion is no longer there; check in again.");
     await this.checkIns.choose(checkInId, pick);
-    const candidate = this.session?.order.find((other) => other.id === id);
+    const candidate = this.session?.ruled.find((other) => other.id === id);
     if (!candidate) return;
     const act = candidate.act;
     switch (act.kind) {
@@ -343,7 +342,7 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
   }
 }
 
-function suggestionDto(candidate: Candidate, reason: string): ElmSuggestionDto {
+function suggestionDto(candidate: Candidate): ElmSuggestionDto {
   return {
     id: candidate.id,
     bucket: candidate.bucket,
@@ -355,14 +354,13 @@ function suggestionDto(candidate: Candidate, reason: string): ElmSuggestionDto {
     project: candidate.project ?? "",
     context: candidate.context ?? "",
     focus: candidate.focus === true,
-    reason,
   };
 }
 
 /** The id of what was chosen, among the session's suggestions. */
 function chosenId(chosen: CheckInPick, session: Session): string {
   if (chosen.bucket === "wildcard") return "wildcard";
-  return session.order.find((candidate) => candidate.bucket === chosen.bucket && candidate.ref === chosen.ref)?.id ?? "";
+  return session.ruled.find((candidate) => candidate.bucket === chosen.bucket && candidate.ref === chosen.ref)?.id ?? "";
 }
 
 function healthLines(health: DayHealth): string[] {

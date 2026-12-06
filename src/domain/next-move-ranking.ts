@@ -118,14 +118,6 @@ export function parseRanking(text: string, candidates: readonly Candidate[], ans
   return { picks, slice: parseSlice(parsed.slice, answers), wildcard: parseWildcard(parsed.wildcard) };
 }
 
-/** The candidates in the model's order: its picks first, then the rest in the rules' order. */
-export function applyRanking(ruled: readonly Candidate[], ranking: Ranking): Candidate[] {
-  const byId = new Map(ruled.map((candidate) => [candidate.id, candidate]));
-  const picked = ranking.picks.flatMap((pick) => byId.get(pick.id) ?? []);
-  const ids = new Set(picked.map((candidate) => candidate.id));
-  return [...picked, ...ruled.filter((candidate) => !ids.has(candidate.id))];
-}
-
 /** Recent check-ins as the model sees them: the last two weeks, at most ten. */
 export function recentForRanking(entries: readonly CheckIn[], now: Date, excludeId: string): RecentCheckIn[] {
   const since = now.getTime() - 14 * 86_400_000;

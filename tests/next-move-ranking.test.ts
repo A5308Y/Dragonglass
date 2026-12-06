@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultAnswers, newCheckIn, chooseInCheckIn, addCheckIn, emptyCheckInStore } from "../src/domain/check-in";
 import type { Candidate } from "../src/domain/next-move";
-import { applyRanking, parseRanking, rankingInput, recentForRanking } from "../src/domain/next-move-ranking";
+import { parseRanking, rankingInput, recentForRanking } from "../src/domain/next-move-ranking";
 
 const candidate = (id: string, changes: Partial<Candidate> = {}): Candidate => ({
   id,
@@ -42,11 +42,6 @@ describe("Reading the model's ranking", () => {
     expect(one?.wildcard).toEqual({ title: "Stretch", reason: "" });
     expect(parseRanking(JSON.stringify({ picks: [{ id: "c1" }], wildcard: { title: " " } }), ruled, answers)?.wildcard).toBeNull();
     expect(parseRanking(JSON.stringify({ picks: [{ id: "c1" }], slice: null }), ruled, answers)?.slice).toBeNull();
-  });
-
-  it("puts its picks first and keeps the rest in the rules' order", () => {
-    const ranking = { picks: [{ id: "list:Games.md#0", reason: "" }, { id: "actions:b", reason: "" }], slice: null, wildcard: null };
-    expect(applyRanking(ruled, ranking).map((entry) => entry.id)).toEqual(["list:Games.md#0", "actions:b", "actions:a", "body:walk"]);
   });
 });
 

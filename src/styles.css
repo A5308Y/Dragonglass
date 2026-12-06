@@ -4155,8 +4155,20 @@ button:is(.dg-chip, .dg-done-today-chip, .dg-progress-range) { height: auto; pad
   color: var(--text-muted);
 }
 .dg-next-move-chip.is-health { background: transparent; border: 1px solid var(--background-modifier-border); }
-.dg-next-move-ranking { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--dg-space-2); color: var(--text-muted); font-size: var(--font-ui-small); }
-.dg-next-move-again { color: var(--text-accent); padding: 0 var(--dg-space-1); }
+/* Two columns side by side when there is room, stacked when the pane is narrow. */
+.dg-next-move-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  gap: var(--dg-space-4);
+  align-items: start;
+}
+.dg-next-move-column { display: flex; flex-direction: column; gap: var(--dg-space-2); min-width: 0; }
+.dg-next-move-column-heading { margin: 0; font-size: var(--font-ui-medium); }
+.dg-next-move-model-note { margin: 0; color: var(--text-muted); font-size: var(--font-ui-small); }
+.dg-next-move-model-note.is-asking { padding: var(--dg-space-3) var(--dg-space-4); border: 1px dashed var(--background-modifier-border); border-radius: var(--radius-l); }
+.dg-next-move-model-foot { display: flex; justify-content: flex-end; }
+.dg-next-move-again { align-self: flex-start; color: var(--text-accent); font-size: var(--font-ui-small); padding: 0 var(--dg-space-1); }
+.dg-next-move-rule-rank { color: var(--text-faint); font-size: var(--font-ui-smaller); }
 .dg-next-move-slice {
   display: flex;
   flex-wrap: wrap;
@@ -4188,7 +4200,8 @@ button:is(.dg-chip, .dg-done-today-chip, .dg-progress-range) { height: auto; pad
     repeating-linear-gradient(-45deg, var(--interactive-accent) 0 2px, transparent 2px 4px) 0 0 / 5px 100% no-repeat,
     color-mix(in srgb, var(--interactive-accent) 8%, var(--background-primary));
 }
-.dg-next-move-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--dg-space-2); }
+.dg-next-move-card-head { display: flex; align-items: baseline; gap: var(--dg-space-2); }
+.dg-next-move-card-head .dg-next-move-chosen { margin-left: auto; }
 .dg-next-move-bucket { color: var(--text-muted); font-size: var(--font-ui-smaller); text-transform: uppercase; letter-spacing: 0.04em; }
 .dg-next-move-chosen { color: var(--color-green); font-size: var(--font-ui-smaller); font-weight: var(--font-semibold); }
 .dg-next-move-title-line { display: flex; align-items: flex-start; gap: var(--dg-space-2); }

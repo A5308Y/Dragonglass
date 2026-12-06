@@ -1,9 +1,9 @@
 port module NextMove exposing (main)
 
 {-| "What to do next?": a short check-in (energy, tiredness, mood, stress, time available,
-hungry / thirsty / restless), then suggestions for the next move, best first. The host
-gathers them from fixed buckets, orders them by rules at once and by the ChatGPT plan when
-it answers, and keeps the check-ins; this view only asks and shows.
+hungry / thirsty / restless), then suggestions for the next move in two columns: the rules'
+order, shown at once and never moved, and the ChatGPT plan's picks beside it once it answers.
+The host gathers them from fixed buckets and keeps the check-ins; this view only asks and shows.
 -}
 
 import Browser
@@ -41,7 +41,6 @@ type alias Suggestion =
     , project : String
     , context : String
     , focus : Bool
-    , reason : String
     }
 
 
@@ -49,13 +48,26 @@ type alias Wildcard =
     { title : String, reason : String }
 
 
+type alias Pick =
+    { id : String, reason : String }
+
+
+type alias Slice =
+    { minutes : Int, line : String }
+
+
+{-| One check-in's suggestions. `suggestions` are in the rules' order and never move while the
+session is shown; the model's picks point into them and are shown in a column of their own.
+-}
 type alias Session =
     { checkInId : String
     , answers : CheckInAnswers
     , health : List String
     , ranking : String
     , rankingNote : String
-    , slice : { minutes : Int, line : String }
+    , ruleSlice : Slice
+    , picks : List Pick
+    , modelSlice : Maybe Slice
     , wildcard : Maybe Wildcard
     , suggestions : List Suggestion
     , chosen : String
@@ -367,10 +379,10 @@ surveyView model =
             , span [ class "dg-next-move-hint" ]
                 [ text
                     (if model.state.planReady then
-                        "ChatGPT ranks the suggestions after the rules."
+                        "ChatGPT's picks appear beside the rules' order."
 
                      else
-                        "Ordered by rules; signing in with ChatGPT (Chat settings) adds a ranking."
+                        "Ordered by rules; signing in with ChatGPT (Chat settings) adds its picks beside them."
                     )
                 ]
             ]
@@ -430,34 +442,16 @@ suggestionsView model session =
         top =
             List.take topCount open
 
+        -- Everything past the rules' first five, so the list doesn't change when ChatGPT answers.
         rest =
             List.drop topCount open
     in
     div [ class "dg-next-move-suggestions" ]
         [ checkInSummary session
-        , rankingLine model session
-        , p [ class "dg-next-move-slice" ]
-            [ span [ class "dg-next-move-slice-minutes" ] [ text ("⏱ " ++ String.fromInt session.slice.minutes ++ " min") ]
-            , text session.slice.line
+        , div [ class "dg-next-move-columns" ]
+            [ rulesColumn session top
+            , modelColumn model session open
             ]
-        , if List.isEmpty top && session.wildcard == Nothing then
-            Ui.emptyState Ui.Calm "Nothing left to suggest" "Everything was set aside. Check in again, or rest for a moment."
-
-          else
-            ul [ class "dg-next-move-cards" ]
-                (List.indexedMap (\index suggestion -> card session (index == 0) suggestion) top
-                    ++ (case session.wildcard of
-                            Just wildcard ->
-                                if List.member "wildcard" session.dismissed then
-                                    []
-
-                                else
-                                    [ wildcardCard session wildcard ]
-
-                            Nothing ->
-                                []
-                       )
-                )
         , if List.isEmpty rest then
             text ""
 
@@ -516,37 +510,127 @@ checkInSummary session =
         )
 
 
-rankingLine : Model -> Session -> Html Msg
-rankingLine model session =
-    div [ class "dg-next-move-ranking" ]
-        [ span []
-            [ text
-                (case session.ranking of
-                    "asking" ->
-                        "Asking ChatGPT to rank these… the rules' order is shown meanwhile."
+{-| A column of suggestions under its heading; the heading names it for screen readers too.
+-}
+column : String -> String -> List (Html Msg) -> Html Msg
+column key heading content =
+    let
+        headingId =
+            "dg-next-move-column-" ++ key
+    in
+    section [ class ("dg-next-move-column is-" ++ key), attribute "aria-labelledby" headingId ]
+        (h3 [ class "dg-next-move-column-heading", id headingId ] [ text heading ] :: content)
 
-                    "model" ->
-                        "Ranked by ChatGPT."
 
-                    _ ->
-                        if String.isEmpty session.rankingNote then
-                            "Ordered by rules."
-
-                        else
-                            session.rankingNote
-                )
-            ]
-        , if session.ranking /= "asking" && model.state.planReady then
-            button [ class "dg-flat-button dg-next-move-again", onClick (Send Command.RankAgain) ] [ text "Ask again" ]
-
-          else
-            text ""
+sliceLine : Slice -> Html Msg
+sliceLine slice =
+    p [ class "dg-next-move-slice" ]
+        [ span [ class "dg-next-move-slice-minutes" ] [ text ("⏱ " ++ String.fromInt slice.minutes ++ " min") ]
+        , text slice.line
         ]
 
 
-card : Session -> Bool -> Suggestion -> Html Msg
-card session first suggestion =
+{-| The rules' first five, drawn at once and never reordered: only setting one aside or a new
+check-in changes it.
+-}
+rulesColumn : Session -> List Suggestion -> Html Msg
+rulesColumn session top =
+    column "rules"
+        "By the rules"
+        (if List.isEmpty top then
+            [ Ui.emptyState Ui.Calm "Nothing left to suggest" "Everything was set aside. Check in again, or rest for a moment." ]
+
+         else
+            [ sliceLine session.ruleSlice
+            , ul [ class "dg-next-move-cards" ]
+                (List.indexedMap (\index suggestion -> card session { first = index == 0, reason = "", ruleRank = Nothing } suggestion) top)
+            ]
+        )
+
+
+{-| ChatGPT's picks, its time slice and its own idea; while it is asked, a line saying so.
+-}
+modelColumn : Model -> Session -> List Suggestion -> Html Msg
+modelColumn model session open =
     let
+        againButton =
+            if model.state.planReady then
+                button [ class "dg-flat-button dg-next-move-again", onClick (Send Command.RankAgain) ] [ text "Ask again" ]
+
+            else
+                text ""
+
+        rulePlace : Dict String Int
+        rulePlace =
+            Dict.fromList (List.indexedMap (\index suggestion -> ( suggestion.id, index + 1 )) open)
+
+        byId : Dict String Suggestion
+        byId =
+            Dict.fromList (List.map (\suggestion -> ( suggestion.id, suggestion )) open)
+
+        picked =
+            List.filterMap (\pick -> Dict.get pick.id byId |> Maybe.map (\suggestion -> ( suggestion, pick.reason ))) session.picks
+
+        wildcard =
+            session.wildcard
+                |> Maybe.andThen
+                    (\idea ->
+                        if List.member "wildcard" session.dismissed then
+                            Nothing
+
+                        else
+                            Just idea
+                    )
+    in
+    column "model"
+        "ChatGPT's picks"
+        (case session.ranking of
+            "asking" ->
+                [ p [ class "dg-next-move-model-note is-asking" ] [ text "Asking ChatGPT… its picks appear here." ] ]
+
+            "model" ->
+                [ Ui.maybeView session.modelSlice sliceLine
+                , if List.isEmpty picked && wildcard == Nothing then
+                    p [ class "dg-next-move-model-note" ] [ text "Everything it picked was set aside." ]
+
+                  else
+                    ul [ class "dg-next-move-cards" ]
+                        (List.indexedMap
+                            (\index ( suggestion, reason ) ->
+                                card session { first = index == 0, reason = reason, ruleRank = Dict.get suggestion.id rulePlace } suggestion
+                            )
+                            picked
+                            ++ (case wildcard of
+                                    Just idea ->
+                                        [ wildcardCard session idea ]
+
+                                    Nothing ->
+                                        []
+                               )
+                        )
+                , div [ class "dg-next-move-model-foot" ] [ againButton ]
+                ]
+
+            _ ->
+                [ p [ class "dg-next-move-model-note" ] [ text session.rankingNote ]
+                , againButton
+                ]
+        )
+
+
+{-| How a card is drawn in its column: the first gets the main button, the model's carry its
+reason and where the rules put the same suggestion.
+-}
+type alias CardPlace =
+    { first : Bool, reason : String, ruleRank : Maybe Int }
+
+
+card : Session -> CardPlace -> Suggestion -> Html Msg
+card session place suggestion =
+    let
+        first =
+            place.first
+
         chosen =
             session.chosen == suggestion.id
     in
@@ -560,6 +644,7 @@ card session first suggestion =
         ]
         [ div [ class "dg-next-move-card-head" ]
             [ span [ class "dg-next-move-bucket" ] [ text suggestion.label ]
+            , Ui.maybeView place.ruleRank (\rank -> span [ class "dg-next-move-rule-rank" ] [ text ("#" ++ String.fromInt rank ++ " by the rules") ])
             , if chosen then
                 span [ class "dg-next-move-chosen" ] [ text "✓ Chosen" ]
 
@@ -576,11 +661,11 @@ card session first suggestion =
           else
             div [ class "dg-next-move-project" ] (Ui.projectLines (String.split " > " suggestion.project))
         , detailsLine suggestion
-        , if String.isEmpty suggestion.reason then
+        , if String.isEmpty place.reason then
             text ""
 
           else
-            p [ class "dg-next-move-reason" ] [ text suggestion.reason ]
+            p [ class "dg-next-move-reason" ] [ text place.reason ]
         , div [ class "dg-next-move-card-actions" ]
             [ button
                 [ classList [ ( "mod-cta", first && not chosen ) ]
@@ -802,13 +887,9 @@ sessionDecoder =
         |> andMap (Decode.field "health" (Decode.list Decode.string))
         |> andMap (Decode.field "ranking" Decode.string)
         |> andMap (Decode.field "rankingNote" Decode.string)
-        |> andMap
-            (Decode.field "slice"
-                (Decode.map2 (\minutes line -> { minutes = minutes, line = line })
-                    (Decode.field "minutes" Decode.int)
-                    (Decode.field "line" Decode.string)
-                )
-            )
+        |> andMap (Decode.field "ruleSlice" sliceDecoder)
+        |> andMap (Decode.field "picks" (Decode.list (Decode.map2 Pick (Decode.field "id" Decode.string) (Decode.field "reason" Decode.string))))
+        |> andMap (Decode.field "modelSlice" (Decode.nullable sliceDecoder))
         |> andMap
             (Decode.field "wildcard"
                 (Decode.nullable (Decode.map2 Wildcard (Decode.field "title" Decode.string) (Decode.field "reason" Decode.string)))
@@ -831,7 +912,13 @@ suggestionDecoder =
         |> andMap (Decode.field "project" Decode.string)
         |> andMap (Decode.field "context" Decode.string)
         |> andMap (Decode.field "focus" Decode.bool)
-        |> andMap (Decode.field "reason" Decode.string)
+
+
+sliceDecoder : Decoder Slice
+sliceDecoder =
+    Decode.map2 Slice
+        (Decode.field "minutes" Decode.int)
+        (Decode.field "line" Decode.string)
 
 
 andMap : Decoder a -> Decoder (a -> b) -> Decoder b
