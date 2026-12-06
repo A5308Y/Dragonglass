@@ -3154,6 +3154,40 @@ button.dg-card-skip {
   .dg-celebration.is-big .dg-celebration-check { animation: none; }
 }
 
+/* A Done card settles away before it moves: a check-green edge, a small lift and a fade
+   (`finishDelay` in ActionBoard.elm is as long). */
+@keyframes dg-card-settle {
+  0% { opacity: 1; transform: none; box-shadow: 0 0 0 0 transparent; }
+  35% { opacity: 1; transform: scale(1.01); box-shadow: 0 0 0 2px var(--color-green); }
+  100% { opacity: 0; transform: translateY(-6px) scale(0.97); box-shadow: 0 0 0 2px var(--color-green); }
+}
+.dg-card.is-finishing,
+.dg-quick-win.is-finishing { animation: dg-card-settle 280ms ease-in forwards; pointer-events: none; }
+
+/* The Project page's ring: the share of the tree's Actions done, easing to a new value. */
+@property --dg-ring-progress {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+.dg-progress-ring-wrap { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.dg-progress-ring {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: conic-gradient(var(--color-green) calc(var(--dg-ring-progress) * 1%), var(--background-modifier-border) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+  transition: --dg-ring-progress 700ms ease-out;
+}
+.dg-progress-ring-label { white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  .dg-card.is-finishing,
+  .dg-quick-win.is-finishing { animation: none; }
+  .dg-progress-ring { transition: none; }
+}
+
 /* A finished Project: its cover, a check and the story of what it took (`src/ui/project-finished.ts`). */
 .dg-finished-modal { width: min(460px, 92vw); padding: 0; overflow: hidden; }
 .dg-finished-modal .modal-content { padding: 0; }

@@ -19,7 +19,7 @@ import Kit.Links as Links
 import Kit.Ranking as Ranking
 import Kit.Ui as Ui
 import Html exposing (Html, article, button, div, h2, h3, header, img, input, label, main_, node, option, p, section, select, small, span, strong, text, textarea)
-import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, draggable, id, placeholder, rows, selected, src, tabindex, title, type_, value)
+import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, draggable, id, placeholder, rows, selected, src, style, tabindex, title, type_, value)
 import Html.Events exposing (on, onCheck, onClick, onInput)
 import Html.Lazy
 import Json.Decode as Decode exposing (Decoder)
@@ -1532,6 +1532,7 @@ viewDetail model project =
 
                   else
                     text ""
+                , progressRing model project
                 ]
             , div [ class "dg-header-actions" ]
                 [ button [ onClick (Send IgnoreReply (Command.PlanProject project.id)) ] [ text "Plan…" ]
@@ -2080,6 +2081,43 @@ treeOpenActions model project =
                 model.snapshot.actions
     in
     Data.focusFirst open
+
+
+{-| How far the tree's Actions have come: a ring that fills as open Actions are done (it eases to the
+new share; no motion when the system asks for less), with the count beside it, so it never reads by
+colour alone. Cancelled Actions don't count either way. Hidden while the tree has no Actions.
+-}
+progressRing : Model -> Project -> Html Msg
+progressRing model project =
+    let
+        ids =
+            activeTreeIds model project
+
+        inTree action =
+            Maybe.map (\projectId -> Set.member projectId ids) action.projectId |> Maybe.withDefault False
+
+        counted =
+            List.filter (\action -> inTree action && action.status /= ActionStatus.Cancelled) model.snapshot.actions
+
+        done =
+            List.length (List.filter (\action -> action.status == ActionStatus.Done) counted)
+
+        total =
+            List.length counted
+    in
+    if total == 0 then
+        text ""
+
+    else
+        span [ class "dg-progress-ring-wrap" ]
+            [ span
+                [ classList [ ( "dg-progress-ring", True ), ( "is-complete", done == total ) ]
+                , style "--dg-ring-progress" (String.fromInt (done * 100 // total))
+                , attribute "aria-hidden" "true"
+                ]
+                []
+            , span [ class "dg-progress-ring-label" ] [ text (String.fromInt done ++ " of " ++ String.fromInt total ++ " Actions done") ]
+            ]
 
 
 activeTreeIds : Model -> Project -> Set ProjectId

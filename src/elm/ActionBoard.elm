@@ -185,6 +185,9 @@ type alias Model =
     , dragged : Maybe ActionId
     , priorityDropTarget : Maybe ActionId
     , optimistic : Dict ActionId PendingMove
+
+    -- Cards marked Done that settle away for a moment before they move (`finishDelay`).
+    , finishing : List ActionId
     , optimisticRanks : Dict ActionId PendingRank
     , savedViewSeed : Int
     , requests : Requests Pending
@@ -237,6 +240,7 @@ type Msg
     | CardKey ActionId Key
     | CancelCard ActionId
     | ToggleDone ActionId Bool
+    | FinishCard ActionId
     | Focused (Result Browser.Dom.Error ())
     | Send Pending Command
     | NoOp
@@ -318,6 +322,7 @@ initialModel snapshot active configuration =
     , dragged = Nothing
     , priorityDropTarget = Nothing
     , optimistic = Dict.empty
+    , finishing = []
     , optimisticRanks = Dict.empty
     , savedViewSeed = 1
     , requests = Host.noRequests
@@ -646,19 +651,23 @@ update msg model =
 
         -- Ticked, the card is done; unticked again, it reopens as a Next Action.
         ToggleDone actionId done ->
-            moveAction actionId
-                (if done then
-                    ActionStatus.Done
+            if done then
+                startFinishing actionId model
 
-                 else
-                    ActionStatus.Next
-                )
-                model
+            else
+                moveAction actionId ActionStatus.Next model
+
+        FinishCard actionId ->
+            if List.member actionId model.finishing then
+                moveAction actionId ActionStatus.Done { model | finishing = List.filter ((/=) actionId) model.finishing }
+
+            else
+                ( model, Cmd.none )
 
         CardKey actionId key ->
             case key of
                 Character "d" ->
-                    moveAction actionId ActionStatus.Done model
+                    startFinishing actionId model
 
                 Character "n" ->
                     moveAction actionId ActionStatus.Next model
@@ -742,6 +751,33 @@ send pending command model =
     ( { model | requests = requests, optimistic = optimistic }
     , toHost (Host.envelope requestId (Command.encode command))
     )
+
+
+{-| Marking a card Done lets it settle away first (a short check-and-fade, `is-finishing` in the
+styles, switched off for reduced motion), then moves it as any other status change. A second
+press while it settles changes nothing.
+-}
+startFinishing : ActionId -> Model -> ( Model, Cmd Msg )
+startFinishing actionId model =
+    case Data.findAction actionId model.snapshot.actions of
+        Just action ->
+            if action.status == ActionStatus.Done || List.member actionId model.finishing then
+                ( model, Cmd.none )
+
+            else
+                ( { model | finishing = actionId :: model.finishing }
+                , Process.sleep finishDelay |> Task.perform (\_ -> FinishCard actionId)
+                )
+
+        Nothing ->
+            ( model, Cmd.none )
+
+
+{-| How long a Done card settles before it moves; the animation in `styles.css` is as long.
+-}
+finishDelay : Float
+finishDelay =
+    280
 
 
 {-| Moves a card straight away and lets the host correct it if the write fails.
@@ -1877,6 +1913,7 @@ cardView model action =
             , ( "is-follow-up-due", followUpDue )
             , ( "needs-attention", needsAttention model.snapshot.today action )
             , ( "is-done", action.status == ActionStatus.Done )
+            , ( "is-finishing", List.member action.id model.finishing )
             , ( "dg-in-focus", inFocus )
             ]
         , attribute "role" "listitem"
@@ -1903,7 +1940,7 @@ cardView model action =
                 (input
                     [ type_ "checkbox"
                     , class "dg-card-done"
-                    , checked (action.status == ActionStatus.Done)
+                    , checked (action.status == ActionStatus.Done || List.member action.id model.finishing)
                     , onCheck (ToggleDone action.id)
                     ]
                     []
@@ -2292,7 +2329,7 @@ quickWinItem model action =
         project =
             action.projectId |> Maybe.andThen (\projectId -> Data.findProject projectId model.snapshot.projects)
     in
-    li [ classList [ ( "dg-quick-win", True ), ( "dg-in-focus", action.focus ) ] ]
+    li [ classList [ ( "dg-quick-win", True ), ( "dg-in-focus", action.focus ), ( "is-finishing", List.member action.id model.finishing ) ] ]
         [ button [ class "dg-quick-win-done", onClick (ToggleDone action.id True) ]
             (Ui.iconLabel "✓" ("Mark done: " ++ action.title))
         , div [ class "dg-quick-win-body" ]

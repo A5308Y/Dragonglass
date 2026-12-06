@@ -153,6 +153,10 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   leaves its column. Each opens its note.
 - A Project's cover (`projectImageUrl` in `src/ui/image-input.ts`: its image or the default) is the Project page's
   banner over both tabs, faint behind the running Sitting, and the thumbnail of its chat chip.
+- Motion only where something finishes, and never when the system asks for reduced motion: a Done card settles away
+  (`startFinishing` / `finishDelay` in `ActionBoard.elm`, `dg-card-settle` in the styles; keep the two lengths equal)
+  before it moves, and the Project page's ring (`progressRing`, share of the tree's Actions done, count beside it)
+  eases to its new value.
 - Quick wins (`isQuickWin` in `ActionBoard.elm`): Next Actions of current work, low energy, or normal
   energy with an estimate of at most `quickWinMinutes`. The switch is per device (`dragonglass-quick-wins`).
 
