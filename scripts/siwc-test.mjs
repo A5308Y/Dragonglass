@@ -4,6 +4,10 @@
 //
 //   node scripts/siwc-test.mjs ["your question"]
 //   MODEL=<id> node scripts/siwc-test.mjs ["your question"]
+//   IMAGE=<path to a .png/.jpg/.webp/.gif> node scripts/siwc-test.mjs ["what is in this picture?"]
+//
+// IMAGE sends the picture with the question (as `input_image`), to see whether the plan's
+// route takes images; the docs don't say.
 //
 // It signs in through the browser, lists the models the plan offers, streams one reply
 // and revokes the session at the end. Nothing is written to disk; no vault is touched.
@@ -12,13 +16,30 @@
 import { createServer } from "node:http";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { exec } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { extname } from "node:path";
 
 const ISSUER = "https://auth.openai.com";
 const AUTHORIZE = `${ISSUER}/api/accounts/authorize`;
 const TOKEN = `${ISSUER}/api/accounts/oauth/token`;
 const API = "https://api.openai.com/v1";
 const SCOPES = "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct";
-const question = process.argv[2] ?? "In two sentences: what is the GTD weekly review for?";
+const imagePath = process.env.IMAGE;
+const question = process.argv[2] ?? (imagePath ? "What is in this picture? One sentence." : "In two sentences: what is the GTD weekly review for?");
+const IMAGE_TYPES = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif" };
+
+/** The question as the request's content: plain text, or text and the picture as a data URL. */
+function questionContent() {
+  if (!imagePath) return question;
+  const type = IMAGE_TYPES[extname(imagePath).toLowerCase()];
+  if (!type) throw new Error(`IMAGE must be one of ${Object.keys(IMAGE_TYPES).join(", ")}.`);
+  const data = readFileSync(imagePath).toString("base64");
+  console.log(`Sending ${imagePath} (${Math.round(data.length * 0.75 / 1024)} KB) with the question.`);
+  return [
+    { type: "input_text", text: question },
+    { type: "input_image", image_url: `data:${type};base64,${data}` },
+  ];
+}
 
 const base64url = (buffer) => buffer.toString("base64url");
 const verifier = base64url(randomBytes(32));
@@ -104,7 +125,7 @@ async function ask(accessToken, model) {
     body: JSON.stringify({
       model,
       instructions: "You are a concise assistant.",
-      input: [{ role: "user", content: question }],
+      input: [{ role: "user", content: questionContent() }],
       store: false,
       stream: true,
     }),

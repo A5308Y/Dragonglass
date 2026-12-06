@@ -1,4 +1,4 @@
-import { TFile, getFrontMatterInfo, normalizePath, parseYaml, type App, type EventRef, type TAbstractFile } from "obsidian";
+import { TFile, arrayBufferToBase64, getFrontMatterInfo, normalizePath, parseYaml, type App, type EventRef, type TAbstractFile } from "obsidian";
 import { StoppedError, type ChatGptPlan } from "../ai/chatgpt-plan";
 import {
   ATTACHED_PROPERTY,
@@ -9,11 +9,15 @@ import {
   chatInstructions,
   chatTitle,
   chatTurnMarkdown,
+  imageDataUrl,
   instructionsWithAttached,
+  isChatImage,
+  MAX_CHAT_IMAGE_BYTES,
   newChatNote,
   parseChatTurns,
   responsesInput,
   type AttachedText,
+  type ChatImage,
   type ChatSettings,
   type ChatTurn,
 } from "../domain/chat";
@@ -40,10 +44,14 @@ export interface AttachedNote {
   link: string;
   /** The note it points to, or `null` when no note has that name any more. */
   file: TFile | null;
-  /** A Project note is sent as the Project (`projectBriefText`), any other note as written. */
-  kind: "note" | "project";
-  /** What the next reply sends for it (empty when missing). */
+  /** A Project note is sent as the Project (`projectBriefText`), any other note as written, a picture as itself. */
+  kind: "note" | "project" | "image";
+  /** The text the next reply sends for it (empty for a picture or a missing note). */
   text: string;
+  /** The pictures sent with it: the picture itself, or those embedded in the note. */
+  images: TFile[];
+  /** Pictures left out for being larger than `MAX_CHAT_IMAGE_BYTES`. */
+  tooLarge: number;
 }
 
 /** How a new conversation starts, besides its first question. */
@@ -153,12 +161,29 @@ export class ChatService {
     const source = chatPath ?? this.newChatSource();
     return Promise.all(links.map(async (link): Promise<AttachedNote> => {
       const file = this.app.metadataCache.getFirstLinkpathDest(link, source);
-      if (!file) return { link, file, kind: "note", text: "" };
+      if (!file) return { link, file, kind: "note", text: "", images: [], tooLarge: 0 };
+      if (isChatImage(file.extension)) return { link, file, kind: "image", text: "", ...this.sendable([file]) };
+      // Other files (a PDF, say) aren't read: the picker doesn't offer them, and their bytes aren't text.
+      if (file.extension !== "md") return { link, file, kind: "note", text: "", images: [], tooLarge: 0 };
       const brief = await this.projectBrief(file);
-      return brief === null
-        ? { link, file, kind: "note", text: await this.app.vault.cachedRead(file) }
-        : { link, file, kind: "project", text: brief };
+      if (brief !== null) return { link, file, kind: "project", text: brief, images: [], tooLarge: 0 };
+      return { link, file, kind: "note", text: await this.app.vault.cachedRead(file), ...this.sendable(this.embeddedImages(file)) };
     }));
+  }
+
+  /** The pictures a note embeds (`![[…]]`, `![](…)`) that the model can read. */
+  private embeddedImages(file: TFile): TFile[] {
+    const found = new Map<string, TFile>();
+    for (const embed of this.app.metadataCache.getFileCache(file)?.embeds ?? []) {
+      const target = this.app.metadataCache.getFirstLinkpathDest(embed.link.split("#")[0]!.split("|")[0]!, file.path);
+      if (target && isChatImage(target.extension)) found.set(target.path, target);
+    }
+    return [...found.values()];
+  }
+
+  private sendable(images: readonly TFile[]): { images: TFile[]; tooLarge: number } {
+    const fitting = images.filter((image) => image.stat.size <= MAX_CHAT_IMAGE_BYTES);
+    return { images: fitting, tooLarge: images.length - fitting.length };
   }
 
   /** How a note is linked from a conversation (`null`: one not saved yet). */
@@ -215,8 +240,14 @@ export class ChatService {
     const turns = parseChatTurns(content);
     if (turns.at(-1)?.role !== "user") throw new Error("The conversation's last turn isn't a question.");
     // Read from the file, not the metadata cache: a note just created isn't in the cache yet.
-    const attached: AttachedText[] = (await this.resolveAttached(attachedLinks(frontmatterOf(content)[ATTACHED_PROPERTY]), file.path))
-      .flatMap((note) => note.file ? [{ name: note.file.basename, text: note.text }] : []);
+    const resolved = await this.resolveAttached(attachedLinks(frontmatterOf(content)[ATTACHED_PROPERTY]), file.path);
+    const attached: AttachedText[] = resolved
+      .flatMap((note) => note.file && note.kind !== "image" ? [{ name: note.file.basename, text: note.text }] : []);
+    const pictures = new Map(resolved.flatMap((note) => note.images).map((image) => [image.path, image]));
+    const images: ChatImage[] = await Promise.all([...pictures.values()].map(async (image) => ({
+      name: image.name,
+      dataUrl: imageDataUrl(image.extension, arrayBufferToBase64(await this.app.vault.readBinary(image))),
+    })));
     if (this.app.metadataCache.getFileCache(file)?.frontmatter?.model !== model) {
       await this.app.fileManager.processFrontMatter(file, (frontmatter: Record<string, unknown>) => { frontmatter.model = model; });
     }
@@ -227,7 +258,7 @@ export class ChatService {
     let text = "";
     try {
       await this.plan.streamReply(
-        { model, instructions: instructionsWithAttached(chatInstructions(localDate()), attached), input: responsesInput(turns) },
+        { model, instructions: instructionsWithAttached(chatInstructions(localDate()), attached), input: responsesInput(turns, images) },
         (piece) => {
           text += piece;
           this.streaming = { path: file.path, text };

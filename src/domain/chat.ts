@@ -234,9 +234,49 @@ export function chatFileName(day: string, title: string): string {
   return `${day} ${safe || "Chat"}`.slice(0, 120).trim();
 }
 
-/** The conversation as the Responses API's `input`: every turn, oldest first. */
-export function responsesInput(turns: readonly ChatTurn[]): { role: ChatRole; content: string }[] {
-  return turns.map((turn) => ({ role: turn.role, content: turn.text }));
+export type InputPart = { type: "input_text"; text: string } | { type: "input_image"; image_url: string };
+export interface InputMessage {
+  role: ChatRole;
+  content: string | InputPart[];
+}
+
+/** An attached picture as sent: its name and the file as a data URL. */
+export interface ChatImage {
+  name: string;
+  dataUrl: string;
+}
+
+/**
+ * The conversation as the Responses API's `input`: the attached pictures first (one message, sent
+ * again with every reply, like the attached notes), then every turn, oldest first.
+ */
+export function responsesInput(turns: readonly ChatTurn[], images: readonly ChatImage[] = []): InputMessage[] {
+  const messages: InputMessage[] = turns.map((turn) => ({ role: turn.role, content: turn.text }));
+  if (images.length === 0) return messages;
+  const parts: InputPart[] = [{ type: "input_text", text: "Pictures attached to this chat, as they are now:" }];
+  for (const image of images) {
+    parts.push({ type: "input_text", text: `Picture “${image.name}”:` }, { type: "input_image", image_url: image.dataUrl });
+  }
+  return [{ role: "user", content: parts }, ...messages];
+}
+
+/** The picture types the model reads, by file extension, with their MIME types. */
+export const CHAT_IMAGE_TYPES: Readonly<Record<string, string>> = {
+  png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif",
+};
+
+/** Larger pictures stay unsent (the chip says so); every reply would send them again. */
+export const MAX_CHAT_IMAGE_BYTES = 5 * 1024 * 1024;
+
+/** What a picture roughly costs per reply; the real count depends on its size, which isn't read for the chip. */
+export const IMAGE_TOKEN_ESTIMATE = 1000;
+
+export function isChatImage(extension: string): boolean {
+  return Object.hasOwn(CHAT_IMAGE_TYPES, extension.toLowerCase());
+}
+
+export function imageDataUrl(extension: string, base64: string): string {
+  return `data:${CHAT_IMAGE_TYPES[extension.toLowerCase()] ?? "application/octet-stream"};base64,${base64}`;
 }
 
 /** What every conversation is told; the plan's preview takes `instructions`, not a system message. */

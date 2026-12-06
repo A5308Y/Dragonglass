@@ -397,6 +397,10 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   them as chips with a rough token count, since every reply resends them (`store: false`). A new chat holds them in
   the host until its note is written. Attaching never happens behind the person's back: no link in a question is
   attached by itself.
+- Pictures (png, jpeg, webp, gif; at most `MAX_CHAT_IMAGE_BYTES` each) can be attached themselves, and those embedded
+  in an attached note go with it. They are sent as `input_image` data URLs in one user message before the turns
+  (`responsesInput`), again with every reply; the plan's route takes them (tested Dec 2026, `IMAGE=` in the test script).
+  Their token count on the chips is a rough `IMAGE_TOKEN_ESTIMATE`, since the picture's size isn't read for it.
 - "Chat…" on a Project page (and "Chat about Project…" in its menus) starts a chat with the Project's note attached,
   saved in its support folder (the user chose that over the chat folder). An attached Project note is sent as the
   Project, not as its text: Purpose, Desired outcome, open Actions and open sub-projects (`exportTree` without finished

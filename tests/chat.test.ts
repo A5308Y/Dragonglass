@@ -5,7 +5,9 @@ import {
   attachedProperty,
   authorizeUrl,
   estimateTokens,
+  imageDataUrl,
   instructionsWithAttached,
+  isChatImage,
   chatFileName,
   chatTitle,
   chatTurnMarkdown,
@@ -106,6 +108,23 @@ describe("Conversation notes", () => {
   it("sends every turn, oldest first", () => {
     expect(responsesInput([{ role: "user", text: "Q" }, { role: "assistant", text: "A", model: "m" }]))
       .toEqual([{ role: "user", content: "Q" }, { role: "assistant", content: "A" }]);
+  });
+
+  it("sends attached pictures first, each named", () => {
+    const input = responsesInput([{ role: "user", text: "What does the board say?" }], [{ name: "Whiteboard.jpg", dataUrl: imageDataUrl("JPG", "AAAA") }]);
+    expect(input).toEqual([
+      {
+        role: "user",
+        content: [
+          { type: "input_text", text: "Pictures attached to this chat, as they are now:" },
+          { type: "input_text", text: "Picture “Whiteboard.jpg”:" },
+          { type: "input_image", image_url: "data:image/jpeg;base64,AAAA" },
+        ],
+      },
+      { role: "user", content: "What does the board say?" },
+    ]);
+    expect(isChatImage("PNG")).toBe(true);
+    expect(isChatImage("svg")).toBe(false);
   });
 
   it("reads its settings with defaults", () => {

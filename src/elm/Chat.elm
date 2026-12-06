@@ -64,16 +64,24 @@ type alias State =
     }
 
 
-{-| A note attached to the conversation, sent with every reply. `path` is empty when the link finds no note.
-A Project's note is sent as the Project (its Actions and sub-projects), so it shows as one.
+{-| A note or picture attached to the conversation, sent with every reply. `path` is empty when the link
+finds nothing. A Project's note is sent as the Project (its Actions and sub-projects), so it shows as one.
 -}
 type alias Attached =
     { link : String
     , title : String
     , path : String
-    , isProject : Bool
+    , kind : AttachedKind
+    , images : Int
+    , tooLarge : Int
     , tokens : Int
     }
+
+
+type AttachedKind
+    = NoteKind
+    | ProjectKind
+    | ImageKind
 
 
 
@@ -429,7 +437,7 @@ attachedView chatPath attached =
         [ span [ id "dg-chat-attached-heading", class "dg-chat-attached-heading" ]
             [ text
                 (if List.isEmpty attached then
-                    "No notes attached"
+                    "Nothing attached"
 
                  else
                     "Attached · about " ++ tokenCount total ++ " per reply"
@@ -437,7 +445,7 @@ attachedView chatPath attached =
             ]
         , ul [ class "dg-chat-attached-list", attribute "aria-labelledby" "dg-chat-attached-heading" ]
             (List.map (attachedChip chatPath) attached)
-        , button [ class "dg-chat-attach", Ui.flat, onClick (Send (Command.Attach chatPath)) ] [ text "+ Attach note…" ]
+        , button [ class "dg-chat-attach", Ui.flat, onClick (Send (Command.Attach chatPath)) ] [ text "+ Attach note or picture…" ]
         ]
 
 
@@ -445,21 +453,68 @@ attachedChip : String -> Attached -> Html Msg
 attachedChip chatPath note =
     li [ classList [ ( "dg-chat-chip", True ), ( "is-missing", note.path == "" ) ] ]
         [ if note.path == "" then
-            span [ class "dg-chat-chip-title" ] [ text ("⚠ " ++ note.title ++ " (no such note)") ]
+            span [ class "dg-chat-chip-title" ] [ text ("⚠ " ++ note.title ++ " (not found)") ]
 
           else
             button [ class "dg-chat-chip-title", Ui.flat, onClick (Send (Command.OpenNote note.path)) ]
                 [ text
-                    (if note.isProject then
-                        "📁 Project " ++ note.title
+                    (case note.kind of
+                        ProjectKind ->
+                            "📁 Project " ++ note.title
 
-                     else
-                        "📄 " ++ note.title
+                        ImageKind ->
+                            "🖼 " ++ note.title
+
+                        NoteKind ->
+                            "📄 " ++ note.title
                     )
-                , span [ class "dg-chat-chip-tokens" ] [ text (" · " ++ tokenCount note.tokens) ] ]
+                , span [ class "dg-chat-chip-tokens" ] [ text (chipDetails note) ]
+                ]
         , button [ class "dg-chat-chip-remove", Ui.flat, onClick (Send (Command.Detach { path = chatPath, link = note.link })) ]
             (Ui.iconLabel "✕" ("Detach " ++ note.title))
         ]
+
+
+{-| What a chip adds to every reply: its size, the pictures that go with a note, and what stays unsent.
+-}
+chipDetails : Attached -> String
+chipDetails note =
+    let
+        pictures count =
+            if count == 1 then
+                "1 picture"
+
+            else
+                String.fromInt count ++ " pictures"
+
+        tooLarge =
+            if note.tooLarge == 0 then
+                []
+
+            else if note.kind == ImageKind then
+                [ "⚠ too large to send (over 5 MB)" ]
+
+            else
+                [ "⚠ " ++ pictures note.tooLarge ++ " too large to send" ]
+
+        size =
+            if note.kind == ImageKind && note.tooLarge > 0 then
+                []
+
+            else if note.images > 0 then
+                [ "about " ++ tokenCount note.tokens ++ " with " ++ pictures note.images ]
+
+            else
+                [ (if note.kind == ImageKind then
+                    "about "
+
+                   else
+                    ""
+                  )
+                    ++ tokenCount note.tokens
+                ]
+    in
+    String.concat (List.map (\part -> " · " ++ part) (size ++ tooLarge))
 
 
 tokenCount : Int -> String
@@ -590,12 +645,28 @@ stateDecoder =
 
 attachedDecoder : Decoder Attached
 attachedDecoder =
-    Decode.map5 Attached
-        (Decode.field "link" Decode.string)
-        (Decode.field "title" Decode.string)
-        (Decode.field "path" Decode.string)
-        (Decode.field "kind" (Decode.map ((==) "project") Decode.string))
-        (Decode.field "tokens" Decode.int)
+    Decode.succeed Attached
+        |> required "link" Decode.string
+        |> required "title" Decode.string
+        |> required "path" Decode.string
+        |> required "kind"
+            (Decode.map
+                (\kind ->
+                    case kind of
+                        "project" ->
+                            ProjectKind
+
+                        "image" ->
+                            ImageKind
+
+                        _ ->
+                            NoteKind
+                )
+                Decode.string
+            )
+        |> required "images" Decode.int
+        |> required "tooLarge" Decode.int
+        |> required "tokens" Decode.int
 
 
 required : String -> Decoder a -> Decoder (a -> b) -> Decoder b

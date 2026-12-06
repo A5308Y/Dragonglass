@@ -3,7 +3,7 @@ import { Notice, TFile } from "obsidian";
 import { ElmSurface } from "obsidian-elm-kit";
 import type { ChatGptPlan } from "../ai/chatgpt-plan";
 import type { ChatService } from "../chat/chat-service";
-import { estimateTokens } from "../domain/chat";
+import { IMAGE_TOKEN_ESTIMATE, estimateTokens } from "../domain/chat";
 import { AttachNoteModal } from "../ui/attach-note";
 import type { GtdServices } from "../ui/services";
 import { localDateTime } from "../utils/date";
@@ -120,10 +120,13 @@ export class ElmChatHost extends ElmSurface<ElmChatEvent> {
         : null,
       attached: attached.map((note) => ({
         link: note.link,
-        title: note.file?.basename ?? note.link,
+        title: (note.kind === "image" ? note.file?.name : note.file?.basename) ?? note.link,
         path: note.file?.path ?? "",
         kind: note.kind,
-        tokens: estimateTokens(note.text),
+        // Pictures embedded in a note; a picture attached itself is its own chip.
+        images: note.kind === "image" ? 0 : note.images.length,
+        tooLarge: note.tooLarge,
+        tokens: estimateTokens(note.text) + note.images.length * IMAGE_TOKEN_ESTIMATE,
       })),
       newChatFolder: about ? `the support folder of “${about.title}”` : `“${this.services.getSettings().chat.directory}”`,
       sending: this.chat.current()?.path ?? "",

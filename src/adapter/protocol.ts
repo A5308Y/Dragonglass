@@ -1512,7 +1512,17 @@ export interface ElmChatDto {
    * The notes attached to the conversation shown (or to the new one): what each link points to now
    * (`path` empty when no note has that name) and about how many tokens it adds to every reply.
    */
-  attached: { link: string; title: string; path: string; kind: "note" | "project"; tokens: number }[];
+  attached: {
+    link: string;
+    title: string;
+    path: string;
+    kind: "note" | "project" | "image";
+    /** Pictures embedded in the note and sent with it. */
+    images: number;
+    /** Pictures left out as too large (the picture itself, for an attached picture). */
+    tooLarge: number;
+    tokens: number;
+  }[];
   /** Where a new conversation's note is saved, as the view says it ("Chats", a Project's support folder). */
   newChatFolder: string;
   /** The conversation a reply is being written to, or empty. */

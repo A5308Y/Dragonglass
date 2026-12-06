@@ -14,7 +14,7 @@ import {
   readTokenResponse,
   refreshNeedsSignIn,
   replyEvent,
-  type ChatRole,
+  type InputMessage,
   type PlanTokens,
 } from "../domain/chat";
 
@@ -46,7 +46,7 @@ export interface PlanStatus {
 export interface ReplyRequest {
   model: string;
   instructions: string;
-  input: { role: ChatRole; content: string }[];
+  input: InputMessage[];
 }
 
 interface NodeModules {
