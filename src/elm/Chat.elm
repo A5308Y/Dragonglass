@@ -14,6 +14,7 @@ import Html.Events exposing (onClick, onInput)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Kit.Host as Host exposing (Requests)
+import Gtd.Ui as Ui
 import Kit.Ui as Ui
 import Task
 
@@ -331,7 +332,7 @@ conversationList model =
         [ button [ class "dg-chat-new", onClick (Send Command.New) ] [ text "+ New chat" ]
         , h3 [ id "dg-chat-list-heading", class "dg-chat-list-heading" ] [ text "Conversations" ]
         , if List.isEmpty model.state.conversations then
-            p [ class "dg-muted" ] [ text "None yet." ]
+            p [ class "dg-muted" ] [ text "None yet. Your chats will be listed here." ]
 
           else
             ul [ attribute "aria-labelledby" "dg-chat-list-heading" ]
@@ -412,8 +413,7 @@ conversationView model =
                      else
                         text ""
                    , if List.isEmpty turns && model.asked == Nothing && not sendingHere then
-                        p [ class "dg-muted dg-chat-empty" ]
-                            [ text ("Ask anything. The conversation is saved as a note in " ++ model.state.newChatFolder ++ " once you send.") ]
+                        Ui.emptyState Ui.Talk "Ask anything" ("The conversation is saved as a note in " ++ model.state.newChatFolder ++ " once you send.")
 
                      else
                         text ""

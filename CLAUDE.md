@@ -157,6 +157,9 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   (`startFinishing` / `finishDelay` in `ActionBoard.elm`, `dg-card-settle` in the styles; keep the two lengths equal)
   before it moves, and the Project page's ring (`progressRing`, share of the tree's Actions done, count beside it)
   eases to its new value.
+- Empty views and columns use `Ui.emptyState` (`Gtd.Ui`): a drawing (`EmptyArt`: Calm, Searching, Seedling, Talk,
+  Star; one shape each, used as a mask in the accent colour like Inbox zero's), a title and a line saying what to do.
+  A one-line gap inside a section stays plain muted text.
 - Quick wins (`isQuickWin` in `ActionBoard.elm`): Next Actions of current work, low energy, or normal
   energy with an estimate of at most `quickWinMinutes`. The switch is per device (`dragonglass-quick-wins`).
 

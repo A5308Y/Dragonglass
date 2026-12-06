@@ -528,7 +528,7 @@ view model =
             div [ class "dg-view dg-review-view" ]
                 [ header [ class "dg-view-header" ] [ div [] [ h2 [] [ text "Project Review" ] ] ]
                 , div [ class "dg-workflow-complete" ]
-                    [ span [] [ text "✅" ]
+                    [ div [ class "dg-empty-art is-calm", attribute "aria-hidden" "true" ] []
                     , h3 [] [ text "Review complete" ]
                     , p []
                         [ text

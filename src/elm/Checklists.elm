@@ -14,6 +14,7 @@ import Gtd.Checklist as Checklist exposing (MarkState(..), Run)
 import Gtd.Command.Checklists as Command exposing (Command)
 import Kit.Date as Date
 import Kit.Host as Host exposing (Requests)
+import Gtd.Ui as Ui
 import Kit.Ui as Ui
 import Html exposing (Html, button, div, h2, h3, header, li, p, section, span, strong, text, ul)
 import Html.Attributes exposing (class, style)
@@ -224,13 +225,9 @@ listView model =
         , section [ class "dg-checklists-section" ]
             [ h3 [] [ text "All checklists" ]
             , if List.isEmpty state.checklists then
-                p [ class "dg-muted" ]
-                    [ text
-                        ("No checklists in “"
-                            ++ state.directory
-                            ++ "” yet. Every note in that folder is a checklist, and its task lines (- [ ]) are the items."
-                        )
-                    ]
+                Ui.emptyState Ui.Seedling
+                    ("No checklists in “" ++ state.directory ++ "” yet")
+                    "Every note in that folder is a checklist, and its task lines (- [ ]) are the items."
 
               else
                 ul [ class "dg-checklists-list" ] (List.map (summaryView state) state.checklists)

@@ -24,6 +24,7 @@ import Gtd.Mode as Mode
 import Gtd.SittingOutcome as Outcome exposing (SittingOutcome)
 import Gtd.ProjectStatus as ProjectStatus
 import Gtd.Support as Support
+import Gtd.Ui as Ui
 import Kit.Date as Date
 import Kit.Host as Host exposing (Requests)
 import Kit.Picker as Picker exposing (Picker)
@@ -2048,7 +2049,7 @@ historyView model =
             ]
         , workBalanceView model.workBalance
         , if List.isEmpty sessions then
-            p [ class "dg-muted" ] [ text "No finished Sittings yet." ]
+            Ui.emptyState Ui.Seedling "No finished Sittings yet" "Each one you finish is listed here, by day, with what it was for."
 
           else
             div [ class "dg-sitting-days" ] (List.map (dayView model) days)

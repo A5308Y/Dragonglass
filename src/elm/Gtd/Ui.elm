@@ -1,5 +1,7 @@
 module Gtd.Ui exposing
-    ( contextLabel
+    ( EmptyArt(..)
+    , contextLabel
+    , emptyState
     , focusBadge
     , issuesView
     , projectLines
@@ -14,10 +16,55 @@ module Gtd.Ui exposing
 -}
 
 import Gtd.Data exposing (Issue)
-import Html exposing (Html, span, text)
+import Html exposing (Html, div, h3, p, span, text)
 import Html.Attributes exposing (attribute, class, style)
 import Html.Events
 import Kit.Ui
+
+
+{-| The drawings an empty screen can show; each is one shape in `styles.css` (`.dg-empty-art`).
+-}
+type EmptyArt
+    = Calm
+    | Searching
+    | Seedling
+    | Talk
+    | Star
+
+
+{-| An empty screen: a calm drawing in the theme's accent, a title and a line saying what to do or
+why it's empty. For whole views and columns, not for a one-line gap inside a section.
+-}
+emptyState : EmptyArt -> String -> String -> Html msg
+emptyState art title line =
+    div [ class "dg-empty-state" ]
+        [ div [ class ("dg-empty-art " ++ artClass art), attribute "aria-hidden" "true" ] []
+        , h3 [] [ text title ]
+        , if line == "" then
+            text ""
+
+          else
+            p [] [ text line ]
+        ]
+
+
+artClass : EmptyArt -> String
+artClass art =
+    case art of
+        Calm ->
+            "is-calm"
+
+        Searching ->
+            "is-searching"
+
+        Seedling ->
+            "is-seedling"
+
+        Talk ->
+            "is-talk"
+
+        Star ->
+            "is-star"
 
 
 {-| Files whose GTD metadata could not be read, and why. Collapsed to a count; opened,

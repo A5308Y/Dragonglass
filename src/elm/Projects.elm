@@ -1143,7 +1143,7 @@ viewAreaColumns model =
             byArea model.snapshot.projects projects
     in
     if List.isEmpty columns then
-        [ div [ class "dg-empty" ] [ text "No Projects in the statuses shown." ] ]
+        [ Ui.emptyState Ui.Seedling "No Projects in the statuses shown" "Show more statuses, or start a new Project." ]
 
     else
         List.map (viewAreaColumn model) columns

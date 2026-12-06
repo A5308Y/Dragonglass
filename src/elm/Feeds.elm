@@ -23,6 +23,7 @@ import Gtd.Command.Feeds as Command exposing (Command)
 import Gtd.Feed as Feed exposing (Feed, Feeds, Item)
 import Gtd.Id exposing (FeedId, FeedItemKey)
 import Kit.Host as Host exposing (Requests)
+import Gtd.Ui as Ui
 import Kit.Ui as Ui exposing (Key(..))
 import Html exposing (Html, article, button, div, h2, h3, header, p, section, small, span, text)
 import Html.Attributes exposing (attribute, class, classList, disabled, id, tabindex, title)
@@ -413,16 +414,16 @@ view model =
             ]
         , Ui.maybeView model.error (\message -> div [ class "dg-panel dg-error" ] [ text message ])
         , if not model.feeds.enabled then
-            emptyState "Feeds are switched off." "Turn them on in Dragonglass settings, then subscribe to a feed."
+            emptyState Ui.Seedling "Feeds are switched off" "Turn them on in Dragonglass settings, then subscribe to a feed."
 
           else if List.isEmpty model.feeds.feeds then
-            emptyState "No feeds yet." "Add one, and its Items appear here for triage."
+            emptyState Ui.Seedling "No feeds yet" "Add one, and its Items appear here for triage."
 
           else
             div []
                 [ toolbar model openCount sections
                 , if List.isEmpty sections then
-                    emptyState "All caught up." "Every subscribed feed has been kept or discarded."
+                    emptyState Ui.Calm "All caught up" "Every subscribed feed has been kept or discarded."
 
                   else
                     div [ class "dg-feed-sections" ] (List.map (sectionView model (rowIndexes model)) sections)
@@ -589,9 +590,9 @@ footerView model =
         text ""
 
 
-emptyState : String -> String -> Html Msg
-emptyState heading detail =
-    div [ class "dg-workflow-complete" ] [ h3 [] [ text heading ], p [] [ text detail ] ]
+emptyState : Ui.EmptyArt -> String -> String -> Html Msg
+emptyState =
+    Ui.emptyState
 
 
 itemMeta : Item -> String

@@ -1331,18 +1331,14 @@ boardView model =
                         [ span [ class "dg-shortcut-hint" ] [ text "On a selected card: ↑↓ move · N Next · W Waiting · C Calendar · D Done · X Cancel · F Focus · E or Enter edit" ] ]
                     , div [ classList [ ( "dg-board", True ), ( "is-single-column", List.length groups == 1 ) ], attribute "role" "list" ]
                         (if List.isEmpty groups then
-                            [ div [ class "dg-empty" ]
-                                [ text
-                                    (if model.attentionOnly then
-                                        "Nothing needs attention."
+                            [ if model.attentionOnly then
+                                Ui.emptyState Ui.Calm "Nothing needs attention" "Nothing is overdue and no follow-up is due. Enjoy the quiet."
 
-                                     else if model.focusOnly then
-                                        "No Actions in focus here. Press F on a card, or use its menu, to put one in focus."
+                              else if model.focusOnly then
+                                Ui.emptyState Ui.Star "Nothing in focus here" "Press F on a card, or use its menu, to put one in focus."
 
-                                     else
-                                        "No Actions match this view."
-                                    )
-                                ]
+                              else
+                                Ui.emptyState Ui.Searching "No Actions match this view" "Try fewer filters, or another saved view."
                             ]
 
                          else
@@ -2310,13 +2306,12 @@ quickWinsView model =
           else
             text ""
         , if List.isEmpty shown then
-            div [ class "dg-empty" ]
-                [ text
-                    ("No quick wins right now. A Next Action becomes one when it needs low energy or has an estimate of "
-                        ++ String.fromInt quickWinMinutes
-                        ++ " minutes or less."
-                    )
-                ]
+            Ui.emptyState Ui.Seedling
+                "No quick wins right now"
+                ("A Next Action becomes one when it needs low energy or has an estimate of "
+                    ++ String.fromInt quickWinMinutes
+                    ++ " minutes or less."
+                )
 
           else
             ul [ class "dg-quick-win-list" ] (List.map (quickWinItem model) shown)

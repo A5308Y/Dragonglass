@@ -1455,7 +1455,7 @@ listView model =
             Html.Keyed.node "div"
                 [ class "dg-inbox-list", id listId, attribute "role" "list" ]
                 (if List.isEmpty items then
-                    [ ( "", div [ class "dg-empty-row" ] [ text "No Inbox Items match this search." ] ) ]
+                    [ ( "", Ui.emptyState Ui.Searching "No Inbox Items match this search" "Try other words, or clear the search." ) ]
 
                  else
                     List.map (\item -> ( item.id, inboxRow (selectedItem model |> Maybe.map .id) item )) items

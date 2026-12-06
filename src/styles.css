@@ -3612,6 +3612,52 @@ body.is-phone .dg-today-list { max-height: 35vh; overflow-y: auto; }
 }
 .dg-inbox-zero p { margin: 6px 0 0; color: var(--text-muted); }
 
+/* Empty screens (`Ui.emptyState`): like Inbox zero, each drawing is one shape used as a mask, so it
+   takes the theme's accent in light and dark themes, its shades from the drawing's transparency. */
+.dg-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: auto;
+  padding: 32px 24px;
+  text-align: center;
+}
+.dg-empty-art {
+  width: 150px;
+  height: 112px;
+  background-color: var(--interactive-accent);
+  opacity: 0.85;
+  -webkit-mask: var(--dg-art) center / contain no-repeat;
+  mask: var(--dg-art) center / contain no-repeat;
+}
+.dg-empty-state h3 {
+  margin: 14px 0 0;
+  color: var(--text-normal);
+  font-size: var(--font-ui-medium);
+  font-weight: var(--font-semibold);
+}
+.dg-empty-state p { max-width: 420px; margin: 6px 0 0; color: var(--text-muted); font-size: var(--font-ui-small); }
+/* A sun resting on the horizon: nothing asks for attention. */
+.dg-empty-art.is-calm {
+  --dg-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 150'%3E%3Ccircle cx='100' cy='84' r='56' fill='%23000' fill-opacity='.12'/%3E%3Ccircle cx='100' cy='84' r='30' fill='%23000' fill-opacity='.55'/%3E%3Crect x='28' y='98' width='144' height='40' rx='12' fill='%23000' fill-opacity='.3'/%3E%3Crect x='58' y='110' width='84' height='5' rx='2.5' fill='%23000'/%3E%3Crect x='78' y='122' width='44' height='5' rx='2.5' fill='%23000' fill-opacity='.8'/%3E%3C/svg%3E");
+}
+/* A magnifier over an empty field: nothing matches what is asked for. */
+.dg-empty-art.is-searching {
+  --dg-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 150'%3E%3Ccircle cx='92' cy='70' r='56' fill='%23000' fill-opacity='.12'/%3E%3Ccircle cx='88' cy='66' r='28' fill='%23000' fill-opacity='.2'/%3E%3Ccircle cx='88' cy='66' r='28' fill='none' stroke='%23000' stroke-width='10'/%3E%3Cpath d='M110 88 L138 116' stroke='%23000' stroke-width='14' stroke-linecap='round'/%3E%3Ccircle cx='150' cy='40' r='4' fill='%23000' fill-opacity='.5'/%3E%3Ccircle cx='40' cy='104' r='3' fill='%23000' fill-opacity='.4'/%3E%3C/svg%3E");
+}
+/* A sprout: nothing yet, and room for it. */
+.dg-empty-art.is-seedling {
+  --dg-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 150'%3E%3Ccircle cx='100' cy='72' r='56' fill='%23000' fill-opacity='.12'/%3E%3Cpath d='M100 116 V72' stroke='%23000' stroke-width='7' stroke-linecap='round'/%3E%3Cpath d='M100 90 C80 90 68 76 70 62 C88 62 100 74 100 90Z' fill='%23000' fill-opacity='.7'/%3E%3Cpath d='M100 78 C120 78 134 62 132 46 C114 46 100 60 100 78Z' fill='%23000'/%3E%3Crect x='52' y='112' width='96' height='22' rx='11' fill='%23000' fill-opacity='.35'/%3E%3C/svg%3E");
+}
+/* Two speech bubbles: a conversation to begin. */
+.dg-empty-art.is-talk {
+  --dg-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 150'%3E%3Ccircle cx='100' cy='74' r='58' fill='%23000' fill-opacity='.12'/%3E%3Crect x='36' y='30' width='92' height='54' rx='16' fill='%23000' fill-opacity='.4'/%3E%3Cpath d='M56 82 L50 102 L76 82Z' fill='%23000' fill-opacity='.4'/%3E%3Crect x='76' y='62' width='92' height='50' rx='16' fill='%23000'/%3E%3Cpath d='M148 110 L154 128 L128 110Z' fill='%23000'/%3E%3C/svg%3E");
+}
+/* A star: nothing is in focus. */
+.dg-empty-art.is-star {
+  --dg-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 150'%3E%3Ccircle cx='100' cy='74' r='58' fill='%23000' fill-opacity='.12'/%3E%3Cpolygon points='100,26 114,58 150,60 122,82 132,116 100,96 68,116 78,82 50,60 86,58' fill='%23000' fill-opacity='.35'/%3E%3Cpolygon points='100,44 108,64 130,65 113,79 119,100 100,88 81,100 87,79 70,65 92,64' fill='%23000'/%3E%3C/svg%3E");
+}
+
 /* The brainstorm's local partner, below the ideas: what it offers waits here, newest
    first, until it is added to the ideas or dismissed. */
 .dg-brainstorm-partner {
@@ -3925,7 +3971,6 @@ body.is-phone .dg-today-list { max-height: 35vh; overflow-y: auto; }
 .dg-chat-text > :last-child { margin-bottom: 0; }
 .dg-chat-text { user-select: text; }
 .dg-chat-streamed { white-space: pre-wrap; user-select: text; }
-.dg-chat-empty { margin: auto; text-align: center; }
 
 .dg-chat-unanswered {
   display: flex;
