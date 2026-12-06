@@ -140,6 +140,9 @@ describe("Elm adapter protocol", () => {
       expect(parseChatCommand(envelope({ type: "set-chat-effort", effort }))?.command.type).toBe("set-chat-effort");
     }
     expect(parseChatCommand(envelope({ type: "set-chat-effort", effort: "maximum" }))).toBeNull();
+    // Only a saved chat can move: a new one has no note yet.
+    expect(parseChatCommand(envelope({ type: "move-chat-to-project", path: "Chats/A.md" }))?.command.type).toBe("move-chat-to-project");
+    expect(parseChatCommand(envelope({ type: "move-chat-to-project", path: "" }))).toBeNull();
     expect(parseSomedayReviewCommand(envelope({ type: "review-someday-project", projectId: "P3", activateAt: "2026-10-01" }))?.command.type)
       .toBe("review-someday-project");
     expect(parseSomedayReviewCommand(envelope({ type: "review-someday-project", projectId: "P3", activateAt: "" }))?.command.type)

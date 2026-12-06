@@ -433,6 +433,9 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   Project, not as its text: Purpose, Desired outcome, open Actions and open sub-projects (`exportTree` without finished
   work, `projectBriefText`, read by `src/chat/project-brief.ts` from the index for every reply). Conversations are
   found by `dragonglass: chat` anywhere in the vault, so these show in the Chat view too.
+- "Move to Project…" in the chat header does the same after the fact: picks a Project (not cancelled), moves the
+  note into its support folder (`ChatService.moveTo`, refused while a reply is written) and attaches the Project
+  unless it already is. One Undo moves it back and takes off only the attachment the move added.
 - The plan route tells apps nothing about the remaining usage: no header, field or endpoint (checked against a
   real reply in Dec 2026; `scripts/siwc-test.mjs` prints the headers and unknown stream events). The view links
   to ChatGPT's settings instead, and a limit error, before or during a reply, says where to look.

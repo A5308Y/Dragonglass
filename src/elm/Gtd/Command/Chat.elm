@@ -18,6 +18,7 @@ type Command
     | SetEffort String
     | Attach String
     | Detach { path : String, link : String }
+    | MoveToProject String
     | OpenNote String
 
 
@@ -54,6 +55,9 @@ encode command =
 
             Detach fields ->
                 Base.DetachChatNote fields
+
+            MoveToProject path ->
+                Base.MoveChatToProject path
 
             OpenNote path ->
                 Base.OpenFile path

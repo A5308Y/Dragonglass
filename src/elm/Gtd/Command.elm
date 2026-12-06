@@ -147,6 +147,7 @@ type Command
     | SetChatEffort String
     | AttachChatNote String
     | DetachChatNote { path : String, link : String }
+    | MoveChatToProject String
       -- Review
     | LoadReviewProject ProjectId
     | CreateReviewAction { title : String, projectId : ProjectId, context : String, mode : String }
@@ -761,6 +762,9 @@ encode command =
 
         DetachChatNote fields ->
             object "detach-chat-note" [ ( "path", Encode.string fields.path ), ( "link", Encode.string fields.link ) ]
+
+        MoveChatToProject path ->
+            object "move-chat-to-project" [ ( "path", Encode.string path ) ]
 
         LoadReviewProject projectId ->
             object "load-review-project" [ ( "projectId", Encode.string projectId ) ]

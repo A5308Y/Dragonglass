@@ -788,6 +788,8 @@ export type ElmNonMenuCommand =
   /** Picks a note to attach to the conversation at `path` (empty: the one not saved yet). */
   | { type: "attach-chat-note"; path: string }
   | { type: "detach-chat-note"; path: string; link: string }
+  /** Picks a Project, then moves the chat into its support folder with the Project attached. */
+  | { type: "move-chat-to-project"; path: string }
   | { type: "load-review-project"; projectId: string }
   | { type: "create-review-action"; title: string; projectId: string; context: string; mode?: string }
   | { type: "complete-project-review"; projectId: string; desiredOutcome: string; activeProjectIds: string[] }
@@ -925,6 +927,7 @@ export const SURFACE_COMMANDS = {
     "set-chat-effort",
     "attach-chat-note",
     "detach-chat-note",
+    "move-chat-to-project",
     "open-file",
   ],
   modals: [
@@ -1162,6 +1165,8 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
       return value.effort === "" || isChatEffort(value.effort);
     case "attach-chat-note":
       return typeof value.path === "string";
+    case "move-chat-to-project":
+      return typeof value.path === "string" && value.path !== "";
     case "detach-chat-note":
       return typeof value.path === "string" && typeof value.link === "string";
     case "show-project":

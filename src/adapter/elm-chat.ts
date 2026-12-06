@@ -6,6 +6,8 @@ import type { AttachedNote, ChatService } from "../chat/chat-service";
 import { projectImageUrl } from "../ui/image-input";
 import { IMAGE_TOKEN_ESTIMATE, estimateTokens } from "../domain/chat";
 import { AttachNoteModal } from "../ui/attach-note";
+import { OpenProjectModal } from "../ui/open-project";
+import { showUndoNotice } from "../ui/undo";
 import type { GtdServices } from "../ui/services";
 import { localDateTime } from "../utils/date";
 import { assertNever } from "./elm-host";
@@ -195,8 +197,50 @@ export class ElmChatHost extends ElmSurface<ElmChatEvent> {
         if (!(file instanceof TFile)) throw new Error("This conversation's note no longer exists.");
         return this.services.openFile(file);
       }
+      case "move-chat-to-project":
+        this.pickProjectFor(command.path);
+        return;
     }
     return assertNever(command);
+  }
+
+  /** Opens the Project picker; the chat moves once one is picked (the command itself is done at once). */
+  private pickProjectFor(chatPath: string): void {
+    if (this.chat.current()) throw new Error("A reply is still being written. Wait for it or stop it first.");
+    const projects = this.services.repository.index.getSnapshot().projects.filter((project) => project.status !== "cancelled");
+    new OpenProjectModal(this.services.app, projects, (project) => {
+      void this.moveToProject(chatPath, project.id).catch((error: unknown) => {
+        new Notice(error instanceof Error ? error.message : "The chat couldn't be moved.");
+      });
+    }).open();
+  }
+
+  /**
+   * Moves a chat into a Project's support folder and attaches the Project, as if it had been started
+   * from the Project page. One Undo puts it back where it was, without the Project if it wasn't attached.
+   */
+  private async moveToProject(chatPath: string, projectId: string): Promise<void> {
+    const project = this.services.repository.index.getSnapshot().projectsById.get(projectId);
+    if (!project) throw new Error("This Project no longer exists.");
+    const before = await this.chat.read(chatPath);
+    if (!before) throw new Error("This conversation's note no longer exists.");
+    const folder = await this.services.repository.projectSupportFolder(projectId);
+    const moved = await this.chat.moveTo(chatPath, folder);
+    const projectLink = this.chat.linkTo(project.file, moved);
+    const resolved = await this.chat.resolveAttached(before.attached, chatPath);
+    const alreadyAttached = resolved.some((note) => note.file?.path === project.file.path);
+    if (moved === chatPath && alreadyAttached) return void new Notice(`This chat is already in “${project.title}”.`);
+    if (!alreadyAttached) await this.chat.setAttached(moved, projectLink, true);
+    if (this.currentPath === chatPath) this.currentPath = moved;
+    await this.refresh();
+    const where = moved === chatPath ? "Already in" : "Moved to";
+    showUndoNotice(`${where} “${project.title}”${alreadyAttached ? "" : ", with the Project attached"}.`, async () => {
+      if (!alreadyAttached) await this.chat.setAttached(moved, projectLink, false);
+      const parent = chatPath.includes("/") ? chatPath.slice(0, chatPath.lastIndexOf("/")) : "/";
+      const back = moved === chatPath ? moved : await this.chat.moveTo(moved, parent);
+      if (this.currentPath === moved) this.currentPath = back;
+      await this.refresh();
+    });
   }
 
   /** A small picture for a chip: an attached picture itself, or a Project's cover; empty otherwise. */

@@ -388,6 +388,16 @@ conversationView model =
         [ header [ class "dg-chat-header" ]
             [ h2 [] [ text (Maybe.map .title current |> Maybe.withDefault "New chat") ]
             , Ui.maybeView current (\conversation -> button [ class "dg-chat-open-note", Ui.flat, onClick (Send (Command.OpenNote conversation.path)) ] [ text "Open note" ])
+            , Ui.maybeView current
+                (\conversation ->
+                    button
+                        [ class "dg-chat-open-note"
+                        , Ui.flat
+                        , disabled (model.state.sending /= "")
+                        , onClick (Send (Command.MoveToProject conversation.path))
+                        ]
+                        [ text "Move to Project…" ]
+                )
             , modelPicker model
             , effortPicker model
             , a [ class "dg-chat-usage", href usageUrl, target "_blank", rel "noopener" ] [ text "Usage in ChatGPT ↗" ]

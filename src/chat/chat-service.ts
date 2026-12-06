@@ -194,6 +194,25 @@ export class ChatService {
     return this.app.metadataCache.fileToLinktext(file, chatPath ?? this.newChatSource());
   }
 
+  /**
+   * Moves a conversation's note into `folder` (a Project's support folder), keeping its name or, if
+   * that is taken there, adding a number. Obsidian keeps links to and from it current. Refused while
+   * a reply is being written, since that reply goes to the note by its path. Resolves with the new path.
+   */
+  async moveTo(path: string, folder: string): Promise<string> {
+    this.ensureIdle();
+    const file = this.conversationFile(path);
+    const directory = normalizePath(folder);
+    if (file.parent?.path === directory) return file.path;
+    if (!this.app.vault.getAbstractFileByPath(directory)) await this.app.vault.createFolder(directory);
+    let target = normalizePath(`${directory}/${file.name}`);
+    for (let count = 2; this.app.vault.getAbstractFileByPath(target); count++) {
+      target = normalizePath(`${directory}/${file.basename} ${count}.${file.extension}`);
+    }
+    await this.app.fileManager.renameFile(file, target);
+    return target;
+  }
+
   /** Adds a link to a saved conversation's `attached` property, or takes one out. */
   async setAttached(path: string, link: string, attached: boolean): Promise<void> {
     const file = this.conversationFile(path);
