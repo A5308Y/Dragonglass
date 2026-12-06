@@ -3,6 +3,7 @@ import { ancestorsToActivate, finishedAncestors, projectStatusLabel } from "../d
 import type { Project, ProjectWriteOptions } from "../domain/types";
 import { confirmCompleteProject } from "./complete-project";
 import { confirmDialog } from "./confirm";
+import { showProjectFinished } from "./project-finished";
 import type { GtdServices } from "./services";
 import { showUndoNotice } from "./undo";
 
@@ -22,7 +23,10 @@ export async function setProjectStatus(services: GtdServices, projectId: string,
   if (!options) return false;
   await services.repository.setProjectStatus(projectId, status, options);
   if (status === "cancelled" && before && before.status !== "cancelled") offerRestore(services, before, "Cancelled");
-  if (status === "completed" && before && before.status !== "completed") offerRestore(services, before, "Completed");
+  if (status === "completed" && before && before.status !== "completed") {
+    offerRestore(services, before, "Completed");
+    showProjectFinished(services, projectId);
+  }
   if (before && activating.length) offerUndoActivation(services, before, activating);
   return true;
 }
@@ -50,7 +54,10 @@ export async function moveProject(
   await Promise.all([...placements].map(([id, placement]) => services.repository.updateProject(id, placement, options)));
   if (status === "cancelled" && moving.status !== "cancelled") offerRestore(services, moving, "Cancelled");
   // Completed Projects fold away, so a mis-ticked checkbox can be taken back.
-  if (status === "completed" && moving.status !== "completed") offerRestore(services, moving, "Completed");
+  if (status === "completed" && moving.status !== "completed") {
+    offerRestore(services, moving, "Completed");
+    showProjectFinished(services, projectId);
+  }
   if (activating.length) offerUndoActivation(services, moving, activating);
 }
 

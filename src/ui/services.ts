@@ -43,6 +43,8 @@ export interface GtdServices {
   delegateProject: (projectId: string) => Promise<void>;
   /** Plans a Project: the Brainstorm view on it (Purpose, Desired outcome, ideas), then its page. */
   planProject: (projectId: string) => Promise<void>;
+  /** The filed Sittings, for telling what a finished Project took. */
+  finishedSittings: () => readonly { projectId: string; focusedSeconds: number }[];
   /** Opens the Chat view on a new conversation about a Project (attached, saved in its support folder). */
   chatAboutProject: (projectId: string) => Promise<void>;
   /** Opens the Delegate dialog filled in from an earlier run, to start it again. */

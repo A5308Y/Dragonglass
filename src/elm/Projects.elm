@@ -1541,18 +1541,19 @@ viewDetail model project =
                 , button [ onClick (Send IgnoreReply (Command.EditProjectModal project.id)) ] [ text "Edit" ]
                 ]
             ]
+        , if String.isEmpty imageUrl then
+            text ""
+
+          else
+            -- The cover, as a banner over both tabs: the page should look like this Project.
+            div [ class "dg-project-main-image dg-project-banner" ] [ img [ src imageUrl, alt ("Main image for " ++ project.title) ] [] ]
         , Ui.maybeView meta.actionIssue
             (\issue -> div [ class "dg-warning" ] [ text ("Action issue: " ++ issue) ])
         , viewDetailTabs model project (treeOpenActions model project)
         , main_ [ class "dg-project-detail-content", attribute "role" "tabpanel" ]
             (case model.detailTab of
                 OverviewTab ->
-                    [ if String.isEmpty imageUrl then
-                        text ""
-
-                      else
-                        div [ class "dg-project-main-image" ] [ img [ src imageUrl, alt ("Main image for " ++ project.title) ] [] ]
-                    , viewOutcome model project
+                    [ viewOutcome model project
                     , viewPlanIdeas model project
                     , viewActionsSection model project completedActions
                     , viewSubprojects model project

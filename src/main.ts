@@ -172,6 +172,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       delegateProject: (projectId) => delegateProject(this.app, this.agent, projectId, this.settings.agent),
       planProject: (projectId) => this.planProject(projectId),
       chatAboutProject: (projectId) => this.chatAboutProject(projectId),
+      finishedSittings: () => this.sitting.getStore().sessions,
       deleteAgentRun: (runId) => confirmDeleteAgentRun(this.app, this.agent, runId),
       rerunAgentRun: async (runId) => {
         const previous = await this.agent.rerunDefaults(runId);

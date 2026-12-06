@@ -67,6 +67,9 @@ type alias Active =
     , focusedBefore : Float
     , resumedAtMs : Maybe Int
     , startedTime : String
+
+    -- The Project's cover image, faint behind the running screen; empty without one.
+    , imageUrl : String
     }
 
 
@@ -1525,8 +1528,14 @@ runningView model active =
         progress =
             toFloat (focused model active) / toFloat (active.plannedMinutes * 60) * 100
     in
-    section [ class "dg-sitting-card dg-sitting-running" ]
-        [ div [ class "dg-sitting-project" ]
+    section [ classList [ ( "dg-sitting-card dg-sitting-running", True ), ( "has-backdrop", active.imageUrl /= "" ) ] ]
+        [ if active.imageUrl == "" then
+            text ""
+
+          else
+            -- The Project's cover, blurred and faint: a sense of what this is for, never competing with the clock.
+            div [ class "dg-sitting-backdrop", attribute "aria-hidden" "true", style "background-image" ("url(\"" ++ active.imageUrl ++ "\")") ] []
+        , div [ class "dg-sitting-project" ]
             [ span [] [ text ("Since " ++ active.startedTime) ]
             , subjectLink active
             ]
@@ -2424,6 +2433,7 @@ activeDecoder =
         |> andMap (Decode.field "focusedBefore" Decode.float)
         |> andMap (Decode.field "resumedAtMs" (Decode.nullable Decode.int))
         |> andMap (Decode.field "startedTime" Decode.string)
+        |> andMap (Decode.oneOf [ Decode.field "imageUrl" Decode.string, Decode.succeed "" ])
 
 
 sessionDecoder : Decoder Session

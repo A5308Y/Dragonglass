@@ -13,6 +13,7 @@ import { FOCUS_SESSION_TITLE } from "../domain/sitting";
 import { assertNever } from "./elm-host";
 import { executeSupportCommand, projectDetail } from "./project-detail";
 import type { Project } from "../domain/types";
+import { projectImageUrl } from "../ui/image-input";
 import {
   elmChecklistRun,
   elmSitting,
@@ -151,10 +152,15 @@ export class ElmSittingHost extends ElmSurface<ElmSittingEvent> {
 
   private state(): ElmSittingDto {
     const settings = this.services.getSettings().sitting;
-    return elmSitting(this.sitting.getStore(), settings.focusMinutes, new Date(), this.checklistState, {
+    const state = elmSitting(this.sitting.getStore(), settings.focusMinutes, new Date(), this.checklistState, {
       sound: settings.sound,
       folder: settings.soundFolder,
     });
+    const project = state.active ? this.services.repository.index.getSnapshot().projectsById.get(state.active.projectId) : undefined;
+    if (state.active && project) {
+      state.active.imageUrl = projectImageUrl(this.services.app, project, this.services.getSettings().defaultProjectImage);
+    }
+    return state;
   }
 
   private async execute(command: ElmSittingCommand): Promise<unknown> {

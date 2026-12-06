@@ -38,6 +38,19 @@ describe("progress", () => {
     expect(result.days.at(-2)).toEqual({ date: back(1), done: 1, sittings: 1 });
   });
 
+  it("lists today's finished Actions, latest first", () => {
+    const action = (id: string, completed: string, status = "done") => ({ id, title: `Action ${id}`, status, completed, file: { path: `${id}.md` } });
+    const { doneToday } = progress(
+      [action("a", at(today, 9)), action("b", at(today, 15)), action("c", back(1)), action("d", at(today, 11), "next")],
+      [],
+      today,
+    );
+    expect(doneToday).toEqual([
+      { id: "b", title: "Action b", path: "b.md" },
+      { id: "a", title: "Action a", path: "a.md" },
+    ]);
+  });
+
   it("shows whole weeks from Monday up to today", () => {
     const { days } = progress([], [], today);
     expect(weekdayIndex(days[0]!.date)).toBe(0);

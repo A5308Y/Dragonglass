@@ -1,4 +1,5 @@
 import { addLocalDays, displayDate, localDate, parseDateOnly } from "../utils/date";
+import { plainTitle } from "./text";
 
 /**
  * What got done, day by day: Actions ticked off and Sittings filed. Everything is
@@ -35,11 +36,22 @@ export interface Progress {
   /** Oldest first, whole weeks from Monday, ending with today (the week's later days are left out). */
   days: DayProgress[];
   streak: Streak;
+  /** The Actions finished today, newest first, so the board can keep the day's work in sight. */
+  doneToday: FinishedToday[];
+}
+
+export interface FinishedToday {
+  id: string;
+  title: string;
+  path: string;
 }
 
 export interface DoneAction {
   status: string;
   completed?: string;
+  id?: string;
+  title?: string;
+  file?: { path: string };
 }
 
 export interface FiledSitting {
@@ -108,7 +120,16 @@ export function progress(actions: readonly DoneAction[], sittings: readonly File
     today: on(today),
     days,
     streak: streakOf((day) => (done.get(day) ?? 0) + (sat.get(day) ?? 0) > 0, today),
+    doneToday: finishedOn(actions, today),
   };
+}
+
+/** The Done Actions completed on `day`, the latest first (a plain date sorts after timestamps of that day). */
+function finishedOn(actions: readonly DoneAction[], day: string): FinishedToday[] {
+  return actions
+    .filter((action) => action.status === "done" && action.completed && localDayOf(action.completed) === day)
+    .sort((left, right) => (right.completed ?? "").localeCompare(left.completed ?? ""))
+    .map((action) => ({ id: action.id ?? "", title: plainTitle(action.title ?? ""), path: action.file?.path ?? "" }));
 }
 
 // CELEBRATIONS

@@ -14,6 +14,15 @@ export function resolveVaultImage(app: App, path: string, sourcePath: string): T
   return file && isVaultImage(file) ? file : null;
 }
 
+/**
+ * A Project's cover image as an address a view can load: its own image, or the default Project
+ * image from the settings; empty when it has neither (or the file is gone).
+ */
+export function projectImageUrl(app: App, project: { image?: string; file: TFile }, defaultImage: string): string {
+  const image = resolveVaultImage(app, project.image ?? defaultImage, project.file.path);
+  return image ? app.vault.getResourcePath(image) : "";
+}
+
 export function addImagePathSetting(
   container: HTMLElement,
   app: App,

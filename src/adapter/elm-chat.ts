@@ -2,7 +2,8 @@ import { Elm } from "../../.generated/elm-runtime.js";
 import { Notice, TFile } from "obsidian";
 import { ElmSurface } from "obsidian-elm-kit";
 import type { ChatGptPlan } from "../ai/chatgpt-plan";
-import type { ChatService } from "../chat/chat-service";
+import type { AttachedNote, ChatService } from "../chat/chat-service";
+import { projectImageUrl } from "../ui/image-input";
 import { IMAGE_TOKEN_ESTIMATE, estimateTokens } from "../domain/chat";
 import { AttachNoteModal } from "../ui/attach-note";
 import type { GtdServices } from "../ui/services";
@@ -128,6 +129,7 @@ export class ElmChatHost extends ElmSurface<ElmChatEvent> {
         images: note.kind === "image" ? 0 : note.images.length,
         tooLarge: note.tooLarge,
         tokens: estimateTokens(note.text) + note.images.length * IMAGE_TOKEN_ESTIMATE,
+        thumbnail: this.thumbnail(note),
       })),
       newChatFolder: about ? `the support folder of “${about.title}”` : `“${this.services.getSettings().chat.directory}”`,
       sending: this.chat.current()?.path ?? "",
@@ -195,6 +197,15 @@ export class ElmChatHost extends ElmSurface<ElmChatEvent> {
       }
     }
     return assertNever(command);
+  }
+
+  /** A small picture for a chip: an attached picture itself, or a Project's cover; empty otherwise. */
+  private thumbnail(note: AttachedNote): string {
+    if (!note.file) return "";
+    if (note.kind === "image") return this.services.app.vault.getResourcePath(note.file);
+    if (note.kind !== "project") return "";
+    const project = this.services.repository.index.getSnapshot().projects.find((candidate) => candidate.file.path === note.file?.path);
+    return project ? projectImageUrl(this.services.app, project, this.services.getSettings().defaultProjectImage) : "";
   }
 
   /** Opens the picker; the chosen note is attached once picked (the command itself is done at once). */

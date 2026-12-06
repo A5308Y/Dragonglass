@@ -10,7 +10,7 @@ import { activeProjectBlockers, projectActionIssue } from "../domain/project-boa
 import type { Project } from "../domain/types";
 import { moveProject, setProjectStatus } from "../ui/project-moves";
 import { confirmDeleteProject, confirmDeleteProjects } from "../ui/delete-project";
-import { resolveVaultImage } from "../ui/image-input";
+import { projectImageUrl } from "../ui/image-input";
 import { ElmModal } from "./elm-modals";
 import { executeSupportCommand, projectDetail } from "./project-detail";
 import type { GtdServices } from "../ui/services";
@@ -92,18 +92,14 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
     const breadcrumbs = projectBreadcrumbs(snapshot.projects);
     const descendantCounts = activeDescendantCounts(snapshot.projects);
     const supportCounts = this.services.repository.supportFileCounts();
+    const defaultImage = this.services.getSettings().defaultProjectImage;
     return snapshot.projects.map((project) => {
-      const image = resolveVaultImage(
-        this.services.app,
-        project.image ?? this.services.getSettings().defaultProjectImage,
-        project.file.path,
-      );
       return {
         id: project.id,
         breadcrumb: breadcrumbs.get(project.id) ?? project.title,
         activeSubprojects: descendantCounts.get(project.id) ?? 0,
         supportFiles: supportCounts.get(project.id) ?? 0,
-        imageUrl: image ? this.services.app.vault.getResourcePath(image) : "",
+        imageUrl: projectImageUrl(this.services.app, project, defaultImage),
         actionIssue: projectActionIssue(project, snapshot.projects, snapshot.actions),
         blockers: activeProjectBlockers(project, snapshot.projectsById).map((blocker) => blocker.title),
       };

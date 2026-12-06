@@ -327,6 +327,42 @@ body.is-phone .workspace-leaf-content:is(
   overscroll-behavior: contain;
 }
 
+/* Today's finished Actions at the foot of the board: one quiet line that scrolls sideways. */
+.dg-done-today {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  overflow-x: auto;
+}
+.dg-done-today-heading {
+  flex: 0 0 auto;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-semibold);
+  white-space: nowrap;
+}
+.dg-done-today-list { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.dg-done-today-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 260px;
+  height: auto;
+  padding: 2px 8px;
+  border-radius: var(--radius-m);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dg-done-today-chip:hover { color: var(--text-normal); background: var(--background-modifier-hover) !important; }
+.dg-done-today-check { color: var(--color-green); }
 .dg-column {
   width: var(--dg-card-width);
   min-width: var(--dg-card-width);
@@ -1064,6 +1100,12 @@ button.dg-action-row-title:hover { color: var(--text-accent); }
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-m);
   background: var(--background-secondary);
+}
+/* Over both tabs of the Project page, so it is lower than the old Overview picture. */
+.dg-project-banner {
+  width: auto;
+  height: clamp(110px, 16vw, 200px);
+  margin: 8px var(--dg-bar-inset) 0;
 }
 .dg-project-lineage {
   margin-top: 5px;
@@ -2325,6 +2367,7 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   .dg-action-row { grid-template-columns: auto minmax(0, 1fr) auto; }
   .dg-project-detail-content { padding: 8px; gap: 8px; }
   .dg-project-main-image { height: min(220px, 42vw); }
+  .dg-project-banner { height: min(140px, 30vw); }
   .dg-subproject-columns { grid-template-columns: 1fr; gap: 8px; }
   .dg-subproject-card { align-items: stretch; flex-direction: column; }
   .dg-diary-add { align-items: stretch; flex-direction: column; }
@@ -2727,6 +2770,19 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   background: var(--background-secondary);
 }
 .dg-sitting-card h3 { margin: 0; }
+
+/* The running Sitting's Project cover, blurred and faint behind everything on the card. */
+.dg-sitting-running.has-backdrop { position: relative; overflow: hidden; isolation: isolate; }
+.dg-sitting-backdrop {
+  position: absolute;
+  inset: -40px;
+  z-index: -1;
+  background-position: center 30%;
+  background-size: cover;
+  filter: blur(28px) saturate(1.2);
+  opacity: 0.22;
+  pointer-events: none;
+}
 .dg-sitting-field { display: flex; flex-direction: column; gap: 6px; }
 .dg-sitting-field textarea { width: 100%; resize: vertical; }
 /* The Project picker spans the card like the Intention field, so long breadcrumbs stay readable. */
@@ -3096,6 +3152,59 @@ button.dg-card-skip {
   .dg-celebration,
   .dg-celebration-check,
   .dg-celebration.is-big .dg-celebration-check { animation: none; }
+}
+
+/* A finished Project: its cover, a check and the story of what it took (`src/ui/project-finished.ts`). */
+.dg-finished-modal { width: min(460px, 92vw); padding: 0; overflow: hidden; }
+.dg-finished-modal .modal-content { padding: 0; }
+.dg-finished-modal .modal-close-button { z-index: 1; }
+.dg-finished-cover { height: 160px; overflow: hidden; background: var(--background-secondary); }
+.dg-finished-cover img { width: 100%; height: 100%; display: block; object-fit: cover; object-position: center 30%; }
+.dg-finished-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 18px 22px 22px;
+  text-align: center;
+  animation: dg-celebration-in 260ms ease-out;
+}
+.dg-finished-check {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--color-green);
+  color: var(--text-on-accent);
+  font-size: var(--font-ui-large);
+  animation: dg-check-pop 360ms ease-out;
+}
+.dg-finished-cover + .dg-finished-body .dg-finished-check { margin-top: -40px; box-shadow: 0 0 0 4px var(--background-primary); }
+.dg-finished-kicker {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.dg-finished-title { margin: 0; font-size: var(--font-ui-large); line-height: 1.3; }
+.dg-finished-facts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 18px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.dg-finished-facts li { display: flex; flex-direction: column; align-items: center; }
+.dg-finished-fact-value { font-size: var(--font-ui-large); font-weight: var(--font-semibold); }
+.dg-finished-fact-label { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.dg-finished-path { margin: 4px 0 6px; color: var(--text-muted); font-size: var(--font-ui-small); }
+@media (prefers-reduced-motion: reduce) {
+  .dg-finished-body,
+  .dg-finished-check { animation: none; }
 }
 
 /* Quick wins: one list instead of the columns, each a tap from done. */
@@ -3831,6 +3940,14 @@ body.is-phone .dg-today-list { max-height: 35vh; overflow-y: auto; }
   white-space: nowrap;
 }
 span.dg-chat-chip-title { color: var(--text-muted); }
+button.dg-chat-chip-title { display: inline-flex; align-items: center; gap: 4px; }
+.dg-chat-chip-thumb {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  border-radius: var(--radius-s);
+  object-fit: cover;
+}
 .dg-chat-chip-tokens { color: var(--text-faint); }
 .dg-chat-chip-remove { height: auto; padding: 2px 8px 2px 4px; color: var(--text-muted); }
 .dg-chat-chip-title:hover,

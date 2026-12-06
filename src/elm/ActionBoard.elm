@@ -129,6 +129,9 @@ type alias Progress =
     { today : DayProgress
     , days : List DayProgress
     , streak : { days : Int, restDaysLeft : Int }
+
+    -- Finished today, latest first: they leave the columns, so the board keeps them in sight below.
+    , doneToday : List { id : ActionId, title : String, path : String }
     }
 
 
@@ -1311,8 +1314,37 @@ boardView model =
                         )
                     ]
                )
-            ++ [ celebrationView model ]
+            ++ [ Ui.maybeView model.progress doneTodayView
+               , celebrationView model
+               ]
         )
+
+
+{-| What got done today, kept in sight at the foot of the board: a Done card leaves its column,
+so by the evening the day's work would otherwise be invisible. Each opens its note.
+-}
+doneTodayView : Progress -> Html Msg
+doneTodayView progress =
+    if List.isEmpty progress.doneToday then
+        text ""
+
+    else
+        section [ class "dg-done-today", attribute "aria-labelledby" "dg-done-today-heading" ]
+            [ h2 [ id "dg-done-today-heading", class "dg-done-today-heading" ]
+                [ text ("✓ Done today · " ++ String.fromInt (List.length progress.doneToday)) ]
+            , ul [ class "dg-done-today-list" ]
+                (List.map
+                    (\action ->
+                        li []
+                            [ button [ class "dg-done-today-chip", Ui.flat, onClick (Send IgnoreReply (Command.OpenFile action.path)) ]
+                                [ span [ class "dg-done-today-check", attribute "aria-hidden" "true" ] [ text "✓" ]
+                                , text action.title
+                                ]
+                            ]
+                    )
+                    progress.doneToday
+                )
+            ]
 
 
 {-| The saved-view picker, then search, filters and layout. On a phone the board
@@ -3483,13 +3515,22 @@ progressDecoder =
                 (Decode.field "done" Decode.int)
                 (Decode.field "sittings" Decode.int)
     in
-    Decode.map3 Progress
+    Decode.map4 Progress
         (Decode.field "today" day)
         (Decode.field "days" (Decode.list day))
         (Decode.field "streak"
             (Decode.map2 (\days left -> { days = days, restDaysLeft = left })
                 (Decode.field "days" Decode.int)
                 (Decode.field "restDaysLeft" Decode.int)
+            )
+        )
+        (Decode.field "doneToday"
+            (Decode.list
+                (Decode.map3 (\id title path -> { id = id, title = title, path = path })
+                    (Decode.field "id" Decode.string)
+                    (Decode.field "title" Decode.string)
+                    (Decode.field "path" Decode.string)
+                )
             )
         )
 

@@ -218,6 +218,8 @@ export interface ElmActiveSittingDto {
   resumedAtMs: number | null;
   /** Local wall-clock start, e.g. `14:05`. */
   startedTime: string;
+  /** The Project's cover image, shown faintly behind the running screen; empty without one. */
+  imageUrl: string;
 }
 
 /** A finished session, already placed on the local calendar for grouping. */
@@ -341,6 +343,8 @@ export function elmSitting(
         focusedBefore: active.focusedBefore,
         resumedAtMs: active.resumedAt ? Date.parse(active.resumedAt) : null,
         startedTime: clockTime(active.startedAt),
+        // Vault resources stay out of the pure state; the host fills this in.
+        imageUrl: "",
       }
       : null,
     sessions: store.sessions.slice(0, SITTING_HISTORY_LIMIT).map((session) => ({
@@ -1529,6 +1533,8 @@ export interface ElmChatDto {
     /** Pictures left out as too large (the picture itself, for an attached picture). */
     tooLarge: number;
     tokens: number;
+    /** A small picture for the chip: the attached picture, or the Project's cover; empty otherwise. */
+    thumbnail: string;
   }[];
   /** Where a new conversation's note is saved, as the view says it ("Chats", a Project's support folder). */
   newChatFolder: string;

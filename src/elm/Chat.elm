@@ -8,8 +8,8 @@ plain text and is shown as rendered Markdown once the note holds it.
 import Browser
 import Browser.Dom
 import Gtd.Command.Chat as Command exposing (Command)
-import Html exposing (Html, a, button, div, h2, h3, header, li, node, option, p, section, select, span, text, textarea, ul)
-import Html.Attributes exposing (attribute, class, classList, disabled, href, id, placeholder, rel, rows, selected, target, value)
+import Html exposing (Html, a, button, div, img, h2, h3, header, li, node, option, p, section, select, span, text, textarea, ul)
+import Html.Attributes exposing (alt, attribute, class, classList, disabled, href, id, placeholder, rel, rows, selected, src, target, value)
 import Html.Events exposing (onClick, onInput)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -76,6 +76,7 @@ type alias Attached =
     , images : Int
     , tooLarge : Int
     , tokens : Int
+    , thumbnail : String
     }
 
 
@@ -468,7 +469,12 @@ attachedChip chatPath note =
 
           else
             button [ class "dg-chat-chip-title", Ui.flat, onClick (Send (Command.OpenNote note.path)) ]
-                [ text
+                [ if note.thumbnail == "" then
+                    text ""
+
+                  else
+                    img [ class "dg-chat-chip-thumb", src note.thumbnail, alt "" ] []
+                , text
                     (case note.kind of
                         ProjectKind ->
                             "📁 Project " ++ note.title
@@ -697,6 +703,7 @@ attachedDecoder =
         |> required "images" Decode.int
         |> required "tooLarge" Decode.int
         |> required "tokens" Decode.int
+        |> required "thumbnail" Decode.string
 
 
 required : String -> Decoder a -> Decoder (a -> b) -> Decoder b

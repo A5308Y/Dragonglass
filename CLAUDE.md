@@ -146,6 +146,13 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - Rewards are for finished work: a check, a note for a Project's last open Action or finishing on time,
   and now and then an inspiration image or an Action finished about a month ago. No points, badges or
   levels. The chime (`src/ui/done-chime.ts`, setting `doneSound`) is off by default.
+- Completing a Project from a view (`setProjectStatus` / `moveProject`) shows its story (`src/ui/project-finished.ts`,
+  rules in `src/domain/project-story.ts`): cover, days since `created`, the tree's Done Actions, finished sub-projects,
+  Sitting time, first and last Action. Read from the index and the Sitting log, never stored.
+- The board's foot lists today's Done Actions ("✓ Done today", `doneToday` in the progress event), since a Done card
+  leaves its column. Each opens its note.
+- A Project's cover (`projectImageUrl` in `src/ui/image-input.ts`: its image or the default) is the Project page's
+  banner over both tabs, faint behind the running Sitting, and the thumbnail of its chat chip.
 - Quick wins (`isQuickWin` in `ActionBoard.elm`): Next Actions of current work, low energy, or normal
   energy with an estimate of at most `quickWinMinutes`. The switch is per device (`dragonglass-quick-wins`).
 
