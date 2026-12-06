@@ -173,6 +173,9 @@ type alias Model =
     , progressOpen : Bool
     , pickedDay : Maybe String
 
+    -- The grid shows the whole year rather than the last weeks.
+    , progressYear : Bool
+
     -- The moment after an Action is ticked off, until it times out or is dismissed. The
     -- number tells a timer for an earlier one from the timer for this one.
     , celebration : Maybe Celebration
@@ -209,6 +212,7 @@ type Msg
     | ToggleQuickWins
     | PickQuickContext (Maybe (Maybe String))
     | ToggleProgress
+    | ShowProgressYear Bool
     | PickDay String
     | DismissCelebration
     | CelebrationOver Int
@@ -313,6 +317,7 @@ initialModel snapshot active configuration =
     , quickContext = Nothing
     , progress = Nothing
     , progressOpen = False
+    , progressYear = False
     , pickedDay = Nothing
     , celebration = Nothing
     , celebrationCount = 0
@@ -377,6 +382,9 @@ update msg model =
 
         ToggleProgress ->
             ( { model | progressOpen = not model.progressOpen, pickedDay = Nothing }, Cmd.none )
+
+        ShowProgressYear year ->
+            ( { model | progressYear = year, pickedDay = Nothing }, Cmd.none )
 
         PickDay day ->
             ( { model
@@ -2054,10 +2062,36 @@ progressPanel model progress =
 
         streak =
             progress.streak
+
+        weeks =
+            weeksOf progress.days
+                |> (\all ->
+                        if model.progressYear then
+                            all
+
+                        else
+                            List.drop (List.length all - recentWeeks) all
+                   )
+
+        yearDone =
+            List.sum (List.map .done progress.days)
+
+        yearSittings =
+            List.sum (List.map .sittings progress.days)
+
+        rangeButton year label =
+            button
+                [ classList [ ( "dg-progress-range", True ), ( "is-active", model.progressYear == year ) ]
+                , Ui.flat
+                , attribute "aria-pressed" (Ui.boolAttribute (model.progressYear == year))
+                , onClick (ShowProgressYear year)
+                ]
+                [ text label ]
     in
-    section [ id "dg-progress-panel", class "dg-progress-panel", attribute "aria-labelledby" "dg-progress-label" ]
+    section [ id "dg-progress-panel", classList [ ( "dg-progress-panel", True ), ( "is-year", model.progressYear ) ], attribute "aria-labelledby" "dg-progress-label" ]
         [ div [ class "dg-progress-head" ]
             [ span [ id "dg-progress-label", class "dg-progress-label" ] [ text "Done, day by day" ]
+            , span [ class "dg-progress-ranges" ] [ rangeButton False "12 weeks", rangeButton True "Year" ]
             , span [ class "dg-progress-streak" ]
                 [ text
                     ((if streak.days == 0 then
@@ -2077,8 +2111,18 @@ progressPanel model progress =
                     )
                 ]
             ]
-        , div [ class "dg-progress-grid" ] (List.map (progressCell model progress.today.date) progress.days)
+        , div [ class "dg-progress-grid" ]
+            (List.concatMap
+                (\week -> monthLabel week :: List.map (progressCell model progress.today.date) week)
+                weeks
+            )
         , p [ class "dg-progress-day", attribute "aria-live" "polite" ] [ text (dayText progress.today.date picked) ]
+        , if model.progressYear then
+            p [ class "dg-progress-year" ]
+                [ text ("In the last year: " ++ Ui.plural yearDone "Action" ++ " done, " ++ Ui.plural yearSittings "Sitting" ++ ".") ]
+
+          else
+            text ""
         , p [ class "dg-progress-hint" ]
             [ span [ class "dg-progress-legend", attribute "aria-hidden" "true" ]
                 (text "Less "
@@ -2087,6 +2131,85 @@ progressPanel model progress =
                 )
             , text "Counts Actions done and Sittings. Up to two days a week with nothing done don't break a streak."
             ]
+        ]
+
+
+{-| The weeks the grid shows unless asked for the year; the host sends a year of days.
+-}
+recentWeeks : Int
+recentWeeks =
+    12
+
+
+{-| Days in weeks from Monday, as the host sends them (the last week may be short).
+-}
+weeksOf : List DayProgress -> List (List DayProgress)
+weeksOf days =
+    case days of
+        [] ->
+            []
+
+        _ ->
+            List.take 7 days :: weeksOf (List.drop 7 days)
+
+
+{-| Above a week's column: the month's short name in the week its first days fall in, else nothing.
+-}
+monthLabel : List DayProgress -> Html Msg
+monthLabel week =
+    let
+        first =
+            List.head week |> Maybe.map .date |> Maybe.withDefault ""
+
+        dayOfMonth =
+            String.slice 8 10 first |> String.toInt |> Maybe.withDefault 99
+
+        name =
+            case String.slice 5 7 first of
+                "01" ->
+                    "Jan"
+
+                "02" ->
+                    "Feb"
+
+                "03" ->
+                    "Mar"
+
+                "04" ->
+                    "Apr"
+
+                "05" ->
+                    "May"
+
+                "06" ->
+                    "Jun"
+
+                "07" ->
+                    "Jul"
+
+                "08" ->
+                    "Aug"
+
+                "09" ->
+                    "Sep"
+
+                "10" ->
+                    "Oct"
+
+                "11" ->
+                    "Nov"
+
+                _ ->
+                    "Dec"
+    in
+    span [ class "dg-progress-month", attribute "aria-hidden" "true" ]
+        [ text
+            (if dayOfMonth <= 7 then
+                name
+
+             else
+                ""
+            )
         ]
 
 

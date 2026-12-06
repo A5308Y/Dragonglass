@@ -157,6 +157,9 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   (`startFinishing` / `finishDelay` in `ActionBoard.elm`, `dg-card-settle` in the styles; keep the two lengths equal)
   before it moves, and the Project page's ring (`progressRing`, share of the tree's Actions done, count beside it)
   eases to its new value.
+- The board's "Done, day by day" grid is sent a year (`PROGRESS_WEEKS`), shows the last 12 weeks (`recentWeeks`) and
+  switches to the whole year, with month names above the columns and the year's totals. Empty days look like any
+  other light day: nothing marks a gap or a "missed" day.
 - Empty views and columns use `Ui.emptyState` (`Gtd.Ui`): a drawing (`EmptyArt`: Calm, Searching, Seedling, Talk,
   Star; one shape each, used as a mask in the accent colour like Inbox zero's), a title and a line saying what to do.
   A one-line gap inside a section stays plain muted text.

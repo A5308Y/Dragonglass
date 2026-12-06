@@ -8,8 +8,11 @@ import { plainTitle } from "./text";
  * between devices.
  */
 
-/** How many weeks the board's grid shows, ending with this week. */
-export const PROGRESS_WEEKS = 12;
+/**
+ * How many weeks of days the board is sent, ending with this week: a year, for the grid's Year view.
+ * It shows the last 12 (`recentWeeks` in `ActionBoard.elm`) unless asked for the year.
+ */
+export const PROGRESS_WEEKS = 53;
 
 /** Days a week that may pass with nothing done before a streak ends. */
 export const REST_DAYS_PER_WEEK = 2;

@@ -3055,15 +3055,37 @@ button.dg-card-skip {
 .dg-progress-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 8px; }
 .dg-progress-label { font-weight: var(--font-semibold); }
 .dg-progress-streak { color: var(--text-muted); font-size: var(--font-ui-smaller); }
-/* One column a week, Monday at the top. */
+/* One column a week, Monday at the top, under a row naming the months. */
 .dg-progress-grid {
   display: grid;
-  grid-template-rows: repeat(7, 14px);
+  grid-template-rows: 12px repeat(7, 14px);
   grid-auto-flow: column;
   grid-auto-columns: 14px;
   gap: 3px;
   overflow-x: auto;
+  padding: 2px;
 }
+.dg-progress-month {
+  overflow: visible;
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  line-height: 12px;
+  white-space: nowrap;
+}
+/* The year: smaller days, so the whole of it fits a normal pane. */
+.dg-progress-panel.is-year .dg-progress-grid { grid-template-rows: 12px repeat(7, 10px); grid-auto-columns: 10px; gap: 2px; }
+.dg-progress-panel.is-year .dg-progress-grid .dg-progress-cell { width: 10px; height: 10px; border-radius: 2px; }
+.dg-progress-ranges { display: inline-flex; gap: 2px; margin-left: auto; }
+.dg-progress-range {
+  height: auto;
+  padding: 1px 8px;
+  border-radius: var(--radius-s);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.dg-progress-range:hover { color: var(--text-normal); background: var(--background-modifier-hover) !important; }
+.dg-progress-range.is-active { color: var(--text-normal); background: var(--background-modifier-active-hover) !important; }
+.dg-progress-year { margin: 2px 0; color: var(--text-muted); font-size: var(--font-ui-small); }
 .dg-progress-cell {
   display: inline-block;
   width: 14px;
