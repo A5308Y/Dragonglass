@@ -48,6 +48,7 @@ import { parseTranscriptionSettings } from "./domain/transcription";
 import { parseChatSettings } from "./domain/chat";
 import { ChatGptPlan } from "./ai/chatgpt-plan";
 import { ChatService } from "./chat/chat-service";
+import { projectBriefReader } from "./chat/project-brief";
 import { Transcriber } from "./inbox/transcriber";
 
 /** The view each Dragonglass link name opens. */
@@ -137,7 +138,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.mite = new MiteSync(this.app, this.sitting, () => this.settings.sitting.mite, () => this.index.getSnapshot().projects);
     this.agent = new AgentService(this.app, this.repository, () => this.settings.agent);
     this.chatPlan = new ChatGptPlan(this.app);
-    this.chat = new ChatService(this.app, this.chatPlan, () => this.settings.chat);
+    this.chat = new ChatService(this.app, this.chatPlan, () => this.settings.chat, projectBriefReader(this.index, this.repository));
     this.register(this.chat.start());
     this.services = {
       app: this.app,
@@ -170,6 +171,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       openChecklists: (runId) => void this.openChecklists(runId),
       delegateProject: (projectId) => delegateProject(this.app, this.agent, projectId, this.settings.agent),
       planProject: (projectId) => this.planProject(projectId),
+      chatAboutProject: (projectId) => this.chatAboutProject(projectId),
       deleteAgentRun: (runId) => confirmDeleteAgentRun(this.app, this.agent, runId),
       rerunAgentRun: async (runId) => {
         const previous = await this.agent.rerunDefaults(runId);
@@ -731,6 +733,12 @@ export default class DragonglassGtdPlugin extends Plugin {
   private async planProject(projectId: string): Promise<void> {
     const leaf = await this.activateView(BRAINSTORM_VIEW_TYPE);
     if (leaf.view instanceof GtdBrainstormView) leaf.view.plan(projectId);
+  }
+
+  /** A new chat with the Project attached, saved in its support folder once the first question is sent. */
+  private async chatAboutProject(projectId: string): Promise<void> {
+    const leaf = await this.activateView(CHAT_VIEW_TYPE);
+    if (leaf.view instanceof GtdChatView) leaf.view.startAbout(projectId);
   }
 
   private async openSitting(projectId?: string): Promise<void> {

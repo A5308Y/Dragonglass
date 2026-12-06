@@ -20,17 +20,23 @@ export class ElmChatHost extends ElmSurface<ElmChatEvent> {
   private currentPath: string | null = null;
   /** The notes attached to the new conversation, written to its note when the first question is sent. */
   private pendingAttached: string[] = [];
+  /** The Project a new conversation is about: its note goes in the support folder. */
+  private pendingProjectId: string | null = null;
   /** The notes the view shows as attached, so a change to one updates its size. */
   private attachedPaths = new Set<string>();
+  /** Whether a Project is attached, so a change to its Actions updates its size. */
+  private projectAttached = false;
 
   constructor(
     private readonly node: HTMLElement,
     private readonly services: GtdServices,
     private readonly chat: ChatService,
     private readonly plan: ChatGptPlan,
+    startAbout: string | null = null,
   ) {
     super("Chat");
     this.currentPath = chat.conversations()[0]?.path ?? null;
+    if (startAbout) this.prepareAbout(startAbout);
     this.listen(chat.subscribe(() => void this.refresh()));
     this.listen(plan.subscribe(() => void this.refresh()));
     const vault = services.app.vault;
@@ -38,12 +44,29 @@ export class ElmChatHost extends ElmSurface<ElmChatEvent> {
       if (this.attachedPaths.has(file.path)) void this.refresh();
     });
     this.listen(() => vault.offref(modified));
+    this.listen(services.repository.index.subscribe(() => {
+      if (this.projectAttached) void this.refresh();
+    }, "Chat"));
     this.listen(chat.subscribeStream((streaming) => this.send({ type: "chat-stream", path: streaming.path, text: streaming.text })));
     void this.mount();
   }
 
   refresh(): Promise<void> {
     return this.latest(() => this.state(), (state) => this.send({ type: "chat", chat: state }));
+  }
+
+  /** Starts a new conversation about a Project: its note attached, saved in its support folder. */
+  startAbout(projectId: string): void {
+    this.prepareAbout(projectId);
+    void this.refresh();
+  }
+
+  private prepareAbout(projectId: string): void {
+    const project = this.services.repository.index.getSnapshot().projectsById.get(projectId);
+    if (!project) return void new Notice("This Project no longer exists.");
+    this.currentPath = null;
+    this.pendingProjectId = projectId;
+    this.pendingAttached = [this.chat.linkTo(project.file, null)];
   }
 
   private async mount(): Promise<void> {
@@ -82,6 +105,8 @@ export class ElmChatHost extends ElmSurface<ElmChatEvent> {
     const current = this.currentPath ? await this.chat.read(this.currentPath) : null;
     const attached = await this.chat.resolveAttached(current ? current.attached : this.pendingAttached, current?.path ?? null);
     this.attachedPaths = new Set(attached.flatMap((note) => note.file ? [note.file.path] : []));
+    this.projectAttached = attached.some((note) => note.kind === "project");
+    const about = this.pendingProjectId ? this.services.repository.index.getSnapshot().projectsById.get(this.pendingProjectId) : undefined;
     return {
       available: status.available,
       signedIn: status.signedIn,
@@ -97,8 +122,10 @@ export class ElmChatHost extends ElmSurface<ElmChatEvent> {
         link: note.link,
         title: note.file?.basename ?? note.link,
         path: note.file?.path ?? "",
+        kind: note.kind,
         tokens: estimateTokens(note.text),
       })),
+      newChatFolder: about ? `the support folder of “${about.title}”` : `“${this.services.getSettings().chat.directory}”`,
       sending: this.chat.current()?.path ?? "",
     };
   }
@@ -109,24 +136,28 @@ export class ElmChatHost extends ElmSurface<ElmChatEvent> {
         return this.plan.signIn();
       case "open-chat":
         this.currentPath = command.path;
+        this.pendingAttached = [];
+        this.pendingProjectId = null;
         return this.refresh();
       case "new-chat":
         this.currentPath = null;
         this.pendingAttached = [];
+        this.pendingProjectId = null;
         return this.refresh();
-      case "send-chat":
-        await this.chat.send(
-          command.path || null,
-          command.text,
-          command.model,
-          (path) => {
+      case "send-chat": {
+        const projectId = command.path ? null : this.pendingProjectId;
+        await this.chat.send(command.path || null, command.text, command.model, {
+          attached: this.pendingAttached,
+          ...(projectId ? { folder: () => this.services.repository.projectSupportFolder(projectId) } : {}),
+          onCreated: (path) => {
             this.currentPath = path;
             this.pendingAttached = [];
+            this.pendingProjectId = null;
             void this.refresh();
           },
-          this.pendingAttached,
-        );
+        });
         return;
+      }
       case "attach-chat-note":
         return this.attachNote(command.path || null);
       case "detach-chat-note":

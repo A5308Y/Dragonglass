@@ -22,6 +22,10 @@
  * Anything above the first turn is the person's own and is never sent.
  */
 
+import { actionDetails } from "./project-export";
+import { plainTitle } from "./text";
+import type { Action, ActionStatus, ProjectStatus } from "./types";
+
 export interface ChatSettings {
   /** The folder conversation notes are written to. */
   directory: string;
@@ -155,6 +159,49 @@ export interface AttachedText {
   /** The name the model and the person know it by. */
   name: string;
   text: string;
+}
+
+/**
+ * A Project as a chat sees it when its note is attached: Purpose, Desired outcome, its open Actions,
+ * and the same for each open sub-project (the tree of "Export for reading", without finished work).
+ * Built from the index for every reply, so it is as current as the Project page.
+ */
+export interface ProjectBrief {
+  title: string;
+  status: ProjectStatus;
+  purpose: string;
+  desiredOutcome: string;
+  actions: readonly Action[];
+  children: readonly ProjectBrief[];
+}
+
+const BRIEF_STATUS: Record<ProjectStatus, string> = {
+  active: "Active", backlog: "Backlog", someday: "Someday/Maybe", completed: "Completed", cancelled: "Cancelled",
+};
+
+const BRIEF_ACTION_STATUS: Record<ActionStatus, string> = {
+  next: "Next", waiting: "Waiting", scheduled: "Scheduled", done: "Done", cancelled: "Cancelled",
+};
+
+/** The Project brief as Markdown: a heading per Project, deeper for each level of sub-project. */
+export function projectBriefText(brief: ProjectBrief, depth = 0): string {
+  const level = "#".repeat(Math.min(depth + 1, 6));
+  const parts = [`${level} ${depth === 0 ? "Project" : "Sub-project"}: ${brief.title} (${BRIEF_STATUS[brief.status]})`];
+  if (brief.purpose.trim()) parts.push(`Purpose: ${brief.purpose.trim()}`);
+  if (brief.desiredOutcome.trim()) parts.push(`Desired outcome: ${brief.desiredOutcome.trim()}`);
+  parts.push(brief.actions.length === 0
+    ? "No open Actions."
+    : `Actions:\n${brief.actions.map(briefActionLine).join("\n")}`);
+  return [parts.join("\n\n"), ...brief.children.map((child) => projectBriefText(child, depth + 1))].join("\n\n");
+}
+
+function briefActionLine(action: Action): string {
+  const details = [
+    action.context ? `context ${action.context}` : "",
+    action.focus ? "in focus" : "",
+    ...actionDetails(action),
+  ].filter(Boolean);
+  return `- ${BRIEF_ACTION_STATUS[action.status]}: ${plainTitle(action.title)}${details.length ? ` (${details.join("; ")})` : ""}`;
 }
 
 /** The instructions with the attached notes after them; every reply sends them again. */

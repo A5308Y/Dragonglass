@@ -1114,6 +1114,11 @@ export class GtdRepository {
     await this.enqueue(file.path, () => this.app.vault.process(file, (content) => replaceNoteBody(content, body)));
   }
 
+  /** The Project's support folder, created (and recorded in its note) if it has none yet. */
+  async projectSupportFolder(projectId: string): Promise<string> {
+    return this.ensureProjectSupportPath(this.requireProject(projectId));
+  }
+
   /** A Project's support folder, created on demand inside its parent Project's own support folder. */
   private async ensureProjectSupportPath(project: Project, seen: ReadonlySet<string> = new Set()): Promise<string> {
     if (project.supportPath) return this.ensureFolder(project.supportPath);

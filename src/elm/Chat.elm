@@ -59,16 +59,19 @@ type alias State =
     , conversations : List Summary
     , current : Maybe Conversation
     , attached : List Attached
+    , newChatFolder : String
     , sending : String
     }
 
 
 {-| A note attached to the conversation, sent with every reply. `path` is empty when the link finds no note.
+A Project's note is sent as the Project (its Actions and sub-projects), so it shows as one.
 -}
 type alias Attached =
     { link : String
     , title : String
     , path : String
+    , isProject : Bool
     , tokens : Int
     }
 
@@ -135,6 +138,7 @@ emptyState =
     , conversations = []
     , current = Nothing
     , attached = []
+    , newChatFolder = ""
     , sending = ""
     }
 
@@ -388,7 +392,8 @@ conversationView model =
                      else
                         text ""
                    , if List.isEmpty turns && model.asked == Nothing && not sendingHere then
-                        p [ class "dg-muted dg-chat-empty" ] [ text "Ask anything. The conversation is saved as a note once you send." ]
+                        p [ class "dg-muted dg-chat-empty" ]
+                            [ text ("Ask anything. The conversation is saved as a note in " ++ model.state.newChatFolder ++ " once you send.") ]
 
                      else
                         text ""
@@ -444,7 +449,14 @@ attachedChip chatPath note =
 
           else
             button [ class "dg-chat-chip-title", Ui.flat, onClick (Send (Command.OpenNote note.path)) ]
-                [ text ("📄 " ++ note.title), span [ class "dg-chat-chip-tokens" ] [ text (" · " ++ tokenCount note.tokens) ] ]
+                [ text
+                    (if note.isProject then
+                        "📁 Project " ++ note.title
+
+                     else
+                        "📄 " ++ note.title
+                    )
+                , span [ class "dg-chat-chip-tokens" ] [ text (" · " ++ tokenCount note.tokens) ] ]
         , button [ class "dg-chat-chip-remove", Ui.flat, onClick (Send (Command.Detach { path = chatPath, link = note.link })) ]
             (Ui.iconLabel "✕" ("Detach " ++ note.title))
         ]
@@ -572,15 +584,17 @@ stateDecoder =
         |> required "conversations" (Decode.list summaryDecoder)
         |> required "current" (Decode.nullable conversationDecoder)
         |> required "attached" (Decode.list attachedDecoder)
+        |> required "newChatFolder" Decode.string
         |> required "sending" Decode.string
 
 
 attachedDecoder : Decoder Attached
 attachedDecoder =
-    Decode.map4 Attached
+    Decode.map5 Attached
         (Decode.field "link" Decode.string)
         (Decode.field "title" Decode.string)
         (Decode.field "path" Decode.string)
+        (Decode.field "kind" (Decode.map ((==) "project") Decode.string))
         (Decode.field "tokens" Decode.int)
 
 

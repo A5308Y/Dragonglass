@@ -1,4 +1,4 @@
-import { TFile, getFrontMatterInfo, normalizePath, parseYaml, type App, type EventRef } from "obsidian";
+import { TFile, getFrontMatterInfo, normalizePath, parseYaml, type App, type EventRef, type TAbstractFile } from "obsidian";
 import { StoppedError, type ChatGptPlan } from "../ai/chatgpt-plan";
 import {
   ATTACHED_PROPERTY,
@@ -40,9 +40,24 @@ export interface AttachedNote {
   link: string;
   /** The note it points to, or `null` when no note has that name any more. */
   file: TFile | null;
-  /** The note's text, as sent with the next reply (empty when missing). */
+  /** A Project note is sent as the Project (`projectBriefText`), any other note as written. */
+  kind: "note" | "project";
+  /** What the next reply sends for it (empty when missing). */
   text: string;
 }
+
+/** How a new conversation starts, besides its first question. */
+export interface NewChat {
+  /** Told the note's path as soon as it exists, before the reply. */
+  onCreated?: (path: string) => void;
+  /** Link texts for its `attached` property. */
+  attached?: readonly string[];
+  /** The folder for its note (created on demand, hence a function); the chat folder when absent. */
+  folder?: () => Promise<string>;
+}
+
+/** The brief of the Project whose note this is, or `null` for any other note. */
+export type ProjectBriefReader = (file: TFile) => Promise<string | null>;
 
 /** The reply being written, shown as it arrives and saved to the note once it is complete. */
 export interface Streaming {
@@ -51,8 +66,8 @@ export interface Streaming {
 }
 
 /**
- * Conversations with the ChatGPT plan, each a note in the chat folder (format in
- * `src/domain/chat.ts`). The note is read again before every reply, so edits made by hand
+ * Conversations with the ChatGPT plan, each a note marked `dragonglass: chat` (format in
+ * `src/domain/chat.ts`): in the chat folder, or a Project's support folder for a chat about it. The note is read again before every reply, so edits made by hand
  * count. One reply is written at a time.
  */
 export class ChatService {
@@ -61,17 +76,29 @@ export class ChatService {
   private streaming: Streaming | null = null;
   private abort: AbortController | null = null;
 
-  constructor(private readonly app: App, private readonly plan: ChatGptPlan, private readonly getSettings: () => ChatSettings) {}
+  /** Paths of the conversation notes as last seen, so a change elsewhere in the vault is ignored cheaply. */
+  private known = new Set<string>();
 
-  /** Watches the chat folder; returns the unsubscriber. */
+  constructor(
+    private readonly app: App,
+    private readonly plan: ChatGptPlan,
+    private readonly getSettings: () => ChatSettings,
+    private readonly projectBrief: ProjectBriefReader = async () => null,
+  ) {}
+
+  /**
+   * Watches for conversation notes, wherever they are: the chat folder holds most, a Project's
+   * support folder those about it. Returns the unsubscriber.
+   */
   start(): () => void {
     const refs: EventRef[] = [];
-    const changed = (file: { path: string }, oldPath?: string) => {
-      if (this.inFolder(file.path) || (oldPath && this.inFolder(oldPath))) this.notify();
+    const changed = (file: TAbstractFile, oldPath?: string) => {
+      const isChat = file instanceof TFile && this.isConversation(file);
+      if (isChat || this.known.has(file.path) || (oldPath !== undefined && this.known.has(oldPath))) this.notify();
     };
-    refs.push(this.app.vault.on("create", (file) => changed(file)));
     refs.push(this.app.vault.on("delete", (file) => changed(file)));
     refs.push(this.app.vault.on("rename", (file, oldPath) => changed(file, oldPath)));
+    // A new note is told once its properties are read, which says whether it is a conversation.
     refs.push(this.app.metadataCache.on("changed", (file) => changed(file)));
     return () => {
       for (const ref of refs) this.app.vault.offref(ref);
@@ -94,10 +121,11 @@ export class ChatService {
     return this.streaming;
   }
 
-  /** The conversation notes, most recently changed first. */
+  /** The conversation notes anywhere in the vault, most recently changed first. */
   conversations(): ConversationSummary[] {
-    return this.app.vault.getMarkdownFiles()
-      .filter((file) => this.isConversation(file))
+    const files = this.app.vault.getMarkdownFiles().filter((file) => this.isConversation(file));
+    this.known = new Set(files.map((file) => file.path));
+    return files
       .map((file) => ({ path: file.path, title: file.basename, updated: file.stat.mtime }))
       .sort((left, right) => right.updated - left.updated);
   }
@@ -123,9 +151,13 @@ export class ChatService {
    */
   async resolveAttached(links: readonly string[], chatPath: string | null): Promise<AttachedNote[]> {
     const source = chatPath ?? this.newChatSource();
-    return Promise.all(links.map(async (link) => {
+    return Promise.all(links.map(async (link): Promise<AttachedNote> => {
       const file = this.app.metadataCache.getFirstLinkpathDest(link, source);
-      return { link, file, text: file ? await this.app.vault.cachedRead(file) : "" };
+      if (!file) return { link, file, kind: "note", text: "" };
+      const brief = await this.projectBrief(file);
+      return brief === null
+        ? { link, file, kind: "note", text: await this.app.vault.cachedRead(file) }
+        : { link, file, kind: "project", text: brief };
     }));
   }
 
@@ -146,16 +178,11 @@ export class ChatService {
   }
 
   /**
-   * Adds a question to a conversation (a new note for `path === null`, with the notes attached
-   * to it so far) and writes the reply. Resolves with the note's path once the reply is saved.
+   * Adds a question to a conversation and writes the reply. For `path === null` it starts a new
+   * note, with the notes attached so far, in `folder` (a Project's support folder for a chat about
+   * it) or the chat folder. Resolves with the note's path once the reply is saved.
    */
-  async send(
-    path: string | null,
-    text: string,
-    model: string,
-    onCreated: (path: string) => void = () => {},
-    attached: readonly string[] = [],
-  ): Promise<string> {
+  async send(path: string | null, text: string, model: string, start: NewChat = {}): Promise<string> {
     const question = text.trim();
     if (!question) throw new Error("Write a question first.");
     if (!model) throw new Error("Choose a model first.");
@@ -163,8 +190,8 @@ export class ChatService {
     const turn: ChatTurn = { role: "user", text: question };
     let file: TFile;
     if (path === null) {
-      file = await this.createNote(model, turn, attached);
-      onCreated(file.path);
+      file = await this.createNote(model, turn, start.attached ?? [], start.folder ? await start.folder() : null);
+      start.onCreated?.(file.path);
     } else {
       file = this.conversationFile(path);
       await this.app.vault.process(file, (content) => `${content.replace(/\s*$/, "\n")}${chatTurnMarkdown(turn)}`);
@@ -232,8 +259,8 @@ export class ChatService {
     return normalizePath(`${this.getSettings().directory}/new chat.md`);
   }
 
-  private async createNote(model: string, first: ChatTurn, attached: readonly string[]): Promise<TFile> {
-    const directory = normalizePath(this.getSettings().directory);
+  private async createNote(model: string, first: ChatTurn, attached: readonly string[], folder: string | null): Promise<TFile> {
+    const directory = normalizePath(folder ?? this.getSettings().directory);
     if (!this.app.vault.getAbstractFileByPath(directory)) await this.app.vault.createFolder(directory);
     const day = localDate();
     const base = chatFileName(day, chatTitle(first.text));
@@ -253,12 +280,7 @@ export class ChatService {
   }
 
   private isConversation(file: TFile): boolean {
-    return this.inFolder(file.path) && this.app.metadataCache.getFileCache(file)?.frontmatter?.dragonglass === CHAT_NOTE_KIND;
-  }
-
-  private inFolder(path: string): boolean {
-    const directory = normalizePath(this.getSettings().directory);
-    return path.startsWith(`${directory}/`);
+    return file.extension === "md" && this.app.metadataCache.getFileCache(file)?.frontmatter?.dragonglass === CHAT_NOTE_KIND;
   }
 
   private notify(): void {

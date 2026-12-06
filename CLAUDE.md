@@ -397,6 +397,11 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   them as chips with a rough token count, since every reply resends them (`store: false`). A new chat holds them in
   the host until its note is written. Attaching never happens behind the person's back: no link in a question is
   attached by itself.
+- "Chat…" on a Project page (and "Chat about Project…" in its menus) starts a chat with the Project's note attached,
+  saved in its support folder (the user chose that over the chat folder). An attached Project note is sent as the
+  Project, not as its text: Purpose, Desired outcome, open Actions and open sub-projects (`exportTree` without finished
+  work, `projectBriefText`, read by `src/chat/project-brief.ts` from the index for every reply). Conversations are
+  found by `dragonglass: chat` anywhere in the vault, so these show in the Chat view too.
 - The plan route tells apps nothing about the remaining usage: no header, field or endpoint (checked against a
   real reply in Dec 2026; `scripts/siwc-test.mjs` prints the headers and unknown stream events). The view links
   to ChatGPT's settings instead, and a limit error, before or during a reply, says where to look.

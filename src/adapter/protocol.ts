@@ -743,6 +743,8 @@ export type ElmNonMenuCommand =
   | { type: "update-code-run"; runId: string }
   // Planning a Project: opens the Brainstorm view on it, from the Project page.
   | { type: "plan-project"; projectId: string }
+  // A new chat about a Project: the Chat view with it attached, saved in its support folder.
+  | { type: "chat-about-project"; projectId: string }
   // Turns one of a plan's ideas into an Action, a Sub-project or Someday, or ticks it off.
   | { type: "organise-idea"; projectId: string; path: string; text: string; as: "action" | "subproject" | "someday" | "done" }
   | { type: "delete-agent-run"; runId: string }
@@ -871,7 +873,7 @@ export const SURFACE_COMMANDS = {
     "link-project-file", "unlink-project-file", "add-project-link", "remove-project-link", "open-link",
     "set-desired-outcome", "add-diary-entry", "create-support-note", "create-support-folder", "read-support-note",
     "update-support-note", "save-project-preferences", "open-file", "open-someday-review", "open-sitting", "show-menu",
-    "delegate-project", "export-project", "answer-agent-question", "stop-agent-run", "rerun-agent-run", "update-code-run", "delete-agent-run", "plan-project", "organise-idea",
+    "delegate-project", "export-project", "answer-agent-question", "stop-agent-run", "rerun-agent-run", "update-code-run", "delete-agent-run", "plan-project", "chat-about-project", "organise-idea",
     "open-note-link",
   ],
   inbox: [
@@ -1077,6 +1079,7 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
     case "answer-agent-question":
       return typeof value.runId === "string" && typeof value.questionId === "string" && typeof value.answer === "string";
     case "plan-project":
+    case "chat-about-project":
       return typeof value.projectId === "string";
     case "organise-idea":
       return typeof value.projectId === "string"
@@ -1509,7 +1512,9 @@ export interface ElmChatDto {
    * The notes attached to the conversation shown (or to the new one): what each link points to now
    * (`path` empty when no note has that name) and about how many tokens it adds to every reply.
    */
-  attached: { link: string; title: string; path: string; tokens: number }[];
+  attached: { link: string; title: string; path: string; kind: "note" | "project"; tokens: number }[];
+  /** Where a new conversation's note is saved, as the view says it ("Chats", a Project's support folder). */
+  newChatFolder: string;
   /** The conversation a reply is being written to, or empty. */
   sending: string;
 }

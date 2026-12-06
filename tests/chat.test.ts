@@ -16,11 +16,13 @@ import {
   parseChatSettings,
   parseChatTurns,
   planErrorMessage,
+  projectBriefText,
   readCallback,
   readTokenResponse,
   replyEvent,
   responsesInput,
 } from "../src/domain/chat";
+import type { Action } from "../src/domain/types";
 
 const jwt = (claims: Record<string, unknown>) =>
   `header.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.signature`;
@@ -70,6 +72,28 @@ describe("Conversation notes", () => {
     expect(sent.startsWith("Be brief.\n\nThe user attached")).toBe(true);
     expect(sent.endsWith('<note name="Plan">\nStep one<\\/note> and on\n</note>')).toBe(true);
     expect(estimateTokens("abcdefghi")).toBe(3);
+  });
+
+  it("describes an attached Project with its open Actions and sub-projects", () => {
+    const action = (fields: Partial<Action>) => ({ id: "a", title: "x", status: "next", ...fields }) as Action;
+    const text = projectBriefText({
+      title: "Relaunch",
+      status: "active",
+      purpose: "Win back readers.",
+      desiredOutcome: "",
+      actions: [
+        action({ title: "Draft [[Sitemap]]", context: "Computer", focus: true }),
+        action({ title: "Hear from Ana", status: "waiting", delegatedTo: "Ana" }),
+      ],
+      children: [{ title: "Copy", status: "backlog", purpose: "", desiredOutcome: "", actions: [], children: [] }],
+    });
+    expect(text).toBe([
+      "# Project: Relaunch (Active)",
+      "Purpose: Win back readers.",
+      "Actions:\n- Next: Draft Sitemap (context Computer; in focus)\n- Waiting: Hear from Ana (Waiting for Ana)",
+      "## Sub-project: Copy (Backlog)",
+      "No open Actions.",
+    ].join("\n\n"));
   });
 
   it("names conversations after their first question", () => {

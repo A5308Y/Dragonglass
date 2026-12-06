@@ -270,6 +270,8 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
         return this.services.rerunAgentRun(command.runId);
       case "plan-project":
         return this.services.planProject(command.projectId);
+      case "chat-about-project":
+        return this.services.chatAboutProject(command.projectId);
       case "organise-idea":
         return this.organiseIdea(command);
       case "update-code-run": {
