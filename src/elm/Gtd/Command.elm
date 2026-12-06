@@ -143,6 +143,8 @@ type Command
     | RetryChat { path : String, model : String }
     | StopChat
     | SetChatModel String
+    | AttachChatNote String
+    | DetachChatNote { path : String, link : String }
       -- Review
     | LoadReviewProject ProjectId
     | CreateReviewAction { title : String, projectId : ProjectId, context : String, mode : String }
@@ -745,6 +747,12 @@ encode command =
 
         SetChatModel model ->
             object "set-chat-model" [ ( "model", Encode.string model ) ]
+
+        AttachChatNote path ->
+            object "attach-chat-note" [ ( "path", Encode.string path ) ]
+
+        DetachChatNote fields ->
+            object "detach-chat-note" [ ( "path", Encode.string fields.path ), ( "link", Encode.string fields.link ) ]
 
         LoadReviewProject projectId ->
             object "load-review-project" [ ( "projectId", Encode.string projectId ) ]

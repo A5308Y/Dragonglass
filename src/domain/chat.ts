@@ -112,9 +112,58 @@ export function demoteHeadings(text: string): string {
   }).join("\n");
 }
 
-/** A new conversation note: frontmatter, then its first turn. */
-export function newChatNote(model: string, created: string, first: ChatTurn): string {
-  return `---\ndragonglass: ${CHAT_NOTE_KIND}\nmodel: ${yamlScalar(model)}\ncreated: ${created}\n---\n${chatTurnMarkdown(first)}`;
+/** A new conversation note: frontmatter (with the notes attached so far), then its first turn. */
+export function newChatNote(model: string, created: string, first: ChatTurn, attached: readonly string[] = []): string {
+  const list = attachedProperty(attached).map((link) => `\n  - ${JSON.stringify(link)}`).join("");
+  return `---\ndragonglass: ${CHAT_NOTE_KIND}\nmodel: ${yamlScalar(model)}\ncreated: ${created}\n`
+    + `${list ? `${ATTACHED_PROPERTY}:${list}\n` : ""}---\n${chatTurnMarkdown(first)}`;
+}
+
+// ATTACHED NOTES
+
+/**
+ * The property listing the notes a conversation is about, as wiki links. They are read again
+ * for every reply, so the model sees them as they are now, and sent with the instructions,
+ * never written into the conversation. ("context" is taken: it is an Action's context.)
+ */
+export const ATTACHED_PROPERTY = "attached";
+
+/** The link texts in an `attached` property (one link or a list): no brackets, alias or heading, each once. */
+export function attachedLinks(value: unknown): string[] {
+  const entries = Array.isArray(value) ? value : value === undefined || value === null ? [] : [value];
+  const links: string[] = [];
+  for (const entry of entries) {
+    if (typeof entry !== "string") continue;
+    const inner = entry.trim().replace(/^!?\[\[/, "").replace(/\]\]$/, "");
+    const link = inner.split("|")[0]!.split("#")[0]!.trim();
+    if (link && !links.includes(link)) links.push(link);
+  }
+  return links;
+}
+
+/** Link texts as the property's values. */
+export function attachedProperty(links: readonly string[]): string[] {
+  return attachedLinks(links.map((link) => `[[${link}]]`)).map((link) => `[[${link}]]`);
+}
+
+/** A rough token count (four characters each), enough to show what attaching something costs. */
+export function estimateTokens(text: string): number {
+  return Math.ceil(text.length / 4);
+}
+
+export interface AttachedText {
+  /** The name the model and the person know it by. */
+  name: string;
+  text: string;
+}
+
+/** The instructions with the attached notes after them; every reply sends them again. */
+export function instructionsWithAttached(instructions: string, attached: readonly AttachedText[]): string {
+  if (attached.length === 0) return instructions;
+  const notes = attached.map((note) =>
+    `<note name=${JSON.stringify(note.name)}>\n${note.text.trim().replace(/<\/note>/gi, "<\\/note>")}\n</note>`);
+  return `${instructions}\n\nThe user attached these notes from their vault, as they are now. `
+    + `Use them where they help, and name the note you draw on.\n\n${notes.join("\n\n")}`;
 }
 
 function yamlScalar(value: string): string {

@@ -777,6 +777,9 @@ export type ElmNonMenuCommand =
   | { type: "retry-chat"; path: string; model: string }
   | { type: "stop-chat" }
   | { type: "set-chat-model"; model: string }
+  /** Picks a note to attach to the conversation at `path` (empty: the one not saved yet). */
+  | { type: "attach-chat-note"; path: string }
+  | { type: "detach-chat-note"; path: string; link: string }
   | { type: "load-review-project"; projectId: string }
   | { type: "create-review-action"; title: string; projectId: string; context: string; mode?: string }
   | { type: "complete-project-review"; projectId: string; desiredOutcome: string; activeProjectIds: string[] }
@@ -903,7 +906,18 @@ export const SURFACE_COMMANDS = {
     "start-checklist-run", "show-checklist-run", "mark-checklist-item", "finish-checklist-run", "discard-checklist-run",
     "capture-from-checklist", "open-checklist-sitting", "open-file",
   ],
-  chat: ["chat-sign-in", "open-chat", "new-chat", "send-chat", "retry-chat", "stop-chat", "set-chat-model", "open-file"],
+  chat: [
+    "chat-sign-in",
+    "open-chat",
+    "new-chat",
+    "send-chat",
+    "retry-chat",
+    "stop-chat",
+    "set-chat-model",
+    "attach-chat-note",
+    "detach-chat-note",
+    "open-file",
+  ],
   modals: [
     "save-new-action", "save-action", "schedule-action", "convert-action-to-subproject", "save-new-project", "save-project",
     "trash-project", "add-project-tags", "set-projects-parent", "set-project-blockers", "parse-import-list",
@@ -1134,6 +1148,10 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
       return typeof value.path === "string" && typeof value.model === "string";
     case "set-chat-model":
       return typeof value.model === "string";
+    case "attach-chat-note":
+      return typeof value.path === "string";
+    case "detach-chat-note":
+      return typeof value.path === "string" && typeof value.link === "string";
     case "show-project":
       return typeof value.projectId === "string";
     case "edit-action":
@@ -1487,6 +1505,11 @@ export interface ElmChatDto {
   modelsError: string;
   conversations: { path: string; title: string; updated: string }[];
   current: { path: string; title: string; turns: { role: "user" | "assistant"; text: string; model: string }[] } | null;
+  /**
+   * The notes attached to the conversation shown (or to the new one): what each link points to now
+   * (`path` empty when no note has that name) and about how many tokens it adds to every reply.
+   */
+  attached: { link: string; title: string; path: string; tokens: number }[];
   /** The conversation a reply is being written to, or empty. */
   sending: string;
 }

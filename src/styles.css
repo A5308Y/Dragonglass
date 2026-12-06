@@ -3800,5 +3800,42 @@ body.is-phone .dg-today-list { max-height: 35vh; overflow-y: auto; }
   border-top: 1px solid var(--background-modifier-border);
 }
 .dg-chat-input { flex: 1 1 auto; min-height: 4.5em; max-height: 40vh; resize: vertical; }
+
+/* The notes attached to the chat, above the question box. */
+.dg-chat-attached {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px max(16px, calc((100% - 820px) / 2)) 0;
+  border-top: 1px solid var(--background-modifier-border);
+  font-size: var(--font-ui-small);
+}
+.dg-chat-attached + .dg-chat-composer { border-top: 0; padding-top: 6px; }
+.dg-chat-attached-heading { color: var(--text-muted); }
+.dg-chat-attached-list { display: contents; list-style: none; }
+.dg-chat-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+}
+.dg-chat-chip.is-missing { border-style: dashed; }
+.dg-chat-chip-title {
+  height: auto;
+  padding: 2px 4px 2px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+span.dg-chat-chip-title { color: var(--text-muted); }
+.dg-chat-chip-tokens { color: var(--text-faint); }
+.dg-chat-chip-remove { height: auto; padding: 2px 8px 2px 4px; color: var(--text-muted); }
+.dg-chat-chip-title:hover,
+.dg-chat-chip-remove:hover,
+.dg-chat-attach:hover { color: var(--text-normal); background: var(--background-modifier-hover) !important; }
+.dg-chat-attach { height: auto; padding: 2px 6px; color: var(--text-accent); }
 .dg-chat-send,
 .dg-chat-stop { flex: 0 0 auto; }

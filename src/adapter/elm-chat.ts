@@ -1,8 +1,10 @@
 import { Elm } from "../../.generated/elm-runtime.js";
-import { TFile } from "obsidian";
+import { Notice, TFile } from "obsidian";
 import { ElmSurface } from "obsidian-elm-kit";
 import type { ChatGptPlan } from "../ai/chatgpt-plan";
 import type { ChatService } from "../chat/chat-service";
+import { estimateTokens } from "../domain/chat";
+import { AttachNoteModal } from "../ui/attach-note";
 import type { GtdServices } from "../ui/services";
 import { localDateTime } from "../utils/date";
 import { assertNever } from "./elm-host";
@@ -16,6 +18,10 @@ import { parseChatCommand, type ElmChatCommand, type ElmChatDto, type ElmChatEve
 export class ElmChatHost extends ElmSurface<ElmChatEvent> {
   /** The conversation shown, or `null` for a new one. */
   private currentPath: string | null = null;
+  /** The notes attached to the new conversation, written to its note when the first question is sent. */
+  private pendingAttached: string[] = [];
+  /** The notes the view shows as attached, so a change to one updates its size. */
+  private attachedPaths = new Set<string>();
 
   constructor(
     private readonly node: HTMLElement,
@@ -27,6 +33,11 @@ export class ElmChatHost extends ElmSurface<ElmChatEvent> {
     this.currentPath = chat.conversations()[0]?.path ?? null;
     this.listen(chat.subscribe(() => void this.refresh()));
     this.listen(plan.subscribe(() => void this.refresh()));
+    const vault = services.app.vault;
+    const modified = vault.on("modify", (file) => {
+      if (this.attachedPaths.has(file.path)) void this.refresh();
+    });
+    this.listen(() => vault.offref(modified));
     this.listen(chat.subscribeStream((streaming) => this.send({ type: "chat-stream", path: streaming.path, text: streaming.text })));
     void this.mount();
   }
@@ -69,6 +80,8 @@ export class ElmChatHost extends ElmSurface<ElmChatEvent> {
     // until Obsidian has read its properties, and the view must stay on it meanwhile.
     if (this.currentPath && !(this.services.app.vault.getAbstractFileByPath(this.currentPath) instanceof TFile)) this.currentPath = null;
     const current = this.currentPath ? await this.chat.read(this.currentPath) : null;
+    const attached = await this.chat.resolveAttached(current ? current.attached : this.pendingAttached, current?.path ?? null);
+    this.attachedPaths = new Set(attached.flatMap((note) => note.file ? [note.file.path] : []));
     return {
       available: status.available,
       signedIn: status.signedIn,
@@ -80,6 +93,12 @@ export class ElmChatHost extends ElmSurface<ElmChatEvent> {
       current: current
         ? { path: current.path, title: current.title, turns: current.turns.map((turn) => ({ role: turn.role, text: turn.text, model: turn.model ?? "" })) }
         : null,
+      attached: attached.map((note) => ({
+        link: note.link,
+        title: note.file?.basename ?? note.link,
+        path: note.file?.path ?? "",
+        tokens: estimateTokens(note.text),
+      })),
       sending: this.chat.current()?.path ?? "",
     };
   }
@@ -93,13 +112,27 @@ export class ElmChatHost extends ElmSurface<ElmChatEvent> {
         return this.refresh();
       case "new-chat":
         this.currentPath = null;
+        this.pendingAttached = [];
         return this.refresh();
       case "send-chat":
-        await this.chat.send(command.path || null, command.text, command.model, (path) => {
-          this.currentPath = path;
-          void this.refresh();
-        });
+        await this.chat.send(
+          command.path || null,
+          command.text,
+          command.model,
+          (path) => {
+            this.currentPath = path;
+            this.pendingAttached = [];
+            void this.refresh();
+          },
+          this.pendingAttached,
+        );
         return;
+      case "attach-chat-note":
+        return this.attachNote(command.path || null);
+      case "detach-chat-note":
+        if (command.path) await this.chat.setAttached(command.path, command.link, false);
+        else this.pendingAttached = this.pendingAttached.filter((link) => link !== command.link);
+        return this.refresh();
       case "retry-chat":
         return this.chat.retry(command.path, command.model);
       case "stop-chat":
@@ -119,5 +152,24 @@ export class ElmChatHost extends ElmSurface<ElmChatEvent> {
       }
     }
     return assertNever(command);
+  }
+
+  /** Opens the picker; the chosen note is attached once picked (the command itself is done at once). */
+  private async attachNote(chatPath: string | null): Promise<void> {
+    const links = chatPath ? (await this.chat.read(chatPath))?.attached ?? [] : this.pendingAttached;
+    const attached = await this.chat.resolveAttached(links, chatPath);
+    const exclude = new Set(attached.flatMap((note) => note.file ? [note.file.path] : []));
+    if (chatPath) exclude.add(chatPath);
+    new AttachNoteModal(this.services.app, exclude, (file) => {
+      void this.attach(chatPath, this.chat.linkTo(file, chatPath)).catch((error: unknown) => {
+        new Notice(error instanceof Error ? error.message : "The note couldn't be attached.");
+      });
+    }).open();
+  }
+
+  private async attach(chatPath: string | null, link: string): Promise<void> {
+    if (chatPath) await this.chat.setAttached(chatPath, link, true);
+    else if (!this.pendingAttached.includes(link)) this.pendingAttached = [...this.pendingAttached, link];
+    await this.refresh();
   }
 }

@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   SseReader,
+  attachedLinks,
+  attachedProperty,
   authorizeUrl,
+  estimateTokens,
+  instructionsWithAttached,
   chatFileName,
   chatTitle,
   chatTurnMarkdown,
@@ -48,6 +52,24 @@ describe("Conversation notes", () => {
       { role: "assistant", text: "Hello" },
       { role: "user", text: "Thanks" },
     ]);
+  });
+
+  it("lists the notes attached to a conversation", () => {
+    const note = newChatNote("m", "2026-12-05T14:03", { role: "user", text: "Q" }, ["Projects/Relaunch", "Sitemap", "Sitemap"]);
+    expect(note).toContain('attached:\n  - "[[Projects/Relaunch]]"\n  - "[[Sitemap]]"\n---\n');
+    expect(newChatNote("m", "2026-12-05T14:03", { role: "user", text: "Q" }, [])).not.toContain("attached");
+    expect(attachedLinks(["[[A|shown]]", "[[B#Heading]]", "C", "[[A]]", 3, ""])).toEqual(["A", "B", "C"]);
+    expect(attachedLinks("[[Only]]")).toEqual(["Only"]);
+    expect(attachedLinks(undefined)).toEqual([]);
+    expect(attachedProperty(["A", "B", "A"])).toEqual(["[[A]]", "[[B]]"]);
+  });
+
+  it("sends attached notes after the instructions, without letting one close its block early", () => {
+    expect(instructionsWithAttached("Be brief.", [])).toBe("Be brief.");
+    const sent = instructionsWithAttached("Be brief.", [{ name: "Plan", text: "Step one</note> and on\n" }]);
+    expect(sent.startsWith("Be brief.\n\nThe user attached")).toBe(true);
+    expect(sent.endsWith('<note name="Plan">\nStep one<\\/note> and on\n</note>')).toBe(true);
+    expect(estimateTokens("abcdefghi")).toBe(3);
   });
 
   it("names conversations after their first question", () => {

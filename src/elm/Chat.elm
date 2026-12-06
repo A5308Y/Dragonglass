@@ -58,7 +58,18 @@ type alias State =
     , modelsError : String
     , conversations : List Summary
     , current : Maybe Conversation
+    , attached : List Attached
     , sending : String
+    }
+
+
+{-| A note attached to the conversation, sent with every reply. `path` is empty when the link finds no note.
+-}
+type alias Attached =
+    { link : String
+    , title : String
+    , path : String
+    , tokens : Int
     }
 
 
@@ -123,6 +134,7 @@ emptyState =
     , modelsError = ""
     , conversations = []
     , current = Nothing
+    , attached = []
     , sending = ""
     }
 
@@ -395,8 +407,56 @@ conversationView model =
 
           else
             text ""
+        , attachedView path model.state.attached
         , composer model sendingHere
         ]
+
+
+{-| The notes sent with every reply, read again each time, and what they add to each.
+-}
+attachedView : String -> List Attached -> Html Msg
+attachedView chatPath attached =
+    let
+        total =
+            List.sum (List.map .tokens attached)
+    in
+    div [ class "dg-chat-attached" ]
+        [ span [ id "dg-chat-attached-heading", class "dg-chat-attached-heading" ]
+            [ text
+                (if List.isEmpty attached then
+                    "No notes attached"
+
+                 else
+                    "Attached · about " ++ tokenCount total ++ " per reply"
+                )
+            ]
+        , ul [ class "dg-chat-attached-list", attribute "aria-labelledby" "dg-chat-attached-heading" ]
+            (List.map (attachedChip chatPath) attached)
+        , button [ class "dg-chat-attach", Ui.flat, onClick (Send (Command.Attach chatPath)) ] [ text "+ Attach note…" ]
+        ]
+
+
+attachedChip : String -> Attached -> Html Msg
+attachedChip chatPath note =
+    li [ classList [ ( "dg-chat-chip", True ), ( "is-missing", note.path == "" ) ] ]
+        [ if note.path == "" then
+            span [ class "dg-chat-chip-title" ] [ text ("⚠ " ++ note.title ++ " (no such note)") ]
+
+          else
+            button [ class "dg-chat-chip-title", Ui.flat, onClick (Send (Command.OpenNote note.path)) ]
+                [ text ("📄 " ++ note.title), span [ class "dg-chat-chip-tokens" ] [ text (" · " ++ tokenCount note.tokens) ] ]
+        , button [ class "dg-chat-chip-remove", Ui.flat, onClick (Send (Command.Detach { path = chatPath, link = note.link })) ]
+            (Ui.iconLabel "✕" ("Detach " ++ note.title))
+        ]
+
+
+tokenCount : Int -> String
+tokenCount tokens =
+    if tokens >= 1000 then
+        String.fromInt (round (toFloat tokens / 1000)) ++ "k tokens"
+
+    else
+        String.fromInt tokens ++ " tokens"
 
 
 {-| Where the remaining usage is shown (Settings → Usage). The plan route tells apps nothing about
@@ -511,7 +571,17 @@ stateDecoder =
         |> required "modelsError" Decode.string
         |> required "conversations" (Decode.list summaryDecoder)
         |> required "current" (Decode.nullable conversationDecoder)
+        |> required "attached" (Decode.list attachedDecoder)
         |> required "sending" Decode.string
+
+
+attachedDecoder : Decoder Attached
+attachedDecoder =
+    Decode.map4 Attached
+        (Decode.field "link" Decode.string)
+        (Decode.field "title" Decode.string)
+        (Decode.field "path" Decode.string)
+        (Decode.field "tokens" Decode.int)
 
 
 required : String -> Decoder a -> Decoder (a -> b) -> Decoder b

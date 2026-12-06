@@ -15,6 +15,8 @@ type Command
     | Retry { path : String, model : String }
     | Stop
     | SetModel String
+    | Attach String
+    | Detach { path : String, link : String }
     | OpenNote String
 
 
@@ -42,6 +44,12 @@ encode command =
 
             SetModel model ->
                 Base.SetChatModel model
+
+            Attach path ->
+                Base.AttachChatNote path
+
+            Detach fields ->
+                Base.DetachChatNote fields
 
             OpenNote path ->
                 Base.OpenFile path
