@@ -56,6 +56,7 @@ type alias State =
     , models : List String
     , model : String
     , modelsError : String
+    , effort : String
     , conversations : List Summary
     , current : Maybe Conversation
     , attached : List Attached
@@ -107,6 +108,7 @@ type Msg
     | Draft String
     | Submit
     | ChooseModel String
+    | ChooseEffort String
     | Send Command
     | NoOp
 
@@ -143,6 +145,7 @@ emptyState =
     , models = []
     , model = ""
     , modelsError = ""
+    , effort = ""
     , conversations = []
     , current = Nothing
     , attached = []
@@ -192,6 +195,13 @@ update msg model =
                     model.state
             in
             send (Command.SetModel chosen) { model | state = { state | model = chosen } }
+
+        ChooseEffort chosen ->
+            let
+                state =
+                    model.state
+            in
+            send (Command.SetEffort chosen) { model | state = { state | effort = chosen } }
 
         Send command ->
             send command model
@@ -377,6 +387,7 @@ conversationView model =
             [ h2 [] [ text (Maybe.map .title current |> Maybe.withDefault "New chat") ]
             , Ui.maybeView current (\conversation -> button [ class "dg-chat-open-note", Ui.flat, onClick (Send (Command.OpenNote conversation.path)) ] [ text "Open note" ])
             , modelPicker model
+            , effortPicker model
             , a [ class "dg-chat-usage", href usageUrl, target "_blank", rel "noopener" ] [ text "Usage in ChatGPT ↗" ]
             ]
         , div [ id turnsId, class "dg-chat-turns" ]
@@ -562,6 +573,24 @@ turnView sourcePath turn =
         ]
 
 
+{-| How hard the model thinks before replying. More thinking is slower and uses more of the plan;
+"Default thinking" leaves it to the model, which mostly doesn't think.
+-}
+effortPicker : Model -> Html Msg
+effortPicker model =
+    Ui.labelled "Thinking"
+        (select [ class "dropdown dg-chat-effort", onInput ChooseEffort ]
+            (List.map
+                (\( effort, label ) -> option [ value effort, selected (effort == model.state.effort) ] [ text label ])
+                [ ( "", "Default thinking" )
+                , ( "low", "Low thinking" )
+                , ( "medium", "Medium thinking" )
+                , ( "high", "High thinking" )
+                ]
+            )
+        )
+
+
 modelPicker : Model -> Html Msg
 modelPicker model =
     if model.state.modelsError /= "" then
@@ -636,6 +665,7 @@ stateDecoder =
         |> required "models" (Decode.list Decode.string)
         |> required "model" Decode.string
         |> required "modelsError" Decode.string
+        |> required "effort" Decode.string
         |> required "conversations" (Decode.list summaryDecoder)
         |> required "current" (Decode.nullable conversationDecoder)
         |> required "attached" (Decode.list attachedDecoder)

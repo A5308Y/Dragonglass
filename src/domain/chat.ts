@@ -31,9 +31,22 @@ export interface ChatSettings {
   directory: string;
   /** The model a new conversation uses; empty takes the first the plan lists. */
   model: string;
+  /** How hard the model thinks before replying (`reasoning.effort`); empty leaves it to the model. */
+  effort: ChatEffort | "";
 }
 
-export const DEFAULT_CHAT: ChatSettings = { directory: "Chats", model: "" };
+/**
+ * The thinking efforts the chat offers. The plan's route takes `reasoning.effort` (tested Dec 2026: `high`
+ * thought, `low` and the default didn't); a model that refuses a level says so in its error.
+ */
+export const CHAT_EFFORTS = ["low", "medium", "high"] as const;
+export type ChatEffort = (typeof CHAT_EFFORTS)[number];
+
+export function isChatEffort(value: unknown): value is ChatEffort {
+  return typeof value === "string" && (CHAT_EFFORTS as readonly string[]).includes(value);
+}
+
+export const DEFAULT_CHAT: ChatSettings = { directory: "Chats", model: "", effort: "" };
 
 export function parseChatSettings(value: unknown): ChatSettings {
   const saved = value && typeof value === "object" ? value as Record<string, unknown> : {};
@@ -41,6 +54,7 @@ export function parseChatSettings(value: unknown): ChatSettings {
   return {
     directory: directory || DEFAULT_CHAT.directory,
     model: typeof saved.model === "string" ? saved.model.trim() : DEFAULT_CHAT.model,
+    effort: isChatEffort(saved.effort) ? saved.effort : DEFAULT_CHAT.effort,
   };
 }
 

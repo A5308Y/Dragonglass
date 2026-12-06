@@ -15,6 +15,7 @@ type Command
     | Retry { path : String, model : String }
     | Stop
     | SetModel String
+    | SetEffort String
     | Attach String
     | Detach { path : String, link : String }
     | OpenNote String
@@ -44,6 +45,9 @@ encode command =
 
             SetModel model ->
                 Base.SetChatModel model
+
+            SetEffort effort ->
+                Base.SetChatEffort effort
 
             Attach path ->
                 Base.AttachChatNote path

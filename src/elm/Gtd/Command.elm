@@ -144,6 +144,7 @@ type Command
     | RetryChat { path : String, model : String }
     | StopChat
     | SetChatModel String
+    | SetChatEffort String
     | AttachChatNote String
     | DetachChatNote { path : String, link : String }
       -- Review
@@ -751,6 +752,9 @@ encode command =
 
         SetChatModel model ->
             object "set-chat-model" [ ( "model", Encode.string model ) ]
+
+        SetChatEffort effort ->
+            object "set-chat-effort" [ ( "effort", Encode.string effort ) ]
 
         AttachChatNote path ->
             object "attach-chat-note" [ ( "path", Encode.string path ) ]

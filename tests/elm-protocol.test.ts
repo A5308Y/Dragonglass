@@ -10,6 +10,7 @@ import {
   parseProjectReviewCommand,
   parseSomedayReviewCommand,
   parseProjectsCommand,
+  parseChatCommand,
 } from "../src/adapter/protocol";
 import { defaultSettings } from "../src/state/defaults";
 import type { GtdSnapshot } from "../src/domain/types";
@@ -134,6 +135,11 @@ describe("Elm adapter protocol", () => {
       expect(parseProjectsCommand(envelope({ type, runId: "run-1" }))?.command.type).toBe(type);
       expect(parseProjectsCommand(envelope({ type, projectId: "P1" }))).toBeNull();
     }
+    // Thinking effort: the levels the chat offers, or empty for the model's default; nothing else.
+    for (const effort of ["", "low", "medium", "high"]) {
+      expect(parseChatCommand(envelope({ type: "set-chat-effort", effort }))?.command.type).toBe("set-chat-effort");
+    }
+    expect(parseChatCommand(envelope({ type: "set-chat-effort", effort: "maximum" }))).toBeNull();
     expect(parseSomedayReviewCommand(envelope({ type: "review-someday-project", projectId: "P3", activateAt: "2026-10-01" }))?.command.type)
       .toBe("review-someday-project");
     expect(parseSomedayReviewCommand(envelope({ type: "review-someday-project", projectId: "P3", activateAt: "" }))?.command.type)

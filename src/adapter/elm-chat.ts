@@ -114,6 +114,7 @@ export class ElmChatHost extends ElmSurface<ElmChatEvent> {
       models,
       model: preferred && (models.length === 0 || models.includes(preferred)) ? preferred : models[0] ?? preferred,
       modelsError,
+      effort: this.services.getSettings().chat.effort,
       conversations: conversations.map((entry) => ({ path: entry.path, title: entry.title, updated: localDateTime(new Date(entry.updated)) })),
       current: current
         ? { path: current.path, title: current.title, turns: current.turns.map((turn) => ({ role: turn.role, text: turn.text, model: turn.model ?? "" })) }
@@ -150,6 +151,7 @@ export class ElmChatHost extends ElmSurface<ElmChatEvent> {
       case "send-chat": {
         const projectId = command.path ? null : this.pendingProjectId;
         await this.chat.send(command.path || null, command.text, command.model, {
+          effort: this.services.getSettings().chat.effort,
           attached: this.pendingAttached,
           ...(projectId ? { folder: () => this.services.repository.projectSupportFolder(projectId) } : {}),
           onCreated: (path) => {
@@ -168,7 +170,7 @@ export class ElmChatHost extends ElmSurface<ElmChatEvent> {
         else this.pendingAttached = this.pendingAttached.filter((link) => link !== command.link);
         return this.refresh();
       case "retry-chat":
-        return this.chat.retry(command.path, command.model);
+        return this.chat.retry(command.path, command.model, this.services.getSettings().chat.effort);
       case "stop-chat":
         this.chat.stop();
         return;
@@ -176,6 +178,13 @@ export class ElmChatHost extends ElmSurface<ElmChatEvent> {
         const settings = this.services.getSettings();
         if (settings.chat.model === command.model) return;
         settings.chat.model = command.model;
+        await this.services.saveSettings(settings, false);
+        return this.refresh();
+      }
+      case "set-chat-effort": {
+        const settings = this.services.getSettings();
+        if (settings.chat.effort === command.effort) return;
+        settings.chat.effort = command.effort;
         await this.services.saveSettings(settings, false);
         return this.refresh();
       }

@@ -13,6 +13,7 @@ import { isEstimate } from "../domain/estimate";
 import type { FeedStoreData } from "../domain/feed";
 import { SITTING_OUTCOMES, type SittingOutcome, type SittingStore } from "../domain/sitting";
 import { isSavedView } from "../domain/saved-views";
+import { isChatEffort, type ChatEffort } from "../domain/chat";
 import type { Celebration, Progress } from "../domain/progress";
 import { ITEM_KINDS, type ProcessingRequest } from "../domain/processing-partner";
 import {
@@ -779,6 +780,7 @@ export type ElmNonMenuCommand =
   | { type: "retry-chat"; path: string; model: string }
   | { type: "stop-chat" }
   | { type: "set-chat-model"; model: string }
+  | { type: "set-chat-effort"; effort: ChatEffort | "" }
   /** Picks a note to attach to the conversation at `path` (empty: the one not saved yet). */
   | { type: "attach-chat-note"; path: string }
   | { type: "detach-chat-note"; path: string; link: string }
@@ -916,6 +918,7 @@ export const SURFACE_COMMANDS = {
     "retry-chat",
     "stop-chat",
     "set-chat-model",
+    "set-chat-effort",
     "attach-chat-note",
     "detach-chat-note",
     "open-file",
@@ -1151,6 +1154,8 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
       return typeof value.path === "string" && typeof value.model === "string";
     case "set-chat-model":
       return typeof value.model === "string";
+    case "set-chat-effort":
+      return value.effort === "" || isChatEffort(value.effort);
     case "attach-chat-note":
       return typeof value.path === "string";
     case "detach-chat-note":
@@ -1506,6 +1511,8 @@ export interface ElmChatDto {
   model: string;
   /** Why the models couldn't be listed, or empty. */
   modelsError: string;
+  /** How hard the model thinks for the next question; empty is the model's default. */
+  effort: ChatEffort | "";
   conversations: { path: string; title: string; updated: string }[];
   current: { path: string; title: string; turns: { role: "user" | "assistant"; text: string; model: string }[] } | null;
   /**

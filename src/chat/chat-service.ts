@@ -17,6 +17,7 @@ import {
   parseChatTurns,
   responsesInput,
   type AttachedText,
+  type ChatEffort,
   type ChatImage,
   type ChatSettings,
   type ChatTurn,
@@ -54,8 +55,10 @@ export interface AttachedNote {
   tooLarge: number;
 }
 
-/** How a new conversation starts, besides its first question. */
+/** How a question is sent besides its text and model; the rest only matters for a new conversation. */
 export interface NewChat {
+  /** How hard the model thinks; empty or absent leaves it to the model. */
+  effort?: ChatEffort | "";
   /** Told the note's path as soon as it exists, before the reply. */
   onCreated?: (path: string) => void;
   /** Link texts for its `attached` property. */
@@ -221,21 +224,21 @@ export class ChatService {
       file = this.conversationFile(path);
       await this.app.vault.process(file, (content) => `${content.replace(/\s*$/, "\n")}${chatTurnMarkdown(turn)}`);
     }
-    await this.reply(file, model);
+    await this.reply(file, model, start.effort ?? "");
     return file.path;
   }
 
   /** Writes the reply again to a conversation whose last turn is a question without one. */
-  async retry(path: string, model: string): Promise<void> {
+  async retry(path: string, model: string, effort: ChatEffort | "" = ""): Promise<void> {
     this.ensureIdle();
-    await this.reply(this.conversationFile(path), model);
+    await this.reply(this.conversationFile(path), model, effort);
   }
 
   stop(): void {
     this.abort?.abort();
   }
 
-  private async reply(file: TFile, model: string): Promise<void> {
+  private async reply(file: TFile, model: string, effort: ChatEffort | ""): Promise<void> {
     const content = await this.app.vault.read(file);
     const turns = parseChatTurns(content);
     if (turns.at(-1)?.role !== "user") throw new Error("The conversation's last turn isn't a question.");
@@ -248,8 +251,14 @@ export class ChatService {
       name: image.name,
       dataUrl: imageDataUrl(image.extension, arrayBufferToBase64(await this.app.vault.readBinary(image))),
     })));
-    if (this.app.metadataCache.getFileCache(file)?.frontmatter?.model !== model) {
-      await this.app.fileManager.processFrontMatter(file, (frontmatter: Record<string, unknown>) => { frontmatter.model = model; });
+    // The note records what the last reply used; no `effort` means the model's own default.
+    const recorded = frontmatterOf(content);
+    if (recorded.model !== model || (recorded.effort ?? "") !== effort) {
+      await this.app.fileManager.processFrontMatter(file, (frontmatter: Record<string, unknown>) => {
+        frontmatter.model = model;
+        if (effort) frontmatter.effort = effort;
+        else delete frontmatter.effort;
+      });
     }
     const abort = new AbortController();
     this.abort = abort;
@@ -258,7 +267,12 @@ export class ChatService {
     let text = "";
     try {
       await this.plan.streamReply(
-        { model, instructions: instructionsWithAttached(chatInstructions(localDate()), attached), input: responsesInput(turns, images) },
+        {
+          model,
+          instructions: instructionsWithAttached(chatInstructions(localDate()), attached),
+          input: responsesInput(turns, images),
+          ...(effort ? { reasoning: { effort } } : {}),
+        },
         (piece) => {
           text += piece;
           this.streaming = { path: file.path, text };

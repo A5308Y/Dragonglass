@@ -9,6 +9,11 @@
 // IMAGE sends the picture with the question (as `input_image`), to see whether the plan's
 // route takes images; the docs don't say.
 //
+//   EFFORT=<none|minimal|low|medium|high|xhigh> node scripts/siwc-test.mjs ["a question worth thinking about"]
+//
+// EFFORT sends `reasoning: { effort }`, to see whether the route takes it (the docs don't say);
+// the usage line at the end shows the reasoning tokens it spent.
+//
 // It signs in through the browser, lists the models the plan offers, streams one reply
 // and revokes the session at the end. Nothing is written to disk; no vault is touched.
 // The ID token's signature isn't checked: this only tests the route, it isn't the plugin.
@@ -126,6 +131,7 @@ async function ask(accessToken, model) {
       model,
       instructions: "You are a concise assistant.",
       input: [{ role: "user", content: questionContent() }],
+      ...(process.env.EFFORT ? { reasoning: { effort: process.env.EFFORT } } : {}),
       store: false,
       stream: true,
     }),

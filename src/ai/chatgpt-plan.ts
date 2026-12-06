@@ -14,6 +14,7 @@ import {
   readTokenResponse,
   refreshNeedsSignIn,
   replyEvent,
+  type ChatEffort,
   type InputMessage,
   type PlanTokens,
 } from "../domain/chat";
@@ -47,6 +48,8 @@ export interface ReplyRequest {
   model: string;
   instructions: string;
   input: InputMessage[];
+  /** Left out for the model's own default. */
+  reasoning?: { effort: ChatEffort };
 }
 
 interface NodeModules {

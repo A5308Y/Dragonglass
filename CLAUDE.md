@@ -397,6 +397,9 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   them as chips with a rough token count, since every reply resends them (`store: false`). A new chat holds them in
   the host until its note is written. Attaching never happens behind the person's back: no link in a question is
   attached by itself.
+- Thinking effort (`chat.effort`: empty, `low`, `medium`, `high`; `CHAT_EFFORTS`) is chosen in the header like the
+  model, sent as `reasoning.effort` (left out for the default), and recorded in the note's `effort` property with the
+  model. The route takes it (tested Dec 2026); the default thought not at all in that test.
 - Pictures (png, jpeg, webp, gif; at most `MAX_CHAT_IMAGE_BYTES` each) can be attached themselves, and those embedded
   in an attached note go with it. They are sent as `input_image` data URLs in one user message before the turns
   (`responsesInput`), again with every reply; the plan's route takes them (tested Dec 2026, `IMAGE=` in the test script).

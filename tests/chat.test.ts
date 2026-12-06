@@ -128,8 +128,10 @@ describe("Conversation notes", () => {
   });
 
   it("reads its settings with defaults", () => {
-    expect(parseChatSettings(undefined)).toEqual({ directory: "Chats", model: "" });
-    expect(parseChatSettings({ directory: "/AI/Chats/", model: " gpt-6.1-sol " })).toEqual({ directory: "AI/Chats", model: "gpt-6.1-sol" });
+    expect(parseChatSettings(undefined)).toEqual({ directory: "Chats", model: "", effort: "" });
+    expect(parseChatSettings({ directory: "/AI/Chats/", model: " gpt-6.1-sol ", effort: "high" }))
+      .toEqual({ directory: "AI/Chats", model: "gpt-6.1-sol", effort: "high" });
+    expect(parseChatSettings({ effort: "maximum" }).effort).toBe("");
   });
 });
 
