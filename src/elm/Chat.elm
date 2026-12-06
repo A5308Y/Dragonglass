@@ -8,8 +8,8 @@ plain text and is shown as rendered Markdown once the note holds it.
 import Browser
 import Browser.Dom
 import Gtd.Command.Chat as Command exposing (Command)
-import Html exposing (Html, button, div, h2, h3, header, li, node, option, p, section, select, span, text, textarea, ul)
-import Html.Attributes exposing (attribute, class, classList, disabled, id, placeholder, rows, selected, value)
+import Html exposing (Html, a, button, div, h2, h3, header, li, node, option, p, section, select, span, text, textarea, ul)
+import Html.Attributes exposing (attribute, class, classList, disabled, href, id, placeholder, rel, rows, selected, target, value)
 import Html.Events exposing (onClick, onInput)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -353,6 +353,7 @@ conversationView model =
             [ h2 [] [ text (Maybe.map .title current |> Maybe.withDefault "New chat") ]
             , Ui.maybeView current (\conversation -> button [ class "dg-chat-open-note", Ui.flat, onClick (Send (Command.OpenNote conversation.path)) ] [ text "Open note" ])
             , modelPicker model
+            , a [ class "dg-chat-usage", href usageUrl, target "_blank", rel "noopener" ] [ text "Usage in ChatGPT ↗" ]
             ]
         , div [ id turnsId, class "dg-chat-turns" ]
             (List.map (turnView path) turns
@@ -396,6 +397,14 @@ conversationView model =
             text ""
         , composer model sendingHere
         ]
+
+
+{-| Where the remaining usage is shown (Settings → Usage). The plan route tells apps nothing about
+it: no header, field or endpoint (checked against a real reply), only an error once a limit is hit.
+-}
+usageUrl : String
+usageUrl =
+    "https://chatgpt.com/#settings"
 
 
 turnView : String -> Turn -> Html Msg

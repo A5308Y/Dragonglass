@@ -392,6 +392,9 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   needs a loopback listener, and replies stream over Node's `https`, so the view works on the desktop app only.
 - Requests send `store: false`, `stream: true` and `instructions` (no system message), as the plan's preview
   requires. A failed reply is dropped so the question can be asked again; a stopped one keeps what arrived.
+- The plan route tells apps nothing about the remaining usage: no header, field or endpoint (checked against a
+  real reply in Dec 2026; `scripts/siwc-test.mjs` prints the headers and unknown stream events). The view links
+  to ChatGPT's settings instead, and a limit error, before or during a reply, says where to look.
 
 ## Transcribing voice memos
 

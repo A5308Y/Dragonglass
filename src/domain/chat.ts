@@ -295,9 +295,19 @@ export function planErrorMessage(status: number, body: string): string {
   } catch {
     detail = body.slice(0, 200);
   }
+  const known = planCodeMessage(code, detail);
+  if (known) return known;
+  if (status === 401) return "ChatGPT no longer accepts this sign-in. Sign in again in the Chat settings.";
+  // The server's own text may end in a full stop already.
+  return `ChatGPT answered ${status}${detail ? `: ${detail}` : "."}`;
+}
+
+/** A message for one of the plan route's error codes, which come before a reply or end one midway. */
+function planCodeMessage(code: string, detail: string): string | null {
   switch (code) {
     case "subscription_sharing_usage_limit_exceeded":
-      return "Your ChatGPT plan's usage limit is reached for now. It is shared with Codex and other apps.";
+      return "A usage limit is reached: your plan's (shared with ChatGPT, Codex and other apps) or the one set for this app. "
+        + "ChatGPT shows what is left and when it resets under Settings → Usage.";
     case "subscription_sharing_user_not_eligible":
       return "This ChatGPT account can't use its plan in other apps.";
     case "subscription_sharing_usage_unavailable":
@@ -307,10 +317,9 @@ export function planErrorMessage(status: number, body: string): string {
       return "ChatGPT no longer accepts this sign-in. Sign in again in the Chat settings.";
     case "subscription_sharing_unsupported_capability":
       return `ChatGPT refused part of the request${detail ? `: ${detail}` : "."}`;
+    default:
+      return null;
   }
-  if (status === 401) return "ChatGPT no longer accepts this sign-in. Sign in again in the Chat settings.";
-  // The server's own text may end in a full stop already.
-  return `ChatGPT answered ${status}${detail ? `: ${detail}` : "."}`;
 }
 
 // READING A STREAMED REPLY
@@ -355,15 +364,20 @@ export function replyEvent(data: string): ReplyEvent {
       return { type: "completed" };
     case "response.failed": {
       const error = response.error && typeof response.error === "object" ? response.error as Record<string, unknown> : {};
-      return { type: "failed", message: typeof error.message === "string" ? error.message : "The reply failed." };
+      const message = typeof error.message === "string" ? error.message : "";
+      const known = typeof error.code === "string" ? planCodeMessage(error.code, message) : null;
+      return { type: "failed", message: known ?? (message || "The reply failed.") };
     }
     case "response.incomplete": {
       const details = response.incomplete_details && typeof response.incomplete_details === "object"
         ? response.incomplete_details as Record<string, unknown> : {};
       return { type: "failed", message: `The reply stopped early${typeof details.reason === "string" ? ` (${details.reason})` : ""}.` };
     }
-    case "error":
-      return { type: "failed", message: typeof event.message === "string" ? event.message : "The reply failed." };
+    case "error": {
+      const message = typeof event.message === "string" ? event.message : "";
+      const known = typeof event.code === "string" ? planCodeMessage(event.code, message) : null;
+      return { type: "failed", message: known ?? (message || "The reply failed.") };
+    }
     default:
       return { type: "other" };
   }

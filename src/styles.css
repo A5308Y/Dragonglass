@@ -3759,6 +3759,7 @@ body.is-phone .dg-today-list { max-height: 35vh; overflow-y: auto; }
 .dg-chat-open-note { color: var(--text-muted); font-size: var(--font-ui-small); }
 .dg-chat-open-note:hover { color: var(--text-normal); background: var(--background-modifier-hover) !important; }
 .dg-chat-models-error { color: var(--text-error); font-size: var(--font-ui-small); }
+.dg-chat-usage { font-size: var(--font-ui-small); white-space: nowrap; }
 
 .dg-chat-turns {
   flex: 1 1 auto;

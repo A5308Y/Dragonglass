@@ -135,4 +135,12 @@ describe("Reading a streamed reply", () => {
       .toEqual({ type: "failed", message: "The reply stopped early (max_output_tokens)." });
     expect(replyEvent("not json")).toEqual({ type: "other" });
   });
+
+  it("explains a usage limit hit midway through a reply", () => {
+    const limit = { code: "subscription_sharing_usage_limit_exceeded", message: "Rate limited" };
+    const failed = replyEvent(JSON.stringify({ type: "response.failed", response: { error: limit } }));
+    expect(failed).toMatchObject({ type: "failed", message: expect.stringMatching(/usage limit.*Settings → Usage/s) });
+    expect(replyEvent(JSON.stringify({ type: "error", ...limit }))).toEqual(failed);
+    expect(replyEvent(JSON.stringify({ type: "error", code: "something_else", message: "odd" }))).toEqual({ type: "failed", message: "odd" });
+  });
 });

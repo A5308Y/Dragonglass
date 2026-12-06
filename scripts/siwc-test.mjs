@@ -110,6 +110,13 @@ async function ask(accessToken, model) {
     }),
   });
   if (!response.ok || !response.body) throw new Error(`The reply answered ${response.status}: ${await response.text()}`);
+  // The docs name no way to read the remaining plan usage; these show whether the reply carries one anyway.
+  console.log("Response headers (cookies left out):");
+  for (const [name, value] of response.headers) {
+    if (name !== "set-cookie") console.log(`  ${name}: ${value}`);
+  }
+  console.log("");
+  const otherEvents = new Set();
   const decoder = new TextDecoder();
   let buffer = "";
   let ending = "stream ended without response.completed";
@@ -131,9 +138,12 @@ async function ask(accessToken, model) {
         ending = `completed (${JSON.stringify(event.response?.usage ?? {})})`;
       } else if (event.type === "response.failed" || event.type === "response.incomplete" || event.type === "error") {
         ending = `${event.type}: ${JSON.stringify(event.response?.error ?? event.response?.incomplete_details ?? event)}`;
+      } else if (!event.type?.startsWith("response.output_") && !event.type?.startsWith("response.content_part")) {
+        otherEvents.add(JSON.stringify(event).slice(0, 400));
       }
     }
   }
+  if (otherEvents.size > 0) console.log(`\n\nOther stream events:\n  ${[...otherEvents].join("\n  ")}`);
   return { ending, firstTextMs: firstText ? firstText - started : null, totalMs: Date.now() - started };
 }
 
