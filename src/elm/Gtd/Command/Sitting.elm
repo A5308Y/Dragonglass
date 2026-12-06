@@ -31,6 +31,7 @@ type Command
     | OpenChecklistRun String
       -- The session's Support Material, as on the Project page.
     | OpenFile String
+    | ShowChat String
     | CreateSupportNote ProjectId String
     | CreateSupportFolder ProjectId String
     | ReadSupportNote ProjectId String
@@ -98,6 +99,9 @@ encode command =
 
             OpenFile path ->
                 Base.OpenFile path
+
+            ShowChat path ->
+                Base.ShowChat path
 
             CreateSupportNote projectId title ->
                 Base.CreateSupportNote projectId title

@@ -784,6 +784,9 @@ supportRequest projectId request model =
         Support.OpenFile path ->
             send IgnoreReply (Command.OpenFile path) model
 
+        Support.OpenChat path ->
+            send IgnoreReply (Command.ShowChat path) model
+
         Support.OpenUrl url ->
             send IgnoreReply (Command.OpenLink url) model
 

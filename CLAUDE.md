@@ -436,6 +436,11 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - "Move to Project…" in the chat header does the same after the fact: picks a Project (not cancelled), moves the
   note into its support folder (`ChatService.moveTo`, refused while a reply is written) and attaches the Project
   unless it already is. One Undo moves it back and takes off only the attachment the move added.
+- The view follows the open chat's note when it moves (vault `rename`), and never forgets the chat shown just because
+  its note is missing for a moment. Chat notes in Support Material carry `chat: true` and get "💬 Open in Chat"
+  (`show-chat`, a Support command, so the Project page, the Sitting and Brainstorm all have it).
+- The view is drawn without waiting for the plan's model list (`knownModels`); the first list is asked in the
+  background and the picker fills when it arrives. Don't put network calls back in front of the first draw.
 - The plan route tells apps nothing about the remaining usage: no header, field or endpoint (checked against a
   real reply in Dec 2026; `scripts/siwc-test.mjs` prints the headers and unknown stream events). The view links
   to ChatGPT's settings instead, and a limit error, before or during a reply, says where to look.

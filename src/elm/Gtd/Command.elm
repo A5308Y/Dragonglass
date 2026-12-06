@@ -35,6 +35,7 @@ import Json.Encode as Encode
 type Command
     = -- Opening host surfaces
       OpenFile String
+    | ShowChat String
     | OpenInbox
     | QuickCapture
     | ShowProject ProjectId
@@ -324,6 +325,9 @@ encode command =
     case command of
         OpenFile path ->
             object "open-file" [ ( "path", Encode.string path ) ]
+
+        ShowChat path ->
+            object "show-chat" [ ( "path", Encode.string path ) ]
 
         OpenInbox ->
             object "open-inbox" []

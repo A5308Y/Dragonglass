@@ -172,6 +172,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       delegateProject: (projectId) => delegateProject(this.app, this.agent, projectId, this.settings.agent),
       planProject: (projectId) => this.planProject(projectId),
       chatAboutProject: (projectId) => this.chatAboutProject(projectId),
+      showChat: (path) => this.showChat(path),
       finishedSittings: () => this.sitting.getStore().sessions,
       deleteAgentRun: (runId) => confirmDeleteAgentRun(this.app, this.agent, runId),
       rerunAgentRun: async (runId) => {
@@ -739,7 +740,12 @@ export default class DragonglassGtdPlugin extends Plugin {
   /** A new chat with the Project attached, saved in its support folder once the first question is sent. */
   private async chatAboutProject(projectId: string): Promise<void> {
     const leaf = await this.activateView(CHAT_VIEW_TYPE);
-    if (leaf.view instanceof GtdChatView) leaf.view.startAbout(projectId);
+    if (leaf.view instanceof GtdChatView) leaf.view.start({ kind: "about", projectId });
+  }
+
+  private async showChat(path: string): Promise<void> {
+    const leaf = await this.activateView(CHAT_VIEW_TYPE);
+    if (leaf.view instanceof GtdChatView) leaf.view.start({ kind: "chat", path });
   }
 
   private async openSitting(projectId?: string): Promise<void> {

@@ -9,7 +9,7 @@ import { ElmProjectReviewHost } from "./adapter/elm-project-review";
 import { ElmSomedayReviewHost } from "./adapter/elm-someday-review";
 import { ElmSittingHost, type SittingSubject } from "./adapter/elm-sitting";
 import { ElmChecklistsHost } from "./adapter/elm-checklists";
-import { ElmChatHost } from "./adapter/elm-chat";
+import { ElmChatHost, type ChatStart } from "./adapter/elm-chat";
 import type { ChecklistService } from "./checklists/checklist-service";
 import type { ChatService } from "./chat/chat-service";
 import type { ChatGptPlan } from "./ai/chatgpt-plan";
@@ -128,7 +128,7 @@ export class GtdChecklistsView extends GtdView<ElmChecklistsHost> {
 }
 
 export class GtdChatView extends GtdView<ElmChatHost> {
-  private pendingProjectId: string | null = null;
+  private pending: ChatStart | null = null;
 
   constructor(leaf: WorkspaceLeaf, services: GtdServices, private readonly chat: ChatService, private readonly plan: ChatGptPlan) {
     super(leaf, services, { modEnter: true });
@@ -137,15 +137,15 @@ export class GtdChatView extends GtdView<ElmChatHost> {
   getDisplayText(): string { return "Chat"; }
   getIcon(): string { return "messages-square"; }
 
-  /** Starts a new conversation about a Project. */
-  startAbout(projectId: string): void {
-    if (this.surface) this.surface.startAbout(projectId);
-    else this.pendingProjectId = projectId;
+  /** Shows a conversation, or starts a new one about a Project. */
+  start(start: ChatStart): void {
+    if (this.surface) this.surface.start(start);
+    else this.pending = start;
   }
 
   protected mount(node: HTMLElement): ElmChatHost {
-    const host = new ElmChatHost(node, this.services, this.chat, this.plan, this.pendingProjectId);
-    this.pendingProjectId = null;
+    const host = new ElmChatHost(node, this.services, this.chat, this.plan, this.pending);
+    this.pending = null;
     return host;
   }
 }

@@ -18,6 +18,7 @@ type Command
     | ShowProject ProjectId
       -- The Project's Support Material, as on the Project page.
     | OpenFile String
+    | ShowChat String
     | OpenLink String
     | CreateSupportNote ProjectId String
     | CreateSupportFolder ProjectId String
@@ -58,6 +59,9 @@ encode command =
 
             OpenFile path ->
                 Base.OpenFile path
+
+            ShowChat path ->
+                Base.ShowChat path
 
             OpenLink url ->
                 Base.OpenLink url

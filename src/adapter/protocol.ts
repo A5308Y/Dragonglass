@@ -84,6 +84,8 @@ export interface ElmProjectSupportFileDto extends ElmFileDto {
   label: string;
   kind: "note" | "image" | "attachment";
   resourceUrl: string;
+  /** A conversation note (`dragonglass: chat`), which also opens in the Chat view. */
+  chat: boolean;
 }
 
 export interface ElmDiaryEntryDto {
@@ -802,6 +804,8 @@ export type ElmNonMenuCommand =
   | { type: "focus-brainstorm-ideas"; start: number; end: number }
   | { type: "suggest-brainstorm-ideas"; topic: string; desiredOutcome: string; ideas: string; offered: string[] }
   | { type: "open-file"; path: string }
+  /** Opens a conversation note in the Chat view (from Support Material). */
+  | { type: "show-chat"; path: string }
   | { type: "read-inbox-body"; itemId: string }
   | { type: "trash-inbox-item"; itemId: string }
   | { type: "process-inbox"; itemId: string; operation: "next-action" | "file" | "someday" | "backlog"; input: ElmInboxProcessingInput }
@@ -880,7 +884,7 @@ export const SURFACE_COMMANDS = {
     "batch-project-parent", "project-dependencies", "import-actions", "import-subprojects", "load-project-detail",
     "link-project-file", "unlink-project-file", "add-project-link", "remove-project-link", "open-link",
     "set-desired-outcome", "add-diary-entry", "create-support-note", "create-support-folder", "read-support-note",
-    "update-support-note", "save-project-preferences", "open-file", "open-someday-review", "open-sitting", "show-menu",
+    "update-support-note", "save-project-preferences", "open-file", "show-chat", "open-someday-review", "open-sitting", "show-menu",
     "delegate-project", "export-project", "answer-agent-question", "stop-agent-run", "rerun-agent-run", "update-code-run", "delete-agent-run", "plan-project", "chat-about-project", "organise-idea",
     "open-note-link",
   ],
@@ -899,7 +903,7 @@ export const SURFACE_COMMANDS = {
   ],
   brainstorm: [
     "load-project-detail", "save-brainstorm", "save-project-brainstorm", "save-standalone-brainstorm", "shuffle-brainstorm-words",
-    "focus-brainstorm-ideas", "show-project", "suggest-brainstorm-ideas", "open-file", "open-link",
+    "focus-brainstorm-ideas", "show-project", "suggest-brainstorm-ideas", "open-file", "show-chat", "open-link",
     "create-support-note", "create-support-folder", "read-support-note", "update-support-note",
     "link-project-file", "unlink-project-file", "add-project-link", "remove-project-link",
   ],
@@ -909,7 +913,7 @@ export const SURFACE_COMMANDS = {
     "complete-sitting-action", "show-project", "start-checklist-sitting", "start-focus-sitting", "mark-checklist-item", "open-checklist-run",
     "set-sitting-sound", "refresh-work-balance", "open-link", "open-note-link",
     // The session's Support Material, as on the Project page (`src/adapter/project-detail.ts`).
-    "open-file", "create-support-note", "create-support-folder", "read-support-note", "update-support-note",
+    "open-file", "show-chat", "create-support-note", "create-support-folder", "read-support-note", "update-support-note",
     "link-project-file", "unlink-project-file", "add-project-link", "remove-project-link",
   ],
   checklists: [
@@ -1286,6 +1290,7 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
     case "set-quick-wins":
       return typeof value.on === "boolean";
     case "open-file":
+    case "show-chat":
       return typeof value.path === "string";
     case "read-inbox-body":
     case "trash-inbox-item":

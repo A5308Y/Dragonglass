@@ -13,6 +13,9 @@ import { localDateTime } from "../utils/date";
 import { assertNever } from "./elm-host";
 import { parseChatCommand, type ElmChatCommand, type ElmChatDto, type ElmChatEvent } from "./protocol";
 
+/** What the Chat view opens on: a conversation's note, or a new conversation about a Project. */
+export type ChatStart = { kind: "chat"; path: string } | { kind: "about"; projectId: string };
+
 /**
  * Hosts the Chat view: conversations live in notes (`ChatService`), the sign-in and the
  * model calls in `ChatGptPlan`. The view is told the whole state on every change, and each
@@ -29,24 +32,37 @@ export class ElmChatHost extends ElmSurface<ElmChatEvent> {
   private attachedPaths = new Set<string>();
   /** Whether a Project is attached, so a change to its Actions updates its size. */
   private projectAttached = false;
+  /** The plan's model list is being asked for, or why it couldn't be (asked again after a sign-in). */
+  private loadingModels = false;
+  private modelsError = "";
 
   constructor(
     private readonly node: HTMLElement,
     private readonly services: GtdServices,
     private readonly chat: ChatService,
     private readonly plan: ChatGptPlan,
-    startAbout: string | null = null,
+    start: ChatStart | null = null,
   ) {
     super("Chat");
     this.currentPath = chat.conversations()[0]?.path ?? null;
-    if (startAbout) this.prepareAbout(startAbout);
+    if (start) this.prepare(start);
     this.listen(chat.subscribe(() => void this.refresh()));
-    this.listen(plan.subscribe(() => void this.refresh()));
+    this.listen(plan.subscribe(() => {
+      this.modelsError = "";
+      void this.refresh();
+    }));
     const vault = services.app.vault;
     const modified = vault.on("modify", (file) => {
       if (this.attachedPaths.has(file.path)) void this.refresh();
     });
     this.listen(() => vault.offref(modified));
+    // The conversation shown follows its note when it moves (by "Move to Project…" or by hand).
+    const renamed = vault.on("rename", (file, oldPath) => {
+      if (oldPath !== this.currentPath) return;
+      this.currentPath = file.path;
+      void this.refresh();
+    });
+    this.listen(() => vault.offref(renamed));
     this.listen(services.repository.index.subscribe(() => {
       if (this.projectAttached) void this.refresh();
     }, "Chat"));
@@ -58,17 +74,24 @@ export class ElmChatHost extends ElmSurface<ElmChatEvent> {
     return this.latest(() => this.state(), (state) => this.send({ type: "chat", chat: state }));
   }
 
-  /** Starts a new conversation about a Project: its note attached, saved in its support folder. */
-  startAbout(projectId: string): void {
-    this.prepareAbout(projectId);
+  /** Shows a conversation, or starts a new one about a Project. */
+  start(start: ChatStart): void {
+    this.prepare(start);
     void this.refresh();
   }
 
-  private prepareAbout(projectId: string): void {
-    const project = this.services.repository.index.getSnapshot().projectsById.get(projectId);
+  private prepare(start: ChatStart): void {
+    if (start.kind === "chat") {
+      this.currentPath = start.path;
+      this.pendingAttached = [];
+      this.pendingProjectId = null;
+      return;
+    }
+    // A new conversation about a Project: its note attached, saved in its support folder.
+    const project = this.services.repository.index.getSnapshot().projectsById.get(start.projectId);
     if (!project) return void new Notice("This Project no longer exists.");
     this.currentPath = null;
-    this.pendingProjectId = projectId;
+    this.pendingProjectId = start.projectId;
     this.pendingAttached = [this.chat.linkTo(project.file, null)];
   }
 
@@ -89,23 +112,39 @@ export class ElmChatHost extends ElmSurface<ElmChatEvent> {
     });
   }
 
+  /**
+   * The plan's models, without waiting for them: the first list needs the network (and maybe a token
+   * renewal), so the view is drawn at once and told again when it arrives. Asked once at a time.
+   */
+  private models(signedIn: boolean): { models: string[]; error: string } {
+    if (!signedIn) return { models: [], error: "" };
+    const known = this.plan.knownModels();
+    if (known) return { models: known, error: "" };
+    if (!this.loadingModels && !this.modelsError) {
+      this.loadingModels = true;
+      void this.plan.listModels()
+        .catch((error: unknown) => {
+          this.modelsError = error instanceof Error ? error.message : "The models couldn't be listed.";
+        })
+        .finally(() => {
+          this.loadingModels = false;
+          void this.refresh();
+        });
+    }
+    return { models: [], error: this.modelsError };
+  }
+
   private async state(): Promise<ElmChatDto> {
     const status = this.plan.status();
-    let models: string[] = [];
-    let modelsError = "";
-    if (status.available && status.signedIn) {
-      try {
-        models = await this.plan.listModels();
-      } catch (error) {
-        modelsError = error instanceof Error ? error.message : "The models couldn't be listed.";
-      }
-    }
+    const { models, error: modelsError } = this.models(status.available && status.signedIn);
     const preferred = this.services.getSettings().chat.model;
     const conversations = this.chat.conversations();
-    // Only a note that is gone ends the conversation shown. A note just created isn't listed
-    // until Obsidian has read its properties, and the view must stay on it meanwhile.
-    if (this.currentPath && !(this.services.app.vault.getAbstractFileByPath(this.currentPath) instanceof TFile)) this.currentPath = null;
-    const current = this.currentPath ? await this.chat.read(this.currentPath) : null;
+    // A note that is gone shows as a new chat, but stays the one meant: a moved note comes back
+    // under its new path (the vault's rename event), and a note just created isn't listed until
+    // Obsidian has read its properties.
+    const current = this.currentPath && this.services.app.vault.getAbstractFileByPath(this.currentPath) instanceof TFile
+      ? await this.chat.read(this.currentPath)
+      : null;
     const attached = await this.chat.resolveAttached(current ? current.attached : this.pendingAttached, current?.path ?? null);
     this.attachedPaths = new Set(attached.flatMap((note) => note.file ? [note.file.path] : []));
     this.projectAttached = attached.some((note) => note.kind === "project");

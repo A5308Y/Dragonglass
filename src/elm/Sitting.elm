@@ -813,6 +813,9 @@ supportRequest projectId request model =
         Support.OpenFile path ->
             send (Command.OpenFile path) model
 
+        Support.OpenChat path ->
+            send (Command.ShowChat path) model
+
         Support.OpenUrl url ->
             send (Command.OpenLink url) model
 

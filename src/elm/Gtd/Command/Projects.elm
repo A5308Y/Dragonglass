@@ -63,6 +63,7 @@ type Command
     | OrganiseIdea { projectId : String, path : String, text : String, as_ : String }
     | DeleteAgentRun String
     | OpenFile String
+    | ShowChat String
     | ShowMenu Float Float (List MenuEntry)
 
 
@@ -216,6 +217,9 @@ toBase command =
 
         OpenFile path ->
             Base.OpenFile path
+
+        ShowChat path ->
+            Base.ShowChat path
 
         ShowMenu x y entries ->
             Base.ShowMenu x y (List.map menuToBase entries)

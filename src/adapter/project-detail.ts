@@ -1,4 +1,5 @@
 import { Notice, TFile } from "obsidian";
+import { CHAT_NOTE_KIND } from "../domain/chat";
 import { parseExternalLink } from "../domain/external-links";
 import type { Project } from "../domain/types";
 import { isVaultImage } from "../ui/image-input";
@@ -14,7 +15,7 @@ import type { ElmNonMenuCommand, ElmProjectDetailDto, ElmProjectSupportFileDto }
 
 /** The commands `executeSupportCommand` handles. */
 export const SUPPORT_COMMANDS = [
-  "open-file", "create-support-note", "create-support-folder", "read-support-note", "update-support-note",
+  "open-file", "show-chat", "create-support-note", "create-support-folder", "read-support-note", "update-support-note",
   "link-project-file", "unlink-project-file", "add-project-link", "remove-project-link",
 ] as const;
 
@@ -44,6 +45,7 @@ export async function projectDetail(services: GtdServices, project: Project, fil
       const note = file.extension === "md" && type !== "gtd-action" && type !== "gtd-project" && type !== "gtd-inbox-item";
       const kind = note ? "note" as const : isVaultImage(file) ? "image" as const : "attachment" as const;
       return {
+        chat: note && services.app.metadataCache.getFileCache(file)?.frontmatter?.dragonglass === CHAT_NOTE_KIND,
         path: file.path,
         name: file.name,
         basename: file.basename,
@@ -85,6 +87,8 @@ export async function executeSupportCommand(services: GtdServices, command: Supp
       await services.openFile(file);
       return;
     }
+    case "show-chat":
+      return services.showChat(command.path);
     case "create-support-note":
       return (await repository.createProjectSupportNote(command.projectId, command.title)).path;
     case "create-support-folder":

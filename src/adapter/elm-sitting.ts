@@ -264,6 +264,7 @@ export class ElmSittingHost extends ElmSurface<ElmSittingEvent> {
       case "open-note-link":
         return this.services.app.workspace.openLinkText(command.link, command.sourcePath, false);
       case "open-file":
+      case "show-chat":
       case "create-support-note":
       case "create-support-folder":
       case "read-support-note":

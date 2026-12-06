@@ -140,6 +140,11 @@ export class ChatGptPlan {
     this.save({ ...stored, account: "", tokens: null });
   }
 
+  /** The models already asked for this sign-in, without asking; `null` until they are. */
+  knownModels(): string[] | null {
+    return this.models;
+  }
+
   /** The models the plan offers, asked once per sign-in. */
   async listModels(): Promise<string[]> {
     if (this.models) return this.models;

@@ -45,8 +45,10 @@ type Kind
     | Attachment
 
 
+{-| `chat`: a conversation note (`dragonglass: chat`), which also opens in the Chat view.
+-}
 type alias File =
-    { path : String, label : String, kind : Kind, resourceUrl : String }
+    { path : String, label : String, kind : Kind, resourceUrl : String, chat : Bool }
 
 
 type alias Folder =
@@ -126,6 +128,7 @@ type Msg
 -}
 type Request
     = OpenFile String
+    | OpenChat String
     | OpenUrl String
     | ReadNote String
     | SaveNote String String
@@ -472,7 +475,13 @@ viewFile state file =
                 , span [] [ text file.label ]
                 ]
             , div []
-                (button [ class "dg-flat-button", onClick (Ask (OpenFile file.path)) ] [ text "Open" ]
+                ((if file.chat then
+                    [ button [ class "dg-flat-button dg-support-chat", onClick (Ask (OpenChat file.path)) ] [ text "💬 Open in Chat" ] ]
+
+                  else
+                    []
+                 )
+                    ++ button [ class "dg-flat-button", onClick (Ask (OpenFile file.path)) ] [ text "Open" ]
                     :: (if file.kind == Note then
                             [ button [ class "dg-flat-button", onClick (BeginEdit file) ] [ text "Edit" ] ]
 
@@ -571,11 +580,12 @@ materialDecoder =
 
 fileDecoder : Decoder File
 fileDecoder =
-    Decode.map4 File
+    Decode.map5 File
         (Decode.field "path" Decode.string)
         (Decode.field "label" Decode.string)
         (Decode.field "kind" kindDecoder)
         (Decode.field "resourceUrl" Decode.string)
+        (Decode.oneOf [ Decode.field "chat" Decode.bool, Decode.succeed False ])
 
 
 kindDecoder : Decoder Kind

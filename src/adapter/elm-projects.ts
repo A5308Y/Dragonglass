@@ -220,6 +220,7 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
         this.services.importSubprojects(command.projectId);
         return;
       case "open-file":
+      case "show-chat":
       case "create-support-note":
       case "create-support-folder":
       case "read-support-note":

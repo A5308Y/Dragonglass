@@ -45,6 +45,8 @@ export interface GtdServices {
   planProject: (projectId: string) => Promise<void>;
   /** The filed Sittings, for telling what a finished Project took. */
   finishedSittings: () => readonly { projectId: string; focusedSeconds: number }[];
+  /** Opens the Chat view on the conversation in this note. */
+  showChat: (path: string) => Promise<void>;
   /** Opens the Chat view on a new conversation about a Project (attached, saved in its support folder). */
   chatAboutProject: (projectId: string) => Promise<void>;
   /** Opens the Delegate dialog filled in from an earlier run, to start it again. */
