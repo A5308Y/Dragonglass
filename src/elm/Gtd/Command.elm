@@ -1,5 +1,6 @@
 module Gtd.Command exposing
     ( ActionChanges
+    , CheckInAnswers
     , Command(..)
     , Disposition(..)
     , ImportKind(..)
@@ -149,6 +150,12 @@ type Command
     | AttachChatNote String
     | DetachChatNote { path : String, link : String }
     | MoveChatToProject String
+      -- What to do next?
+    | CheckIn CheckInAnswers
+    | TakeSuggestion { checkInId : String, id : String }
+    | DismissSuggestion { checkInId : String, id : String }
+    | RankAgain
+    | NewCheckIn
       -- Review
     | LoadReviewProject ProjectId
     | CreateReviewAction { title : String, projectId : ProjectId, context : String, mode : String }
@@ -200,6 +207,21 @@ type Command
 type MenuEntry
     = MenuItem String Command
     | MenuSeparator
+
+
+{-| A check-in's answers: the scales run 1 to 5, `available` is `15m`, `1h`, `2h` or `open`.
+-}
+type alias CheckInAnswers =
+    { energy : Int
+    , tiredness : Int
+    , mood : Int
+    , stress : Int
+    , available : String
+    , hungry : Bool
+    , thirsty : Bool
+    , restless : Bool
+    , note : String
+    }
 
 
 {-| The dispositions the Inbox processor can reach.
@@ -769,6 +791,35 @@ encode command =
 
         MoveChatToProject path ->
             object "move-chat-to-project" [ ( "path", Encode.string path ) ]
+
+        CheckIn answers ->
+            object "check-in"
+                [ ( "answers"
+                  , Encode.object
+                        [ ( "energy", Encode.int answers.energy )
+                        , ( "tiredness", Encode.int answers.tiredness )
+                        , ( "mood", Encode.int answers.mood )
+                        , ( "stress", Encode.int answers.stress )
+                        , ( "available", Encode.string answers.available )
+                        , ( "hungry", Encode.bool answers.hungry )
+                        , ( "thirsty", Encode.bool answers.thirsty )
+                        , ( "restless", Encode.bool answers.restless )
+                        , ( "note", Encode.string answers.note )
+                        ]
+                  )
+                ]
+
+        TakeSuggestion fields ->
+            object "take-suggestion" [ ( "checkInId", Encode.string fields.checkInId ), ( "id", Encode.string fields.id ) ]
+
+        DismissSuggestion fields ->
+            object "dismiss-suggestion" [ ( "checkInId", Encode.string fields.checkInId ), ( "id", Encode.string fields.id ) ]
+
+        RankAgain ->
+            object "rank-again" []
+
+        NewCheckIn ->
+            object "new-check-in" []
 
         LoadReviewProject projectId ->
             object "load-review-project" [ ( "projectId", Encode.string projectId ) ]

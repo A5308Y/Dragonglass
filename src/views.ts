@@ -10,6 +10,8 @@ import { ElmSomedayReviewHost } from "./adapter/elm-someday-review";
 import { ElmSittingHost, type SittingSubject } from "./adapter/elm-sitting";
 import { ElmChecklistsHost } from "./adapter/elm-checklists";
 import { ElmChatHost, type ChatStart } from "./adapter/elm-chat";
+import { ElmNextMoveHost, type NextMoveHooks } from "./adapter/elm-next-move";
+import type { CheckInService } from "./check-ins/check-in-service";
 import type { ChecklistService } from "./checklists/checklist-service";
 import type { ChatService } from "./chat/chat-service";
 import type { ChatGptPlan } from "./ai/chatgpt-plan";
@@ -28,6 +30,7 @@ export const SOMEDAY_VIEW_TYPE = "dragonglass-someday-review";
 export const SITTING_VIEW_TYPE = "dragonglass-sitting";
 export const CHECKLISTS_VIEW_TYPE = "dragonglass-checklists";
 export const CHAT_VIEW_TYPE = "dragonglass-chat";
+export const NEXT_MOVE_VIEW_TYPE = "dragonglass-next-move";
 
 /**
  * A Dragonglass tab: one Elm surface (obsidian-elm-kit's `ElmItemView`), rendered
@@ -147,6 +150,31 @@ export class GtdChatView extends GtdView<ElmChatHost> {
     const host = new ElmChatHost(node, this.services, this.chat, this.plan, this.pending);
     this.pending = null;
     return host;
+  }
+}
+
+/** "What to do next?": a check-in, then suggestions for the next move. */
+export class GtdNextMoveView extends GtdView<ElmNextMoveHost> {
+  constructor(
+    leaf: WorkspaceLeaf,
+    services: GtdServices,
+    private readonly deps: {
+      checkIns: CheckInService;
+      plan: ChatGptPlan;
+      sitting: SittingService;
+      checklists: ChecklistService;
+      feeds: FeedService;
+      hooks: NextMoveHooks;
+    },
+  ) {
+    super(leaf, services, { modEnter: true });
+  }
+  getViewType(): string { return NEXT_MOVE_VIEW_TYPE; }
+  getDisplayText(): string { return "What to do next?"; }
+  getIcon(): string { return "compass"; }
+  protected mount(node: HTMLElement): ElmNextMoveHost {
+    const { checkIns, plan, sitting, checklists, feeds, hooks } = this.deps;
+    return new ElmNextMoveHost(node, this.services, checkIns, plan, sitting, checklists, feeds, hooks);
   }
 }
 

@@ -14,6 +14,7 @@ import type { FeedStoreData } from "../domain/feed";
 import { SITTING_OUTCOMES, type SittingOutcome, type SittingStore } from "../domain/sitting";
 import { isSavedView } from "../domain/saved-views";
 import { isChatEffort, type ChatEffort } from "../domain/chat";
+import { AVAILABLE_TIMES, SCALE_MAX, type CheckInAnswers } from "../domain/check-in";
 import type { Celebration, Progress } from "../domain/progress";
 import { ITEM_KINDS, type ProcessingRequest } from "../domain/processing-partner";
 import {
@@ -792,6 +793,15 @@ export type ElmNonMenuCommand =
   | { type: "detach-chat-note"; path: string; link: string }
   /** Picks a Project, then moves the chat into its support folder with the Project attached. */
   | { type: "move-chat-to-project"; path: string }
+  /** "What to do next?" (`src/adapter/elm-next-move.ts`): files the survey and gathers suggestions. */
+  | { type: "check-in"; answers: CheckInAnswers }
+  /** Records the suggestion as chosen (`wildcard` for the model's own one) and opens what it points at. */
+  | { type: "take-suggestion"; checkInId: string; id: string }
+  | { type: "dismiss-suggestion"; checkInId: string; id: string }
+  /** Gathers the suggestions again for the same check-in and asks the model once more. */
+  | { type: "rank-again" }
+  /** Back to the survey. */
+  | { type: "new-check-in" }
   | { type: "load-review-project"; projectId: string }
   | { type: "create-review-action"; title: string; projectId: string; context: string; mode?: string }
   | { type: "complete-project-review"; projectId: string; desiredOutcome: string; activeProjectIds: string[] }
@@ -934,6 +944,7 @@ export const SURFACE_COMMANDS = {
     "move-chat-to-project",
     "open-file",
   ],
+  nextMove: ["check-in", "take-suggestion", "dismiss-suggestion", "rank-again", "new-check-in"],
   modals: [
     "save-new-action", "save-action", "schedule-action", "convert-action-to-subproject", "save-new-project", "save-project",
     "trash-project", "add-project-tags", "set-projects-parent", "set-project-blockers", "parse-import-list",
@@ -955,6 +966,7 @@ export type ElmSomedayReviewCommand = SurfaceCommand<"somedayReview">;
 export type ElmSittingCommand = SurfaceCommand<"sitting">;
 export type ElmChecklistsCommand = SurfaceCommand<"checklists">;
 export type ElmChatCommand = SurfaceCommand<"chat">;
+export type ElmNextMoveCommand = SurfaceCommand<"nextMove">;
 
 export type ElmActionBoardMenuEntry = ElmMenuEntry<Exclude<ElmActionBoardCommand, { type: "show-menu" }>>;
 export type ElmProjectsMenuEntry = ElmMenuEntry<Exclude<ElmProjectsCommand, { type: "show-menu" }>>;
@@ -977,6 +989,9 @@ export const parseChecklistsCommand = parserFor<ElmChecklistsCommand>(
 );
 export const parseChatCommand = parserFor<ElmChatCommand>(
   (value): value is ElmChatCommand => isSurfaceCommand(value, CHAT_COMMANDS),
+);
+export const parseNextMoveCommand = parserFor<ElmNextMoveCommand>(
+  (value): value is ElmNextMoveCommand => isSurfaceCommand(value, NEXT_MOVE_COMMANDS),
 );
 
 function isActionBoardCommand(value: unknown): value is ElmActionBoardCommand {
@@ -1043,6 +1058,7 @@ const SOMEDAY_REVIEW_COMMANDS: ReadonlySet<string> = new Set(SURFACE_COMMANDS.so
 const SITTING_COMMANDS: ReadonlySet<string> = new Set(SURFACE_COMMANDS.sitting);
 const CHECKLISTS_COMMANDS: ReadonlySet<string> = new Set(SURFACE_COMMANDS.checklists);
 const CHAT_COMMANDS: ReadonlySet<string> = new Set(SURFACE_COMMANDS.chat);
+const NEXT_MOVE_COMMANDS: ReadonlySet<string> = new Set(SURFACE_COMMANDS.nextMove);
 
 function isSurfaceCommand(value: unknown, allowed: ReadonlySet<string>, nested?: CommandValidator<unknown>): boolean {
   if (!isRecord(value) || typeof value.type !== "string" || !allowed.has(value.type)) return false;
@@ -1173,6 +1189,14 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
       return typeof value.path === "string" && value.path !== "";
     case "detach-chat-note":
       return typeof value.path === "string" && typeof value.link === "string";
+    case "check-in":
+      return isCheckInAnswers(value.answers);
+    case "take-suggestion":
+    case "dismiss-suggestion":
+      return typeof value.checkInId === "string" && typeof value.id === "string";
+    case "rank-again":
+    case "new-check-in":
+      return true;
     case "show-project":
       return typeof value.projectId === "string";
     case "edit-action":
@@ -1377,6 +1401,20 @@ function isInboxInput(value: unknown): value is ElmInboxProcessingInput {
     && isOptionalBoolean(value.fileOriginal);
 }
 
+function isCheckInAnswers(value: unknown): value is CheckInAnswers {
+  const scale = (entry: unknown) => Number.isInteger(entry) && Number(entry) >= 1 && Number(entry) <= SCALE_MAX;
+  return isRecord(value)
+    && scale(value.energy)
+    && scale(value.tiredness)
+    && scale(value.mood)
+    && scale(value.stress)
+    && isOneOf(AVAILABLE_TIMES, value.available)
+    && typeof value.hungry === "boolean"
+    && typeof value.thirsty === "boolean"
+    && typeof value.restless === "boolean"
+    && typeof value.note === "string";
+}
+
 function isOptionalString(value: unknown): boolean {
   return value === undefined || typeof value === "string";
 }
@@ -1557,3 +1595,49 @@ export type ElmChatEvent =
   /** All of the reply so far, while it arrives. */
   | { type: "chat-stream"; path: string; text: string }
   | ElmCommandResultEvent;
+
+/** One suggestion as "What to do next?" shows it; built from a `Candidate`. */
+export interface ElmSuggestionDto {
+  id: string;
+  bucket: string;
+  label: string;
+  title: string;
+  /** 0 when there is no estimate. */
+  minutes: number;
+  energy: string;
+  facts: string[];
+  project: string;
+  context: string;
+  focus: boolean;
+  /** The model's one line on why it fits, or empty. */
+  reason: string;
+}
+
+/** What "What to do next?" shows; built in `src/adapter/elm-next-move.ts`. */
+export interface ElmNextMoveDto {
+  /** The last check-in, when it is recent enough to offer again ("Same as before"). */
+  recent: { answers: CheckInAnswers; minutesAgo: number } | null;
+  /** Whether the ChatGPT plan can rank on this device. */
+  planReady: boolean;
+  session: ElmNextMoveSessionDto | null;
+}
+
+export interface ElmNextMoveSessionDto {
+  checkInId: string;
+  answers: CheckInAnswers;
+  /** The health values read for it, as lines ("Readiness 82"). */
+  health: string[];
+  /** `asking` while the model is asked; `model` or `rules` for who ordered what is shown. */
+  ranking: "asking" | "model" | "rules";
+  /** Why the model's order isn't shown (an error, or not signed in), or empty. */
+  rankingNote: string;
+  slice: { minutes: number; line: string };
+  wildcard: { title: string; reason: string } | null;
+  /** Every suggestion, best first. */
+  suggestions: ElmSuggestionDto[];
+  /** The id chosen (`wildcard` for the model's own), or empty. */
+  chosen: string;
+  dismissed: string[];
+}
+
+export type ElmNextMoveEvent = { type: "next-move"; nextMove: ElmNextMoveDto } | ElmCommandResultEvent;

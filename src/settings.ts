@@ -12,6 +12,7 @@ import {
   type HolidayRegion,
 } from "./domain/work-balance";
 import { codeRepositoryLabel, type CodeRepository } from "./domain/delegation";
+import { DEFAULT_NEXT_MOVE } from "./domain/next-move";
 import { projectBreadcrumbs } from "./domain/project-hierarchy";
 import type { MiteChoice } from "./sitting/mite-sync";
 import { displayDateTime, localDate } from "./utils/date";
@@ -43,6 +44,7 @@ export class GtdSettingTab extends PluginSettingTab {
   private partnerExpanded = false;
   private transcriptionExpanded = false;
   private chatExpanded = false;
+  private nextMoveExpanded = false;
 
   constructor(app: App, private readonly plugin: DragonglassGtdPlugin) {
     super(app, plugin);
@@ -176,6 +178,7 @@ export class GtdSettingTab extends PluginSettingTab {
     this.displayProcessingPartner(containerEl);
     this.displayTranscription(containerEl);
     this.displayChat(containerEl);
+    this.displayNextMove(containerEl);
     this.displaySitting(containerEl);
     this.displayChecklists(containerEl);
     this.displayFeeds(containerEl);
@@ -594,6 +597,77 @@ export class GtdSettingTab extends PluginSettingTab {
       .setDesc("Where new conversation notes are written. The Chat view lists the conversations in this folder.")
       .addText((text) => text.setPlaceholder("Chats").setValue(settings.directory).onChange(async (value) => {
         settings.directory = normalizeVaultPath(value) || "Chats";
+        await this.plugin.saveSettings(false);
+      }));
+  }
+
+  /** "What to do next?": where check-ins and lists live, and what the ranking model is sent. */
+  private displayNextMove(containerEl: HTMLElement): void {
+    const settings = this.plugin.settings.nextMove;
+    const section = containerEl.createEl("details", { cls: "dg-settings-section" });
+    section.open = this.nextMoveExpanded;
+    section.createEl("summary", { text: "What to do next?", cls: "dg-settings-section-summary" });
+    section.addEventListener("toggle", () => {
+      this.nextMoveExpanded = section.open;
+    });
+    const sectionEl = section.createDiv({ cls: "dg-settings-section-content" });
+    sectionEl.createEl("p", {
+      text: "A short check-in (energy, tiredness, mood, stress, time, hungry / thirsty / restless), then suggestions for the "
+        + "next move: Actions, processing, a Sitting, checklists, a walk, food or a break, the reading list, and the lists "
+        + "below. Rules order them at once; when you're signed in with ChatGPT (Chat, above), ChatGPT ranks them, using "
+        + "the ChatGPT plan's allowance. Desktop only.",
+    });
+
+    new Setting(sectionEl)
+      .setName("Check-in file")
+      .setDesc("Vault-relative JSON file holding every check-in and what was chosen. Life Atlas can read it for its timeline.")
+      .addText((text) => text.setPlaceholder(DEFAULT_NEXT_MOVE.checkInPath).setValue(settings.checkInPath).onChange(async (value) => {
+        settings.checkInPath = normalizeVaultPath(value) || DEFAULT_NEXT_MOVE.checkInPath;
+        await this.plugin.saveSettings(false);
+      }));
+
+    new Setting(sectionEl)
+      .setName("Lists folder")
+      .setDesc("Every note in this folder is a list to suggest from (Books, Podcasts, Games…): each open list line is one "
+        + "suggestion, the first ones first. Properties set defaults: minutes, energy (low, normal, high) and when "
+        + "(any, evening, weekend, break). Ticked lines count as done.")
+      .addText((text) => text.setPlaceholder(DEFAULT_NEXT_MOVE.listsDirectory).setValue(settings.listsDirectory).onChange(async (value) => {
+        settings.listsDirectory = normalizeVaultPath(value) || DEFAULT_NEXT_MOVE.listsDirectory;
+        await this.plugin.saveSettings(false);
+      }));
+
+    new Setting(sectionEl)
+      .setName("Model")
+      .setDesc("The ChatGPT plan's model that ranks. Empty uses the Chat's model.")
+      .addText((text) => text.setValue(settings.model).onChange(async (value) => {
+        settings.model = value.trim();
+        await this.plugin.saveSettings(false);
+      }));
+
+    new Setting(sectionEl)
+      .setName("Send health values")
+      .setDesc("Health values come from the properties Life Atlas writes into today's daily note: sleep, readiness, HRV, "
+        + "steps, time outside, last meal and caffeine. They are always saved with the check-in in the vault. Switched on, "
+        + "they are also sent to OpenAI with the check-in for the ranking (not stored there); switched off, only the "
+        + "check-in and the suggestions are.")
+      .addToggle((toggle) => toggle.setValue(settings.sendHealth).onChange(async (value) => {
+        settings.sendHealth = value;
+        await this.plugin.saveSettings(false);
+      }));
+
+    new Setting(sectionEl)
+      .setName("Daily notes folder")
+      .setDesc("Where today's daily note is. Empty uses the core Daily notes plugin's folder; set it like Life Atlas's if that one differs.")
+      .addText((text) => text.setValue(settings.dailyNoteFolder).onChange(async (value) => {
+        settings.dailyNoteFolder = normalizeVaultPath(value);
+        await this.plugin.saveSettings(false);
+      }));
+
+    new Setting(sectionEl)
+      .setName("Daily note name")
+      .setDesc("The daily note's file name as a date format, e.g. YYYY-MM-DD. Empty uses the core Daily notes plugin's.")
+      .addText((text) => text.setPlaceholder("YYYY-MM-DD").setValue(settings.dailyNoteFormat).onChange(async (value) => {
+        settings.dailyNoteFormat = value.trim();
         await this.plugin.saveSettings(false);
       }));
   }

@@ -54,6 +54,7 @@ const SURFACES = {
   sitting: "Sitting",
   checklists: "Checklists",
   chat: "Chat",
+  nextMove: "NextMove",
 } as const satisfies Record<keyof typeof SURFACE_COMMANDS, string>;
 
 describe("Elm and TypeScript command lists", () => {

@@ -1,0 +1,302 @@
+/**
+ * Check-ins: the short survey "What to do next?" starts with (energy, tiredness, mood, stress,
+ * time available, hungry / thirsty / restless), the day's health values as they were then, and
+ * what was chosen or set aside among the suggestions.
+ *
+ * They are kept in one JSON file (`GTD/check-ins.json`) written by every device through
+ * `SyncedJsonFile`, and are meant to be read by other tools too (Life Atlas's timeline). So a
+ * check-in stands alone: it copies the health values instead of pointing at a daily note, and
+ * the file follows Life Atlas's convention for shared stores (`schema`, `updatedAt`, `deleted`).
+ */
+
+import { byKey, mergeKeyed } from "./merge";
+
+export const CHECK_IN_SCHEMA = 1;
+
+/** How many check-ins the store keeps before the oldest are dropped: years of several a day. */
+export const CHECK_IN_LIMIT = 10_000;
+
+/** A check-in younger than this is offered again ("Same as before") instead of a blank survey. */
+export const RECENT_CHECK_IN_MINUTES = 45;
+
+/** The scales run from 1 to this. */
+export const SCALE_MAX = 5;
+
+export const AVAILABLE_TIMES = ["15m", "1h", "2h", "open"] as const;
+export type AvailableTime = (typeof AVAILABLE_TIMES)[number];
+
+/** The longest stretch each answer allows, in minutes; open-ended counts as an afternoon. */
+export const AVAILABLE_MINUTES: Record<AvailableTime, number> = { "15m": 15, "1h": 60, "2h": 120, open: 240 };
+
+export interface CheckInAnswers {
+  /** 1 (drained) … 5 (full of energy). */
+  energy: number;
+  /** 1 (wide awake) … 5 (very tired). */
+  tiredness: number;
+  /** 1 (low) … 5 (good). */
+  mood: number;
+  /** 1 (calm) … 5 (very tense). */
+  stress: number;
+  available: AvailableTime;
+  hungry: boolean;
+  thirsty: boolean;
+  restless: boolean;
+  /** Anything else, in the person's words. */
+  note: string;
+}
+
+/**
+ * The day's values Life Atlas writes into the daily note, copied when the check-in was made.
+ * Each is left out when the note has none.
+ */
+export interface DayHealth {
+  sleepScore?: number;
+  readiness?: number;
+  /** Ms. */
+  hrv?: number;
+  lowestHr?: number;
+  /** Minutes asleep last night. */
+  sleepMinutes?: number;
+  steps?: number;
+  /** Local `HH:MM`. */
+  lastMeal?: string;
+  lastCaffeine?: string;
+  /** Minutes spent outside today, and those in daylight. */
+  outsideMinutes?: number;
+  daylightOutsideMinutes?: number;
+  kcal?: number;
+}
+
+export const HEALTH_KEYS = [
+  "sleepScore", "readiness", "hrv", "lowestHr", "sleepMinutes", "steps", "lastMeal", "lastCaffeine",
+  "outsideMinutes", "daylightOutsideMinutes", "kcal",
+] as const satisfies readonly (keyof DayHealth)[];
+
+const CLOCK_KEYS: ReadonlySet<keyof DayHealth> = new Set(["lastMeal", "lastCaffeine"]);
+
+/** The daily-note property Life Atlas writes each value to. */
+export const HEALTH_PROPERTIES: Record<keyof DayHealth, string> = {
+  sleepScore: "oura_sleep_score",
+  readiness: "oura_readiness",
+  hrv: "oura_hrv",
+  lowestHr: "oura_lowest_hr",
+  sleepMinutes: "oura_sleep_total",
+  steps: "oura_steps",
+  lastMeal: "atlas_last_meal",
+  lastCaffeine: "atlas_last_caffeine",
+  outsideMinutes: "atlas_outside",
+  daylightOutsideMinutes: "atlas_daylight_outside",
+  kcal: "atlas_kcal",
+};
+
+/** The health values in a daily note's properties; a missing or unreadable one is left out, never guessed. */
+export function healthFromProperties(frontmatter: Record<string, unknown> | undefined): DayHealth {
+  if (!frontmatter) return {};
+  const raw: Record<string, unknown> = {};
+  for (const key of HEALTH_KEYS) {
+    const value = frontmatter[HEALTH_PROPERTIES[key]];
+    raw[key] = CLOCK_KEYS.has(key) || typeof value !== "string" || !value.trim() ? value : Number(value);
+  }
+  return cleanHealth(raw);
+}
+
+/** A suggestion as remembered: enough to read later without the vault as it was. */
+export interface CheckInPick {
+  /** The bucket it came from (`actions`, `body`, `lists`…), or `wildcard`. */
+  bucket: string;
+  /** What it points at: an Action id, a note path, a fixed key like `walk`; empty for a wildcard. */
+  ref: string;
+  title: string;
+}
+
+export interface CheckInChoice extends CheckInPick {
+  /** ISO timestamp. */
+  at: string;
+}
+
+export interface CheckIn extends CheckInAnswers {
+  /** A ULID. */
+  id: string;
+  /** ISO timestamp of the survey. */
+  at: string;
+  health: DayHealth;
+  /** Whether a model ordered the suggestions, or only the rules did. */
+  rankedBy: "model" | "rules";
+  chosen: CheckInChoice | null;
+  dismissed: CheckInPick[];
+  /** ISO timestamp of the last change; of two devices' copies the later one wins. */
+  updatedAt: string;
+  deleted: boolean;
+}
+
+export interface CheckInStore {
+  schema: number;
+  /** Newest first. */
+  entries: CheckIn[];
+}
+
+export function emptyCheckInStore(): CheckInStore {
+  return { schema: CHECK_IN_SCHEMA, entries: [] };
+}
+
+export function defaultAnswers(): CheckInAnswers {
+  return { energy: 3, tiredness: 3, mood: 3, stress: 3, available: "1h", hungry: false, thirsty: false, restless: false, note: "" };
+}
+
+/** A new check-in from the survey. */
+export function newCheckIn(id: string, answers: CheckInAnswers, health: DayHealth, now: Date): CheckIn {
+  const at = now.toISOString();
+  return { ...cleanAnswers(answers), id, at, health: cleanHealth(health), rankedBy: "rules", chosen: null, dismissed: [], updatedAt: at, deleted: false };
+}
+
+export function addCheckIn(store: CheckInStore, checkIn: CheckIn): CheckInStore {
+  return { ...store, entries: sortEntries([checkIn, ...store.entries.filter((entry) => entry.id !== checkIn.id)]).slice(0, CHECK_IN_LIMIT) };
+}
+
+export function findCheckIn(store: CheckInStore, id: string): CheckIn | undefined {
+  return store.entries.find((entry) => entry.id === id && !entry.deleted);
+}
+
+/** The newest check-in that isn't deleted. */
+export function latestCheckIn(store: CheckInStore): CheckIn | undefined {
+  return store.entries.find((entry) => !entry.deleted);
+}
+
+/** The last check-in, if it is recent enough to offer again. */
+export function recentCheckIn(store: CheckInStore, now: Date): CheckIn | undefined {
+  const latest = latestCheckIn(store);
+  if (!latest) return undefined;
+  const age = now.getTime() - Date.parse(latest.at);
+  return age >= 0 && age < RECENT_CHECK_IN_MINUTES * 60_000 ? latest : undefined;
+}
+
+/** Records what was chosen; choosing again replaces it. */
+export function chooseInCheckIn(store: CheckInStore, id: string, pick: CheckInPick, now: Date): CheckInStore {
+  return updateCheckIn(store, id, now, (entry) => ({ ...entry, chosen: { ...pick, at: now.toISOString() } }));
+}
+
+/** Records a suggestion set aside ("Not now"); once per suggestion. */
+export function dismissInCheckIn(store: CheckInStore, id: string, pick: CheckInPick, now: Date): CheckInStore {
+  return updateCheckIn(store, id, now, (entry) =>
+    entry.dismissed.some((other) => samePick(other, pick)) ? entry : { ...entry, dismissed: [...entry.dismissed, pick] });
+}
+
+export function setRankedBy(store: CheckInStore, id: string, rankedBy: CheckIn["rankedBy"], now: Date): CheckInStore {
+  return updateCheckIn(store, id, now, (entry) => ({ ...entry, rankedBy }));
+}
+
+/**
+ * Merges this device's copy with the file's (see `src/domain/merge.ts`). A check-in changed on
+ * both sides keeps the copy changed last; a deleted one stays as a tombstone, so it isn't
+ * brought back by a device that still has it.
+ */
+export function mergeCheckInStores(base: CheckInStore, mine: CheckInStore, theirs: CheckInStore): CheckInStore {
+  const id = (entry: CheckIn) => entry.id;
+  const entries = [...mergeKeyed(byKey(base.entries, id), byKey(mine.entries, id), byKey(theirs.entries, id), (_original, ours, other) =>
+    ours.updatedAt >= other.updatedAt ? ours : other).values()];
+  return { schema: CHECK_IN_SCHEMA, entries: sortEntries(entries).slice(0, CHECK_IN_LIMIT) };
+}
+
+/** Reads a store file without trusting it: malformed check-ins are dropped, not fatal. */
+export function parseCheckInStore(raw: unknown): CheckInStore {
+  if (!isRecord(raw)) return emptyCheckInStore();
+  const entries = Array.isArray(raw.entries) ? raw.entries.flatMap(parseCheckIn) : [];
+  return { schema: CHECK_IN_SCHEMA, entries: sortEntries(entries).slice(0, CHECK_IN_LIMIT) };
+}
+
+function parseCheckIn(raw: unknown): CheckIn[] {
+  if (!isRecord(raw)) return [];
+  const id = text(raw.id);
+  const at = text(raw.at);
+  if (!id || Number.isNaN(Date.parse(at))) return [];
+  const answers = cleanAnswers({
+    energy: Number(raw.energy),
+    tiredness: Number(raw.tiredness),
+    mood: Number(raw.mood),
+    stress: Number(raw.stress),
+    available: raw.available as AvailableTime,
+    hungry: raw.hungry === true,
+    thirsty: raw.thirsty === true,
+    restless: raw.restless === true,
+    note: text(raw.note),
+  });
+  const updatedAt = Number.isNaN(Date.parse(text(raw.updatedAt))) ? at : text(raw.updatedAt);
+  const chosen = parsePick(raw.chosen);
+  return [{
+    ...answers,
+    id,
+    at,
+    health: cleanHealth(isRecord(raw.health) ? raw.health as DayHealth : {}),
+    rankedBy: raw.rankedBy === "model" ? "model" : "rules",
+    chosen: chosen && !Number.isNaN(Date.parse(text((raw.chosen as Record<string, unknown>).at)))
+      ? { ...chosen, at: text((raw.chosen as Record<string, unknown>).at) }
+      : null,
+    dismissed: Array.isArray(raw.dismissed) ? raw.dismissed.flatMap((pick) => parsePick(pick) ?? []) : [],
+    updatedAt,
+    deleted: raw.deleted === true,
+  }];
+}
+
+function parsePick(raw: unknown): CheckInPick | null {
+  if (!isRecord(raw) || !text(raw.bucket) || !text(raw.title)) return null;
+  return { bucket: text(raw.bucket), ref: text(raw.ref), title: text(raw.title) };
+}
+
+/** Answers within their ranges: a scale off the end is clamped, a missing one is the middle. */
+export function cleanAnswers(answers: CheckInAnswers): CheckInAnswers {
+  return {
+    energy: scale(answers.energy),
+    tiredness: scale(answers.tiredness),
+    mood: scale(answers.mood),
+    stress: scale(answers.stress),
+    available: (AVAILABLE_TIMES as readonly string[]).includes(answers.available) ? answers.available : "1h",
+    hungry: answers.hungry === true,
+    thirsty: answers.thirsty === true,
+    restless: answers.restless === true,
+    note: typeof answers.note === "string" ? answers.note.trim().slice(0, 2_000) : "",
+  };
+}
+
+/** Only the known values, numbers as numbers and times as `HH:MM`. */
+export function cleanHealth(raw: Record<string, unknown> | DayHealth): DayHealth {
+  const source = raw as Record<string, unknown>;
+  const health: DayHealth = {};
+  for (const key of HEALTH_KEYS) {
+    const value = source[key];
+    if (CLOCK_KEYS.has(key)) {
+      if (typeof value === "string" && /^\d{1,2}:\d{2}$/.test(value.trim())) (health as Record<string, unknown>)[key] = value.trim().padStart(5, "0");
+    } else if (typeof value === "number" && Number.isFinite(value)) {
+      (health as Record<string, unknown>)[key] = value;
+    }
+  }
+  return health;
+}
+
+function updateCheckIn(store: CheckInStore, id: string, now: Date, change: (entry: CheckIn) => CheckIn): CheckInStore {
+  const entry = findCheckIn(store, id);
+  if (!entry) throw new Error("This check-in no longer exists.");
+  const next = change(entry);
+  if (next === entry) return store;
+  const stamped = { ...next, updatedAt: now.toISOString() };
+  return { ...store, entries: store.entries.map((other) => (other.id === id ? stamped : other)) };
+}
+
+function samePick(left: CheckInPick, right: CheckInPick): boolean {
+  return left.bucket === right.bucket && left.ref === right.ref && left.title === right.title;
+}
+
+function scale(value: number): number {
+  return Number.isFinite(value) ? Math.min(SCALE_MAX, Math.max(1, Math.round(value))) : 3;
+}
+
+function sortEntries(entries: CheckIn[]): CheckIn[] {
+  return entries.sort((left, right) => right.at.localeCompare(left.at) || right.id.localeCompare(left.id));
+}
+
+function text(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}

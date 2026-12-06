@@ -31,6 +31,16 @@ import {
   startRun,
   type ChecklistStore,
 } from "../src/domain/checklist";
+import {
+  addCheckIn,
+  chooseInCheckIn,
+  defaultAnswers,
+  dismissInCheckIn,
+  emptyCheckInStore,
+  mergeCheckInStores,
+  newCheckIn,
+  type CheckInStore,
+} from "../src/domain/check-in";
 import { SyncedJsonFile } from "../src/state/synced-json-file";
 
 const item = (key: string, published = "2026-09-01T00:00:00.000Z"): FeedItem => ({
@@ -184,6 +194,29 @@ describe("Merging the checklist runs", () => {
     const mine = renameChecklist(base, "Daily.md", "Morning.md", "Morning");
     const theirs = markItem(base, "one", "A", "done", new Date("2026-09-10T08:01:00Z"));
     expect(mergeChecklistStores(base, mine, theirs).runs[0]).toMatchObject({ path: "Morning.md", marks: { A: { state: "done" } } });
+  });
+});
+
+describe("Merging the check-ins", () => {
+  const checkIn = (id: string, at: string) => newCheckIn(id, defaultAnswers(), {}, new Date(at));
+  const base = addCheckIn(emptyCheckInStore(), checkIn("one", "2026-12-06T08:00:00Z"));
+
+  it("keeps check-ins made on either device", () => {
+    const mine = addCheckIn(base, checkIn("two", "2026-12-06T09:00:00Z"));
+    const theirs = addCheckIn(base, checkIn("three", "2026-12-06T10:00:00Z"));
+    expect(mergeCheckInStores(base, mine, theirs).entries.map((entry) => entry.id)).toEqual(["three", "two", "one"]);
+  });
+
+  it("keeps the copy of one check-in changed last", () => {
+    const mine = chooseInCheckIn(base, "one", { bucket: "body", ref: "walk", title: "Walk" }, new Date("2026-12-06T08:05:00Z"));
+    const theirs = dismissInCheckIn(base, "one", { bucket: "body", ref: "drink", title: "Drink" }, new Date("2026-12-06T08:02:00Z"));
+    expect(mergeCheckInStores(base, mine, theirs).entries[0]).toMatchObject({ chosen: { ref: "walk" }, dismissed: [] });
+    expect(mergeCheckInStores(base, theirs, mine).entries[0]).toMatchObject({ chosen: { ref: "walk" } });
+  });
+
+  it("keeps a deleted check-in deleted on the device that still has it", () => {
+    const theirs: CheckInStore = { ...base, entries: [{ ...base.entries[0]!, deleted: true, updatedAt: "2026-12-06T08:10:00.000Z" }] };
+    expect(mergeCheckInStores(base, base, theirs).entries[0]!.deleted).toBe(true);
   });
 });
 

@@ -1,6 +1,7 @@
 import { parseMiteSettings } from "../domain/mite";
 import { DEFAULT_TRANSCRIPTION } from "../domain/transcription";
 import { DEFAULT_CHAT } from "../domain/chat";
+import { DEFAULT_NEXT_MOVE } from "../domain/next-move";
 import { ATTACHMENT_LIMIT_MB } from "../domain/mail-attachments";
 import { localDate } from "../utils/date";
 import { DEFAULT_WEEKLY_REVIEW_DAY } from "../domain/weekly-review";
@@ -92,6 +93,7 @@ export function defaultSettings(): GtdSettings {
     },
     transcription: { ...DEFAULT_TRANSCRIPTION },
     chat: { ...DEFAULT_CHAT },
+    nextMove: { ...DEFAULT_NEXT_MOVE },
     processingPartner: {
       provider: "local",
       openaiModel: "",

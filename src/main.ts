@@ -1,4 +1,4 @@
-import { Notice, Plugin, TFile, WorkspaceLeaf } from "obsidian";
+import { Notice, Platform, Plugin, TFile, WorkspaceLeaf } from "obsidian";
 import { ErrorBar, configureKit } from "obsidian-elm-kit";
 import { GoogleCalendarSync, type CalendarSyncStatus, type CalendarSyncResult } from "./calendar/calendar-sync";
 import { FeedService, type FeedFetchResult, type FeedSyncStatus } from "./feeds/feed-service";
@@ -27,7 +27,7 @@ import { localDate } from "./utils/date";
 import { normalizeVaultPath } from "./utils/path";
 import { createUlid } from "./utils/ulid";
 import { setTimingLog } from "./utils/timing";
-import { ActionBoardView, BOARD_VIEW_TYPE, BRAINSTORM_VIEW_TYPE, CHAT_VIEW_TYPE, CHECKLISTS_VIEW_TYPE, GtdChatView, FEEDS_VIEW_TYPE, GtdBrainstormView, GtdChecklistsView, GtdFeedsView, GtdInboxView, GtdProjectReviewView, GtdProjectsView, GtdSittingView, GtdSomedayReviewView, INBOX_VIEW_TYPE, SITTING_VIEW_TYPE, PROJECTS_VIEW_TYPE, REVIEW_VIEW_TYPE, SOMEDAY_VIEW_TYPE } from "./views";
+import { ActionBoardView, BOARD_VIEW_TYPE, BRAINSTORM_VIEW_TYPE, CHAT_VIEW_TYPE, CHECKLISTS_VIEW_TYPE, GtdChatView, GtdNextMoveView, NEXT_MOVE_VIEW_TYPE, FEEDS_VIEW_TYPE, GtdBrainstormView, GtdChecklistsView, GtdFeedsView, GtdInboxView, GtdProjectReviewView, GtdProjectsView, GtdSittingView, GtdSomedayReviewView, INBOX_VIEW_TYPE, SITTING_VIEW_TYPE, PROJECTS_VIEW_TYPE, REVIEW_VIEW_TYPE, SOMEDAY_VIEW_TYPE } from "./views";
 import { registerObsidianMarkdown } from "./adapter/obsidian-markdown";
 import { VIEW_LINK_ACTION, VIEW_LINK_NAMES, captureRequest, viewLinkName, type ViewLinkName } from "./domain/view-links";
 import { SittingService } from "./sitting/sitting-service";
@@ -46,8 +46,10 @@ import { confirmDeleteAgentRun } from "./ui/delete-agent-run";
 import type { SittingSession } from "./domain/sitting";
 import { parseTranscriptionSettings } from "./domain/transcription";
 import { parseChatSettings } from "./domain/chat";
+import { parseNextMoveSettings } from "./domain/next-move";
 import { ChatGptPlan } from "./ai/chatgpt-plan";
 import { ChatService } from "./chat/chat-service";
+import { CheckInService } from "./check-ins/check-in-service";
 import { projectBriefReader } from "./chat/project-brief";
 import { Transcriber } from "./inbox/transcriber";
 
@@ -81,6 +83,7 @@ export default class DragonglassGtdPlugin extends Plugin {
   agent!: AgentService;
   chatPlan!: ChatGptPlan;
   private chat!: ChatService;
+  private checkIns!: CheckInService;
   private services!: GtdServices;
   private activationRun: Promise<void> | null = null;
   savedViews!: SavedViewService;
@@ -140,6 +143,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.chatPlan = new ChatGptPlan(this.app);
     this.chat = new ChatService(this.app, this.chatPlan, () => this.settings.chat, projectBriefReader(this.index, this.repository));
     this.register(this.chat.start());
+    this.checkIns = new CheckInService(this.app, () => this.settings.nextMove);
     this.services = {
       app: this.app,
       repository: this.repository,
@@ -194,8 +198,19 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.registerView(SITTING_VIEW_TYPE, (leaf) => new GtdSittingView(leaf, this.services, this.sitting, this.checklists, this.mite));
     this.registerView(CHECKLISTS_VIEW_TYPE, (leaf) => new GtdChecklistsView(leaf, this.services, this.checklists));
     this.registerView(CHAT_VIEW_TYPE, (leaf) => new GtdChatView(leaf, this.services, this.chat, this.chatPlan));
+    this.registerView(NEXT_MOVE_VIEW_TYPE, (leaf) => new GtdNextMoveView(leaf, this.services, {
+      checkIns: this.checkIns,
+      plan: this.chatPlan,
+      sitting: this.sitting,
+      checklists: this.checklists,
+      feeds: this.feeds,
+      hooks: {
+        processInbox: () => void this.processInbox(),
+        openFeeds: () => void this.activateView(FEEDS_VIEW_TYPE),
+      },
+    }));
     // Uncaught errors from Dragonglass's code show above its views, not only in the console.
-    new ErrorBar(this.app, [...Object.values(LINKED_VIEWS), CHAT_VIEW_TYPE]).register(this);
+    new ErrorBar(this.app, [...Object.values(LINKED_VIEWS), CHAT_VIEW_TYPE, NEXT_MOVE_VIEW_TYPE]).register(this);
     this.register(this.sitting.start(this.addStatusBarItem()));
     const board = this.addRibbonIcon("list-checks", "Open GTD Action Board", () => void this.activateView(BOARD_VIEW_TYPE));
     const inbox = this.addRibbonIcon("inbox", "Open GTD Inbox", () => void this.activateView(INBOX_VIEW_TYPE));
@@ -208,6 +223,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     const checklists = this.addRibbonIcon("clipboard-list", "Open GTD Checklists", () => void this.openChecklists());
     const feeds = this.addRibbonIcon("rss", "Open RSS Feeds", () => void this.activateView(FEEDS_VIEW_TYPE));
     this.addRibbonIcon("messages-square", "Open Chat", () => void this.activateView(CHAT_VIEW_TYPE));
+    this.addRibbonIcon("compass", "What to do next?", () => void this.openNextMove());
     this.ribbonAttention = new RibbonAttention({ board, inbox, projects, review, feeds, checklists }, () =>
       attention(
         this.index.getSnapshot(),
@@ -238,6 +254,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     for (const leaf of this.app.workspace.getLeavesOfType(SOMEDAY_VIEW_TYPE)) leaf.detach();
     for (const leaf of this.app.workspace.getLeavesOfType(SITTING_VIEW_TYPE)) leaf.detach();
     for (const leaf of this.app.workspace.getLeavesOfType(CHAT_VIEW_TYPE)) leaf.detach();
+    for (const leaf of this.app.workspace.getLeavesOfType(NEXT_MOVE_VIEW_TYPE)) leaf.detach();
   }
 
   async loadSettings(): Promise<void> {
@@ -320,6 +337,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       checklists: checklistSettings(saved?.checklists, defaults.checklists),
       transcription: parseTranscriptionSettings(saved?.transcription),
       chat: parseChatSettings(saved?.chat),
+      nextMove: parseNextMoveSettings(saved?.nextMove),
       processingPartner: {
         provider: PROCESSING_PARTNER_PROVIDERS.find((provider) => provider === saved?.processingPartner?.provider)
           ?? defaults.processingPartner.provider,
@@ -540,6 +558,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.addCommand({ id: "send-sittings-to-mite", name: "Send Sittings to mite", callback: () => void this.sendToMite(true) });
     this.addCommand({ id: "open-feeds", name: "Open RSS Feeds", callback: () => void this.activateView(FEEDS_VIEW_TYPE) });
     this.addCommand({ id: "open-chat", name: "Open Chat", callback: () => void this.activateView(CHAT_VIEW_TYPE) });
+    this.addCommand({ id: "what-to-do-next", name: "What to do next?", callback: () => void this.openNextMove() });
     this.addCommand({ id: "fetch-feeds", name: "Fetch RSS Feeds", callback: () => void this.fetchFeedsWithNotice() });
     this.addCommand({
       id: "limit-reading-list",
@@ -623,6 +642,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.register(this.calendarSync.start());
     this.register(this.feeds.start());
     this.register(this.checklists.start());
+    this.register(this.checkIns.start());
     void this.startSavedViews();
     this.register(this.mail.start());
     this.register(this.agent.start());
@@ -774,6 +794,12 @@ export default class DragonglassGtdPlugin extends Plugin {
       return;
     }
     void this.activateView(LINKED_VIEWS[name]);
+  }
+
+  /** "What to do next?" ranks with the ChatGPT plan over Node's `https`, so it is desktop-only like the Chat. */
+  private async openNextMove(): Promise<void> {
+    if (!Platform.isDesktopApp) return void new Notice("“What to do next?” needs the desktop app.");
+    await this.activateView(NEXT_MOVE_VIEW_TYPE);
   }
 
   private async openChecklistSitting(path: string): Promise<void> {

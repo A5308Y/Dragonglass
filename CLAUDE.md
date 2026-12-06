@@ -445,6 +445,31 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   real reply in Dec 2026; `scripts/siwc-test.mjs` prints the headers and unknown stream events). The view links
   to ChatGPT's settings instead, and a limit error, before or during a reply, says where to look.
 
+## What to do next?
+
+- The view (`NextMove.elm`, host `src/adapter/elm-next-move.ts`, compass ribbon icon, command "What to do next?")
+  starts with a check-in: energy, tiredness, mood, stress (1–5), time until the next commitment, hungry / thirsty /
+  restless, a note. A check-in younger than `RECENT_CHECK_IN_MINUTES` is offered again ("Same as before").
+  Desktop only, like the Chat.
+- Check-ins are data of their own: `GTD/check-ins.json` (setting `nextMove.checkInPath`), through `CheckInService`
+  and `SyncedJsonFile`; rules in `src/domain/check-in.ts` (tested in `tests/check-in.test.ts`, merge in
+  `tests/synced-stores.test.ts`). Each copies the health values it was made with, and records what was chosen and set
+  aside. Life Atlas's convention: `schema`, `updatedAt` (later copy wins), `deleted` tombstones, so it can read the file.
+- Health values come only from the properties Life Atlas writes into today's daily note (`HEALTH_PROPERTIES`:
+  `oura_*`, `atlas_*`), never guessed and never from Oura directly. They are sent to the model only with
+  `nextMove.sendHealth`.
+- Suggestions come from fixed buckets by rules (`candidates` in `src/domain/next-move.ts`, tested in
+  `tests/next-move.test.ts`): Actions (capped at `ACTION_LIMIT`), processing (Inbox, feeds), a Sitting with its length,
+  checklists (daily, Focus Reset), the body (walk, food, drink, break, nap, wind down), the reading list, and list notes
+  in `nextMove.listsDirectory` (each open list line one suggestion; frontmatter `minutes`, `energy`, `when`). List notes
+  are read, never written, like checklists. A new kind of list is a new note, not code.
+- `ruleRank` orders them at once (no bucket more than three of the first five); then the ChatGPT plan reorders them
+  (`src/domain/next-move-ranking.ts`, `src/next-move/ranker.ts`): it sees candidates by short ids (`c1`…), picks up to
+  five with a reason each, suggests a time slice, and may add one wildcard. Unknown ids are dropped; an answer with no
+  usable pick keeps the rules' order. Don't put the model call before the first draw.
+- "Do this" records the choice and opens what it points at (the Action, the Sitting view, the Inbox processor, a
+  checklist run, the list note); body suggestions only record it. Nothing is written to Actions or Projects.
+
 ## Transcribing voice memos
 
 - A recording in the Inbox processor gets "Transcribe": whisper.cpp on this Mac (`src/inbox/transcriber.ts`,

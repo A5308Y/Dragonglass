@@ -16,6 +16,7 @@ export default {
       "src/elm/Feeds.elm",
       "src/elm/Checklists.elm",
       "src/elm/Chat.elm",
+      "src/elm/NextMove.elm",
     ],
   },
   styles: "src/styles.css",

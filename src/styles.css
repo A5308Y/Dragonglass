@@ -4107,3 +4107,113 @@ button:is(.dg-chip, .dg-done-today-chip, .dg-progress-range) { height: auto; pad
 .dg-empty-state { padding: var(--dg-space-5) var(--dg-space-5) calc(var(--dg-space-5) + var(--dg-space-2)); }
 .dg-finished-body { gap: var(--dg-space-2); padding: var(--dg-space-4) var(--dg-space-5) var(--dg-space-5); }
 .dg-finished-facts { gap: var(--dg-space-2) var(--dg-space-4); }
+
+/* WHAT TO DO NEXT?
+   A check-in (rows of pressed-or-not choices), then the suggestions as cards, best first. The first card stands
+   out by its border and its call to action, never by accent: accent on a card means focus. */
+.dg-next-move-body {
+  width: min(820px, 100%);
+  margin: 0 auto;
+  padding: var(--dg-space-3) var(--dg-space-4) var(--dg-space-5);
+  overflow-y: auto;
+}
+.dg-next-move-survey,
+.dg-next-move-suggestions { display: flex; flex-direction: column; gap: var(--dg-space-3); }
+.dg-next-move-intro { margin: 0; font-size: var(--font-ui-medium); font-weight: var(--font-semibold); }
+.dg-next-move-recent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dg-space-2) var(--dg-space-3);
+  padding: var(--dg-space-2) var(--dg-space-3);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+}
+.dg-next-move-row { display: grid; grid-template-columns: minmax(9em, 12em) 1fr; align-items: center; gap: var(--dg-space-2) var(--dg-space-3); }
+.dg-next-move-label { color: var(--text-muted); }
+.dg-next-move-choices { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dg-space-2); }
+.dg-next-move-scale { display: flex; gap: var(--dg-space-1); }
+.dg-next-move-end { color: var(--text-faint); font-size: var(--font-ui-smaller); }
+.dg-next-move-choice { min-width: 2.4em; }
+.dg-next-move-choice.is-pressed {
+  background: var(--interactive-accent) !important;
+  color: var(--text-on-accent);
+  font-weight: var(--font-semibold);
+}
+.dg-next-move-note { width: 100%; resize: vertical; }
+.dg-next-move-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dg-space-3); }
+.dg-next-move-hint { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+
+.dg-next-move-summary { display: flex; flex-wrap: wrap; gap: var(--dg-space-1); }
+.dg-next-move-chip {
+  padding: var(--dg-chip-padding);
+  border-radius: var(--dg-chip-radius);
+  font-size: var(--dg-chip-font);
+  line-height: var(--dg-chip-line);
+  background: var(--background-modifier-hover);
+  color: var(--text-muted);
+}
+.dg-next-move-chip.is-health { background: transparent; border: 1px solid var(--background-modifier-border); }
+.dg-next-move-ranking { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--dg-space-2); color: var(--text-muted); font-size: var(--font-ui-small); }
+.dg-next-move-again { color: var(--text-accent); padding: 0 var(--dg-space-1); }
+.dg-next-move-slice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--dg-space-2);
+  margin: 0;
+  padding: var(--dg-space-2) var(--dg-space-3);
+  border-left: 3px solid var(--background-modifier-border-hover);
+  background: var(--background-secondary);
+}
+.dg-next-move-slice-minutes { font-weight: var(--font-semibold); }
+
+.dg-next-move-cards { display: flex; flex-direction: column; gap: var(--dg-space-2); margin: 0; padding: 0; list-style: none; }
+.dg-next-move-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dg-space-1);
+  padding: var(--dg-space-3) var(--dg-space-4);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-l);
+  background: var(--background-primary);
+}
+.dg-next-move-card.is-first { border-width: 2px; border-color: var(--background-modifier-border-hover); }
+.dg-next-move-card.is-chosen { border-color: var(--color-green); }
+.dg-next-move-card.is-wildcard { border-style: dashed; }
+.dg-next-move-card.dg-in-focus {
+  border-color: color-mix(in srgb, var(--interactive-accent) 50%, var(--background-modifier-border));
+  background:
+    repeating-linear-gradient(-45deg, var(--interactive-accent) 0 2px, transparent 2px 4px) 0 0 / 5px 100% no-repeat,
+    color-mix(in srgb, var(--interactive-accent) 8%, var(--background-primary));
+}
+.dg-next-move-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--dg-space-2); }
+.dg-next-move-bucket { color: var(--text-muted); font-size: var(--font-ui-smaller); text-transform: uppercase; letter-spacing: 0.04em; }
+.dg-next-move-chosen { color: var(--color-green); font-size: var(--font-ui-smaller); font-weight: var(--font-semibold); }
+.dg-next-move-title-line { display: flex; align-items: flex-start; gap: var(--dg-space-2); }
+.dg-next-move-title { font-size: var(--font-ui-medium); }
+.dg-next-move-project { display: flex; flex-direction: column; color: var(--text-muted); font-size: var(--font-ui-small); }
+.dg-next-move-project .dg-project-level { padding-left: calc(var(--dg-depth, 0) * 1em); }
+.dg-next-move-details { display: flex; flex-wrap: wrap; gap: var(--dg-space-1) var(--dg-space-3); color: var(--text-muted); font-size: var(--font-ui-small); }
+.dg-next-move-reason { margin: var(--dg-space-1) 0 0; font-style: italic; }
+.dg-next-move-card-actions { display: flex; align-items: center; gap: var(--dg-space-2); margin-top: var(--dg-space-2); }
+.dg-next-move-dismiss { color: var(--text-muted); padding: 0 var(--dg-space-2); }
+.dg-next-move-dismiss:hover { background: var(--background-modifier-hover) !important; }
+
+.dg-next-move-all { display: flex; flex-direction: column; gap: var(--dg-space-2); }
+.dg-next-move-all-toggle { align-self: flex-start; padding: 0; color: var(--text-muted); }
+.dg-next-move-group h3 { margin: var(--dg-space-2) 0 var(--dg-space-1); font-size: var(--font-ui-small); color: var(--text-muted); }
+.dg-next-move-rows { display: flex; flex-direction: column; gap: var(--dg-space-1); margin: 0; padding: 0; list-style: none; }
+.dg-next-move-row-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dg-space-3);
+  padding: var(--dg-space-1) var(--dg-space-2);
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+.dg-next-move-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+@media (max-width: 520px) {
+  .dg-next-move-row { grid-template-columns: 1fr; }
+}

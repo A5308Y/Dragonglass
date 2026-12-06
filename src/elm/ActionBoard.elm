@@ -2329,7 +2329,8 @@ quickWinMinutes =
 
 {-| Something to finish in a spare moment: a Next Action of current work that
 needs little energy or takes a quarter of an hour at most, and isn't marked as
-needing much energy.
+needing much energy. `isQuickWin` in `src/domain/next-move.ts` copies this rule
+for "What to do next?": change both together.
 -}
 isQuickWin : Model -> Action -> Bool
 isQuickWin model action =

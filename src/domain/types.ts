@@ -2,6 +2,7 @@ import type { TFile } from "obsidian";
 import type { MiteSettings } from "./mite";
 import type { TranscriptionSettings } from "./transcription";
 import type { ChatSettings } from "./chat";
+import type { NextMoveSettings } from "./next-move";
 
 export const ACTION_STATUSES = [
   "next",
@@ -291,6 +292,8 @@ export interface GtdSettings {
   transcription: TranscriptionSettings;
   /** Conversations with the ChatGPT plan, each a note; see `chat.ts`. */
   chat: ChatSettings;
+  /** "What to do next?": check-ins, list notes and the model that ranks; see `next-move.ts`. */
+  nextMove: NextMoveSettings;
   agent: AgentSettings;
   /** The weekday the Weekly Review falls due, as `Date.getDay()` counts: 0 is Sunday. */
   weeklyReviewDay: number;
