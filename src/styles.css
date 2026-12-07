@@ -1958,6 +1958,17 @@ body.is-phone .dg-shortcut { display: none; }
 }
 .dg-review-tree-list span { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .dg-review-tree-list strong { color: var(--text-warning); font-size: var(--font-ui-smaller); }
+/* The open sub-projects, one group per status (Active, Backlog, Someday, Cancelled). */
+.dg-review-tree-group { margin-top: var(--dg-space-4); }
+.dg-review-tree-group h4 {
+  display: flex;
+  align-items: center;
+  gap: var(--dg-space-2);
+  margin: 0;
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-semibold);
+}
+.dg-review-tree-group .dg-review-tree-list { margin-top: var(--dg-space-2); }
 /* The tree's Completed sub-projects: their own heading below the open ones, folded until opened. */
 .dg-review-tree-completed { margin-top: 14px; }
 .dg-review-tree-completed h4 { margin: 0; font-size: var(--font-ui-small); font-weight: var(--font-semibold); }

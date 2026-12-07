@@ -681,7 +681,28 @@ viewTree model root subprojects actions =
                 ]
 
           else
-            div [ class "dg-review-tree-list" ] (List.map (viewTreeRow model root actions) current)
+            -- One group per status, in the board's order; each keeps the tree's order inside.
+            div []
+                (ProjectStatus.all
+                    |> List.filter ((/=) ProjectStatus.Completed)
+                    |> List.filterMap
+                        (\status ->
+                            case List.filter (\project -> project.status == status) current of
+                                [] ->
+                                    Nothing
+
+                                group ->
+                                    Just
+                                        (div [ class "dg-review-tree-group" ]
+                                            [ h4 []
+                                                [ span [] [ text (ProjectStatus.label status) ]
+                                                , span [ class "dg-review-count" ] [ text (String.fromInt (List.length group)) ]
+                                                ]
+                                            , div [ class "dg-review-tree-list" ] (List.map (viewTreeRow model root actions) group)
+                                            ]
+                                        )
+                        )
+                )
 
         -- What is finished stays in reach, below and folded, so it doesn't crowd what is still open.
         , if List.isEmpty completed then
@@ -734,7 +755,6 @@ viewTreeRow model root actions project =
             , onClick (Send IgnoreReply (Command.ShowProject project.id))
             ]
             [ text (relativeLabel model root project) ]
-        , span [] [ text (ProjectStatus.label project.status) ]
         , span [] [ text (String.fromInt (List.length projectActions) ++ " open · " ++ String.fromInt nextCount ++ " next") ]
         , if needsAction model project then
             strong [] [ text "No Next Action" ]
