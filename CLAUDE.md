@@ -160,8 +160,8 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   leaves its column. Each opens its note.
 - A Project's cover (`projectImageUrl` in `src/ui/image-input.ts`: its image or the default) is the Project page's
   banner over both tabs, faint behind the running Sitting, and the thumbnail of its chat chip.
-- Motion only where something finishes, and never when the system asks for reduced motion: a Done card settles away
-  (`startFinishing` / `finishDelay` in `ActionBoard.elm`, `dg-card-settle` in the styles; keep the two lengths equal)
+- Motion only where something finishes, and never when the system asks for reduced motion: a Done card fades out,
+  nothing more (the user disliked an edge, lift and shrink) (`startFinishing` / `finishDelay` in `ActionBoard.elm`, `dg-card-settle` in the styles; keep the two lengths equal)
   before it moves, and the Project page's ring (`progressRing`, share of the tree's Actions done, count beside it)
   eases to its new value.
 - The board's "Done, day by day" grid is sent a year (`PROGRESS_WEEKS`), shows the last 12 weeks (`recentWeeks`) and

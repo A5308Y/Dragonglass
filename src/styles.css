@@ -3176,15 +3176,14 @@ button.dg-card-skip {
   .dg-celebration.is-big .dg-celebration-check { animation: none; }
 }
 
-/* A Done card settles away before it moves: a check-green edge, a small lift and a fade
-   (`finishDelay` in ActionBoard.elm is as long). */
+/* A Done card fades out before it moves (`finishDelay` in ActionBoard.elm is as long). Only a
+   fade: the user didn't like the earlier green edge, lift and shrink. */
 @keyframes dg-card-settle {
-  0% { opacity: 1; transform: none; box-shadow: 0 0 0 0 transparent; }
-  35% { opacity: 1; transform: scale(1.01); box-shadow: 0 0 0 2px var(--color-green); }
-  100% { opacity: 0; transform: translateY(-6px) scale(0.97); box-shadow: 0 0 0 2px var(--color-green); }
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 .dg-card.is-finishing,
-.dg-quick-win.is-finishing { animation: dg-card-settle 280ms ease-in forwards; pointer-events: none; }
+.dg-quick-win.is-finishing { animation: dg-card-settle 280ms ease-out forwards; pointer-events: none; }
 
 /* The Project page's ring: the share of the tree's Actions done, easing to a new value. */
 @property --dg-ring-progress {
