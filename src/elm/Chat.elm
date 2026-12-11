@@ -112,6 +112,7 @@ type Msg
     | ChooseModel String
     | ChooseEffort String
     | Send Command
+    | NewChat
     | NoOp
 
 
@@ -208,6 +209,13 @@ update msg model =
         Send command ->
             send command model
 
+        NewChat ->
+            let
+                ( sent, cmd ) =
+                    send Command.New model
+            in
+            ( sent, Cmd.batch [ cmd, Task.attempt (\_ -> NoOp) (Browser.Dom.focus inputId) ] )
+
         NoOp ->
             ( model, Cmd.none )
 
@@ -288,6 +296,11 @@ turnsId =
     "dg-chat-turns"
 
 
+inputId : String
+inputId =
+    "dg-chat-input"
+
+
 
 -- VIEW
 
@@ -329,7 +342,7 @@ conversationList model =
             Maybe.map .path model.state.current
     in
     section [ class "dg-chat-list" ]
-        [ button [ class "dg-chat-new", onClick (Send Command.New) ] [ text "+ New chat" ]
+        [ button [ class "dg-chat-new", onClick NewChat ] [ text "+ New chat" ]
         , h3 [ id "dg-chat-list-heading", class "dg-chat-list-heading" ] [ text "Conversations" ]
         , if List.isEmpty model.state.conversations then
             p [ class "dg-muted" ] [ text "None yet. Your chats will be listed here." ]
@@ -624,7 +637,8 @@ composer model sendingHere =
     div [ class "dg-chat-composer" ]
         [ Ui.labelled "Your question"
             (textarea
-                [ class "dg-chat-input"
+                [ id inputId
+                , class "dg-chat-input"
                 , rows 3
                 , placeholder "Ask ChatGPT… (⌘/Ctrl+Enter sends)"
                 , value model.draft
