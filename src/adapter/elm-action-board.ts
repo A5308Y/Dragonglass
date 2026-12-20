@@ -1,5 +1,5 @@
 import { delegateActionByEmail } from "../ui/delegate-action";
-import { Menu, Notice, TFile } from "obsidian";
+import { Menu, Notice, Platform, TFile } from "obsidian";
 import { openWebLink } from "../ui/open-link";
 import { showUndoNotice, trashWithUndo } from "../ui/undo";
 import { confirmDialog } from "../ui/confirm";
@@ -39,7 +39,8 @@ export class ElmActionBoardHost extends ElmSurface<ElmActionBoardEvent> {
   constructor(node: HTMLElement, private readonly services: GtdServices, private readonly sitting: SittingService) {
     super("Action board");
     const focusOnly = services.app.loadLocalStorage(FOCUS_ONLY_KEY) === true;
-    const quickWins = services.app.loadLocalStorage(QUICK_WINS_KEY) === true;
+    // A phone has no Quick wins switch (see the styles), so it never opens on the list.
+    const quickWins = !Platform.isPhone && services.app.loadLocalStorage(QUICK_WINS_KEY) === true;
     const app = Elm.ActionBoard.init({ node, flags: { ...this.snapshot(), focusOnly, quickWins, progress: this.progress() } });
     this.connect({
       fromHost: app.ports.fromHost,

@@ -3425,28 +3425,38 @@ button.dg-card-skip {
 .dg-checklist-removed ul { margin: 4px 0 0; padding-left: 20px; }
 .dg-checklist-removed li > * { display: inline; }
 
-/* On a phone the Action board opens on what can be done: Quick Capture across the
-   top, the saved view, and the Actions. More (`.is-controls-open`) brings back the
-   title and counts, the other header buttons, the saved-view menu, search, filters
-   and layout. Elsewhere More is hidden and the wrappers take no part in the layout.
+/* On a phone the Action board opens on what can be done: one line with the attention
+   and focus switches, one with the saved view and More, and the Actions. More
+   (`.is-controls-open`) brings back the title and count, New Action and Open Inbox,
+   the saved-view menu, search, filters and layout. The streak, Quick Capture (Obsidian's
+   own capture is a swipe away) and Quick wins aren't shown on a phone at all.
+   Elsewhere More is hidden and the wrappers take no part in the layout.
    The button selectors outrank Obsidian's `button:not(.clickable-icon)`, which sets
    `display`. */
+body.is-phone .dg-board-view :is(.dg-progress-summary, .dg-quick-wins-toggle, .dg-quick-capture) { display: none; }
+body.is-phone .dg-board-view .dg-progress-panel { display: none; }
 .dg-board-controls,
 .dg-board-refinements { display: contents; }
 .dg-toolbar > .dg-board-controls-toggle { display: none; }
 body.is-phone .dg-toolbar > .dg-board-controls-toggle { display: inline-flex; }
 body.is-phone .dg-board-view:not(.is-controls-open) :is(
-  .dg-view-header > :not(.dg-header-actions):not(:has(.dg-attention-summary, .dg-focus-summary, .dg-progress-summary)),
-  .dg-view-header > :not(.dg-header-actions) > :not(.dg-attention-summary, .dg-focus-summary, .dg-progress-summary, .dg-quick-wins-toggle),
-  .dg-header-actions > button:not(.dg-quick-capture),
+  .dg-view-header > :not(.dg-header-actions):not(:has(.dg-attention-summary, .dg-focus-summary)),
+  .dg-view-header > :not(.dg-header-actions) > :not(.dg-attention-summary, .dg-focus-summary),
+  .dg-header-actions,
   .dg-view-picker > button,
   .dg-board-controls,
   .dg-board-refinements
 ) { display: none; }
-body.is-phone .dg-board-view:not(.is-controls-open) .dg-header-actions { flex: 1 1 100%; order: -1; }
-/* What needs attention stays in reach on a phone, below Quick Capture. */
-body.is-phone .dg-board-view:not(.is-controls-open) :is(.dg-attention-summary, .dg-focus-summary, .dg-progress-summary, .dg-quick-wins-toggle) { margin-left: 0; }
-body.is-phone .dg-board-view:not(.is-controls-open) .dg-quick-capture { flex: 1 1 auto; }
+/* What needs attention and what is in focus stay in reach as two short switches side by
+   side: "● 3 need attention", "★ 2 in focus". Pressed state says the rest. */
+body.is-phone .dg-board-view:not(.is-controls-open) .dg-summary-rest { display: none; }
+body.is-phone .dg-board-view:not(.is-controls-open) .dg-view-header > div:not(.dg-header-actions) { flex-wrap: nowrap; gap: var(--dg-space-2); }
+body.is-phone .dg-board-view:not(.is-controls-open) :is(.dg-attention-summary, .dg-focus-summary) {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: 0;
+  white-space: nowrap;
+}
 body.is-phone .dg-view-picker { flex: 1 1 auto; }
 body.is-phone .dg-view-picker select { flex: 1 1 auto; min-width: 0; }
 /* With More open, a phone gets one control per line rather than a wrapped jumble:

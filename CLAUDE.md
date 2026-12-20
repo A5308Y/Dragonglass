@@ -172,6 +172,9 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   A one-line gap inside a section stays plain muted text.
 - Quick wins (`isQuickWin` in `ActionBoard.elm`): Next Actions of current work, low energy, or normal
   energy with an estimate of at most `quickWinMinutes`. The switch is per device (`dragonglass-quick-wins`).
+- On a phone the board shows no streak, Quick Capture or Quick wins (CSS on `body.is-phone`, and the host
+  never opens a phone on Quick wins); the attention and focus switches share one line in their short form
+  (`summaryText`'s rest is hidden). The user found the header taking a third of the screen.
 
 ## Checklists
 

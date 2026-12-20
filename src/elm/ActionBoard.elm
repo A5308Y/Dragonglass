@@ -1229,31 +1229,30 @@ boardView model =
                         , attribute "aria-pressed" (Ui.boolAttribute model.attentionOnly)
                         , onClick ToggleAttentionOnly
                         ]
-                        [ span [ class "dg-attention-dot", attribute "aria-hidden" "true" ] []
-                        , text
-                            (if model.attentionOnly then
-                                (if needing == 0 then
-                                    "Nothing needs attention now"
+                        (span [ class "dg-attention-dot", attribute "aria-hidden" "true" ] []
+                            :: (if model.attentionOnly then
+                                    summaryText
+                                        (if needing == 0 then
+                                            "Nothing needs attention now"
 
-                                 else
-                                    "Only the " ++ String.fromInt needing ++ " that need" ++ verbEnding needing ++ " attention"
-                                )
-                                    ++ " · Show all"
+                                         else
+                                            "Only the " ++ String.fromInt needing ++ " that need" ++ verbEnding needing ++ " attention"
+                                        )
+                                        " · Show all"
 
-                             else
-                                String.fromInt needing
-                                    ++ " need"
-                                    ++ verbEnding needing
-                                    ++ " attention"
-                                    ++ (if needingShown < needing then
+                                else
+                                    summaryText
+                                        (String.fromInt needing ++ " need" ++ verbEnding needing ++ " attention")
+                                        ((if needingShown < needing then
                                             " · " ++ String.fromInt (needing - needingShown) ++ " not in this view"
 
-                                        else
+                                          else
                                             ""
-                                       )
-                                    ++ " · Show them"
-                            )
-                        ]
+                                         )
+                                            ++ " · Show them"
+                                        )
+                               )
+                        )
 
                   else
                     text ""
@@ -1264,27 +1263,28 @@ boardView model =
                         , attribute "aria-pressed" (Ui.boolAttribute model.focusOnly)
                         , onClick ToggleFocusOnly
                         ]
-                        [ span [ attribute "aria-hidden" "true" ] [ text "★" ]
-                        , text
-                            (if model.focusOnly then
-                                (if inFocus == 0 then
-                                    "Nothing in focus"
+                        (span [ attribute "aria-hidden" "true" ] [ text "★" ]
+                            :: (if model.focusOnly then
+                                    summaryText
+                                        (if inFocus == 0 then
+                                            "Nothing in focus"
 
-                                 else
-                                    "Only the " ++ String.fromInt inFocus ++ " in focus"
-                                )
-                                    ++ (if inFocusShown < inFocus then
+                                         else
+                                            "Only the " ++ String.fromInt inFocus ++ " in focus"
+                                        )
+                                        ((if inFocusShown < inFocus then
                                             " · " ++ String.fromInt (inFocus - inFocusShown) ++ " not in this view"
 
-                                        else
+                                          else
                                             ""
-                                       )
-                                    ++ " · Show all"
+                                         )
+                                            ++ " · Show all"
+                                        )
 
-                             else
-                                String.fromInt inFocus ++ " in focus · Show only them"
-                            )
-                        ]
+                                else
+                                    summaryText (String.fromInt inFocus ++ " in focus") " · Show only them"
+                               )
+                        )
 
                   else
                     text ""
@@ -1358,6 +1358,14 @@ boardView model =
                , celebrationView model
                ]
         )
+
+
+{-| A header switch's words: what it is about, then the rest (what is outside the view,
+what pressing does), which a phone leaves out to keep the switches on one line.
+-}
+summaryText : String -> String -> List (Html Msg)
+summaryText about rest =
+    [ text about, span [ class "dg-summary-rest" ] [ text rest ] ]
 
 
 {-| What got done today, kept in sight at the foot of the board: a Done card leaves its column,
