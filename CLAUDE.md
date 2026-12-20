@@ -173,8 +173,10 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - Quick wins (`isQuickWin` in `ActionBoard.elm`): Next Actions of current work, low energy, or normal
   energy with an estimate of at most `quickWinMinutes`. The switch is per device (`dragonglass-quick-wins`).
 - On a phone the board shows no streak, Quick Capture or Quick wins (CSS on `body.is-phone`, and the host
-  never opens a phone on Quick wins); the attention and focus switches share one line in their short form
-  (`summaryText`'s rest is hidden). The user found the header taking a third of the screen.
+  never opens a phone on Quick wins). Above the cards is one row: saved view, the attention and focus switches
+  in their short form (`summaryText`'s rest is hidden) and More, laid out in `.dg-board-top`, which wraps the
+  header and toolbar. New Action is a round "+" (`.dg-fab`) in the corner. The user found the header taking a
+  third of the screen.
 
 ## Checklists
 

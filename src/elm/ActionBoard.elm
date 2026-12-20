@@ -1208,7 +1208,10 @@ boardView model =
             List.any .focus model.snapshot.actions
     in
     div [ classList [ ( "dg-view dg-board-view", True ), ( "is-controls-open", model.controlsOpen ), ( "is-quick-wins", model.quickWins ) ] ]
-        ([ header [ class "dg-view-header" ]
+        ([ -- On a phone the header's switches and the toolbar share one row (see the styles);
+           -- elsewhere the wrapper takes no part in the layout.
+           div [ class "dg-board-top" ]
+            (header [ class "dg-view-header" ]
             [ div []
                 [ h2 [] [ text "Actions" ]
                 , span [ classList [ ( "dg-action-count", True ), ( "is-focused", focused ) ] ]
@@ -1314,6 +1317,13 @@ boardView model =
                 , button [ onClick (Send IgnoreReply Command.OpenInbox) ] [ text "Open Inbox" ]
                 ]
             ]
+                :: (if model.quickWins then
+                        []
+
+                    else
+                        [ toolbar model ]
+                   )
+            )
          , Ui.issuesView (\path -> Send IgnoreReply (Command.OpenFile path)) model.snapshot.issues
          , if model.progressOpen then
             Ui.maybeView model.progress (progressPanel model)
@@ -1325,8 +1335,7 @@ boardView model =
                     [ todayView model today, quickWinsView model ]
 
                 else
-                    [ toolbar model
-                    , div [ class "dg-board-refinements" ]
+                    [ div [ class "dg-board-refinements" ]
                         [ if model.filterOpen then
                             filterPanel model
 
@@ -1356,6 +1365,10 @@ boardView model =
                )
             ++ [ Ui.maybeView model.progress doneTodayView
                , celebrationView model
+
+               -- New Action within the thumb's reach; shown only on a phone, where the header's button sits under More.
+               , button [ class "mod-cta dg-fab", onClick (Send IgnoreReply (Command.NewActionModal Nothing)) ]
+                    (Ui.iconLabel "+" "New Action")
                ]
         )
 

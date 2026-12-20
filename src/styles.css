@@ -244,7 +244,9 @@ body.is-phone .workspace-leaf-content:is(
 .dg-filter-panel > .dg-panel + .dg-panel { border-top: 0; }
 
 /* The Actions toolbar wraps instead of scrolling, so the view menu is not clipped. */
-.dg-board-view > .dg-toolbar { flex-wrap: wrap; overflow: visible; }
+.dg-board-top > .dg-toolbar { flex-wrap: wrap; overflow: visible; }
+/* The header and toolbar's wrapper; only a phone gives it a layout of its own (see below). */
+.dg-board-top { display: contents; }
 
 /* The saved-view picker carries its options in a small menu. */
 .dg-view-picker { position: relative; display: flex; flex: 0 0 auto; align-items: center; gap: 2px; }
@@ -3051,10 +3053,10 @@ button.dg-card-skip {
    more than fits at many widths. It wraps rather than letting them run under each other: the
    buttons move to a row of their own on the right, and the switches wrap among themselves.
    Spacing comes from the gaps, so a switch starting a row isn't indented. */
-.dg-board-view > .dg-view-header { flex-wrap: wrap; row-gap: 8px; }
-.dg-board-view > .dg-view-header > div:not(.dg-header-actions) { flex: 1 1 auto; flex-wrap: wrap; row-gap: 6px; }
-.dg-board-view > .dg-view-header > .dg-header-actions { margin-left: auto; }
-.dg-board-view > .dg-view-header :is(.dg-attention-summary, .dg-focus-summary, .dg-focus-clear, .dg-progress-summary, .dg-quick-wins-toggle) { margin-left: 0; }
+.dg-board-top > .dg-view-header { flex-wrap: wrap; row-gap: 8px; }
+.dg-board-top > .dg-view-header > div:not(.dg-header-actions) { flex: 1 1 auto; flex-wrap: wrap; row-gap: 6px; }
+.dg-board-top > .dg-view-header > .dg-header-actions { margin-left: auto; }
+.dg-board-top > .dg-view-header :is(.dg-attention-summary, .dg-focus-summary, .dg-focus-clear, .dg-progress-summary, .dg-quick-wins-toggle) { margin-left: 0; }
 
 .dg-progress-panel {
   margin: 0 var(--dg-bar-inset, 10px) 10px;
@@ -3425,12 +3427,12 @@ button.dg-card-skip {
 .dg-checklist-removed ul { margin: 4px 0 0; padding-left: 20px; }
 .dg-checklist-removed li > * { display: inline; }
 
-/* On a phone the Action board opens on what can be done: one line with the attention
-   and focus switches, one with the saved view and More, and the Actions. More
-   (`.is-controls-open`) brings back the title and count, New Action and Open Inbox,
+/* On a phone the Action board opens on what can be done: one row of the saved view, the
+   attention and focus switches and More, the Actions, and a round "+" for a New Action.
+   More (`.is-controls-open`) brings back the title and count, New Action and Open Inbox,
    the saved-view menu, search, filters and layout. The streak, Quick Capture (Obsidian's
    own capture is a swipe away) and Quick wins aren't shown on a phone at all.
-   Elsewhere More is hidden and the wrappers take no part in the layout.
+   Elsewhere More and "+" are hidden and the wrappers take no part in the layout.
    The button selectors outrank Obsidian's `button:not(.clickable-icon)`, which sets
    `display`. */
 body.is-phone .dg-board-view :is(.dg-progress-summary, .dg-quick-wins-toggle, .dg-quick-capture) { display: none; }
@@ -3447,18 +3449,55 @@ body.is-phone .dg-board-view:not(.is-controls-open) :is(
   .dg-board-controls,
   .dg-board-refinements
 ) { display: none; }
-/* What needs attention and what is in focus stay in reach as two short switches side by
-   side: "● 3 need attention", "★ 2 in focus". Pressed state says the rest. */
+/* One row: the header and the toolbar give up their boxes, so the saved view, the two
+   switches in their short form ("● 3 need attention", "★ 2 in focus"; pressed state says
+   the rest) and More line up in the wrapper, which scrolls sideways if they don't fit. */
+body.is-phone .dg-board-view:not(.is-controls-open) .dg-board-top {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--dg-space-2);
+  padding: var(--dg-space-2) var(--dg-bar-inset, 10px);
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+}
+body.is-phone .dg-board-view:not(.is-controls-open) :is(
+  .dg-board-top > .dg-view-header,
+  .dg-view-header > div:not(.dg-header-actions),
+  .dg-board-top > .dg-toolbar
+) { display: contents; }
 body.is-phone .dg-board-view:not(.is-controls-open) .dg-summary-rest { display: none; }
-body.is-phone .dg-board-view:not(.is-controls-open) .dg-view-header > div:not(.dg-header-actions) { flex-wrap: nowrap; gap: var(--dg-space-2); }
-body.is-phone .dg-board-view:not(.is-controls-open) :is(.dg-attention-summary, .dg-focus-summary) {
-  flex: 0 1 auto;
-  min-width: 0;
+body.is-phone .dg-board-view:not(.is-controls-open) :is(.dg-attention-summary, .dg-focus-summary, .dg-board-controls-toggle) {
+  flex: 0 0 auto;
   margin-left: 0;
   white-space: nowrap;
 }
+body.is-phone .dg-board-view:not(.is-controls-open) .dg-board-controls-toggle { margin-left: auto; }
+body.is-phone .dg-board-view:not(.is-controls-open) .dg-view-picker { order: -1; flex: 0 1 auto; min-width: 7em; max-width: 45%; }
 body.is-phone .dg-view-picker { flex: 1 1 auto; }
 body.is-phone .dg-view-picker select { flex: 1 1 auto; min-width: 0; }
+/* New Action in the thumb's reach, above the last card (the board's list ends with room
+   to spare, see below). With More open the header's New Action is back and the view
+   scrolls as a whole, so the button would scroll away with it: it is hidden then. */
+.dg-fab { display: none; }
+body.is-phone .dg-board-view:not(.is-controls-open) .dg-fab {
+  position: absolute;
+  right: var(--dg-space-4);
+  bottom: var(--dg-space-4);
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: var(--font-ui-large);
+  font-weight: var(--font-semibold);
+  box-shadow: var(--shadow-s);
+}
 /* With More open, a phone gets one control per line rather than a wrapped jumble:
    search, Filter, each layout choice (sort shares its line with the direction), then
    in the filter panel each label, choice and button on a line of its own. */
