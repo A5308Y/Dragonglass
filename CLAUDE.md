@@ -529,6 +529,12 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   the Inbox processor, the feeds, a checklist run. Only list notes open as notes, since they have no view. Body
   suggestions only record it. Nothing is written to Actions or Projects.
 
+## Processing form
+
+- Project and Action both start empty, with "(Use title)" beside each. Don't prefill the Project from the Item's
+  title again: every processed Item then made a Project of that name, "Voice memo.wav" included. An Item that is
+  a file (not a note) gets no "(Use title)" for the Project, and parking it needs a typed name.
+
 ## Transcribing voice memos
 
 - A recording in the Inbox processor gets "Transcribe": whisper.cpp on this Mac (`src/inbox/transcriber.ts`,

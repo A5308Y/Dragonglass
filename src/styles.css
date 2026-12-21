@@ -1763,6 +1763,7 @@ body.is-mobile .dg-action-row-title { white-space: normal; overflow-wrap: anywhe
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
+.dg-processor-outcome > small { flex-basis: 100%; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .dg-processor-outcome > strong { color: var(--text-normal); overflow-wrap: anywhere; }
 .dg-processor-buttons {
   display: grid;
