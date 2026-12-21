@@ -223,7 +223,7 @@ update msg model =
             case currentProject model of
                 Just project ->
                     if List.isEmpty (blockingProjects model) then
-                        sendAndAdvance project.id (Command.CompleteProjectReview project.id model.desiredOutcome (activeProjectIds model)) model
+                        sendAndAdvance project.id (Command.CompleteProjectReview project.id (loadedOutcome project model) (activeProjectIds model)) model
 
                     else
                         ( { model | error = Just "Add a Next Action or move this Project to Someday/Maybe before continuing." }, Cmd.none )
@@ -234,7 +234,7 @@ update msg model =
         MoveToSomeday ->
             case currentProject model of
                 Just project ->
-                    sendAndAdvance project.id (Command.MoveReviewToSomeday project.id model.desiredOutcome (activeProjectIds model)) model
+                    sendAndAdvance project.id (Command.MoveReviewToSomeday project.id (loadedOutcome project model) (activeProjectIds model)) model
 
                 Nothing ->
                     ( model, Cmd.none )
@@ -242,7 +242,7 @@ update msg model =
         CompleteProject ->
             case currentProject model of
                 Just project ->
-                    send (AdvanceIfDone project.id) (Command.CompleteReviewProject project.id model.desiredOutcome) { model | saving = True }
+                    send (AdvanceIfDone project.id) (Command.CompleteReviewProject project.id (loadedOutcome project model)) { model | saving = True }
 
                 Nothing ->
                     ( model, Cmd.none )
@@ -433,8 +433,17 @@ receiveHost value model =
             let
                 ids =
                     Set.fromList (List.map .id snapshot.projects)
+
+                next =
+                    { model | snapshot = snapshot, queue = List.filter (\id -> Set.member id ids) model.queue }
             in
-            ( { model | snapshot = snapshot, queue = List.filter (\id -> Set.member id ids) model.queue }, Cmd.none )
+            if Maybe.map .id (currentProject next) == Maybe.map .id (currentProject model) then
+                ( next, Cmd.none )
+
+            else
+                -- Another tree is in front: the queue came before its Projects, or the tree was deleted
+                -- elsewhere. Its outcome and diary have to be read, not taken from the tree before it.
+                loadCurrent { next | projectSeconds = budget next.total }
 
         Ok (SupportCountsEvent counts) ->
             ( { model | supportCounts = countsDict counts }, Cmd.none )
@@ -452,7 +461,7 @@ receiveHost value model =
                 }
 
         Ok (ReviewDataEvent data) ->
-            if List.head model.queue == Just data.projectId then
+            if List.head model.queue == Just data.projectId && Maybe.map .projectId model.reviewData /= Just data.projectId then
                 ( { model | reviewData = Just data, desiredOutcome = data.desiredOutcome }, Cmd.none )
 
             else
@@ -790,7 +799,13 @@ viewOutcome : Model -> Html Msg
 viewOutcome model =
     div [ class "dg-review-panel dg-review-outcome-panel" ]
         [ panelHeading "◎" "Desired outcome" "Reconnect with what done looks like."
-        , textarea [ value model.desiredOutcome, placeholder "What will be true when this Project is complete?", onInput OutcomeChanged ] []
+        , textarea
+            [ value model.desiredOutcome
+            , placeholder "What will be true when this Project is complete?"
+            , disabled (model.reviewData == Nothing)
+            , onInput OutcomeChanged
+            ]
+            []
         ]
 
 
@@ -1107,6 +1122,18 @@ looseActions model =
 currentProject : Model -> Maybe Project
 currentProject model =
     List.head model.queue |> Maybe.andThen (\projectId -> Data.findProject projectId model.snapshot.projects)
+
+
+{-| The Desired outcome to save with a decision: `Nothing` until the note's own text
+was loaded, so an empty field never replaces an outcome nobody has seen.
+-}
+loadedOutcome : Project -> Model -> Maybe String
+loadedOutcome project model =
+    if Maybe.map .projectId model.reviewData == Just project.id then
+        Just model.desiredOutcome
+
+    else
+        Nothing
 
 
 reviewMembers : Model -> List Project

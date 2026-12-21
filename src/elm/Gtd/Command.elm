@@ -161,10 +161,10 @@ type Command
       -- Review
     | LoadReviewProject ProjectId
     | CreateReviewAction { title : String, projectId : ProjectId, context : String, mode : String }
-    | CompleteProjectReview ProjectId String (List ProjectId)
-    | MoveReviewToSomeday ProjectId String (List ProjectId)
+    | CompleteProjectReview ProjectId (Maybe String) (List ProjectId)
+    | MoveReviewToSomeday ProjectId (Maybe String) (List ProjectId)
       -- Completes a reviewed tree's root Project, after the host's checks; replies whether it did.
-    | CompleteReviewProject ProjectId String
+    | CompleteReviewProject ProjectId (Maybe String)
       -- Brainstorm
     | SaveBrainstorm ActionId String (Maybe String) (Maybe String)
     | SaveProjectBrainstorm { projectId : String, purpose : String, desiredOutcome : String, ideas : String }
@@ -842,17 +842,15 @@ encode command =
                 , ( "mode", Encode.string fields.mode )
                 ]
 
-        CompleteProjectReview projectId desiredOutcome activeIds ->
-            reviewCommand "complete-project-review" projectId desiredOutcome activeIds
+        CompleteProjectReview projectId maybeOutcome activeIds ->
+            reviewCommand "complete-project-review" projectId maybeOutcome activeIds
 
-        CompleteReviewProject projectId desiredOutcome ->
+        CompleteReviewProject projectId maybeOutcome ->
             object "complete-review-project"
-                [ ( "projectId", Encode.string projectId )
-                , ( "desiredOutcome", Encode.string desiredOutcome )
-                ]
+                (( "projectId", Encode.string projectId ) :: maybeStringField "desiredOutcome" maybeOutcome)
 
-        MoveReviewToSomeday projectId desiredOutcome activeIds ->
-            reviewCommand "move-review-to-someday" projectId desiredOutcome activeIds
+        MoveReviewToSomeday projectId maybeOutcome activeIds ->
+            reviewCommand "move-review-to-someday" projectId maybeOutcome activeIds
 
         SaveBrainstorm actionId ideas maybeOutcome maybePurpose ->
             object "save-brainstorm"
@@ -1046,13 +1044,14 @@ importKindKey kind =
             "subprojects"
 
 
-reviewCommand : String -> ProjectId -> String -> List ProjectId -> Encode.Value
-reviewCommand kind projectId desiredOutcome activeIds =
+reviewCommand : String -> ProjectId -> Maybe String -> List ProjectId -> Encode.Value
+reviewCommand kind projectId maybeOutcome activeIds =
     object kind
-        [ ( "projectId", Encode.string projectId )
-        , ( "desiredOutcome", Encode.string desiredOutcome )
-        , ( "activeProjectIds", Encode.list Encode.string activeIds )
-        ]
+        ([ ( "projectId", Encode.string projectId )
+         , ( "activeProjectIds", Encode.list Encode.string activeIds )
+         ]
+            ++ maybeStringField "desiredOutcome" maybeOutcome
+        )
 
 
 scheduleField : Maybe ScheduleInput -> List ( String, Encode.Value )

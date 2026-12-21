@@ -14,9 +14,10 @@ type Command
     = LoadReviewProject ProjectId
     | CreateReviewAction { title : String, projectId : ProjectId, context : String, mode : String }
     | AddDiaryEntry ProjectId String
-    | CompleteProjectReview ProjectId String (List ProjectId)
-    | MoveReviewToSomeday ProjectId String (List ProjectId)
-    | CompleteReviewProject ProjectId String
+      -- The outcome is `Nothing` while the note's own hasn't been loaded: the host then leaves it alone.
+    | CompleteProjectReview ProjectId (Maybe String) (List ProjectId)
+    | MoveReviewToSomeday ProjectId (Maybe String) (List ProjectId)
+    | CompleteReviewProject ProjectId (Maybe String)
     | TrashProject ProjectId
     | SetProjectStatus ProjectId ProjectStatus
     | NewProjectModal (Maybe ProjectId) ProjectStatus

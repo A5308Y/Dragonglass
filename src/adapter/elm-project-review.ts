@@ -50,10 +50,10 @@ export class ElmProjectReviewHost extends ElmSurface<ElmProjectReviewEvent> {
 
   refresh(): void {
     const indexed = this.services.repository.index.getSnapshot();
-    if (!this.queueFromVault && indexed.revision > 0) {
+    const readNow = !this.queueFromVault && indexed.revision > 0;
+    if (readNow) {
       this.queueFromVault = true;
       this.queue = projectReviewQueue(indexed, this.weekStart());
-      this.send({ type: "review-queue", queue: this.queue });
     }
     this.send({ type: "snapshot", snapshot: this.snapshot() });
     this.send({ type: "review-health", health: this.health() });
@@ -61,6 +61,8 @@ export class ElmProjectReviewHost extends ElmSurface<ElmProjectReviewEvent> {
       type: "support-counts",
       counts: [...this.services.repository.supportFileCounts()].map(([projectId, count]) => ({ projectId, count })),
     });
+    // After the Projects it names, or the review would open on a tree it can't find yet.
+    if (readNow) this.send({ type: "review-queue", queue: this.queue });
   }
 
   /** Trees reviewed since this week's review day count as done, so a review can span days. */
@@ -104,11 +106,11 @@ export class ElmProjectReviewHost extends ElmSurface<ElmProjectReviewEvent> {
       case "add-diary-entry":
         return this.services.repository.addProjectDiaryEntry(command.projectId, command.body);
       case "complete-project-review":
-        await this.services.repository.setDesiredOutcome(command.projectId, command.desiredOutcome);
+        await this.saveOutcome(command);
         await this.services.repository.markProjectsReviewed(command.activeProjectIds);
         return;
       case "move-review-to-someday":
-        await this.services.repository.setDesiredOutcome(command.projectId, command.desiredOutcome);
+        await this.saveOutcome(command);
         await this.services.repository.updateProject(command.projectId, { status: "someday", reviewed: localDate() });
         await this.services.repository.markProjectsReviewed(command.activeProjectIds.filter((id) => id !== command.projectId));
         new Notice(`Moved “${this.project(command.projectId).title}” to Someday/Maybe.`);
@@ -116,7 +118,7 @@ export class ElmProjectReviewHost extends ElmSurface<ElmProjectReviewEvent> {
       case "complete-review-project": {
         // The same checks and Undo as completing anywhere else; the review moves on only if it happened.
         if (!await setProjectStatus(this.services, command.projectId, "completed")) return false;
-        await this.services.repository.setDesiredOutcome(command.projectId, command.desiredOutcome);
+        await this.saveOutcome(command);
         await this.services.repository.updateProject(command.projectId, { reviewed: localDate() });
         return true;
       }
@@ -154,6 +156,12 @@ export class ElmProjectReviewHost extends ElmSurface<ElmProjectReviewEvent> {
       }
     }
     return assertNever(command);
+  }
+
+  /** Saves the outcome a decision carries; one without it was made before the note's own was loaded. */
+  private async saveOutcome(command: { projectId: string; desiredOutcome?: string }): Promise<void> {
+    if (command.desiredOutcome === undefined) return;
+    await this.services.repository.setDesiredOutcome(command.projectId, command.desiredOutcome);
   }
 
   private project(id: string): Project {
