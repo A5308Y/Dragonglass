@@ -809,9 +809,9 @@ export type ElmNonMenuCommand =
   | { type: "new-check-in" }
   | { type: "load-review-project"; projectId: string }
   | { type: "create-review-action"; title: string; projectId: string; context: string; mode?: string }
-  | { type: "complete-project-review"; projectId: string; desiredOutcome: string; activeProjectIds: string[] }
-  | { type: "move-review-to-someday"; projectId: string; desiredOutcome: string; activeProjectIds: string[] }
-  | { type: "complete-review-project"; projectId: string; desiredOutcome: string }
+  | { type: "complete-project-review"; projectId: string; desiredOutcome?: string; activeProjectIds: string[] }
+  | { type: "move-review-to-someday"; projectId: string; desiredOutcome?: string; activeProjectIds: string[] }
+  | { type: "complete-review-project"; projectId: string; desiredOutcome?: string }
   | { type: "save-brainstorm"; actionId: string; ideas: string; desiredOutcome?: string; purpose?: string }
   | { type: "save-project-brainstorm"; projectId: string; purpose: string; desiredOutcome: string; ideas: string }
   | { type: "save-standalone-brainstorm"; topic: string; ideas: string }
@@ -1270,11 +1270,11 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
         && typeof value.context === "string"
         && isOptionalString(value.mode);
     case "complete-review-project":
-      return typeof value.projectId === "string" && typeof value.desiredOutcome === "string";
+      return typeof value.projectId === "string" && isOptionalString(value.desiredOutcome);
     case "complete-project-review":
     case "move-review-to-someday":
       return typeof value.projectId === "string"
-        && typeof value.desiredOutcome === "string"
+        && isOptionalString(value.desiredOutcome)
         && Array.isArray(value.activeProjectIds)
         && value.activeProjectIds.every((id) => typeof id === "string");
     case "save-brainstorm":

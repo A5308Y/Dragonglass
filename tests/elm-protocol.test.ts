@@ -250,7 +250,12 @@ describe("Elm adapter protocol", () => {
     expect(parseProjectReviewCommand(envelope({ type: "complete-project-review", projectId: "P1", desiredOutcome: "", activeProjectIds: [4] }))).toBeNull();
     expect(parseProjectReviewCommand(envelope({ type: "complete-review-project", projectId: "P1", desiredOutcome: "Done" }))?.command.type)
       .toBe("complete-review-project");
-    expect(parseProjectReviewCommand(envelope({ type: "complete-review-project", projectId: "P1" }))).toBeNull();
+    // Without an outcome (its note wasn't loaded yet) a decision still stands; the outcome is left alone.
+    expect(parseProjectReviewCommand(envelope({ type: "complete-review-project", projectId: "P1" }))?.command.type)
+      .toBe("complete-review-project");
+    expect(parseProjectReviewCommand(envelope({ type: "move-review-to-someday", projectId: "P1", activeProjectIds: ["P1"] }))?.command.type)
+      .toBe("move-review-to-someday");
+    expect(parseProjectReviewCommand(envelope({ type: "complete-review-project", projectId: "P1", desiredOutcome: null }))).toBeNull();
     expect(parseBrainstormCommand(envelope({ type: "read-support-note", projectId: "P1" }))).toBeNull();
     expect(parseBrainstormCommand(envelope({ type: "focus-brainstorm-ideas", start: 1.5, end: 2 }))).toBeNull();
     expect(parseBrainstormCommand(envelope({ type: "focus-brainstorm-ideas", start: 4, end: 2 }))).toBeNull();
