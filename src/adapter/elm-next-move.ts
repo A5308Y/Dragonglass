@@ -18,7 +18,9 @@ import {
   type CheckInPick,
   type DayHealth,
 } from "../domain/check-in";
+import { alreadyToday, type TodayLine } from "../domain/already-today";
 import {
+  calmRank,
   candidates,
   capacityLevel,
   minutesWithoutBreak,
@@ -66,6 +68,8 @@ interface Session {
   health: DayHealth;
   /** Every candidate in the rules' order, fixed for the session so its column never moves. */
   ruled: Candidate[];
+  /** "Too much": the few shown instead of the rules' column (`calmRank`), or `null`. */
+  calm: Candidate[] | null;
   /** The model's column, shown beside the rules' one. */
   ranking: "asking" | "model" | "none";
   rankingNote: string;
@@ -105,6 +109,10 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
     super("What to do next?");
     this.listen(checkIns.subscribe(() => this.refresh()));
     this.listen(plan.subscribe(() => this.refresh()));
+    // "Already today" follows what happens elsewhere: an Action done on the board, a Sitting filed, a run finished.
+    this.listen(services.repository.index.subscribe(() => this.refresh(), "What to do next?"));
+    this.listen(sitting.subscribe(() => this.refresh()));
+    this.listen(checklists.subscribe(() => this.refresh()));
     this.listen(() => this.asking?.abort());
     void this.mount();
   }
@@ -144,27 +152,42 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
     const session = this.session;
     const checkIn = session ? this.checkIns.find(session.checkInId) : undefined;
     return {
+      today: this.alreadyToday(),
       recent: recent ? { answers: cleanAnswers(recent), minutesAgo: Math.max(0, Math.round((Date.now() - Date.parse(recent.at)) / 60_000)) } : null,
       planReady: this.planReady(),
       session: session
         ? {
           checkInId: session.checkInId,
           quick: session.quick,
+          calm: session.calm !== null,
           level: capacityLevel(session.answers),
           answers: cleanAnswers(session.answers),
           health: healthLines(session.health),
           ranking: session.ranking,
           rankingNote: session.rankingNote,
-          ruleSlice: ruleSlice(session.ruled[0], session.answers),
+          ruleSlice: ruleSlice((session.calm ?? session.ruled)[0], session.answers),
           picks: session.model?.picks ?? [],
           modelSlice: session.model?.slice ?? null,
           wildcard: session.model?.wildcard ?? null,
-          suggestions: session.ruled.map(suggestionDto),
+          suggestions: (session.calm ?? session.ruled).map(suggestionDto),
           chosen: checkIn?.chosen ? chosenId(checkIn.chosen, session) : "",
           dismissed: (checkIn?.dismissed ?? []).map((pick) => `${pick.bucket}:${pick.ref}`),
         }
         : null,
     };
+  }
+
+  private alreadyToday(): TodayLine[] {
+    const snapshot = this.services.repository.index.getSnapshot();
+    return alreadyToday({
+      today: localDate(),
+      actions: snapshot.actions,
+      sittings: this.sitting.getStore().sessions,
+      checklistRuns: this.checklists.getStore().runs,
+      lastWeeklyReview: this.services.getSettings().lastWeeklyReview,
+      inboxCount: snapshot.inboxItems.length,
+      checkIns: this.checkIns.getStore().entries,
+    });
   }
 
   private planReady(): boolean {
@@ -179,6 +202,13 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
       case "quick-look":
         await this.quickLook(command.energy, command.available);
         return this.refresh();
+      case "calm": {
+        const session = this.session;
+        if (!session) return;
+        const settings = this.services.getSettings();
+        session.calm = command.on ? calmRank(session.ruled, this.checklistNote(settings.checklists.focusReset)) : null;
+        return this.refresh();
+      }
       case "rank-again":
         return this.askModel();
       case "new-check-in":
@@ -208,14 +238,14 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
   /** The opening quick look: the last recent check-in's answers without its note, or the middle. */
   private async startQuick(): Promise<void> {
     const recent = recentCheckIn(this.checkIns.getStore(), new Date());
-    const answers = recent ? { ...cleanAnswers(recent), note: "" } : defaultAnswers();
+    const answers = recent ? { ...cleanAnswers(recent), note: "", away: [] } : defaultAnswers();
     await this.gatherQuick(answers);
   }
 
   /** The quick look again with another energy level or time; the rest stays as it was. */
   private async quickLook(level: keyof typeof QUICK_ENERGY, available: AvailableTime): Promise<void> {
     const base = this.session?.answers ?? defaultAnswers();
-    await this.gatherQuick({ ...base, ...QUICK_ENERGY[level], available, note: "" });
+    await this.gatherQuick({ ...base, ...QUICK_ENERGY[level], available, note: "", away: [] });
   }
 
   private async gatherQuick(answers: CheckInAnswers): Promise<void> {
@@ -236,6 +266,7 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
       answers,
       health,
       ruled: [],
+      calm: null,
       ranking: "none",
       rankingNote: "",
       model: null,
@@ -339,10 +370,7 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
       .map((item) => Date.parse(item.createdAt ?? item.created))
       .filter((time) => !Number.isNaN(time))
       .reduce((least, time) => Math.min(least, time), Number.POSITIVE_INFINITY);
-    const checklistNote = (path: string) => {
-      if (!path || !(this.services.app.vault.getAbstractFileByPath(path) instanceof TFile)) return null;
-      return { path, title: path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "") };
-    };
+    const checklistNote = (path: string) => this.checklistNote(path);
     const since = now.getTime() - DISMISSED_HOURS * 3_600_000;
     const recentlyDismissed = new Set(this.checkIns.getStore().entries
       .filter((entry) => !entry.deleted && entry.id !== checkInId && Date.parse(entry.at) >= since)
@@ -367,6 +395,12 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
       lists: await readListNotes(this.services.app, settings.nextMove),
       recentlyDismissed,
     };
+  }
+
+  /** A checklist named in the settings, if its note is there. */
+  private checklistNote(path: string): { path: string; title: string } | null {
+    if (!path || !(this.services.app.vault.getAbstractFileByPath(path) instanceof TFile)) return null;
+    return { path, title: path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "") };
   }
 
   private sittingFacts(now: Date): SittingFacts {
@@ -395,15 +429,21 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
       const wildcard = session.model?.wildcard;
       return wildcard ? { bucket: "wildcard", ref: "", title: wildcard.title } : null;
     }
-    const candidate = session.ruled.find((other) => other.id === id);
+    const candidate = this.candidate(id);
     return candidate ? { bucket: candidate.bucket, ref: candidate.ref, title: candidate.title } : null;
+  }
+
+  /** A suggestion on screen: in the rules' order, or added by "Too much" (Focus Reset). */
+  private candidate(id: string): Candidate | undefined {
+    const session = this.session;
+    return session?.ruled.find((other) => other.id === id) ?? session?.calm?.find((other) => other.id === id);
   }
 
   private async take(checkInId: string, id: string): Promise<void> {
     const pick = this.pick(id);
     if (!pick) throw new Error("This suggestion is no longer there; check in again.");
     await this.checkIns.choose(checkInId, pick);
-    const candidate = this.session?.ruled.find((other) => other.id === id);
+    const candidate = this.candidate(id);
     if (!candidate) return;
     const act = candidate.act;
     switch (act.kind) {
@@ -452,7 +492,8 @@ function suggestionDto(candidate: Candidate): ElmSuggestionDto {
 /** The id of what was chosen, among the session's suggestions. */
 function chosenId(chosen: CheckInPick, session: Session): string {
   if (chosen.bucket === "wildcard") return "wildcard";
-  return session.ruled.find((candidate) => candidate.bucket === chosen.bucket && candidate.ref === chosen.ref)?.id ?? "";
+  return [...(session.calm ?? []), ...session.ruled]
+    .find((candidate) => candidate.bucket === chosen.bucket && candidate.ref === chosen.ref)?.id ?? "";
 }
 
 function healthLines(health: DayHealth): string[] {

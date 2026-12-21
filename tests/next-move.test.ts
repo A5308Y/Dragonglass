@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { TFile } from "obsidian";
 import { defaultAnswers, type CheckInAnswers } from "../src/domain/check-in";
 import {
+  CALM_COUNT,
   TOP_COUNT,
+  calmRank,
   candidates,
   capacityLevel,
   minutesWithoutBreak,
@@ -166,6 +168,28 @@ describe("The rules' order", () => {
   it("gives the first suggestion its time, within the time there is", () => {
     const first = candidates(input({ actions: [action("a", { estimate: 30 })] }))[0];
     expect(ruleSlice(first, { ...defaultAnswers(), available: "15m" })).toEqual({ minutes: 15, line: "The next 15 minutes: Action a." });
+  });
+});
+
+describe("Too much", () => {
+  const actions = [action("big", { energy: "high" }), action("small", { energy: "low" }), action("other")];
+
+  it("leaves Focus Reset, one thing for the body and the lightest of the rest", () => {
+    const ruled = ruleRank(candidates(input({ actions })));
+    const calm = calmRank(ruled, { path: "Checklists/Focus Reset.md", title: "Focus Reset" });
+    expect(calm).toHaveLength(CALM_COUNT);
+    expect(calm[0]).toMatchObject({ id: "checklists:Checklists/Focus Reset.md", act: { kind: "checklist" } });
+    expect(calm[1]!.bucket).toBe("body");
+    expect(calm[2]!.id).toBe("actions:small");
+  });
+
+  it("takes Focus Reset as the rules offered it, and fills up from their order without one", () => {
+    const reset = { path: "Reset.md", title: "Reset" };
+    const ruled = ruleRank(candidates(input({ actions, focusReset: reset }, { stress: 5 })));
+    expect(calmRank(ruled, reset)[0]).toBe(ruled.find((candidate) => candidate.id === "checklists:Reset.md"));
+    const without = calmRank(ruled, null);
+    expect(without).toHaveLength(CALM_COUNT);
+    expect(new Set(ids(without)).size).toBe(CALM_COUNT);
   });
 });
 

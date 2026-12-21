@@ -43,7 +43,26 @@ export interface CheckInAnswers {
   restless: boolean;
   /** Anything else, in the person's words. */
   note: string;
+  /** What kept the person away from the system before this check-in (`AWAY_REASONS`), if anything; optional. */
+  away: AwayReason[];
 }
+
+/**
+ * Why one might have avoided the system: each calls for a different fix, so they are recorded to
+ * be read later (Life Atlas, the model's picks), not acted on by the rules.
+ */
+export const AWAY_REASONS = ["trust", "options", "energy", "obligations", "unclear", "known", "leisure"] as const;
+export type AwayReason = (typeof AWAY_REASONS)[number];
+
+export const AWAY_REASON_TEXT: Record<AwayReason, string> = {
+  trust: "I don't trust the list",
+  options: "Too many options",
+  energy: "Not enough energy",
+  obligations: "I didn't want to be reminded",
+  unclear: "Tasks not clear enough",
+  known: "I already knew what to do",
+  leisure: "I needed time off",
+};
 
 /**
  * The day's values Life Atlas writes into the daily note, copied when the check-in was made.
@@ -146,7 +165,7 @@ export function emptyCheckInStore(): CheckInStore {
 }
 
 export function defaultAnswers(): CheckInAnswers {
-  return { energy: 3, tiredness: 3, mood: 3, stress: 3, available: "1h", hungry: false, thirsty: false, restless: false, note: "" };
+  return { energy: 3, tiredness: 3, mood: 3, stress: 3, available: "1h", hungry: false, thirsty: false, restless: false, note: "", away: [] };
 }
 
 /** A new check-in from the survey, or from a quick look (`quick`). */
@@ -243,6 +262,7 @@ function parseCheckIn(raw: unknown): CheckIn[] {
     thirsty: raw.thirsty === true,
     restless: raw.restless === true,
     note: text(raw.note),
+    away: Array.isArray(raw.away) ? raw.away as AwayReason[] : [],
   });
   const updatedAt = Number.isNaN(Date.parse(text(raw.updatedAt))) ? at : text(raw.updatedAt);
   const chosen = parsePick(raw.chosen);
@@ -279,6 +299,8 @@ export function cleanAnswers(answers: CheckInAnswers): CheckInAnswers {
     thirsty: answers.thirsty === true,
     restless: answers.restless === true,
     note: typeof answers.note === "string" ? answers.note.trim().slice(0, 2_000) : "",
+    // Known reasons only, once each, in their fixed order; older check-ins have none.
+    away: Array.isArray(answers.away) ? AWAY_REASONS.filter((reason) => answers.away.includes(reason)) : [],
   };
 }
 

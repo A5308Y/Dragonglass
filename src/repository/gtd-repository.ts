@@ -493,7 +493,11 @@ export class GtdRepository {
         if (changes.title !== undefined) frontmatter.title = changes.title.trim();
         if (changes.status !== undefined) {
           frontmatter.status = changes.status;
-          if (changes.status !== action.status) frontmatter.completed = changes.status === "done" ? new Date().toISOString() : null;
+          // When it ended, Done or Cancelled: "Already today" counts commitments let go of too.
+          // Progress and the Project story read it only on Done Actions.
+          if (changes.status !== action.status) {
+            frontmatter.completed = changes.status === "done" || changes.status === "cancelled" ? new Date().toISOString() : null;
+          }
         }
         // Waiting owns this date, so only touch the key when the wait itself starts, moves, or ends.
         const waitingSince = waitingSinceFor(changes.status ?? action.status, action.waitingSince, changes.waitingSince);

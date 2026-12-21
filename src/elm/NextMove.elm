@@ -64,6 +64,7 @@ session is shown; the model's picks point into them and are shown in a column of
 type alias Session =
     { checkInId : String
     , quick : Bool
+    , calm : Bool
     , level : String
     , answers : CheckInAnswers
     , health : List String
@@ -79,8 +80,15 @@ type alias Session =
     }
 
 
+{-| One line of "Already today": what kind, what it says, and the titles behind it.
+-}
+type alias TodayLine =
+    { kind : String, text : String, detail : String }
+
+
 type alias State =
-    { recent : Maybe { answers : CheckInAnswers, minutesAgo : Int }
+    { today : List TodayLine
+    , recent : Maybe { answers : CheckInAnswers, minutesAgo : Int }
     , planReady : Bool
     , session : Maybe Session
     }
@@ -124,6 +132,7 @@ type Msg
     | SetScale Scale Int
     | SetAvailable String
     | Flip Toggle
+    | FlipAway String
     | SetNote String
     | Submit
     | SameAsBefore
@@ -153,12 +162,12 @@ init flags =
 
 emptyState : State
 emptyState =
-    { recent = Nothing, planReady = False, session = Nothing }
+    { today = [], recent = Nothing, planReady = False, session = Nothing }
 
 
 defaultAnswers : CheckInAnswers
 defaultAnswers =
-    { energy = 3, tiredness = 3, mood = 3, stress = 3, available = "1h", hungry = False, thirsty = False, restless = False, note = "" }
+    { energy = 3, tiredness = 3, mood = 3, stress = 3, available = "1h", hungry = False, thirsty = False, restless = False, note = "", away = [] }
 
 
 {-| A recent check-in's answers to start from, without its note: the scales rarely change in
@@ -172,7 +181,7 @@ startingForm state =
                 answers =
                     recent.answers
             in
-            { answers | note = "" }
+            { answers | note = "", away = [] }
 
         Nothing ->
             defaultAnswers
@@ -226,6 +235,21 @@ update msg model =
 
                         Restless ->
                             { form | restless = not form.restless }
+              }
+            , Cmd.none
+            )
+
+        FlipAway reason ->
+            ( { model
+                | form =
+                    { form
+                        | away =
+                            if List.member reason form.away then
+                                List.filter ((/=) reason) form.away
+
+                            else
+                                form.away ++ [ reason ]
+                    }
               }
             , Cmd.none
             )
@@ -284,7 +308,7 @@ receiveHost value model =
                                     answers =
                                         previous.answers
                                 in
-                                { answers | note = "" }
+                                { answers | note = "", away = [] }
 
                             _ ->
                                 model.form
@@ -380,6 +404,12 @@ surveyView model =
             , pressButton form.thirsty (Flip Thirsty) [ text "Thirsty" ]
             , pressButton form.restless (Flip Restless) [ text "Restless" ]
             ]
+        , choiceRow "away"
+            "If you stayed away, why? (optional)"
+            (List.map
+                (\( key, label ) -> pressButton (List.member key form.away) (FlipAway key) [ text label ])
+                awayReasons
+            )
         , Ui.labelled "Anything else on your mind"
             (textarea
                 [ class "dg-next-move-note"
@@ -403,6 +433,20 @@ surveyView model =
                 ]
             ]
         ]
+
+
+{-| `AWAY_REASONS` / `AWAY_REASON_TEXT` in `src/domain/check-in.ts`: change both together.
+-}
+awayReasons : List ( String, String )
+awayReasons =
+    [ ( "trust", "I don't trust the list" )
+    , ( "options", "Too many options" )
+    , ( "energy", "Not enough energy" )
+    , ( "obligations", "I didn't want to be reminded" )
+    , ( "unclear", "Tasks not clear enough" )
+    , ( "known", "I already knew what to do" )
+    , ( "leisure", "I needed time off" )
+    ]
 
 
 scaleRow : String -> String -> ( String, String ) -> Scale -> Int -> Html Msg
@@ -455,12 +499,21 @@ suggestionsView model session =
         open =
             List.filter (\suggestion -> not (List.member suggestion.id session.dismissed)) session.suggestions
 
+        -- "Too much" sends only its few; they are all there is to show.
         top =
-            List.take topCount open
+            if session.calm then
+                open
+
+            else
+                List.take topCount open
 
         -- Everything past the rules' first five, so the list doesn't change when ChatGPT answers.
         rest =
-            List.drop topCount open
+            if session.calm then
+                []
+
+            else
+                List.drop topCount open
     in
     div [ class "dg-next-move-suggestions" ]
         [ if session.quick then
@@ -468,9 +521,10 @@ suggestionsView model session =
 
           else
             checkInSummary session
+        , calmSwitch session
         , div [ class "dg-next-move-columns" ]
             [ rulesColumn session top
-            , if showsModelColumn model session then
+            , if not session.calm && showsModelColumn model session then
                 modelColumn model session open
 
               else
@@ -504,7 +558,58 @@ suggestionsView model session =
                   else
                     text ""
                 ]
+        , alreadyToday model.state.today
         ]
+
+
+{-| "Too much": the list itself can be the trouble, so one press leaves three small things. The
+host picks them (`calmRank`); pressed again, the rules' column is back as it was.
+-}
+calmSwitch : Session -> Html Msg
+calmSwitch session =
+    div [ class "dg-next-move-calm" ]
+        [ button
+            [ class "dg-flat-button dg-next-move-calm-toggle"
+            , attribute "aria-pressed" (Ui.boolAttribute session.calm)
+            , onClick (Send (Command.Calm (not session.calm)))
+            ]
+            [ text
+                (if session.calm then
+                    "Show all suggestions again"
+
+                 else
+                    "Too much? Show just three small things"
+                )
+            ]
+        ]
+
+
+{-| What was done today, under the suggestions. On a day with nothing yet there is nothing here,
+not a line saying so.
+-}
+alreadyToday : List TodayLine -> Html Msg
+alreadyToday lines =
+    if List.isEmpty lines then
+        text ""
+
+    else
+        section [ class "dg-next-move-today", attribute "aria-labelledby" "dg-next-move-today-heading" ]
+            [ h3 [ class "dg-next-move-today-heading", id "dg-next-move-today-heading" ] [ text "Already today" ]
+            , ul [ class "dg-next-move-today-lines" ]
+                (List.map
+                    (\line ->
+                        li [ class ("dg-next-move-today-line is-" ++ line.kind) ]
+                            [ span [ class "dg-next-move-today-text" ] [ text line.text ]
+                            , if String.isEmpty line.detail then
+                                text ""
+
+                              else
+                                span [ class "dg-next-move-today-detail" ] [ text line.detail ]
+                            ]
+                    )
+                    lines
+                )
+            ]
 
 
 checkInSummary : Session -> Html Msg
@@ -597,7 +702,12 @@ check-in changes it.
 rulesColumn : Session -> List Suggestion -> Html Msg
 rulesColumn session top =
     column "rules"
-        "By the rules"
+        (if session.calm then
+            "Just these"
+
+         else
+            "By the rules"
+        )
         (if List.isEmpty top then
             [ Ui.emptyState Ui.Calm "Nothing left to suggest" "Everything was set aside. Check in again, or rest for a moment." ]
 
@@ -921,7 +1031,16 @@ minutesAgoText minutes =
 
 stateDecoder : Decoder State
 stateDecoder =
-    Decode.map3 State
+    Decode.map4 State
+        (Decode.field "today"
+            (Decode.list
+                (Decode.map3 TodayLine
+                    (Decode.field "kind" Decode.string)
+                    (Decode.field "text" Decode.string)
+                    (Decode.field "detail" Decode.string)
+                )
+            )
+        )
         (Decode.field "recent"
             (Decode.nullable
                 (Decode.map2 (\answers minutesAgo -> { answers = answers, minutesAgo = minutesAgo })
@@ -946,6 +1065,7 @@ answersDecoder =
         |> andMap (Decode.field "thirsty" Decode.bool)
         |> andMap (Decode.field "restless" Decode.bool)
         |> andMap (Decode.field "note" Decode.string)
+        |> andMap (Decode.field "away" (Decode.list Decode.string))
 
 
 sessionDecoder : Decoder Session
@@ -953,6 +1073,7 @@ sessionDecoder =
     Decode.succeed Session
         |> andMap (Decode.field "checkInId" Decode.string)
         |> andMap (Decode.field "quick" Decode.bool)
+        |> andMap (Decode.field "calm" Decode.bool)
         |> andMap (Decode.field "level" Decode.string)
         |> andMap (Decode.field "answers" answersDecoder)
         |> andMap (Decode.field "health" (Decode.list Decode.string))

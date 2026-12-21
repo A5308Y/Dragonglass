@@ -14,7 +14,8 @@ import type { FeedStoreData } from "../domain/feed";
 import { SITTING_OUTCOMES, type SittingOutcome, type SittingStore } from "../domain/sitting";
 import { isSavedView } from "../domain/saved-views";
 import { isChatEffort, type ChatEffort } from "../domain/chat";
-import { AVAILABLE_TIMES, SCALE_MAX, type AvailableTime, type CheckInAnswers } from "../domain/check-in";
+import type { TodayLine } from "../domain/already-today";
+import { AVAILABLE_TIMES, AWAY_REASONS, SCALE_MAX, type AvailableTime, type CheckInAnswers } from "../domain/check-in";
 import type { Celebration, Progress } from "../domain/progress";
 import { ITEM_KINDS, type ProcessingRequest } from "../domain/processing-partner";
 import {
@@ -797,6 +798,8 @@ export type ElmNonMenuCommand =
   | { type: "check-in"; answers: CheckInAnswers }
   /** Gathers the quick look again for an energy level and time; recorded only once something is taken or set aside. */
   | { type: "quick-look"; energy: "low" | "normal" | "high"; available: AvailableTime }
+  /** "Too much": a few small things instead of the rules' column (`calmRank`), or back to it. */
+  | { type: "calm"; on: boolean }
   /** Records the suggestion as chosen (`wildcard` for the model's own one) and opens what it points at. */
   | { type: "take-suggestion"; checkInId: string; id: string }
   | { type: "dismiss-suggestion"; checkInId: string; id: string }
@@ -946,7 +949,7 @@ export const SURFACE_COMMANDS = {
     "move-chat-to-project",
     "open-file",
   ],
-  nextMove: ["check-in", "quick-look", "take-suggestion", "dismiss-suggestion", "rank-again", "new-check-in"],
+  nextMove: ["check-in", "quick-look", "calm", "take-suggestion", "dismiss-suggestion", "rank-again", "new-check-in"],
   modals: [
     "save-new-action", "save-action", "schedule-action", "convert-action-to-subproject", "save-new-project", "save-project",
     "trash-project", "add-project-tags", "set-projects-parent", "set-project-blockers", "parse-import-list",
@@ -1195,6 +1198,8 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
       return isCheckInAnswers(value.answers);
     case "quick-look":
       return isOneOf(["low", "normal", "high"] as const, value.energy) && isOneOf(AVAILABLE_TIMES, value.available);
+    case "calm":
+      return typeof value.on === "boolean";
     case "take-suggestion":
     case "dismiss-suggestion":
       return typeof value.checkInId === "string" && typeof value.id === "string";
@@ -1416,7 +1421,8 @@ function isCheckInAnswers(value: unknown): value is CheckInAnswers {
     && typeof value.hungry === "boolean"
     && typeof value.thirsty === "boolean"
     && typeof value.restless === "boolean"
-    && typeof value.note === "string";
+    && typeof value.note === "string"
+    && Array.isArray(value.away) && value.away.every((reason) => isOneOf(AWAY_REASONS, reason));
 }
 
 function isOptionalString(value: unknown): boolean {
@@ -1617,6 +1623,8 @@ export interface ElmSuggestionDto {
 
 /** What "What to do next?" shows; built in `src/adapter/elm-next-move.ts`. */
 export interface ElmNextMoveDto {
+  /** "Already today": what was done today, one line per kind (`already-today.ts`); empty on an empty day. */
+  today: TodayLine[];
   /** The last check-in, when it is recent enough to offer again ("Same as before"). */
   recent: { answers: CheckInAnswers; minutesAgo: number } | null;
   /** Whether the ChatGPT plan can rank on this device. */
@@ -1629,6 +1637,8 @@ export interface ElmNextMoveSessionDto {
   checkInId: string;
   /** A quick look (energy and time only), shown with its two choices instead of the check-in's summary. */
   quick: boolean;
+  /** "Too much" is on: `suggestions` are only the few `calmRank` left. */
+  calm: boolean;
   /** The quick look's energy level, as the rules read the answers. */
   level: "low" | "normal" | "high";
   answers: CheckInAnswers;

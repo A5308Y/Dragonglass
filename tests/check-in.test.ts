@@ -69,6 +69,12 @@ describe("A check-in", () => {
     }
   });
 
+  it("keeps only known reasons for staying away, once each, in their order", () => {
+    const checkIn = newCheckIn("a", { ...defaultAnswers(), away: ["leisure", "bored", "options", "leisure"] as never }, {}, at("2026-12-06T09:00:00Z"));
+    expect(checkIn.away).toEqual(["options", "leisure"]);
+    expect(parseCheckInStore({ entries: [{ id: "x", at: "2026-12-06T09:00:00Z" }] }).entries[0]!.away).toEqual([]);
+  });
+
   it("refuses to change a check-in that isn't there", () => {
     expect(() => chooseInCheckIn(emptyCheckInStore(), "gone", { bucket: "body", ref: "walk", title: "Walk" }, new Date())).toThrow();
   });

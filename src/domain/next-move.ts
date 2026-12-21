@@ -192,6 +192,42 @@ export function ruleRank(all: readonly Candidate[]): Candidate[] {
   return [...top, ...rest];
 }
 
+/** How many suggestions "Too much" leaves. */
+export const CALM_COUNT = 3;
+
+/**
+ * "Too much": a few small things instead of five, for when the list itself is the problem. The
+ * Focus Reset checklist first (it is for exactly this moment, so it comes even when the check-in
+ * didn't call for it), then one thing for the body, then the lightest of the rest in the rules'
+ * order: low energy or a quarter of an hour at most, else the rules' first.
+ */
+export function calmRank(ruled: readonly Candidate[], focusReset: { path: string; title: string } | null): Candidate[] {
+  const picked: Candidate[] = [];
+  const take = (candidate: Candidate | undefined) => {
+    if (candidate && picked.length < CALM_COUNT && !picked.some((other) => other.id === candidate.id)) picked.push(candidate);
+  };
+  if (focusReset) {
+    const id = `checklists:${focusReset.path}`;
+    take(ruled.find((candidate) => candidate.id === id) ?? {
+      id,
+      bucket: "checklists",
+      label: "Checklist",
+      ref: focusReset.path,
+      title: `Regain focus with “${focusReset.title}”`,
+      minutes: 5,
+      energy: "low",
+      facts: ["too much at once"],
+      act: { kind: "checklist", path: focusReset.path },
+      score: 0,
+    });
+  }
+  take(ruled.find((candidate) => candidate.bucket === "body"));
+  const rest = ruled.filter((candidate) => !picked.some((other) => other.id === candidate.id) && candidate.bucket !== "body");
+  take(rest.find((candidate) => candidate.energy === "low" || (candidate.minutes !== undefined && candidate.minutes <= 15)) ?? rest[0]);
+  for (const candidate of ruled) take(candidate);
+  return picked;
+}
+
 /** The rules' time slice: how long to give the first suggestion, and a line saying so. */
 export function ruleSlice(first: Candidate | undefined, answers: CheckInAnswers): { minutes: number; line: string } {
   const available = AVAILABLE_MINUTES[answers.available];

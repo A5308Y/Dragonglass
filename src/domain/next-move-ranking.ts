@@ -9,7 +9,7 @@
  */
 
 import { jsonObject, tidy, withoutThinking } from "./brainstorm-partner";
-import { AVAILABLE_MINUTES, type CheckIn, type CheckInAnswers, type DayHealth } from "./check-in";
+import { AVAILABLE_MINUTES, AWAY_REASON_TEXT, type CheckIn, type CheckInAnswers, type DayHealth } from "./check-in";
 import { TOP_COUNT, capacityLevel, type Candidate } from "./next-move";
 
 export interface RankingPick {
@@ -43,6 +43,9 @@ export const RANKING_INSTRUCTIONS = [
   "Deadlines (overdue, due today) and Actions in focus matter during working hours. Evenings and weekends lean to rest,",
   "reading, podcasts and games unless something is due. Don't pick more than two body suggestions.",
   "Don't push what they set aside in the last hours again unless something changed.",
+  "If they say what kept them away from their list, let it shape the picks: fewer, smaller and clearer ones when there were",
+  "too many options or tasks were unclear, something light when energy was short, rest or something enjoyable when they",
+  "needed time off. Never reproach them for having been away.",
   "Give each pick a reason of one short line, addressed to them, naming what in their state or the facts makes it fit.",
   "Also suggest a time slice: how many minutes to give the first pick, at most the time they have, and one line saying what",
   "to do in it (e.g. a 50-minute Sitting, then a walk).",
@@ -84,6 +87,9 @@ export function rankingInput(request: RankingRequest): string {
     ...(answers.thirsty ? ["- thirsty"] : []),
     ...(answers.restless ? ["- restless"] : []),
     ...(answers.note.trim() ? [`- their note: ${clipLine(answers.note, 500)}`] : []),
+    ...(answers.away.length
+      ? [`- what kept them away from their list: ${answers.away.map((reason) => `“${AWAY_REASON_TEXT[reason]}”`).join(", ")}`]
+      : []),
     "",
     ...healthLines(request.health),
     ...recentLines(request.recent),

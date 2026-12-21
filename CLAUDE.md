@@ -462,6 +462,19 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   only on "Ask ChatGPT", since the view can open by itself on every start; a full check-in asks by itself. Reopening
   the view gathers a quick look nobody acted on again once it is older than a recent check-in (`freshen`).
 - The view works on the phone too: only ChatGPT's picks need the desktop app, and there the column stays away.
+- "Already today" (under the suggestions, `src/domain/already-today.ts`, tested in `tests/already-today.test.ts`) counts
+  wider than Done: Actions done, Actions let go of (Cancelled), Sittings, finished checklist runs, the Weekly Review,
+  time chosen for the body or a list, and then a clear Inbox. Read from the index, the Sitting log, the runs, the
+  settings' `lastWeeklyReview` and the check-ins, like the board's progress: no store. An empty day shows nothing,
+  never a line about what didn't happen. Processed Inbox Items aren't counted: nothing records them.
+- An Action's `completed` is when it ended, Done or Cancelled (`updateAction`); progress and the Project story read
+  it only on Done Actions.
+- "Too much" (`calmRank`, `CALM_COUNT`) replaces the rules' column with three small things: Focus Reset first (even
+  when the check-in didn't call for it), one for the body, the lightest of the rest. The model's column and "All
+  options" hide meanwhile; pressing again brings the rules' column back unchanged.
+- The full check-in asks, optionally, what kept the person away (`AWAY_REASONS`, `away` on the check-in; `awayReasons`
+  in `NextMove.elm` copies the texts: change both together). Recorded for Life Atlas and sent to the model with the
+  check-in; the rules don't act on it.
 - "Open on start" (settings, per device in `app.saveLocalStorage`, `START_VIEW_KEY`) opens it, the board or the Inbox
   once the index is ready; a running Sitting opens instead. iOS Shortcuts / automations and launchers use the link.
 - Check-ins are data of their own: `GTD/check-ins.json` (setting `nextMove.checkInPath`), through `CheckInService`

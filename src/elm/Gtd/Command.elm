@@ -153,6 +153,7 @@ type Command
       -- What to do next?
     | CheckIn CheckInAnswers
     | QuickLook { energy : String, available : String }
+    | Calm Bool
     | TakeSuggestion { checkInId : String, id : String }
     | DismissSuggestion { checkInId : String, id : String }
     | RankAgain
@@ -222,6 +223,7 @@ type alias CheckInAnswers =
     , thirsty : Bool
     , restless : Bool
     , note : String
+    , away : List String
     }
 
 
@@ -806,12 +808,16 @@ encode command =
                         , ( "thirsty", Encode.bool answers.thirsty )
                         , ( "restless", Encode.bool answers.restless )
                         , ( "note", Encode.string answers.note )
+                        , ( "away", Encode.list Encode.string answers.away )
                         ]
                   )
                 ]
 
         QuickLook fields ->
             object "quick-look" [ ( "energy", Encode.string fields.energy ), ( "available", Encode.string fields.available ) ]
+
+        Calm on ->
+            object "calm" [ ( "on", Encode.bool on ) ]
 
         TakeSuggestion fields ->
             object "take-suggestion" [ ( "checkInId", Encode.string fields.checkInId ), ( "id", Encode.string fields.id ) ]

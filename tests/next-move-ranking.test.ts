@@ -63,6 +63,12 @@ describe("What the model reads", () => {
     expect(text).toContain("- c1 [Action] Title of actions:a (30 min; high energy; project: Garden; context: Desk; due today)");
   });
 
+  it("says what kept them away, only when they said", () => {
+    const away = rankingInput({ now: new Date(), answers: { ...answers, away: ["options", "leisure"] }, health: null, recent: [], candidates: [] });
+    expect(away).toContain("- what kept them away from their list: “Too many options”, “I needed time off”");
+    expect(rankingInput({ now: new Date(), answers, health: null, recent: [], candidates: [] })).not.toContain("kept them away");
+  });
+
   it("leaves health out when it isn't to be sent", () => {
     const text = rankingInput({ now: new Date(), answers, health: null, recent: [], candidates: [] });
     expect(text).not.toContain("Health");
