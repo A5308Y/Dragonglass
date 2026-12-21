@@ -11,6 +11,7 @@ import Json.Encode as Encode
 type Command
     = RefreshFeeds
     | AddFeed
+    | OpenSettings
     | KeepItems (List FeedItemKey)
       -- A reading Action for the Item's article, or for its comments with `True`.
     | ReadItem FeedItemKey Bool
@@ -29,6 +30,9 @@ encode command =
 
             AddFeed ->
                 Base.AddFeed
+
+            OpenSettings ->
+                Base.OpenSettings
 
             KeepItems keys ->
                 Base.KeepFeedItems keys

@@ -110,6 +110,7 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - "Log a past session…" (History) files an untimed session on a Project (`logPastSitting`):
   full length, `manual: true`, refused if it isn't over or overlaps a logged or running session.
   Logged sessions count in the totals but are never sent to mite and never go to a Diary.
+  It is a dialog over the Sitting view (`.dg-dialog-layer`), closed with Escape.
 - The running screen shows the session tree's Support Material (its Project and the Active
   sub-projects below, as for its Actions), one folded block per Project. The panels are
   `Gtd.Support`, shared with the Project page's Support tab, and the host side is
@@ -373,6 +374,8 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   is that Markdown task list, so it can be fixed by hand. Rules: `src/domain/project-plan.ts`, tested in
   `tests/project-plan.test.ts`.
 - Brainstorming an Action in a Project shows and saves the Purpose too.
+- The five minutes start with the first thing written or "Start five minutes", never by themselves: the view
+  also opens on its own after a restart. The inspiration image is a low strip, so the fields stay in view.
 
 ## Project trees
 

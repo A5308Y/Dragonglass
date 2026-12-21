@@ -312,10 +312,10 @@ view model =
             [ notice "Chat needs the desktop app for now: signing in to your ChatGPT plan works only there. Conversations are notes, so you can read them here as usual." ]
 
          else if not model.state.signedIn then
-            [ section [ class "dg-panel dg-chat-sign-in" ]
-                [ h2 [] [ text "Chat with your ChatGPT plan" ]
-                , p [] [ text "Sign in with ChatGPT to chat here. Replies count toward your plan's usage, shared with Codex; each conversation is saved as a note." ]
-                , button [ class "mod-cta", onClick (Send Command.SignIn) ] [ text "Sign in with ChatGPT" ]
+            [ Ui.emptyStateWith Ui.Talk
+                "Chat with your ChatGPT plan"
+                "Sign in with ChatGPT to chat here. Replies count toward your plan's usage, shared with Codex; each conversation is saved as a note."
+                [ button [ class "mod-cta", onClick (Send Command.SignIn) ] [ text "Sign in with ChatGPT" ]
                 , Ui.maybeView model.error errorView
                 ]
             ]

@@ -92,6 +92,8 @@ interface Session {
  */
 export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
   private session: Session | null = null;
+  /** What was on screen before the full check-in, for its Back button. */
+  private previous: Session | null = null;
   /** Bumped for every question to the model, so a late answer to an earlier one is ignored. */
   private generation = 0;
   private asking: AbortController | null = null;
@@ -224,9 +226,17 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
         return this.askModel();
       case "new-check-in":
         this.stopAsking();
+        // A question to the model that was cut off doesn't come back with the suggestions.
+        if (this.session?.ranking === "asking") this.session.ranking = "none";
+        this.previous = this.session;
         this.session = null;
         this.refresh();
         return;
+      case "back-to-suggestions":
+        if (this.previous) this.session = this.previous;
+        else await this.startQuick();
+        this.previous = null;
+        return this.refresh();
       case "take-suggestion":
         return this.take(await this.recorded(command.checkInId), command.id);
       case "dismiss-suggestion": {

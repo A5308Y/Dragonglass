@@ -158,6 +158,7 @@ type Command
     | DismissSuggestion { checkInId : String, id : String }
     | RankAgain
     | NewCheckIn
+    | BackToSuggestions
       -- Review
     | LoadReviewProject ProjectId
     | CreateReviewAction { title : String, projectId : ProjectId, context : String, mode : String }
@@ -175,6 +176,7 @@ type Command
       -- Feeds
     | RefreshFeeds
     | AddFeed
+    | OpenSettings
     | KeepFeedItems (List FeedItemKey)
     | ReadFeedItem FeedItemKey Bool
     | DiscardFeedItems (List FeedItemKey)
@@ -831,6 +833,9 @@ encode command =
         NewCheckIn ->
             object "new-check-in" []
 
+        BackToSuggestions ->
+            object "back-to-suggestions" []
+
         LoadReviewProject projectId ->
             object "load-review-project" [ ( "projectId", Encode.string projectId ) ]
 
@@ -890,6 +895,9 @@ encode command =
 
         AddFeed ->
             object "add-feed" []
+
+        OpenSettings ->
+            object "open-settings" []
 
         KeepFeedItems keys ->
             object "keep-feed-items" [ ( "keys", Encode.list Encode.string keys ) ]

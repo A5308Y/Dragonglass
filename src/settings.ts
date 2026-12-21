@@ -175,16 +175,6 @@ export class GtdSettingTab extends PluginSettingTab {
         await this.plugin.saveSettings();
       }));
 
-    new Setting(containerEl)
-      .setName("Log timings")
-      .setDesc("For finding what makes clicks slow: writes to the developer console (View → Toggle Developer Tools → Console) "
-        + "how long each click's command takes, how long the index needs after a change, how long each view takes in the "
-        + "new data, and when the views have drawn it. Lines start with [Dragonglass].")
-      .addToggle((toggle) => toggle.setValue(this.plugin.settings.logTimings).onChange(async (value) => {
-        this.plugin.settings.logTimings = value;
-        await this.plugin.saveSettings(false);
-      }));
-
     this.displayProcessingPartner(containerEl);
     this.displayTranscription(containerEl);
     this.displayChat(containerEl);
@@ -195,13 +185,22 @@ export class GtdSettingTab extends PluginSettingTab {
     this.displayMail(containerEl);
     this.displayAgent(containerEl);
     this.displayCalendar(containerEl);
+    new Setting(containerEl)
+      .setName("Log timings")
+      .setDesc("For finding what makes clicks slow: writes to the developer console (View → Toggle Developer Tools → Console) "
+        + "how long each click's command takes, how long the index needs after a change, how long each view takes in the "
+        + "new data, and when the views have drawn it. Lines start with [Dragonglass].")
+      .addToggle((toggle) => toggle.setValue(this.plugin.settings.logTimings).onChange(async (value) => {
+        this.plugin.settings.logTimings = value;
+        await this.plugin.saveSettings(false);
+      }));
     containerEl.scrollTop = scrollTop;
   }
 
   private displayCalendar(containerEl: HTMLElement): void {
     const section = containerEl.createEl("details", { cls: "dg-settings-section" });
     section.open = this.calendarExpanded;
-    section.createEl("summary", { text: "Google Calendar", cls: "dg-settings-section-summary" });
+    sectionSummary(section, "Google Calendar", () => onOff(this.plugin.settings.googleCalendar.enabled, Boolean(this.plugin.settings.googleCalendar.endpointUrl && this.plugin.calendarSecret.get())));
     section.addEventListener("toggle", () => {
       this.calendarExpanded = section.open;
     });
@@ -216,6 +215,7 @@ export class GtdSettingTab extends PluginSettingTab {
       .addToggle((toggle) => toggle.setValue(this.plugin.settings.googleCalendar.enabled).onChange(async (value) => {
         this.plugin.settings.googleCalendar.enabled = value;
         await this.plugin.saveSettings(false);
+        this.display();
       }));
 
     new Setting(sectionEl)
@@ -449,7 +449,7 @@ export class GtdSettingTab extends PluginSettingTab {
     const partner = this.plugin.settings.processingPartner;
     const section = containerEl.createEl("details", { cls: "dg-settings-section" });
     section.open = this.partnerExpanded;
-    section.createEl("summary", { text: "Processing partner", cls: "dg-settings-section-summary" });
+    sectionSummary(section, "Processing partner", () => this.partnerState());
     section.addEventListener("toggle", () => {
       this.partnerExpanded = section.open;
     });
@@ -507,12 +507,20 @@ export class GtdSettingTab extends PluginSettingTab {
       }));
   }
 
+  private partnerState(): string {
+    const { processingPartner: partner, agent } = this.plugin.settings;
+    if (partner.provider === "codex") return "ChatGPT (Codex)";
+    if (partner.provider === "local") return "Local model";
+    const ready = (partner.openaiModel || agent.codexModel.trim()) && partner.openaiKeySecret && this.app.secretStorage.getSecret(partner.openaiKeySecret);
+    return ready ? "OpenAI API" : "Not set up";
+  }
+
   /** Transcribing voice memos in the Inbox processor, with whisper.cpp on this Mac. */
   private displayTranscription(containerEl: HTMLElement): void {
     const settings = this.plugin.settings.transcription;
     const section = containerEl.createEl("details", { cls: "dg-settings-section" });
     section.open = this.transcriptionExpanded;
-    section.createEl("summary", { text: "Transcribing voice memos", cls: "dg-settings-section-summary" });
+    sectionSummary(section, "Transcribing voice memos", () => settings.modelPath ? "On" : "Not set up");
     section.addEventListener("toggle", () => {
       this.transcriptionExpanded = section.open;
     });
@@ -563,7 +571,7 @@ export class GtdSettingTab extends PluginSettingTab {
     const plan = this.plugin.chatPlan;
     const section = containerEl.createEl("details", { cls: "dg-settings-section" });
     section.open = this.chatExpanded;
-    section.createEl("summary", { text: "Chat", cls: "dg-settings-section-summary" });
+    sectionSummary(section, "Chat", () => plan.status().signedIn ? "Signed in" : "Not set up");
     section.addEventListener("toggle", () => {
       this.chatExpanded = section.open;
     });
@@ -805,7 +813,8 @@ export class GtdSettingTab extends PluginSettingTab {
     new Setting(sectionEl)
       .setName("API key")
       .setDesc("Pick or create a secret holding the key from mite's account page (“Allow API access”). "
-        + "Secrets stay on this device; on each other device, create one with the same name.")
+        + "Secrets stay on this device; on each other device, create one with the same name."
+        + (mite.apiKeySecret && this.app.secretStorage.getSecret(mite.apiKeySecret) ? "" : " ⚠ Not set on this device."))
       .addComponent((el) => new SecretComponent(this.app, el).setValue(mite.apiKeySecret).onChange(async (value) => {
         mite.apiKeySecret = value ?? "";
         this.miteChoices = null;
@@ -1056,7 +1065,7 @@ export class GtdSettingTab extends PluginSettingTab {
   private displayAgent(containerEl: HTMLElement): void {
     const section = containerEl.createEl("details", { cls: "dg-settings-section" });
     section.open = this.agentExpanded;
-    section.createEl("summary", { text: "Agent delegation", cls: "dg-settings-section-summary" });
+    sectionSummary(section, "Agent delegation", () => this.plugin.settings.agent.kitDirectory ? "On" : "Not set up");
     section.addEventListener("toggle", () => {
       this.agentExpanded = section.open;
     });
@@ -1405,7 +1414,7 @@ export class GtdSettingTab extends PluginSettingTab {
   private displayFeeds(containerEl: HTMLElement): void {
     const section = containerEl.createEl("details", { cls: "dg-settings-section" });
     section.open = this.feedsExpanded;
-    section.createEl("summary", { text: "RSS Feeds", cls: "dg-settings-section-summary" });
+    sectionSummary(section, "RSS Feeds", () => onOff(this.plugin.settings.feeds.enabled));
     section.addEventListener("toggle", () => {
       this.feedsExpanded = section.open;
     });
@@ -1551,7 +1560,7 @@ export class GtdSettingTab extends PluginSettingTab {
     const mailboxStateSettings: Array<{ setting: Setting; accountId: string; mailbox: string }> = [];
     const section = containerEl.createEl("details", { cls: "dg-settings-section" });
     section.open = this.mailExpanded;
-    section.createEl("summary", { text: "Email", cls: "dg-settings-section-summary" });
+    sectionSummary(section, "Email", () => onOff(this.plugin.settings.mail.enabled, this.plugin.settings.mail.accounts.length > 0));
     section.addEventListener("toggle", () => {
       this.mailExpanded = section.open;
     });
@@ -1896,4 +1905,20 @@ function calendarStatusText(status: ReturnType<DragonglassGtdPlugin["getGoogleCa
   if (status.state === "syncing") return "Syncing…";
   if (status.state === "disabled") return "Sync is disabled.";
   return "Ready to sync.";
+}
+
+/** "On", "Off", or "On, not set up" for a switched-on feature that still lacks something it needs. */
+function onOff(enabled: boolean, ready = true): string {
+  if (!enabled) return "Off";
+  return ready ? "On" : "On, not set up";
+}
+
+/**
+ * A folded section's heading, with the feature's state beside its name. It is read again when the
+ * section is folded, since most fields save without redrawing the tab.
+ */
+function sectionSummary(section: HTMLDetailsElement, name: string, state: () => string): void {
+  const summary = section.createEl("summary", { text: name, cls: "dg-settings-section-summary" });
+  const label = summary.createSpan({ text: state(), cls: "dg-settings-section-state" });
+  section.addEventListener("toggle", () => label.setText(state()));
 }

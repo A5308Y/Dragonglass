@@ -466,6 +466,7 @@ surveyView model =
             )
         , div [ class "dg-next-move-controls" ]
             [ button [ class "mod-cta", onClick Submit ] [ text "Suggest" ]
+            , button [ onClick (Send Command.BackToSuggestions) ] [ text "Back" ]
             , span [ class "dg-next-move-hint" ]
                 [ text
                     (if model.state.planReady then
@@ -497,7 +498,7 @@ scaleRow : String -> String -> ( String, String ) -> Scale -> Int -> Html Msg
 scaleRow key name ( low, high ) scale current =
     choiceRow key
         name
-        [ span [ class "dg-next-move-end" ] [ text low ]
+        [ span [ class "dg-next-move-end is-low" ] [ text low ]
         , div [ class "dg-next-move-scale" ]
             (List.map
                 (\amount ->
