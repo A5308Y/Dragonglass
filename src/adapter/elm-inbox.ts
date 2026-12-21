@@ -1,5 +1,5 @@
-import { Notice, Platform, TFile } from "obsidian";
-import { trashWithUndo } from "../ui/undo";
+import { Notice, Platform, TFile, normalizePath } from "obsidian";
+import { showUndoNotice, trashWithUndo } from "../ui/undo";
 import { appleMailLink } from "../domain/mail-note";
 import { findPullRequest, linksPullRequest, pullRequestLabel, reviewActionTitle } from "../domain/pull-request";
 import { findNewsletter, linksNewsletter, readActionTitle } from "../domain/newsletter";
@@ -119,6 +119,8 @@ export class ElmInboxHost extends ElmSurface<ElmInboxEvent> {
           () => this.services.repository.trashInboxItem(item));
         return;
       }
+      case "trash-inbox-items":
+        return this.trashInboxItems(command.itemIds);
       case "open-mail": {
         const link = appleMailLink(this.item(command.itemId).messageId ?? "");
         if (!link) throw new Error("This Inbox Item was not imported from email.");
@@ -192,6 +194,49 @@ export class ElmInboxHost extends ElmSurface<ElmInboxEvent> {
   /** Projects with an issue: Inbox zero waits for them, since a stuck Project is a loose end too. */
   private projectIssues(): number {
     return projectsWithIssues(this.services.repository.index.getSnapshot());
+  }
+
+  /**
+   * Deletes several Items at once, with one notice and one Undo that puts all of them
+   * back byte for byte, as `trashWithUndo` does for one. Items already gone are skipped;
+   * if one fails, the ones trashed before it can still be undone.
+   */
+  private async trashInboxItems(itemIds: readonly string[]): Promise<void> {
+    const { app } = this.services;
+    const byId = new Map(this.services.repository.index.getSnapshot().inboxItems.map((item) => [item.id, item]));
+    const items = [...new Set(itemIds)].flatMap((id) => byId.get(id) ?? []);
+    if (!items.length) throw new Error("These Inbox Items no longer exist.");
+    const trashed: Array<{ path: string; title: string; data: ArrayBuffer }> = [];
+    let failure: unknown;
+    for (const item of items) {
+      try {
+        const data = await app.vault.readBinary(item.file);
+        const path = item.file.path;
+        await this.services.repository.trashInboxItem(item);
+        trashed.push({ path, title: item.title, data });
+      } catch (error: unknown) {
+        failure = error;
+        break;
+      }
+    }
+    if (trashed.length) {
+      const [first] = trashed;
+      const message = trashed.length === 1 && first ? `Deleted “${first.title}”.` : `Deleted ${trashed.length} Inbox Items.`;
+      showUndoNotice(message, async () => {
+        const clashes: string[] = [];
+        for (const { path, data } of trashed) {
+          if (app.vault.getAbstractFileByPath(path)) {
+            clashes.push(path);
+            continue;
+          }
+          const folder = path.includes("/") ? normalizePath(path.slice(0, path.lastIndexOf("/"))) : "";
+          if (folder && !app.vault.getAbstractFileByPath(folder)) await app.vault.createFolder(folder);
+          await app.vault.createBinary(path, data);
+        }
+        if (clashes.length) throw new Error(`“${clashes[0]}” exists again${clashes.length > 1 ? `, and ${clashes.length - 1} more` : ""}.`);
+      });
+    }
+    if (failure) throw failure;
   }
 
   private item(id: string): InboxItem {

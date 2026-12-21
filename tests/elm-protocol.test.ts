@@ -263,6 +263,10 @@ describe("Elm adapter protocol", () => {
 
   it("validates nested Inbox, settings, and menu payloads", () => {
     const envelope = (command: unknown) => ({ protocolVersion: ELM_PROTOCOL_VERSION, requestId: "nested-1", command });
+
+    expect(parseInboxCommand(envelope({ type: "trash-inbox-items", itemIds: ["I1", "I2"] }))?.command.type).toBe("trash-inbox-items");
+    expect(parseInboxCommand(envelope({ type: "trash-inbox-items", itemIds: [] }))).toBeNull();
+    expect(parseInboxCommand(envelope({ type: "trash-inbox-items", itemIds: ["I1", 2] }))).toBeNull();
     const view = defaultSettings().savedViews[0]!;
 
     expect(parseInboxCommand(envelope({

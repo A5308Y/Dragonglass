@@ -48,6 +48,8 @@ type Pending
     | LoadBody InboxItemId
     | LoadPreview InboxItemId
     | Working InboxItemId
+      -- Several Items deleted at once from the list.
+    | TrashMany (List InboxItemId)
     | LoadOutcome ProjectId
       -- The partner's advice on an Item, for the partner switched on with that generation.
     | PartnerReply InboxItemId Int
@@ -127,6 +129,14 @@ type alias Model =
     , seconds : Int
     , body : Maybe LoadedBody
     , selected : Maybe InboxItemId
+
+    -- Rows ticked for a batch delete, and whether the list shows a checkbox on every row.
+    , checked : Set InboxItemId
+    , selecting : Bool
+
+    -- Where a Shift-click range starts: the last row clicked or moved to. Not the
+    -- selection, which focus moves to the clicked row before the click arrives.
+    , anchor : Maybe InboxItemId
     , preview : Maybe LoadedBody
     , previewRequested : Maybe InboxItemId
     , project : Picker Project
@@ -194,6 +204,12 @@ type Msg
     | ProcessItem
     | RowKey InboxItemId Key
     | SelectRow InboxItemId
+    | ClickRow InboxItemId ClickKind
+    | ToggleChecked InboxItemId
+    | ToggleSelecting
+    | CheckAllShown
+    | ClearChecked
+    | DeleteChecked
     | ProcessorChord Chord
     | Focused
     | StartPartner
@@ -259,6 +275,9 @@ initialModel snapshot =
     , seconds = decisionSeconds
     , body = Nothing
     , selected = Nothing
+    , checked = Set.empty
+    , selecting = False
+    , anchor = Nothing
     , preview = Nothing
     , previewRequested = Nothing
     , project = Picker.init "" Nothing
@@ -486,6 +505,24 @@ update msg model =
         SelectRow itemId ->
             ( { model | selected = Just itemId }, Cmd.none )
 
+        ClickRow itemId kind ->
+            ( clickRow itemId kind model, Cmd.none )
+
+        ToggleChecked itemId ->
+            ( { model | checked = toggleInSet itemId model.checked, selected = Just itemId, anchor = Just itemId }, Cmd.none )
+
+        ToggleSelecting ->
+            ( { model | selecting = not model.selecting, checked = Set.empty }, Cmd.none )
+
+        CheckAllShown ->
+            ( { model | checked = Set.fromList (List.map .id (listedItems model)) }, Cmd.none )
+
+        ClearChecked ->
+            ( { model | checked = Set.empty }, Cmd.none )
+
+        DeleteChecked ->
+            deleteChecked model
+
         RowKey focusedId key ->
             let
                 -- The keys act on the selected Item, the one both markers show, even
@@ -512,13 +549,23 @@ update msg model =
                             ( model, Cmd.none )
 
                 Character "x" ->
-                    update (DeleteItem itemId) model
+                    deleteFromRow itemId model
 
                 Delete ->
-                    update (DeleteItem itemId) model
+                    deleteFromRow itemId model
 
                 Backspace ->
-                    update (DeleteItem itemId) model
+                    deleteFromRow itemId model
+
+                Character " " ->
+                    update (ToggleChecked itemId) model
+
+                Escape ->
+                    if Set.isEmpty model.checked then
+                        ( model, Cmd.none )
+
+                    else
+                        ( { model | checked = Set.empty }, Cmd.none )
 
                 _ ->
                     ( model, Cmd.none )
@@ -799,10 +846,172 @@ selectRow : Maybe InboxItemId -> Model -> ( Model, Cmd Msg )
 selectRow maybeId model =
     case maybeId of
         Just itemId ->
-            ( { model | selected = Just itemId }, focusRow (Just itemId) )
+            ( { model | selected = Just itemId, anchor = Just itemId }, focusRow (Just itemId) )
 
         Nothing ->
             ( model, Cmd.none )
+
+
+{-| How a row was clicked: as in a mail client, ⌘-click (Ctrl elsewhere) adds or
+removes one row and Shift-click ticks every row from the selected one to this one.
+-}
+type ClickKind
+    = PlainClick
+    | ToggleClick
+    | RangeClick
+
+
+clickKindDecoder : Bool -> Decoder ClickKind
+clickKindDecoder mac =
+    Decode.map3
+        (\meta ctrl shift ->
+            if shift then
+                RangeClick
+
+            else if (mac && meta) || (not mac && ctrl) then
+                ToggleClick
+
+            else
+                PlainClick
+        )
+        (Decode.field "metaKey" Decode.bool)
+        (Decode.field "ctrlKey" Decode.bool)
+        (Decode.field "shiftKey" Decode.bool)
+
+
+clickRow : InboxItemId -> ClickKind -> Model -> Model
+clickRow itemId kind model =
+    let
+        anchor =
+            case model.anchor of
+                Just anchorId ->
+                    if List.any (\item -> item.id == anchorId) (listedItems model) then
+                        Just anchorId
+
+                    else
+                        List.head (listedItems model) |> Maybe.map .id
+
+                Nothing ->
+                    List.head (listedItems model) |> Maybe.map .id
+
+        clicked =
+            { model | selected = Just itemId }
+    in
+    case kind of
+        PlainClick ->
+            if model.selecting then
+                { clicked | checked = toggleInSet itemId model.checked, anchor = Just itemId }
+
+            else
+                { clicked | checked = Set.empty, anchor = Just itemId }
+
+        ToggleClick ->
+            let
+                -- The first ⌘-click keeps the row already selected, so two clicks pick two rows.
+                base =
+                    case ( Set.isEmpty model.checked, anchor ) of
+                        ( True, Just anchorId ) ->
+                            if anchorId == itemId then
+                                Set.empty
+
+                            else
+                                Set.singleton anchorId
+
+                        _ ->
+                            model.checked
+            in
+            { clicked | checked = toggleInSet itemId base, anchor = Just itemId }
+
+        RangeClick ->
+            let
+                ids =
+                    List.map .id (listedItems model)
+
+                range =
+                    case ( Maybe.andThen (\anchorId -> indexOfId anchorId ids) anchor, indexOfId itemId ids ) of
+                        ( Just from, Just to ) ->
+                            ids |> List.drop (min from to) |> List.take (abs (to - from) + 1)
+
+                        _ ->
+                            [ itemId ]
+            in
+            -- The anchor stays put, as in a mail client.
+            { clicked | checked = Set.union model.checked (Set.fromList range) }
+
+
+toggleInSet : comparable -> Set comparable -> Set comparable
+toggleInSet value set =
+    if Set.member value set then
+        Set.remove value set
+
+    else
+        Set.insert value set
+
+
+{-| ⌫ on a row deletes every ticked row when there are any, otherwise the row itself.
+-}
+deleteFromRow : InboxItemId -> Model -> ( Model, Cmd Msg )
+deleteFromRow itemId model =
+    if Set.isEmpty model.checked then
+        update (DeleteItem itemId) model
+
+    else
+        deleteChecked model
+
+
+{-| Deletes the ticked rows with one command, so one Undo brings them all back. They
+leave the list at once and come back if the delete fails.
+-}
+deleteChecked : Model -> ( Model, Cmd Msg )
+deleteChecked model =
+    let
+        busy =
+            busyItems model
+
+        items =
+            List.filter (\item -> Set.member item.id model.checked && not (Set.member item.id busy)) model.hostSnapshot.inboxItems
+
+        ids =
+            List.map .id items
+
+        listed =
+            List.map .id (listedItems model)
+
+        -- The first row after the last ticked one takes the focus, or else the last before it.
+        lastIndex =
+            listed |> List.indexedMap Tuple.pair |> List.filter (\( _, id ) -> List.member id ids) |> List.map Tuple.first |> List.maximum |> Maybe.withDefault -1
+
+        remaining =
+            List.indexedMap Tuple.pair listed |> List.filter (\( _, id ) -> not (List.member id ids))
+
+        neighbour =
+            case List.filter (\( index, _ ) -> index > lastIndex) remaining of
+                ( _, id ) :: _ ->
+                    Just id
+
+                [] ->
+                    remaining |> List.reverse |> List.head |> Maybe.map Tuple.second
+    in
+    if List.isEmpty ids then
+        ( model, Cmd.none )
+
+    else
+        let
+            ( sent, sendCmd ) =
+                send (TrashMany ids) (Command.TrashInboxItems ids) model
+
+            setAside =
+                List.foldl (\item -> Dict.insert item.id item.file.path) sent.setAside items
+
+            moved =
+                { sent
+                    | setAside = setAside
+                    , snapshot = withoutSetAside setAside sent.hostSnapshot
+                    , checked = Set.empty
+                    , selecting = False
+                }
+        in
+        selectRow neighbour moved |> Tuple.mapSecond (\focusCmd -> Cmd.batch [ sendCmd, focusCmd ])
 
 
 enterProcessing : Maybe InboxItemId -> Model -> ( Model, Cmd Msg )
@@ -931,7 +1140,7 @@ onRowKey itemId =
             |> Decode.andThen
                 (\targetId ->
                     if targetId == rowId itemId then
-                        Decode.map (\key -> ( RowKey itemId key, key == ArrowDown || key == ArrowUp )) Ui.keyDecoder
+                        Decode.map (\key -> ( RowKey itemId key, key == ArrowDown || key == ArrowUp || key == Character " " )) Ui.keyDecoder
 
                     else
                         Decode.fail "key on a child of the row"
@@ -1150,15 +1359,19 @@ sendForItem itemId command model =
 busyItems : Model -> Set InboxItemId
 busyItems model =
     Host.pending model.requests
-        |> List.filterMap
+        |> List.map
             (\pending ->
                 case pending of
                     Working itemId ->
-                        Just itemId
+                        [ itemId ]
+
+                    TrashMany itemIds ->
+                        itemIds
 
                     _ ->
-                        Nothing
+                        []
             )
+        |> List.concat
         |> Set.fromList
 
 
@@ -1188,8 +1401,16 @@ receiveHost value model =
                 snapshot =
                     withoutSetAside setAside hostSnapshot
 
+                present =
+                    Set.fromList (List.map .id snapshot.inboxItems)
+
                 next =
-                    { model | snapshot = snapshot, hostSnapshot = hostSnapshot, setAside = setAside }
+                    { model
+                        | snapshot = snapshot
+                        , hostSnapshot = hostSnapshot
+                        , setAside = setAside
+                        , checked = Set.intersect present model.checked
+                    }
 
                 arrived =
                     model.requested |> Maybe.andThen (\wanted -> indexOf wanted (sortedItems snapshot.inboxItems))
@@ -1262,6 +1483,20 @@ receiveHost value model =
                     in
                     ( { next
                         | error = Just (title ++ message)
+                        , setAside = setAside
+                        , snapshot = withoutSetAside setAside next.hostSnapshot
+                      }
+                    , Cmd.none
+                    )
+
+                ( Err message, TrashMany itemIds ) ->
+                    -- The delete failed, so the Items come back to the list with the reason.
+                    let
+                        setAside =
+                            List.foldl Dict.remove next.setAside itemIds
+                    in
+                    ( { next
+                        | error = Just ("Could not delete the Inbox Items: " ++ message)
                         , setAside = setAside
                         , snapshot = withoutSetAside setAside next.hostSnapshot
                       }
@@ -1448,8 +1683,30 @@ listView model =
     div [ class "dg-inbox-mail" ]
         [ div [ class "dg-toolbar dg-inbox-toolbar" ]
             [ input [ type_ "search", placeholder "Search Inbox", value model.search, onInput SearchChanged ] []
-            , span [ class "dg-shortcut-hint" ] [ text "↑↓ move · ⌫ delete · Enter process · O open" ]
+            , button
+                [ classList [ ( "is-active", model.selecting ) ]
+                , attribute "aria-pressed" (Ui.boolAttribute model.selecting)
+                , onClick ToggleSelecting
+                ]
+                [ text "Select" ]
+            , span [ class "dg-shortcut-hint" ]
+                [ text
+                    ("↑↓ move · ⌫ delete · Enter process · O open · "
+                        ++ (if model.mac then
+                                "⌘"
+
+                            else
+                                "Ctrl"
+                           )
+                        ++ "/Shift-click to pick several"
+                    )
+                ]
             ]
+        , if model.selecting || not (Set.isEmpty model.checked) then
+            batchBar model
+
+          else
+            text ""
         , if List.isEmpty model.snapshot.inboxItems then
             emptyInbox model
 
@@ -1463,7 +1720,7 @@ listView model =
                     [ ( "", Ui.emptyState Ui.Searching "No Inbox Items match this search" "Try other words, or clear the search." ) ]
 
                  else
-                    List.map (\item -> ( item.id, inboxRow (selectedItem model |> Maybe.map .id) item )) items
+                    List.map (\item -> ( item.id, inboxRow model (selectedItem model |> Maybe.map .id) item )) items
                 )
         , Ui.maybeView (selectedItem model) (readingPane model)
         ]
@@ -1472,20 +1729,46 @@ listView model =
 {-| One line per Item, as in a mail client: a click or the arrow keys select it
 for the reading pane, a double click opens it.
 -}
-inboxRow : Maybe InboxItemId -> InboxItem -> Html Msg
-inboxRow selectedId item =
+inboxRow : Model -> Maybe InboxItemId -> InboxItem -> Html Msg
+inboxRow model selectedId item =
+    let
+        isChecked =
+            Set.member item.id model.checked
+
+        showChecks =
+            model.selecting || not (Set.isEmpty model.checked)
+    in
     article
-        [ classList [ ( "dg-inbox-row", True ), ( "is-selected", selectedId == Just item.id ) ]
+        [ classList
+            [ ( "dg-inbox-row", True )
+            , ( "is-selected", selectedId == Just item.id )
+            , ( "is-checked", isChecked )
+            , ( "has-check", showChecks )
+            ]
         , attribute "role" "listitem"
         , attribute "aria-current" (Ui.boolAttribute (selectedId == Just item.id))
         , id (rowId item.id)
         , tabindex 0
         , onRowKey item.id
         , Html.Events.on "focusin" (Decode.succeed (SelectRow item.id))
-        , onClick (SelectRow item.id)
+        , Html.Events.on "click" (Decode.map (ClickRow item.id) (clickKindDecoder model.mac))
         , Html.Events.on "dblclick" (Decode.succeed (Send IgnoreReply (Command.OpenFile item.file.path)))
         ]
-        [ if isImage item.file.extension then
+        [ if showChecks then
+            Ui.labelled ("Select “" ++ item.title ++ "”")
+                (input
+                    [ class "dg-batch-checkbox"
+                    , type_ "checkbox"
+                    , checked isChecked
+                    , tabindex -1
+                    , Html.Events.stopPropagationOn "click" (Decode.succeed ( ToggleChecked item.id, True ))
+                    ]
+                    []
+                )
+
+          else
+            text ""
+        , if isImage item.file.extension then
             -- The picture itself says more than its file name; decorative, since the title follows.
             img [ class "dg-inbox-row-thumb", src item.resourceUrl, alt "", attribute "loading" "lazy" ] []
 
@@ -1493,6 +1776,34 @@ inboxRow selectedId item =
             text ""
         , span [ class "dg-inbox-row-title" ] [ text item.title ]
         , span [ class "dg-inbox-meta" ] [ text (itemMeta item) ]
+        ]
+
+
+{-| What can be done to the ticked rows at once.
+-}
+batchBar : Model -> Html Msg
+batchBar model =
+    let
+        count =
+            Set.size model.checked
+
+        none =
+            count == 0
+    in
+    div [ class "dg-panel dg-batch-bar dg-inbox-batch-bar", attribute "role" "toolbar" ]
+        [ span [ class "dg-batch-count" ] [ strong [] [ text (String.fromInt count) ], text " selected" ]
+        , button [ class "dg-batch-delete", Html.Attributes.disabled none, onClick DeleteChecked ]
+            [ text
+                (if count <= 1 then
+                    "Delete"
+
+                 else
+                    "Delete " ++ String.fromInt count
+                )
+            ]
+        , span [ class "dg-batch-spacer" ] []
+        , button [ onClick CheckAllShown ] [ text "Select all shown" ]
+        , button [ Html.Attributes.disabled none, onClick ClearChecked ] [ text "Clear" ]
         ]
 
 

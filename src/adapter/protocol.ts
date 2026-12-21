@@ -825,6 +825,7 @@ export type ElmNonMenuCommand =
   | { type: "show-chat"; path: string }
   | { type: "read-inbox-body"; itemId: string }
   | { type: "trash-inbox-item"; itemId: string }
+  | { type: "trash-inbox-items"; itemIds: string[] }
   | { type: "process-inbox"; itemId: string; operation: "next-action" | "file" | "someday" | "backlog"; input: ElmInboxProcessingInput }
   | { type: "open-mail"; itemId: string }
   | { type: "review-pull-request"; itemId: string }
@@ -907,7 +908,7 @@ export const SURFACE_COMMANDS = {
     "open-note-link",
   ],
   inbox: [
-    "quick-capture", "open-file", "read-inbox-body", "trash-inbox-item", "process-inbox", "open-mail", "review-pull-request", "read-newsletter",
+    "quick-capture", "open-file", "read-inbox-body", "trash-inbox-item", "trash-inbox-items", "process-inbox", "open-mail", "review-pull-request", "read-newsletter",
     "read-desired-outcome", "show-project-issues", "suggest-processing", "transcribe-inbox-item",
   ],
   feeds: [
@@ -1329,6 +1330,8 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
     case "open-file":
     case "show-chat":
       return typeof value.path === "string";
+    case "trash-inbox-items":
+      return isStringArray(value.itemIds) && value.itemIds.length > 0;
     case "read-inbox-body":
     case "trash-inbox-item":
     case "open-mail":
