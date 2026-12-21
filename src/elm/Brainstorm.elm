@@ -846,6 +846,7 @@ hasSavingRequest requests =
 type HostEvent
     = SnapshotEvent Snapshot
     | PlanProjectEvent ProjectId
+    | BrainstormActionEvent ActionId
     | ProjectDetailEvent ProjectDetail
     | InspirationsEvent (List String)
     | Replied Host.Outcome
@@ -865,13 +866,21 @@ receiveHost value model =
                 ( model, Cmd.none )
 
             else
-                -- Whatever was under way is set aside, as Shuffle and Change topic do, so it can be restored.
+                -- Whatever was under way is set aside, as Change topic does, so it can be restored.
                 newSession
                     { model
                         | session = Just (ProjectSession projectId)
                         , setAside = setAside model
                         , partner = idlePartner (model.partner.generation + 1)
                     }
+
+        -- An Action opened elsewhere (board, Project page, "What to do next?"); the session already on it stays.
+        Ok (BrainstormActionEvent actionId) ->
+            if model.session == Just (TaskSession actionId) then
+                ( model, Cmd.none )
+
+            else
+                update (StartAction actionId) model
 
         Ok (InspirationsEvent images) ->
             -- The same list comes with every refresh; only a changed one is taken, keeping the image shown.
@@ -1147,7 +1156,7 @@ viewStart model =
                 ]
 
           else
-            section [ class "dg-brainstorm-topics", attribute "aria-labelledby" "dg-brainstorm-topics-heading" ]
+            section [ class "dg-brainstorm-field dg-brainstorm-topics", attribute "aria-labelledby" "dg-brainstorm-topics-heading" ]
                 [ h3 [ id "dg-brainstorm-topics-heading" ] [ text "What do you want to think about?" ]
                 , ul [ class "dg-brainstorm-topic-list" ]
                     (List.map (topicRow model) available
@@ -1613,6 +1622,9 @@ hostEventDecoder =
 
                     "plan-project" ->
                         Decode.map PlanProjectEvent (Decode.field "projectId" Decode.string)
+
+                    "brainstorm-action" ->
+                        Decode.map BrainstormActionEvent (Decode.field "actionId" Decode.string)
 
                     "brainstorm-project-detail" ->
                         Decode.map ProjectDetailEvent (Decode.field "detail" projectDetailDecoder)

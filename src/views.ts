@@ -58,6 +58,12 @@ export class GtdBrainstormView extends GtdView<ElmBrainstormHost> {
     if (!this.surface) this.refresh();
     this.surface?.plan(projectId);
   }
+
+  /** Starts a session on an Action that asks to be brainstormed. */
+  brainstorm(actionId: string): void {
+    if (!this.surface) this.refresh();
+    this.surface?.brainstorm(actionId);
+  }
 }
 
 export class GtdProjectReviewView extends GtdView<ElmProjectReviewHost> {

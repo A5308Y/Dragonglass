@@ -57,6 +57,11 @@ export class ElmBrainstormHost extends ElmSurface<ElmBrainstormEvent> {
     this.send({ type: "plan-project", projectId });
   }
 
+  /** Starts a session on an Action to brainstorm, opened from wherever Actions are listed. */
+  brainstorm(actionId: string): void {
+    this.send({ type: "brainstorm-action", actionId });
+  }
+
   refresh(): void {
     this.send({ type: "snapshot", snapshot: this.snapshot() });
     // An image added to the folder turns up in the next pass, as any vault change does.

@@ -2276,23 +2276,27 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
 .dg-brainstorm-timer.is-done { color: var(--text-success); }
 .dg-brainstorm-empty { width: min(560px, 100%); }
 /* The start: the topics waiting, one tappable row each, then a topic of one's own. */
+/* As wide as a session's content, so its left edge lines up with the header's title above. */
 .dg-brainstorm-start-screen {
-  width: min(640px, 100%);
+  box-sizing: border-box;
+  width: min(980px, 100%);
   margin: 0 auto;
-  padding: var(--dg-space-4) var(--dg-space-4) var(--dg-space-5);
+  padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: var(--dg-space-4);
+  gap: 12px;
   overflow-y: auto;
 }
 .dg-brainstorm-topics { display: flex; flex-direction: column; gap: var(--dg-space-2); }
-.dg-brainstorm-topics h3 { margin: 0; font-size: var(--font-ui-medium); }
+.dg-brainstorm-topics h3 { margin: 0; font-size: var(--font-ui-medium); font-weight: var(--font-semibold); }
 .dg-brainstorm-topic-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .dg-brainstorm-topic-list > li { border-bottom: 1px solid var(--background-modifier-border); }
 .dg-brainstorm-topic-list > li:last-child { border-bottom: none; }
 .dg-brainstorm-topic {
   display: flex;
   align-items: center;
+  /* Obsidian centres a button's content; rows read from the left. */
+  justify-content: flex-start;
   gap: var(--dg-space-3);
   width: 100%;
   height: auto;
@@ -2316,7 +2320,8 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
 }
 .dg-brainstorm-surprise .dg-brainstorm-topic-icon { background: color-mix(in srgb, var(--color-purple) 16%, transparent); }
 .dg-brainstorm-surprise .dg-brainstorm-topic-title { color: var(--text-muted); }
-.dg-brainstorm-topic-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dg-brainstorm-topic-main { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; text-align: left; }
+.dg-brainstorm-start-screen .dg-brainstorm-empty { padding: var(--dg-space-4); }
 .dg-brainstorm-topic-title { color: var(--text-normal); white-space: normal; overflow-wrap: anywhere; }
 .dg-brainstorm-topic-project { color: var(--text-muted); font-size: var(--font-ui-small); white-space: normal; }
 .dg-brainstorm-start-screen .dg-brainstorm-empty { margin: 0 auto; }
@@ -4335,6 +4340,7 @@ button:is(.dg-chip, .dg-done-today-chip, .dg-progress-range) { height: auto; pad
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-start;
   gap: var(--dg-space-1);
   height: auto;
   padding: 0;
@@ -4474,6 +4480,7 @@ body.is-phone .dg-next-move-summary::-webkit-scrollbar { display: none; }
 .dg-next-move-option-button {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: var(--dg-space-3);
   width: 100%;
   height: auto;

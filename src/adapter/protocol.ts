@@ -1541,6 +1541,8 @@ export type ElmBrainstormEvent =
   | { type: "brainstorm-project-detail"; detail: ElmProjectDetailDto }
   /** Starts a session on a Project: planning it (Purpose, Desired outcome, ideas). */
   | { type: "plan-project"; projectId: string }
+  /** Starts a session on an Action that asks to be brainstormed (`isBrainstormTopic`). */
+  | { type: "brainstorm-action"; actionId: string }
   | { type: "inspirations"; urls: string[] }
   | ElmCommandResultEvent;
 export type ElmFeedsEvent = { type: "feeds"; feeds: ElmFeedsDto } | ElmCommandResultEvent;

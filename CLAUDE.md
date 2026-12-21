@@ -373,6 +373,12 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - Actions in a Someday/Maybe Project, or below one, aren't offered (`inSomeday`): that work isn't taken on yet.
 - "Change topic" goes back to the list and sets the session's ideas aside with Undo; a brainstormed Action (saved,
   so done) returns to the list too, never straight on to the next one.
+- The rule is `isBrainstormTopic` (`src/domain/brainstorm-topics.ts`, tested in `tests/brainstorm-topics.test.ts`);
+  `candidates` / `inSomeday` in Elm copy it: change both together. Opening such an Action anywhere (board card,
+  Project page row, "What to do next?") starts its session in the Brainstorm view instead of opening the note:
+  `openFile` in `main.ts` routes it, so views keep sending `open-file`. The Edit dialog still reaches the Action.
+- Every row of tappable buttons needs `justify-content: flex-start`: Obsidian centres a button's content, which
+  left the topic rows ragged.
 
 ## Planning a Project
 

@@ -6,6 +6,7 @@ import { MailService, type MailImportResult, type MailSyncStatus } from "./mail/
 import { isActionStatus, isProjectStatus } from "./domain/validation";
 import { projectsDueForActivation } from "./domain/project-activation";
 import { ancestorsToActivate } from "./domain/project-tree";
+import { isBrainstormTopic } from "./domain/brainstorm-topics";
 import { attention, feedsDue, latestFeedCheck, nextFeedCheck, parseFeedCheckTimes } from "./domain/attention";
 import { weeklyReviewFinished } from "./domain/weekly-review";
 import { unreadItems } from "./domain/feed";
@@ -916,7 +917,17 @@ export default class DragonglassGtdPlugin extends Plugin {
   }
 
   private async openFile(file: TFile): Promise<void> {
+    // An Action to brainstorm opens in the Brainstorm view on its session, from every view that opens Actions.
+    const snapshot = this.index.getSnapshot();
+    const action = snapshot.actions.find((item) => item.file.path === file.path);
+    if (action && isBrainstormTopic(action, snapshot.projectsById)) return this.brainstormAction(action.id);
     await this.app.workspace.getLeaf(false).openFile(file);
+  }
+
+  /** Starts a Brainstorm session on an Action that asks for one. */
+  private async brainstormAction(actionId: string): Promise<void> {
+    const leaf = await this.activateView(BRAINSTORM_VIEW_TYPE);
+    if (leaf.view instanceof GtdBrainstormView) leaf.view.brainstorm(actionId);
   }
 
   /**

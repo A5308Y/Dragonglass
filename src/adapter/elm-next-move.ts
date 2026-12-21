@@ -19,6 +19,7 @@ import {
   type DayHealth,
 } from "../domain/check-in";
 import { alreadyToday, type TodayLine } from "../domain/already-today";
+import { isBrainstormTopic } from "../domain/brainstorm-topics";
 import {
   calmRank,
   candidates,
@@ -526,6 +527,10 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
       case "open-action": {
         const action = this.services.repository.index.getSnapshot().actionsById.get(act.actionId);
         if (!action) throw new Error("This Action no longer exists.");
+        // Opening an Action to brainstorm starts its session in the Brainstorm view (`openFile` routes it).
+        if (isBrainstormTopic(action, this.services.repository.index.getSnapshot().projectsById)) {
+          return this.services.openFile(action.file);
+        }
         // Dragonglass's own views, not the note: the Project page lists the Action among the tree's open ones;
         // one without a Project (a reading-list item) is on the board.
         if (action.projectId && this.services.repository.index.getSnapshot().projectsById.has(action.projectId)) {
