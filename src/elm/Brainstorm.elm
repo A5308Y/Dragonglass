@@ -6,6 +6,7 @@ import Gtd.ActionStatus as ActionStatus
 import Gtd.Command.Brainstorm as Command exposing (Command)
 import Gtd.Data as Data exposing (Action, Project, Snapshot)
 import Gtd.Id exposing (ActionId, ProjectId)
+import Gtd.ProjectStatus as ProjectStatus
 import Gtd.Support as Support
 import Kit.Date as Date
 import Kit.Host as Host exposing (RequestId, Requests)
@@ -40,7 +41,7 @@ page then organises.
 -}
 type Session
     = TaskSession ActionId
-    | TopicSession { topic : String, resume : Maybe ActionId }
+    | TopicSession { topic : String }
     | ProjectSession ProjectId
 
 
@@ -128,7 +129,7 @@ partnerEvery =
     45
 
 
-{-| What Shuffle or Change topic set aside, so one slip does not cost a session.
+{-| What Change topic set aside, so one slip does not cost a session.
 -}
 type alias SetAside =
     { session : Maybe Session
@@ -171,6 +172,9 @@ type alias Model =
     , inspirations : List String
     , inspiration : Int
     , inspirationShown : Int
+
+    -- Where "Surprise me" picks next; starts random and moves on with each press.
+    , surprise : Int
     }
 
 
@@ -180,7 +184,8 @@ type Msg
     | TopicChanged String
     | StartTopic
     | AbandonTopic
-    | ShuffleTask
+    | StartAction ActionId
+    | Surprise
     | ShufflePrompts
     | RestoreSetAside
     | DismissSetAside
@@ -228,30 +233,20 @@ init : Decode.Value -> ( Model, Cmd Msg )
 init flags =
     case Decode.decodeValue flagsDecoder flags of
         Ok decoded ->
-            let
-                available =
-                    candidates decoded.snapshot
+            -- It opens on the list of topics: which one fits is the person's choice ("Surprise me" is there for the rest).
+            ( emptyModel decoded.snapshot decoded.words Nothing
+                |> (\model ->
+                        { model
+                            | partnerAvailable = decoded.partner
+                            , inspirations = decoded.inspirations
 
-                session =
-                    if List.isEmpty available then
-                        Nothing
-
-                    else
-                        itemAt (modBy (List.length available) decoded.randomIndex) available
-                            |> Maybe.map (.id >> TaskSession)
-            in
-            loadProjectDetail
-                (emptyModel decoded.snapshot decoded.words session
-                    |> (\model ->
-                            { model
-                                | partnerAvailable = decoded.partner
-                                , inspirations = decoded.inspirations
-
-                                -- A different image to start with each time the view opens.
-                                , inspiration = modBy (max 1 (List.length decoded.inspirations)) decoded.randomIndex
-                            }
-                       )
-                )
+                            -- A different image to start with each time the view opens.
+                            , inspiration = modBy (max 1 (List.length decoded.inspirations)) decoded.randomIndex
+                            , surprise = decoded.randomIndex
+                        }
+                   )
+            , Cmd.none
+            )
 
         Err error ->
             ( { blankModel | error = Just (Decode.errorToString error) }, Cmd.none )
@@ -283,6 +278,7 @@ emptyModel snapshot words session =
     , inspirations = []
     , inspiration = 0
     , inspirationShown = 0
+    , surprise = 0
     }
 
 
@@ -332,30 +328,15 @@ update msg model =
             else
                 newSession
                     { model
-                        | session =
-                            Just
-                                (TopicSession
-                                    { topic = String.trim model.topicDraft
-                                    , resume = Maybe.map .id (currentAction model)
-                                    }
-                                )
+                        | session = Just (TopicSession { topic = String.trim model.topicDraft })
+                        , setAside = setAside model
                     }
 
+        -- Back to the list of topics; whatever was written is set aside with Undo.
         AbandonTopic ->
-            let
-                resumed =
-                    case model.session of
-                        Just (TopicSession fields) ->
-                            fields.resume
-                                |> Maybe.andThen (\actionId -> Data.findAction actionId (candidates model.snapshot))
-                                |> Maybe.map .id
-
-                        _ ->
-                            Nothing
-            in
             loadProjectDetail
                 { model
-                    | session = Maybe.map TaskSession resumed
+                    | session = Nothing
                     , partner = idlePartner (model.partner.generation + 1)
                     , setAside = setAside model
                     , topicDraft = ""
@@ -369,20 +350,21 @@ update msg model =
                     , timerStarted = False
                 }
 
-        ShuffleTask ->
+        StartAction actionId ->
+            newSession { model | session = Just (TaskSession actionId), setAside = setAside model }
+
+        Surprise ->
             let
                 available =
                     candidates model.snapshot
-
-                position =
-                    currentAction model
-                        |> Maybe.andThen (\action -> indexOf action.id available)
-                        |> Maybe.withDefault -1
-
-                next =
-                    itemAt (modBy (max 1 (List.length available)) (position + 1)) available
             in
-            newSession { model | session = Maybe.map (.id >> TaskSession) next, setAside = setAside model }
+            case itemAt (modBy (max 1 (List.length available)) model.surprise) available of
+                Just action ->
+                    -- A step that shares no factor with most list lengths, so presses wander the list.
+                    newSession { model | session = Just (TaskSession action.id), setAside = setAside model, surprise = model.surprise + 7 }
+
+                Nothing ->
+                    ( model, Cmd.none )
 
         RestoreSetAside ->
             case model.setAside of
@@ -972,34 +954,32 @@ applySnapshot snapshot model =
         Just (ProjectSession _) ->
             ( next, Cmd.none )
 
-        _ ->
-            let
-                stillThere =
-                    currentAction model
-                        |> Maybe.andThen (\action -> Data.findAction action.id (candidates snapshot))
-            in
-            case stillThere of
+        -- The list of topics redraws from the snapshot by itself.
+        Nothing ->
+            ( next, Cmd.none )
+
+        -- An Action brainstormed (saved, so done) or gone otherwise: back to the list, not on to another.
+        Just (TaskSession actionId) ->
+            case Data.findAction actionId (candidates snapshot) of
                 Just action ->
                     loadProjectDetail { next | session = Just (TaskSession action.id) }
 
+                -- Ideas not saved yet (the Action was changed elsewhere) are set aside with Undo; after a save there are none.
                 Nothing ->
-                    case List.head (candidates snapshot) of
-                        Just action ->
-                            newSession { next | session = Just (TaskSession action.id) }
-
-                        Nothing ->
-                            ( { next
-                                | session = Nothing
-                                , ideas = ""
-                                , purpose = ""
-                                , desiredOutcome = ""
-                                , projectDetail = Nothing
-                                , support = Support.init
-                                , showAllDiary = False
-                                , seconds = sessionSeconds
-                              }
-                            , Cmd.none
-                            )
+                    ( { next
+                        | session = Nothing
+                        , setAside = setAside model
+                        , ideas = ""
+                        , purpose = ""
+                        , desiredOutcome = ""
+                        , projectDetail = Nothing
+                        , support = Support.init
+                        , showAllDiary = False
+                        , seconds = sessionSeconds
+                        , timerStarted = False
+                      }
+                    , Cmd.none
+                    )
 
 
 finish : Pending -> Decode.Value -> Model -> ( Model, Cmd Msg )
@@ -1145,22 +1125,55 @@ view model =
                 viewSession model session
 
             Nothing ->
-                viewEmpty model
+                viewStart model
         ]
 
 
-viewEmpty : Model -> Html Msg
-viewEmpty model =
-    div [ class "dg-workflow-complete dg-brainstorm-empty" ]
-        [ span [] [ text "💡" ]
-        , h3 [] [ text "Start a standalone brainstorm" ]
-        , p [] [ text "No “brainstorm” Action is required. The result will be captured as an Inbox Item." ]
+{-| The start: the Actions that ask to be brainstormed, each one tap from its session, "Surprise me"
+for a day without a preference, and a topic of one's own below.
+-}
+viewStart : Model -> Html Msg
+viewStart model =
+    let
+        available =
+            candidates model.snapshot
+    in
+    div [ class "dg-brainstorm-start-screen" ]
+        [ if List.isEmpty available then
+            div [ class "dg-workflow-complete dg-brainstorm-empty" ]
+                [ span [] [ text "💡" ]
+                , h3 [] [ text "Start a standalone brainstorm" ]
+                , p [] [ text "No “brainstorm” Action is waiting. The result will be captured as an Inbox Item." ]
+                ]
+
+          else
+            section [ class "dg-brainstorm-topics", attribute "aria-labelledby" "dg-brainstorm-topics-heading" ]
+                [ h3 [ id "dg-brainstorm-topics-heading" ] [ text "What do you want to think about?" ]
+                , ul [ class "dg-brainstorm-topic-list" ]
+                    (List.map (topicRow model) available
+                        ++ [ li []
+                                [ button [ class "dg-flat-button dg-brainstorm-topic dg-brainstorm-surprise", onClick Surprise ]
+                                    [ span [ class "dg-brainstorm-topic-icon", attribute "aria-hidden" "true" ] [ text "🎲" ]
+                                    , span [ class "dg-brainstorm-topic-title" ] [ text "Surprise me" ]
+                                    ]
+                                ]
+                           ]
+                    )
+                ]
         , section [ class "dg-brainstorm-field dg-brainstorm-start-field" ]
-            [ label [ for "dg-brainstorm-topic" ] [ text "Brainstorming topic" ]
+            [ label [ for "dg-brainstorm-topic" ]
+                [ text
+                    (if List.isEmpty available then
+                        "Brainstorming topic"
+
+                     else
+                        "Or a topic of your own"
+                    )
+                ]
             , div [ class "dg-brainstorm-start" ]
                 [ input
                     [ id "dg-brainstorm-topic"
-                    , autofocus True
+                    , autofocus (List.isEmpty available)
                     , value model.topicDraft
                     , placeholder "What do you want to brainstorm?"
                     , onInput TopicChanged
@@ -1168,6 +1181,32 @@ viewEmpty model =
                     ]
                     []
                 , button [ class "mod-cta", disabled (String.isEmpty (String.trim model.topicDraft)), onClick StartTopic ] [ text "Start brainstorming" ]
+                ]
+            ]
+        ]
+
+
+{-| One Action to brainstorm: a tap starts its session. Its Project is named, since several titles
+start with the same "Brainstorm".
+-}
+topicRow : Model -> Action -> Html Msg
+topicRow model action =
+    let
+        projectTitle =
+            action.projectId
+                |> Maybe.andThen (\projectId -> Data.findProject projectId model.snapshot.projects)
+                |> Maybe.map .title
+    in
+    li []
+        [ button [ class "dg-flat-button dg-brainstorm-topic", onClick (StartAction action.id) ]
+            [ span [ class "dg-brainstorm-topic-icon", attribute "aria-hidden" "true" ] [ text "💡" ]
+            , span [ class "dg-brainstorm-topic-main" ]
+                [ span [ class "dg-brainstorm-topic-title" ] [ text action.title ]
+                , Ui.maybeView projectTitle
+                    (\title ->
+                        span [ class "dg-brainstorm-topic-project" ]
+                            [ span [ attribute "aria-hidden" "true" ] [ text "📁 " ], Ui.srOnly "Project: ", text title ]
+                    )
                 ]
             ]
         ]
@@ -1237,24 +1276,13 @@ viewSession model session =
                                 )
                             ]
                 ]
-            , button
-                [ onClick
-                    (if standalone || planning then
-                        AbandonTopic
-
-                     else
-                        ShuffleTask
-                    )
-                ]
+            , button [ onClick AbandonTopic ]
                 [ text
-                    (if standalone then
-                        "Change topic"
-
-                     else if planning then
+                    (if planning then
                         "Leave plan"
 
                      else
-                        "Shuffle"
+                        "Change topic"
                     )
                 ]
             ]
@@ -1484,24 +1512,37 @@ onSelection tagger =
 -- QUERIES
 
 
-{-| The open Actions that ask to be brainstormed.
+{-| The open Actions that ask to be brainstormed, leaving out those in a Someday/Maybe Project (or
+below one): that work isn't taken on yet.
 -}
 candidates : Snapshot -> List Action
 candidates snapshot =
     snapshot.actions
-        |> List.filter (\action -> ActionStatus.isOpen action.status && String.contains "brainstorm" (String.toLower action.title))
+        |> List.filter
+            (\action ->
+                ActionStatus.isOpen action.status
+                    && String.contains "brainstorm" (String.toLower action.title)
+                    && not (inSomeday snapshot 0 action.projectId)
+            )
+
+
+{-| Whether a Project or one above it is Someday/Maybe; the depth guards against a parent loop.
+-}
+inSomeday : Snapshot -> Int -> Maybe ProjectId -> Bool
+inSomeday snapshot depth projectId =
+    case projectId |> Maybe.andThen (\id -> Data.findProject id snapshot.projects) of
+        Just project ->
+            project.status == ProjectStatus.Someday || (depth < 20 && inSomeday snapshot (depth + 1) project.parentProjectId)
+
+        Nothing ->
+            False
 
 
 currentAction : Model -> Maybe Action
 currentAction model =
     case model.session of
         Just (TaskSession actionId) ->
-            case Data.findAction actionId (candidates model.snapshot) of
-                Just action ->
-                    Just action
-
-                Nothing ->
-                    List.head (candidates model.snapshot)
+            Data.findAction actionId (candidates model.snapshot)
 
         _ ->
             Nothing
@@ -1526,16 +1567,6 @@ itemAt index items =
 
     else
         List.drop index items |> List.head
-
-
-indexOf : ActionId -> List Action -> Maybe Int
-indexOf actionId actions =
-    actions
-        |> List.indexedMap Tuple.pair
-        |> List.filter (\( _, action ) -> action.id == actionId)
-        |> List.head
-        |> Maybe.map Tuple.first
-
 
 
 -- DECODING

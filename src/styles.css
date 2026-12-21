@@ -2275,6 +2275,52 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
 }
 .dg-brainstorm-timer.is-done { color: var(--text-success); }
 .dg-brainstorm-empty { width: min(560px, 100%); }
+/* The start: the topics waiting, one tappable row each, then a topic of one's own. */
+.dg-brainstorm-start-screen {
+  width: min(640px, 100%);
+  margin: 0 auto;
+  padding: var(--dg-space-4) var(--dg-space-4) var(--dg-space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--dg-space-4);
+  overflow-y: auto;
+}
+.dg-brainstorm-topics { display: flex; flex-direction: column; gap: var(--dg-space-2); }
+.dg-brainstorm-topics h3 { margin: 0; font-size: var(--font-ui-medium); }
+.dg-brainstorm-topic-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.dg-brainstorm-topic-list > li { border-bottom: 1px solid var(--background-modifier-border); }
+.dg-brainstorm-topic-list > li:last-child { border-bottom: none; }
+.dg-brainstorm-topic {
+  display: flex;
+  align-items: center;
+  gap: var(--dg-space-3);
+  width: 100%;
+  height: auto;
+  padding: var(--dg-space-2) var(--dg-space-3);
+  border-radius: var(--radius-m);
+  text-align: left;
+  font-size: var(--font-ui-medium);
+  cursor: pointer;
+}
+.dg-brainstorm-topic:hover { background: var(--background-modifier-hover) !important; }
+.dg-brainstorm-topic-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2em;
+  height: 2em;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--color-yellow) 18%, transparent);
+  line-height: 1;
+}
+.dg-brainstorm-surprise .dg-brainstorm-topic-icon { background: color-mix(in srgb, var(--color-purple) 16%, transparent); }
+.dg-brainstorm-surprise .dg-brainstorm-topic-title { color: var(--text-muted); }
+.dg-brainstorm-topic-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dg-brainstorm-topic-title { color: var(--text-normal); white-space: normal; overflow-wrap: anywhere; }
+.dg-brainstorm-topic-project { color: var(--text-muted); font-size: var(--font-ui-small); white-space: normal; }
+.dg-brainstorm-start-screen .dg-brainstorm-empty { margin: 0 auto; }
+.dg-brainstorm-start-screen .dg-brainstorm-start-field { margin-top: 0; }
 .dg-brainstorm-start-field {
   width: 100%;
   margin-top: 18px;
@@ -3596,7 +3642,8 @@ body.is-phone .dg-board-view.is-controls-open > .dg-board {
    offset it publishes (see the top of this file) doesn't always clear it. The board's
    list ends with room to spare, so its last card can be scrolled above the bar. */
 body.is-phone .dg-board-view .dg-board,
-body.is-phone .dg-next-move-body {
+body.is-phone .dg-next-move-body,
+body.is-phone .dg-brainstorm-start-screen {
   padding-bottom: calc(var(--safe-area-inset-bottom, 0px) + 80px);
 }
 

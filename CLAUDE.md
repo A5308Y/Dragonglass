@@ -365,6 +365,15 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   write should be one file operation where it can: new Actions are written directly
   (`createAction`), not as an Inbox Item that is then converted.
 
+## Brainstorm topics
+
+- The Brainstorm view opens on a list: the open Actions with "brainstorm" in their title (`candidates` in
+  `Brainstorm.elm`), each one tap from its session, "🎲 Surprise me" for a random one, and a topic of one's own
+  below. The user wanted to choose rather than be dealt a random topic, so don't start a session by itself.
+- Actions in a Someday/Maybe Project, or below one, aren't offered (`inSomeday`): that work isn't taken on yet.
+- "Change topic" goes back to the list and sets the session's ideas aside with Undo; a brainstormed Action (saved,
+  so done) returns to the list too, never straight on to the next one.
+
 ## Planning a Project
 
 - "Plan…" (Project page header and menus) starts a Brainstorm session on the Project (`ProjectSession` in

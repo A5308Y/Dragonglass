@@ -8,8 +8,12 @@ let elm: Awaited<ReturnType<typeof loadElm>>;
 beforeAll(async () => { elm = await loadElm(); });
 
 const snapshot = () => {
-  const actions = [action("A1", { title: "Brainstorm the garden" })];
-  const projects = [project("P1")];
+  const actions = [
+    action("A1", { title: "Brainstorm the garden" }),
+    action("A2", { title: "Brainstorm a boat trip", projectId: "P3" }),
+  ];
+  // P3 sits below a Someday/Maybe Project, so its Action isn't offered.
+  const projects = [project("P1"), project("P2", { status: "someday" }), project("P3", { status: "backlog", parentProjectId: "P2" })];
   const vault: GtdSnapshot = {
     revision: 1, inboxItems: [], actions, projects, inboxItemsById: new Map(),
     actionsById: new Map(actions.map((item) => [item.id, item])), projectsById: new Map(projects.map((item) => [item.id, item])), issues: [],
@@ -18,9 +22,14 @@ const snapshot = () => {
 };
 
 describe("Brainstorm", () => {
-  it("waits for the first input or a click before its five minutes run", () => {
+  it("opens on the topics to choose from, not in a session", () => {
     const { page } = start(elm.Brainstorm!, { snapshot: snapshot(), words: [], randomIndex: 0, partner: false, inspirations: [] });
-    expect(page.buttons("Start five minutes")).toHaveLength(1);
+    const topics = page.withClass("dg-brainstorm-topic").map((node) => node.content);
+    expect(topics).toHaveLength(2);
+    expect(topics[0]).toContain("Brainstorm the garden");
+    expect(topics[1]).toContain("Surprise me");
+    expect(page.content).not.toContain("boat trip");
+    expect(page.buttons("Start five minutes")).toEqual([]);
     expect(page.withClass("dg-brainstorm-timer")).toEqual([]);
   });
 });
