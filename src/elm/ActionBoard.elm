@@ -1417,7 +1417,7 @@ toolbar : Model -> Html Msg
 toolbar model =
     let
         refinements =
-            activeRefinements model
+            List.length (activeRefinements model)
                 + (if String.isEmpty (String.trim model.search) then
                     0
 
@@ -1476,11 +1476,11 @@ boardControls model =
         ]
         [ text
             (case activeRefinements model of
-                0 ->
+                [] ->
                     "Filter"
 
-                count ->
-                    "Filter (" ++ String.fromInt count ++ ")"
+                named ->
+                    "Filter: " ++ String.join ", " named
             )
         ]
     , Ui.labelled "Columns"
@@ -1551,24 +1551,38 @@ viewMenu model =
         )
 
 
-{-| How many ways the board is narrowed beyond search, for the Filter button.
+{-| What changes which Actions the board shows beyond search, named for the Filter button.
+A list of columns only counts when it leaves one out: the default view names every one.
 -}
-activeRefinements : Model -> Int
+activeRefinements : Model -> List String
 activeRefinements model =
-    List.length model.configuration.filters
-        + (if model.allProjects then
-            1
+    let
+        columnsHidden =
+            case model.configuration.visibleColumns of
+                AllColumns ->
+                    False
 
-           else
-            0
-          )
-        + (case model.configuration.visibleColumns of
-            AllColumns ->
-                0
+                OnlyColumns shown ->
+                    List.any (\key -> not (List.member (groupKeyString key) shown)) (columnCandidates model)
+    in
+    List.filterMap identity
+        [ case List.length model.configuration.filters of
+            0 ->
+                Nothing
 
-            OnlyColumns _ ->
-                1
-          )
+            count ->
+                Just (Ui.plural count "filter")
+        , if model.allProjects then
+            Just "inactive Projects"
+
+          else
+            Nothing
+        , if columnsHidden then
+            Just "some columns"
+
+          else
+            Nothing
+        ]
 
 
 {-| Everything that narrows the board, in one place: which Projects count, the
@@ -2001,14 +2015,7 @@ cardView model action =
             , Ui.maybeView action.energy Energy.badge
             , Ui.maybeView action.estimate Estimate.badge
             , Ui.maybeView action.due
-                (\due ->
-                    -- Overdue is said in words and a symbol too, not by colour alone.
-                    if overdue then
-                        span [ class "is-overdue" ] [ text ("⚠ " ++ Date.display due) ]
-
-                    else
-                        span [] [ text (Date.display due) ]
-                )
+                (\due -> Ui.dueDate overdue (Date.display due))
             , if action.status == ActionStatus.Waiting then
                 span [] [ text ("Waiting since " ++ (Maybe.map Date.display action.waitingSince |> Maybe.withDefault "—")) ]
 
@@ -2486,6 +2493,7 @@ quickWinItem model action =
                 , Ui.maybeView action.context (\context -> span [] (Ui.contextLabel context))
                 , Ui.maybeView action.energy Energy.badge
                 , Ui.maybeView action.estimate Estimate.badge
+                , Ui.maybeView action.due (\due -> Ui.dueDate (due < model.snapshot.today) (Date.display due))
                 ]
             ]
         , button

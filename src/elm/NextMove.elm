@@ -769,7 +769,16 @@ heroDetails session suggestion =
 
                   else
                     [ Ui.contextLabel suggestion.context ]
-                , List.map (\fact -> [ text fact ]) (List.take 1 suggestion.facts)
+                , List.map
+                    (\fact ->
+                        [ if fact == "overdue" then
+                            Ui.dueDate True fact
+
+                          else
+                            text fact
+                        ]
+                    )
+                    (List.take 1 suggestion.facts)
                 ]
     in
     div [ class "dg-next-move-hero-details" ]

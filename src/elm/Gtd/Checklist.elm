@@ -21,9 +21,10 @@ items open as they would in the note.
 -}
 
 import Dict exposing (Dict)
+import Gtd.Ui
 import Kit.Ui as Ui
 import Html exposing (Html, button, div, input, li, node, span, text, ul)
-import Html.Attributes exposing (attribute, checked, class, classList, id, style, type_)
+import Html.Attributes exposing (attribute, checked, class, classList, id, type_)
 import Html.Events exposing (onCheck, onClick)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -147,7 +148,7 @@ blockView config run index block =
                     , ( "is-done", state == Done )
                     , ( "is-skipped", state == Skipped )
                     ]
-                , style "--dg-checklist-depth" (String.fromInt item.depth)
+                , Gtd.Ui.cssVariable "--dg-checklist-depth" (String.fromInt item.depth)
                 ]
                 [ input
                     [ type_ "checkbox"

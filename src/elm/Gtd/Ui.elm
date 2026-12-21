@@ -1,6 +1,8 @@
 module Gtd.Ui exposing
     ( EmptyArt(..)
     , contextLabel
+    , cssVariable
+    , dueDate
     , emptyState
     , focusBadge
     , issuesView
@@ -17,7 +19,7 @@ module Gtd.Ui exposing
 
 import Gtd.Data exposing (Issue)
 import Html exposing (Html, div, h3, p, span, text)
-import Html.Attributes exposing (attribute, class, style)
+import Html.Attributes exposing (attribute, class)
 import Html.Events
 import Kit.Ui
 
@@ -128,7 +130,7 @@ projectLines titles =
     Kit.Ui.srOnly "Project: "
         :: List.indexedMap
             (\depth title ->
-                span [ class "dg-project-level", style "--dg-depth" (String.fromInt depth) ]
+                span [ class "dg-project-level", cssVariable "--dg-depth" (String.fromInt depth) ]
                     (if depth == 0 then
                         [ span [ attribute "aria-hidden" "true" ] [ text "📁 " ], text title ]
 
@@ -137,6 +139,27 @@ projectLines titles =
                     )
             )
             titles
+
+
+{-| A CSS custom property on an element. Elm's `style` assigns `node.style[name]`, which browsers
+ignore for names starting with `--`, so it goes through the attribute. An element takes one of
+these and no `style` beside it: each would overwrite the other.
+-}
+cssVariable : String -> String -> Html.Attribute msg
+cssVariable name value =
+    attribute "style" (name ++ ": " ++ value)
+
+
+{-| An Action's due date (or a word for it) in a details line. Overdue is said with a symbol too,
+not by colour alone, and looks the same in every view.
+-}
+dueDate : Bool -> String -> Html msg
+dueDate overdue label =
+    if overdue then
+        span [ class "is-overdue" ] [ text ("⚠ " ++ label) ]
+
+    else
+        span [] [ text label ]
 
 
 {-| An Action's context marked 📍, said in words to screen readers.
