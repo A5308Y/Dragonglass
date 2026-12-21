@@ -176,6 +176,11 @@ export class GtdNextMoveView extends GtdView<ElmNextMoveHost> {
     const { checkIns, plan, sitting, checklists, feeds, hooks } = this.deps;
     return new ElmNextMoveHost(node, this.services, checkIns, plan, sitting, checklists, feeds, hooks);
   }
+
+  /** Opened again from a ribbon, command or link: an old quick look is gathered again. */
+  freshen(): void {
+    this.surface?.freshen();
+  }
 }
 
 export class GtdFeedsView extends GtdView<ElmFeedsHost> {

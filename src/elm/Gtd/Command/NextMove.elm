@@ -9,6 +9,7 @@ import Json.Encode as Encode
 
 type Command
     = CheckIn CheckInAnswers
+    | QuickLook { energy : String, available : String }
     | Take { checkInId : String, id : String }
     | Dismiss { checkInId : String, id : String }
     | RankAgain
@@ -21,6 +22,9 @@ encode command =
         (case command of
             CheckIn answers ->
                 Base.CheckIn answers
+
+            QuickLook fields ->
+                Base.QuickLook fields
 
             Take fields ->
                 Base.TakeSuggestion fields

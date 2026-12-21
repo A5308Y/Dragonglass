@@ -1,4 +1,4 @@
-import { Notice, Platform, Plugin, TFile, WorkspaceLeaf } from "obsidian";
+import { Notice, Plugin, TFile, WorkspaceLeaf } from "obsidian";
 import { ErrorBar, configureKit } from "obsidian-elm-kit";
 import { GoogleCalendarSync, type CalendarSyncStatus, type CalendarSyncResult } from "./calendar/calendar-sync";
 import { FeedService, type FeedFetchResult, type FeedSyncStatus } from "./feeds/feed-service";
@@ -29,7 +29,7 @@ import { createUlid } from "./utils/ulid";
 import { setTimingLog } from "./utils/timing";
 import { ActionBoardView, BOARD_VIEW_TYPE, BRAINSTORM_VIEW_TYPE, CHAT_VIEW_TYPE, CHECKLISTS_VIEW_TYPE, GtdChatView, GtdNextMoveView, NEXT_MOVE_VIEW_TYPE, FEEDS_VIEW_TYPE, GtdBrainstormView, GtdChecklistsView, GtdFeedsView, GtdInboxView, GtdProjectReviewView, GtdProjectsView, GtdSittingView, GtdSomedayReviewView, INBOX_VIEW_TYPE, SITTING_VIEW_TYPE, PROJECTS_VIEW_TYPE, REVIEW_VIEW_TYPE, SOMEDAY_VIEW_TYPE } from "./views";
 import { registerObsidianMarkdown } from "./adapter/obsidian-markdown";
-import { VIEW_LINK_ACTION, VIEW_LINK_NAMES, captureRequest, viewLinkName, type ViewLinkName } from "./domain/view-links";
+import { START_VIEW_KEY, VIEW_LINK_ACTION, VIEW_LINK_NAMES, captureRequest, startView, viewLinkName, type ViewLinkName } from "./domain/view-links";
 import { SittingService } from "./sitting/sitting-service";
 import { ChecklistService } from "./checklists/checklist-service";
 import { MiteSync } from "./sitting/mite-sync";
@@ -64,6 +64,7 @@ const LINKED_VIEWS: Record<ViewLinkName, string> = {
   sitting: SITTING_VIEW_TYPE,
   feeds: FEEDS_VIEW_TYPE,
   checklists: CHECKLISTS_VIEW_TYPE,
+  next: NEXT_MOVE_VIEW_TYPE,
 };
 
 export default class DragonglassGtdPlugin extends Plugin {
@@ -679,6 +680,8 @@ export default class DragonglassGtdPlugin extends Plugin {
     if (failedSupportPaths) new Notice(`Could not correct support material for ${failedSupportPaths} Project${failedSupportPaths === 1 ? "" : "s"}.`);
     const count = this.index.getSnapshot().issues.length;
     if (count) new Notice(`Dragonglass GTD found ${count} file${count === 1 ? "" : "s"} with problems.`);
+    // After the index, so the first view opened already has the Actions to show.
+    await this.openStartView();
   }
 
   private async activateScheduledProjects(): Promise<void> {
@@ -793,13 +796,29 @@ export default class DragonglassGtdPlugin extends Plugin {
       new Notice(`Dragonglass has no view called “${typeof view === "string" ? view : ""}”. Links can open: ${VIEW_LINK_NAMES.join(", ")}.`, 10_000);
       return;
     }
+    if (name === "next") return void this.openNextMove();
     void this.activateView(LINKED_VIEWS[name]);
   }
 
-  /** "What to do next?" ranks with the ChatGPT plan over Node's `https`, so it is desktop-only like the Chat. */
+  /**
+   * "What to do next?", on every device: the rules' column needs nothing but the vault, and only
+   * ChatGPT's picks need the desktop app. A view already open gathers its quick look again, so
+   * coming back to it later doesn't show the suggestions of hours ago.
+   */
   private async openNextMove(): Promise<void> {
-    if (!Platform.isDesktopApp) return void new Notice("“What to do next?” needs the desktop app.");
-    await this.activateView(NEXT_MOVE_VIEW_TYPE);
+    const existing = this.app.workspace.getLeavesOfType(NEXT_MOVE_VIEW_TYPE)[0];
+    const leaf = await this.activateView(NEXT_MOVE_VIEW_TYPE);
+    if (existing && leaf.view instanceof GtdNextMoveView) leaf.view.freshen();
+  }
+
+  /** The view this device opens on start (setting "Open on start"), or a running Sitting instead. */
+  private async openStartView(): Promise<void> {
+    const view = startView(this.app.loadLocalStorage(START_VIEW_KEY));
+    if (!view) return;
+    await this.sitting.load();
+    if (this.sitting.getStore().active) return this.openSitting();
+    if (view === "next") return this.openNextMove();
+    await this.activateView(LINKED_VIEWS[view]);
   }
 
   private async openChecklistSitting(path: string): Promise<void> {

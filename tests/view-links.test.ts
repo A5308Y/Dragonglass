@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CAPTURE_TITLE_LENGTH, VIEW_LINK_NAMES, captureRequest, parseViewLink, viewLink, viewLinkName } from "../src/domain/view-links";
+import { CAPTURE_TITLE_LENGTH, START_VIEWS, VIEW_LINK_NAMES, captureRequest, parseViewLink, startView, viewLink, viewLinkName } from "../src/domain/view-links";
 
 describe("Links to Dragonglass views", () => {
   it("reads the view a Dragonglass link names", () => {
@@ -23,6 +23,20 @@ describe("Links to Dragonglass views", () => {
 
   it("writes links it can read back", () => {
     for (const name of VIEW_LINK_NAMES) expect(viewLinkName(parseViewLink(viewLink(name))?.view)).toBe(name);
+  });
+
+  it("opens “What to do next?” as next, for Shortcuts and launchers", () => {
+    expect(viewLinkName(parseViewLink("obsidian://dragonglass?view=next")?.view)).toBe("next");
+  });
+});
+
+describe("The view opened on start", () => {
+  it("is one of a few views, or none for anything else", () => {
+    for (const name of START_VIEWS) expect(startView(name)).toBe(name);
+    expect(startView("")).toBeNull();
+    expect(startView("chat")).toBeNull();
+    expect(startView(null)).toBeNull();
+    expect(startView(3)).toBeNull();
   });
 });
 

@@ -152,6 +152,7 @@ type Command
     | MoveChatToProject String
       -- What to do next?
     | CheckIn CheckInAnswers
+    | QuickLook { energy : String, available : String }
     | TakeSuggestion { checkInId : String, id : String }
     | DismissSuggestion { checkInId : String, id : String }
     | RankAgain
@@ -808,6 +809,9 @@ encode command =
                         ]
                   )
                 ]
+
+        QuickLook fields ->
+            object "quick-look" [ ( "energy", Encode.string fields.energy ), ( "available", Encode.string fields.available ) ]
 
         TakeSuggestion fields ->
             object "take-suggestion" [ ( "checkInId", Encode.string fields.checkInId ), ( "id", Encode.string fields.id ) ]

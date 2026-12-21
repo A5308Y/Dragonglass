@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CHECK_IN_LIMIT,
+  QUICK_ENERGY,
   addCheckIn,
   chooseInCheckIn,
   defaultAnswers,
@@ -13,6 +14,7 @@ import {
   recentCheckIn,
   type CheckInStore,
 } from "../src/domain/check-in";
+import { capacityLevel } from "../src/domain/next-move";
 
 const at = (iso: string) => new Date(iso);
 
@@ -59,6 +61,14 @@ describe("A check-in", () => {
     });
   });
 
+  it("marks a quick look, whose energy level reads back as chosen", () => {
+    expect(newCheckIn("a", defaultAnswers(), {}, at("2026-12-06T09:00:00Z")).quick).toBeUndefined();
+    expect(newCheckIn("b", defaultAnswers(), {}, at("2026-12-06T09:00:00Z"), true).quick).toBe(true);
+    for (const level of ["low", "normal", "high"] as const) {
+      expect(capacityLevel({ ...defaultAnswers(), ...QUICK_ENERGY[level] })).toBe(level);
+    }
+  });
+
   it("refuses to change a check-in that isn't there", () => {
     expect(() => chooseInCheckIn(emptyCheckInStore(), "gone", { bucket: "body", ref: "walk", title: "Walk" }, new Date())).toThrow();
   });
@@ -70,6 +80,12 @@ describe("The check-in file", () => {
     const read = parseCheckInStore(JSON.parse(JSON.stringify(store)));
     expect(read).toEqual(store);
     expect(read.entries.map((entry) => entry.id)).toEqual(["b", "a"]);
+  });
+
+  it("keeps a quick look's mark", () => {
+    const store = addCheckIn(emptyCheckInStore(), newCheckIn("q", defaultAnswers(), {}, at("2026-12-06T09:00:00Z"), true));
+    expect(parseCheckInStore(JSON.parse(JSON.stringify(store)))).toEqual(store);
+    expect(parseCheckInStore({ entries: [{ id: "x", at: "2026-12-06T09:00:00Z", quick: "yes" }] }).entries[0]).not.toHaveProperty("quick");
   });
 
   it("drops malformed check-ins instead of failing", () => {

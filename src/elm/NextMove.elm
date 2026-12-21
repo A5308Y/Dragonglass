@@ -1,8 +1,10 @@
 port module NextMove exposing (main)
 
-{-| "What to do next?": a short check-in (energy, tiredness, mood, stress, time available,
-hungry / thirsty / restless), then suggestions for the next move in two columns: the rules'
-order, shown at once and never moved, and the ChatGPT plan's picks beside it once it answers.
+{-| "What to do next?": suggestions for the next move in two columns: the rules' order, shown at
+once and never moved, and the ChatGPT plan's picks beside it once it answers. It opens on a quick
+look (energy and time are the only choices, the rest is the last check-in's), so something worth
+doing shows before anything is asked; "Tell me more" opens the full check-in (energy, tiredness,
+mood, stress, time available, hungry / thirsty / restless).
 The host gathers them from fixed buckets and keeps the check-ins; this view only asks and shows.
 -}
 
@@ -61,6 +63,8 @@ session is shown; the model's picks point into them and are shown in a column of
 -}
 type alias Session =
     { checkInId : String
+    , quick : Bool
+    , level : String
     , answers : CheckInAnswers
     , health : List String
     , ranking : String
@@ -272,11 +276,15 @@ receiveHost value model =
         case Decode.decodeValue hostEventDecoder value of
             Ok (StateEvent state) ->
                 let
-                    -- Back at the survey after a check-in: start from the answers just given.
+                    -- Back at the survey after a check-in or quick look: start from the answers just shown.
                     form =
                         case ( model.state.session, state.session ) of
-                            ( Just _, Nothing ) ->
-                                startingForm state
+                            ( Just previous, Nothing ) ->
+                                let
+                                    answers =
+                                        previous.answers
+                                in
+                                { answers | note = "" }
 
                             _ ->
                                 model.form
@@ -309,8 +317,16 @@ view model =
         [ header [ class "dg-view-header" ]
             [ div [] [ h2 [] [ text "What to do next?" ] ]
             , case model.state.session of
-                Just _ ->
-                    button [ class "dg-next-move-new", onClick (Send Command.NewCheckIn) ] [ text "New check-in" ]
+                Just session ->
+                    button [ class "dg-next-move-new", onClick (Send Command.NewCheckIn) ]
+                        [ text
+                            (if session.quick then
+                                "Tell me more"
+
+                             else
+                                "New check-in"
+                            )
+                        ]
 
                 Nothing ->
                     text ""
@@ -356,7 +372,7 @@ surveyView model =
                 (\( key, label ) ->
                     pressButton (form.available == key) (SetAvailable key) [ text label ]
                 )
-                [ ( "15m", "15 min" ), ( "1h", "1 hour" ), ( "2h", "2 hours" ), ( "open", "Open-ended" ) ]
+                availableChoices
             )
         , choiceRow "body"
             "Right now I'm…"
@@ -447,10 +463,18 @@ suggestionsView model session =
             List.drop topCount open
     in
     div [ class "dg-next-move-suggestions" ]
-        [ checkInSummary session
+        [ if session.quick then
+            quickChoices session
+
+          else
+            checkInSummary session
         , div [ class "dg-next-move-columns" ]
             [ rulesColumn session top
-            , modelColumn model session open
+            , if showsModelColumn model session then
+                modelColumn model session open
+
+              else
+                text ""
             ]
         , if List.isEmpty rest then
             text ""
@@ -510,6 +534,43 @@ checkInSummary session =
         )
 
 
+{-| The quick look's only questions, above suggestions already shown: each press gathers them again.
+-}
+quickChoices : Session -> Html Msg
+quickChoices session =
+    let
+        look energy available =
+            Send (Command.QuickLook { energy = energy, available = available })
+    in
+    div [ class "dg-next-move-quick" ]
+        [ choiceRow "quick-energy"
+            "Energy"
+            (List.map
+                (\( key, label ) -> pressButton (session.level == key) (look key session.answers.available) [ text label ])
+                [ ( "low", "Low" ), ( "normal", "Normal" ), ( "high", "High" ) ]
+            )
+        , choiceRow "quick-time"
+            "Time"
+            (List.map
+                (\( key, label ) -> pressButton (session.answers.available == key) (look session.level key) [ text label ])
+                availableChoices
+            )
+        ]
+
+
+availableChoices : List ( String, String )
+availableChoices =
+    [ ( "15m", "15 min" ), ( "1h", "1 hour" ), ( "2h", "2 hours" ), ( "open", "Open-ended" ) ]
+
+
+{-| The model's column, unless it would only say that it can't be had here (the phone, a quick
+look not asked about on a device without the sign-in).
+-}
+showsModelColumn : Model -> Session -> Bool
+showsModelColumn model session =
+    model.state.planReady || session.ranking /= "none" || not (String.isEmpty session.rankingNote)
+
+
 {-| A column of suggestions under its heading; the heading names it for screen readers too.
 -}
 column : String -> String -> List (Html Msg) -> Html Msg
@@ -555,7 +616,15 @@ modelColumn model session open =
     let
         againButton =
             if model.state.planReady then
-                button [ class "dg-flat-button dg-next-move-again", onClick (Send Command.RankAgain) ] [ text "Ask again" ]
+                button [ class "dg-flat-button dg-next-move-again", onClick (Send Command.RankAgain) ]
+                    [ text
+                        (if session.ranking == "none" && String.isEmpty session.rankingNote then
+                            "Ask ChatGPT"
+
+                         else
+                            "Ask again"
+                        )
+                    ]
 
             else
                 text ""
@@ -883,6 +952,8 @@ sessionDecoder : Decoder Session
 sessionDecoder =
     Decode.succeed Session
         |> andMap (Decode.field "checkInId" Decode.string)
+        |> andMap (Decode.field "quick" Decode.bool)
+        |> andMap (Decode.field "level" Decode.string)
         |> andMap (Decode.field "answers" answersDecoder)
         |> andMap (Decode.field "health" (Decode.list Decode.string))
         |> andMap (Decode.field "ranking" Decode.string)

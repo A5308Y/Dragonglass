@@ -71,9 +71,9 @@ export class CheckInService {
   }
 
   /** Files a new check-in from the survey. */
-  async record(answers: CheckInAnswers, health: DayHealth): Promise<CheckIn> {
+  async record(answers: CheckInAnswers, health: DayHealth, quick = false): Promise<CheckIn> {
     await this.load();
-    const checkIn = newCheckIn(createUlid(), answers, health, new Date());
+    const checkIn = newCheckIn(createUlid(), answers, health, new Date(), quick);
     await this.update(addCheckIn(this.store, checkIn));
     return checkIn;
   }

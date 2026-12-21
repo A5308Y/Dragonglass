@@ -120,6 +120,12 @@ export interface CheckIn extends CheckInAnswers {
   /** ISO timestamp of the survey. */
   at: string;
   health: DayHealth;
+  /**
+   * A quick look: only energy and time were given (the view's opening screen); the other answers
+   * are carried over from the check-in before, or the middle. Left out when the survey was filled in.
+   * Recorded only once something was chosen or set aside.
+   */
+  quick?: true;
   /** Whether a model ordered the suggestions, or only the rules did. */
   rankedBy: "model" | "rules";
   chosen: CheckInChoice | null;
@@ -143,11 +149,29 @@ export function defaultAnswers(): CheckInAnswers {
   return { energy: 3, tiredness: 3, mood: 3, stress: 3, available: "1h", hungry: false, thirsty: false, restless: false, note: "" };
 }
 
-/** A new check-in from the survey. */
-export function newCheckIn(id: string, answers: CheckInAnswers, health: DayHealth, now: Date): CheckIn {
+/** A new check-in from the survey, or from a quick look (`quick`). */
+export function newCheckIn(id: string, answers: CheckInAnswers, health: DayHealth, now: Date, quick = false): CheckIn {
   const at = now.toISOString();
-  return { ...cleanAnswers(answers), id, at, health: cleanHealth(health), rankedBy: "rules", chosen: null, dismissed: [], updatedAt: at, deleted: false };
+  return {
+    ...cleanAnswers(answers),
+    id,
+    at,
+    health: cleanHealth(health),
+    ...(quick ? { quick: true as const } : {}),
+    rankedBy: "rules",
+    chosen: null,
+    dismissed: [],
+    updatedAt: at,
+    deleted: false,
+  };
 }
+
+/** Energy and tiredness for a quick look's energy level, so `capacityLevel` reads it back as given. */
+export const QUICK_ENERGY: Record<"low" | "normal" | "high", Pick<CheckInAnswers, "energy" | "tiredness">> = {
+  low: { energy: 2, tiredness: 4 },
+  normal: { energy: 3, tiredness: 3 },
+  high: { energy: 4, tiredness: 2 },
+};
 
 export function addCheckIn(store: CheckInStore, checkIn: CheckIn): CheckInStore {
   return { ...store, entries: sortEntries([checkIn, ...store.entries.filter((entry) => entry.id !== checkIn.id)]).slice(0, CHECK_IN_LIMIT) };
@@ -227,6 +251,7 @@ function parseCheckIn(raw: unknown): CheckIn[] {
     id,
     at,
     health: cleanHealth(isRecord(raw.health) ? raw.health as DayHealth : {}),
+    ...(raw.quick === true ? { quick: true as const } : {}),
     rankedBy: raw.rankedBy === "model" ? "model" : "rules",
     chosen: chosen && !Number.isNaN(Date.parse(text((raw.chosen as Record<string, unknown>).at)))
       ? { ...chosen, at: text((raw.chosen as Record<string, unknown>).at) }

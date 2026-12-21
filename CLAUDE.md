@@ -452,10 +452,18 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 
 ## What to do next?
 
-- The view (`NextMove.elm`, host `src/adapter/elm-next-move.ts`, compass ribbon icon, command "What to do next?")
-  starts with a check-in: energy, tiredness, mood, stress (1–5), time until the next commitment, hungry / thirsty /
-  restless, a note. A check-in younger than `RECENT_CHECK_IN_MINUTES` is offered again ("Same as before").
-  Desktop only, like the Chat.
+- The view (`NextMove.elm`, host `src/adapter/elm-next-move.ts`, compass ribbon icon, command "What to do next?",
+  link `obsidian://dragonglass?view=next`) opens on a quick look: the rules' suggestions at once, from the last recent
+  check-in's answers (or the middle), with energy (Low / Normal / High, `QUICK_ENERGY`) and time as the only choices.
+  Something worth doing is on screen before anything is asked; keep it that way. "Tell me more" is the full check-in:
+  energy, tiredness, mood, stress (1–5), time until the next commitment, hungry / thirsty / restless, a note. A check-in
+  younger than `RECENT_CHECK_IN_MINUTES` is offered again ("Same as before").
+- A quick look is recorded (`quick: true`) only once something is taken or set aside, and ChatGPT is asked about it
+  only on "Ask ChatGPT", since the view can open by itself on every start; a full check-in asks by itself. Reopening
+  the view gathers a quick look nobody acted on again once it is older than a recent check-in (`freshen`).
+- The view works on the phone too: only ChatGPT's picks need the desktop app, and there the column stays away.
+- "Open on start" (settings, per device in `app.saveLocalStorage`, `START_VIEW_KEY`) opens it, the board or the Inbox
+  once the index is ready; a running Sitting opens instead. iOS Shortcuts / automations and launchers use the link.
 - Check-ins are data of their own: `GTD/check-ins.json` (setting `nextMove.checkInPath`), through `CheckInService`
   and `SyncedJsonFile`; rules in `src/domain/check-in.ts` (tested in `tests/check-in.test.ts`, merge in
   `tests/synced-stores.test.ts`). Each copies the health values it was made with, and records what was chosen and set

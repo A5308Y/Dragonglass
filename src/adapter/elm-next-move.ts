@@ -7,9 +7,20 @@ import type { CheckInService } from "../check-ins/check-in-service";
 import type { ChecklistService } from "../checklists/checklist-service";
 import type { FeedService } from "../feeds/feed-service";
 import type { SittingService } from "../sitting/sitting-service";
-import { cleanAnswers, recentCheckIn, type CheckInAnswers, type CheckInPick, type DayHealth } from "../domain/check-in";
+import {
+  cleanAnswers,
+  defaultAnswers,
+  QUICK_ENERGY,
+  RECENT_CHECK_IN_MINUTES,
+  recentCheckIn,
+  type AvailableTime,
+  type CheckInAnswers,
+  type CheckInPick,
+  type DayHealth,
+} from "../domain/check-in";
 import {
   candidates,
+  capacityLevel,
   minutesWithoutBreak,
   ruleRank,
   ruleSlice,
@@ -45,7 +56,12 @@ export interface NextMoveHooks {
 
 /** One check-in's suggestions while the view shows them. */
 interface Session {
+  /** Empty while a quick look isn't recorded: nothing was taken or set aside yet. */
   checkInId: string;
+  /** A quick look: energy and time only, the view's opening screen. */
+  quick: boolean;
+  /** When the suggestions were gathered, so a quick look left open for hours is gathered again. */
+  gatheredAt: number;
   answers: CheckInAnswers;
   health: DayHealth;
   /** Every candidate in the rules' order, fixed for the session so its column never moves. */
@@ -57,9 +73,15 @@ interface Session {
 }
 
 /**
- * Hosts "What to do next?": a check-in, then suggestions from fixed buckets (`next-move.ts`),
- * in two columns: the rules' order at once, and the ChatGPT plan's picks beside it when it answers
+ * Hosts "What to do next?": suggestions from fixed buckets (`next-move.ts`) in two columns: the
+ * rules' order at once, and the ChatGPT plan's picks beside it when it answers
  * (`next-move-ranking.ts`). The rules' column never moves, so the answer arriving changes nothing under the reader.
+ *
+ * It opens on a quick look, so something worth doing is on screen before anything is asked: the
+ * last check-in's answers (or the middle), with energy and time as the only choices. A quick look is
+ * recorded as a check-in (`quick`) only once something is taken or set aside, and the model is asked
+ * about it only on request, since the view may open by itself every time Obsidian starts. The full
+ * check-in is one click away and asks the model by itself, as before.
  * Check-ins are kept by `CheckInService`; the suggestions live only while the view is open.
  */
 export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
@@ -67,6 +89,8 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
   /** Bumped for every question to the model, so a late answer to an earlier one is ignored. */
   private generation = 0;
   private asking: AbortController | null = null;
+  /** A quick look being recorded, so two quick clicks don't file it twice. */
+  private recording: Promise<string> | null = null;
 
   constructor(
     private readonly node: HTMLElement,
@@ -89,8 +113,19 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
     this.send({ type: "next-move", nextMove: this.state() });
   }
 
+  /** Opened again: a quick look nobody acted on and older than a recent check-in is gathered again. */
+  freshen(): void {
+    const session = this.session;
+    if (!session?.quick || session.checkInId) return;
+    if (Date.now() - session.gatheredAt < RECENT_CHECK_IN_MINUTES * 60_000) return;
+    void this.startQuick().then(() => this.refresh());
+  }
+
   private async mount(): Promise<void> {
     await this.checkIns.load();
+    if (this.closed) return;
+    // Drawn with its suggestions: gathering them reads only the index and a few notes.
+    await this.startQuick();
     if (this.closed) return;
     const app = Elm.NextMove.init({ node: this.node, flags: this.state() });
     this.connect({
@@ -114,6 +149,8 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
       session: session
         ? {
           checkInId: session.checkInId,
+          quick: session.quick,
+          level: capacityLevel(session.answers),
           answers: cleanAnswers(session.answers),
           health: healthLines(session.health),
           ranking: session.ranking,
@@ -139,6 +176,9 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
     switch (command.type) {
       case "check-in":
         return this.checkIn(command.answers);
+      case "quick-look":
+        await this.quickLook(command.energy, command.available);
+        return this.refresh();
       case "rank-again":
         return this.askModel();
       case "new-check-in":
@@ -147,11 +187,11 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
         this.refresh();
         return;
       case "take-suggestion":
-        return this.take(command.checkInId, command.id);
+        return this.take(await this.recorded(command.checkInId), command.id);
       case "dismiss-suggestion": {
         const pick = this.pick(command.id);
         if (!pick) return;
-        return this.checkIns.dismiss(command.checkInId, pick);
+        return this.checkIns.dismiss(await this.recorded(command.checkInId), pick);
       }
     }
     return assertNever(command);
@@ -160,20 +200,70 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
   private async checkIn(answers: CheckInAnswers): Promise<void> {
     const health = readDayHealth(this.services.app, this.services.getSettings().nextMove, localDate());
     const checkIn = await this.checkIns.record(answers, health);
-    this.session = {
-      checkInId: checkIn.id,
-      answers: cleanAnswers(checkIn),
-      health: checkIn.health,
+    const session = await this.gather(cleanAnswers(checkIn), checkIn.health, checkIn.id, false);
+    if (this.session !== session) return;
+    await this.askModel();
+  }
+
+  /** The opening quick look: the last recent check-in's answers without its note, or the middle. */
+  private async startQuick(): Promise<void> {
+    const recent = recentCheckIn(this.checkIns.getStore(), new Date());
+    const answers = recent ? { ...cleanAnswers(recent), note: "" } : defaultAnswers();
+    await this.gatherQuick(answers);
+  }
+
+  /** The quick look again with another energy level or time; the rest stays as it was. */
+  private async quickLook(level: keyof typeof QUICK_ENERGY, available: AvailableTime): Promise<void> {
+    const base = this.session?.answers ?? defaultAnswers();
+    await this.gatherQuick({ ...base, ...QUICK_ENERGY[level], available, note: "" });
+  }
+
+  private async gatherQuick(answers: CheckInAnswers): Promise<void> {
+    const health = readDayHealth(this.services.app, this.services.getSettings().nextMove, localDate());
+    const session = await this.gather(answers, health, "", true);
+    if (this.session !== session) return;
+    // Not asked by itself: the view may open on every start. "Ask ChatGPT" asks; elsewhere the column stays away.
+    session.rankingNote = "";
+  }
+
+  /** A new session with the rules' column gathered; the model's column is empty until asked. */
+  private async gather(answers: CheckInAnswers, health: DayHealth, checkInId: string, quick: boolean): Promise<Session> {
+    this.stopAsking();
+    const session: Session = {
+      checkInId,
+      quick,
+      gatheredAt: Date.now(),
+      answers,
+      health,
       ruled: [],
       ranking: "none",
       rankingNote: "",
       model: null,
     };
+    this.session = session;
+    const ruled = ruleRank(candidates(await this.input(answers, health, checkInId)));
+    if (this.session === session) session.ruled = ruled;
+    return session;
+  }
+
+  /**
+   * The check-in a choice belongs to: the one named, or the quick look on screen, recorded now
+   * that something was taken or set aside.
+   */
+  private async recorded(checkInId: string): Promise<string> {
+    if (checkInId) return checkInId;
     const session = this.session;
-    const ruled = ruleRank(candidates(await this.input(session.answers, session.health, session.checkInId)));
-    if (this.session !== session) return;
-    session.ruled = ruled;
-    await this.askModel();
+    if (!session?.quick) throw new Error("This check-in no longer exists.");
+    if (session.checkInId) return session.checkInId;
+    this.recording ??= (async () => {
+      const checkIn = await this.checkIns.record(session.answers, session.health, true);
+      session.checkInId = checkIn.id;
+      if (session.model) await this.checkIns.rankedBy(checkIn.id, "model");
+      return checkIn.id;
+    })().finally(() => {
+      this.recording = null;
+    });
+    return this.recording;
   }
 
   /**
@@ -187,9 +277,10 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
     session.model = null;
     if (!this.planReady()) {
       session.ranking = "none";
+      // On the phone the column stays away rather than saying every time what can't be had there.
       session.rankingNote = this.plan.status().available
         ? "Sign in with ChatGPT in the Chat settings to get its picks here."
-        : "ChatGPT's picks need the desktop app.";
+        : "";
       this.refresh();
       return;
     }
@@ -220,7 +311,8 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
       } else {
         session.ranking = "model";
         session.model = ranking;
-        await this.checkIns.rankedBy(session.checkInId, "model");
+        // A quick look not recorded yet notes this when it is recorded.
+        if (session.checkInId) await this.checkIns.rankedBy(session.checkInId, "model");
       }
     } catch (error) {
       if (error instanceof StoppedError || generation !== this.generation || this.session !== session) return;

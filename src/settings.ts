@@ -13,6 +13,7 @@ import {
 } from "./domain/work-balance";
 import { codeRepositoryLabel, type CodeRepository } from "./domain/delegation";
 import { DEFAULT_NEXT_MOVE } from "./domain/next-move";
+import { START_VIEW_KEY, startView } from "./domain/view-links";
 import { projectBreadcrumbs } from "./domain/project-hierarchy";
 import type { MiteChoice } from "./sitting/mite-sync";
 import { displayDateTime, localDate } from "./utils/date";
@@ -70,6 +71,15 @@ export class GtdSettingTab extends PluginSettingTab {
           + "different builds for a while: if two devices disagree, compare this first.",
       });
     }
+    new Setting(containerEl)
+      .setName("Open on start (this device)")
+      .setDesc("What Dragonglass opens when Obsidian starts here; a running Sitting opens instead. Each device keeps its "
+        + "own choice. Links open these from outside Obsidian too, e.g. obsidian://dragonglass?view=next from a Shortcut.")
+      .addDropdown((dropdown) => dropdown
+        .addOptions({ "": "Nothing", next: "What to do next?", board: "Action Board", inbox: "Inbox" })
+        .setValue(startView(this.app.loadLocalStorage(START_VIEW_KEY)) ?? "")
+        .onChange((value) => this.app.saveLocalStorage(START_VIEW_KEY, startView(value) ?? "")));
+
     containerEl.createEl("p", { text: "Directories are creation destinations. Existing GTD files are discovered by their type property anywhere in the vault." });
 
     new Setting(containerEl)
@@ -614,8 +624,10 @@ export class GtdSettingTab extends PluginSettingTab {
     sectionEl.createEl("p", {
       text: "A short check-in (energy, tiredness, mood, stress, time, hungry / thirsty / restless), then suggestions for the "
         + "next move: Actions, processing, a Sitting, checklists, a walk, food or a break, the reading list, and the lists "
-        + "below. Rules order them at once; when you're signed in with ChatGPT (Chat, above), ChatGPT ranks them, using "
-        + "the ChatGPT plan's allowance. Desktop only.",
+        + "below. The view opens on a quick look (energy and time only, from the last check-in) ordered by rules; the "
+        + "full check-in is one click away. When you're signed in with ChatGPT (Chat, above), it picks too, using the "
+        + "ChatGPT plan's allowance: after a full check-in by itself, on a quick look when asked. ChatGPT's picks need "
+        + "the desktop app; the rest works on the phone too.",
     });
 
     new Setting(sectionEl)

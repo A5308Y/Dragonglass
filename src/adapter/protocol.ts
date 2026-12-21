@@ -14,7 +14,7 @@ import type { FeedStoreData } from "../domain/feed";
 import { SITTING_OUTCOMES, type SittingOutcome, type SittingStore } from "../domain/sitting";
 import { isSavedView } from "../domain/saved-views";
 import { isChatEffort, type ChatEffort } from "../domain/chat";
-import { AVAILABLE_TIMES, SCALE_MAX, type CheckInAnswers } from "../domain/check-in";
+import { AVAILABLE_TIMES, SCALE_MAX, type AvailableTime, type CheckInAnswers } from "../domain/check-in";
 import type { Celebration, Progress } from "../domain/progress";
 import { ITEM_KINDS, type ProcessingRequest } from "../domain/processing-partner";
 import {
@@ -795,6 +795,8 @@ export type ElmNonMenuCommand =
   | { type: "move-chat-to-project"; path: string }
   /** "What to do next?" (`src/adapter/elm-next-move.ts`): files the survey and gathers suggestions. */
   | { type: "check-in"; answers: CheckInAnswers }
+  /** Gathers the quick look again for an energy level and time; recorded only once something is taken or set aside. */
+  | { type: "quick-look"; energy: "low" | "normal" | "high"; available: AvailableTime }
   /** Records the suggestion as chosen (`wildcard` for the model's own one) and opens what it points at. */
   | { type: "take-suggestion"; checkInId: string; id: string }
   | { type: "dismiss-suggestion"; checkInId: string; id: string }
@@ -944,7 +946,7 @@ export const SURFACE_COMMANDS = {
     "move-chat-to-project",
     "open-file",
   ],
-  nextMove: ["check-in", "take-suggestion", "dismiss-suggestion", "rank-again", "new-check-in"],
+  nextMove: ["check-in", "quick-look", "take-suggestion", "dismiss-suggestion", "rank-again", "new-check-in"],
   modals: [
     "save-new-action", "save-action", "schedule-action", "convert-action-to-subproject", "save-new-project", "save-project",
     "trash-project", "add-project-tags", "set-projects-parent", "set-project-blockers", "parse-import-list",
@@ -1191,6 +1193,8 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
       return typeof value.path === "string" && typeof value.link === "string";
     case "check-in":
       return isCheckInAnswers(value.answers);
+    case "quick-look":
+      return isOneOf(["low", "normal", "high"] as const, value.energy) && isOneOf(AVAILABLE_TIMES, value.available);
     case "take-suggestion":
     case "dismiss-suggestion":
       return typeof value.checkInId === "string" && typeof value.id === "string";
@@ -1621,7 +1625,12 @@ export interface ElmNextMoveDto {
 }
 
 export interface ElmNextMoveSessionDto {
+  /** Empty for a quick look not recorded yet. */
   checkInId: string;
+  /** A quick look (energy and time only), shown with its two choices instead of the check-in's summary. */
+  quick: boolean;
+  /** The quick look's energy level, as the rules read the answers. */
+  level: "low" | "normal" | "high";
   answers: CheckInAnswers;
   /** The health values read for it, as lines ("Readiness 82"). */
   health: string[];

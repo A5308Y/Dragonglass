@@ -4205,6 +4205,9 @@ button:is(.dg-chip, .dg-done-today-chip, .dg-progress-range) { height: auto; pad
 .dg-next-move-hint { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 
 .dg-next-move-summary { display: flex; flex-wrap: wrap; gap: var(--dg-space-1); }
+/* The quick look's two questions: short labels, so they stay beside their choices even on a phone. */
+.dg-next-move-quick { display: flex; flex-direction: column; gap: var(--dg-space-2); }
+.dg-next-move-quick .dg-next-move-row { grid-template-columns: 4em 1fr; }
 .dg-next-move-chip {
   padding: var(--dg-chip-padding);
   border-radius: var(--dg-chip-radius);

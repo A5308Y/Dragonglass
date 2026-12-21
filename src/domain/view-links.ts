@@ -21,6 +21,7 @@ export const VIEW_LINK_NAMES = [
   "sitting",
   "feeds",
   "checklists",
+  "next",
 ] as const;
 
 export type ViewLinkName = (typeof VIEW_LINK_NAMES)[number];
@@ -81,4 +82,20 @@ export function captureRequest(value: string | undefined): CaptureRequest | null
 
 export function viewLink(name: ViewLinkName): string {
   return `obsidian://${VIEW_LINK_ACTION}?view=${name}`;
+}
+
+/**
+ * What Dragonglass opens when Obsidian starts on this device (`app.saveLocalStorage`, so a phone
+ * and a Mac can differ): nothing, or one of these views. A running Sitting is opened instead of
+ * any of them, since going on with it is the next move.
+ */
+export const START_VIEWS = ["next", "board", "inbox"] as const satisfies readonly ViewLinkName[];
+
+export type StartView = (typeof START_VIEWS)[number];
+
+export const START_VIEW_KEY = "dragonglass-start-view";
+
+/** The stored start view, or `null` for none (also for anything unknown). */
+export function startView(value: unknown): StartView | null {
+  return typeof value === "string" && (START_VIEWS as readonly string[]).includes(value) ? value as StartView : null;
 }
