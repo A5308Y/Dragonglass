@@ -188,6 +188,7 @@ type Command
     | ReadDesiredOutcome ProjectId
     | ShowProjectIssues
     | TrashInboxItem InboxItemId
+    | TrashInboxItems (List InboxItemId)
     | OpenMail InboxItemId
     | ReviewPullRequest InboxItemId
     | ReadNewsletter InboxItemId
@@ -936,6 +937,9 @@ encode command =
 
         TrashInboxItem itemId ->
             object "trash-inbox-item" [ ( "itemId", Encode.string itemId ) ]
+
+        TrashInboxItems itemIds ->
+            object "trash-inbox-items" [ ( "itemIds", Encode.list Encode.string itemIds ) ]
 
         OpenMail itemId ->
             object "open-mail" [ ( "itemId", Encode.string itemId ) ]

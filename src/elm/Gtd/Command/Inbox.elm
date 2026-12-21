@@ -19,6 +19,8 @@ type Command
       -- The Projects board with only the Projects that have an issue.
     | ShowProjectIssues
     | TrashInboxItem InboxItemId
+      -- Several Items at once, with one Undo for all of them.
+    | TrashInboxItems (List InboxItemId)
     | OpenMail InboxItemId
       -- A Next Action to review the pull request the Item links, then the Item is deleted.
     | ReviewPullRequest InboxItemId
@@ -75,6 +77,9 @@ encode command =
 
             TrashInboxItem itemId ->
                 Base.TrashInboxItem itemId
+
+            TrashInboxItems itemIds ->
+                Base.TrashInboxItems itemIds
 
             OpenMail itemId ->
                 Base.OpenMail itemId

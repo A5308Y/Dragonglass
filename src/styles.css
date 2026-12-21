@@ -685,8 +685,16 @@ button.dg-project-link:hover { color: var(--text-accent); }
   border-radius: var(--radius-s);
   background: var(--background-secondary);
 }
+/* Shift-click picks a range of rows, not the text between them. */
+.dg-inbox-row { position: relative; user-select: none; }
+.dg-inbox-batch-bar { margin: 12px 12px 0; }
 .dg-inbox-row.is-selected { background: var(--background-modifier-hover); }
 .dg-inbox-row.is-selected .dg-inbox-row-title { font-weight: var(--font-semibold); }
+/* Rows picked for a batch delete: a tint and a bar on the left edge, also on the selected row. */
+.dg-inbox-row.is-checked {
+  background: color-mix(in srgb, var(--interactive-accent) 12%, transparent);
+  box-shadow: inset 4px 0 0 var(--interactive-accent);
+}
 .dg-inbox-row-title {
   min-width: 0;
   overflow: hidden;
