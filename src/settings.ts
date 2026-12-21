@@ -502,7 +502,7 @@ export class GtdSettingTab extends PluginSettingTab {
       .setDesc("Pick or create a secret holding the key. Secrets stay on this device; on each other device, create one with the same name."
         + (key ? "" : " ⚠ Not set on this device."))
       .addComponent((el) => new SecretComponent(this.app, el).setValue(partner.openaiKeySecret).onChange(async (value) => {
-        partner.openaiKeySecret = value;
+        partner.openaiKeySecret = value ?? "";
         await this.plugin.saveSettings();
       }));
   }
@@ -807,7 +807,7 @@ export class GtdSettingTab extends PluginSettingTab {
       .setDesc("Pick or create a secret holding the key from mite's account page (“Allow API access”). "
         + "Secrets stay on this device; on each other device, create one with the same name.")
       .addComponent((el) => new SecretComponent(this.app, el).setValue(mite.apiKeySecret).onChange(async (value) => {
-        mite.apiKeySecret = value;
+        mite.apiKeySecret = value ?? "";
         this.miteChoices = null;
         await save();
         this.plugin.mite.balanceSettingsChanged();
