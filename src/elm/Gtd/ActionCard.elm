@@ -61,13 +61,6 @@ view config action =
             , Ui.maybeView action.energy Energy.badge
             , Ui.maybeView action.estimate Estimate.badge
             , Ui.maybeView action.due
-                (\due ->
-                    -- Overdue is said in words and a symbol too, not by colour alone.
-                    if overdue then
-                        span [ class "is-overdue" ] [ text ("⚠ " ++ Date.display due) ]
-
-                    else
-                        span [] [ text (Date.display due) ]
-                )
+                (\due -> Ui.dueDate overdue (Date.display due))
             ]
         ]

@@ -290,7 +290,7 @@ viewFolder supportPath material state =
                 , Ui.maybeView supportPath (\path -> div [ class "dg-support-path" ] [ text path ])
                 ]
             , span [ class "dg-detail-count" ]
-                [ text (String.fromInt (List.length material.files) ++ " files · " ++ String.fromInt (List.length material.folders) ++ " folders") ]
+                [ text (Ui.plural (List.length material.files) "file" ++ " · " ++ Ui.plural (List.length material.folders) "folder") ]
             ]
         , div [ class "dg-support-create" ]
             [ div [ class "dg-support-note-create" ]

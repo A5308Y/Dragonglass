@@ -1321,10 +1321,10 @@ viewProjectColumn model status =
               else
                 span [] [ text (ProjectStatus.label status) ]
             , span [ class "dg-project-column-counts" ]
-                (text (String.fromInt (List.length projects) ++ " Projects")
-                    :: (if status == ProjectStatus.Active then
+                (text (Ui.plural (List.length projects) "Project")
+                    :: (if status == ProjectStatus.Active && issues > 0 then
                             [ span [ class "dg-project-column-health" ]
-                                [ text (String.fromInt issues ++ " issues") ]
+                                [ text (Ui.plural issues "issue") ]
                             ]
 
                         else
@@ -1471,7 +1471,16 @@ viewProjectCard model project =
         , div [ class "dg-project-metrics" ]
             [ span [] [ strong [] [ text (String.fromInt openCount) ], text " open" ]
             , span [] [ strong [] [ text (String.fromInt meta.activeSubprojects) ], text " sub" ]
-            , span [] [ strong [] [ text (String.fromInt meta.supportFiles) ], text " files" ]
+            , span []
+                [ strong [] [ text (String.fromInt meta.supportFiles) ]
+                , text
+                    (if meta.supportFiles == 1 then
+                        " file"
+
+                     else
+                        " files"
+                    )
+                ]
             ]
         , Ui.maybeView project.reviewed (\reviewed -> div [ class "dg-project-reviewed" ] [ text ("Reviewed " ++ Date.display reviewed) ])
         , if project.status == ProjectStatus.Someday then
@@ -1554,7 +1563,16 @@ viewDetail model project =
         , Ui.maybeView meta.actionIssue
             (\issue -> div [ class "dg-warning" ] [ text ("Action issue: " ++ issue) ])
         , viewDetailTabs model project (treeOpenActions model project)
-        , main_ [ class "dg-project-detail-content", attribute "role" "tabpanel" ]
+        , -- A tag of its own per tab: Elm then draws the other tab as a new element, which starts at
+          -- its top, instead of reusing one scrolled to wherever this tab was.
+          (case model.detailTab of
+            OverviewTab ->
+                main_
+
+            SupportTab ->
+                section
+          )
+            [ class "dg-project-detail-content", attribute "role" "tabpanel" ]
             (case model.detailTab of
                 OverviewTab ->
                     [ viewOutcome model project
@@ -2115,7 +2133,7 @@ progressRing model project =
         span [ class "dg-progress-ring-wrap" ]
             [ span
                 [ classList [ ( "dg-progress-ring", True ), ( "is-complete", done == total ) ]
-                , style "--dg-ring-progress" (String.fromInt (done * 100 // total))
+                , Ui.cssVariable "--dg-ring-progress" (String.fromInt (done * 100 // total))
                 , attribute "aria-hidden" "true"
                 ]
                 []
@@ -2249,7 +2267,7 @@ viewActionRow place action =
                     ++ Ui.maybeList (Data.scheduleText today action) (\schedule -> span [ class "dg-action-schedule" ] [ text ("🗓 " ++ schedule) ])
                     ++ Ui.maybeList action.energy Energy.badge
                     ++ Ui.maybeList action.estimate Estimate.badge
-                    ++ Ui.maybeList action.due (\due -> span [] [ text ("Due " ++ Date.display due) ])
+                    ++ Ui.maybeList action.due (\due -> Ui.dueDate (not done && due < today) ("Due " ++ Date.display due))
                     ++ (if action.status == ActionStatus.Waiting then
                             Ui.maybeList action.delegatedTo (\to -> span [] [ text ("✉ " ++ to) ])
 

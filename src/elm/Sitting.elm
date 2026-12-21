@@ -1114,7 +1114,7 @@ treeActionsView levels row =
                     [ div [ class "dg-sitting-cards" ] (List.map row level.actions) ]
 
             else
-                [ div [ class "dg-sitting-subproject", style "--dg-depth" (String.fromInt (level.depth - 1)) ]
+                [ div [ class "dg-sitting-subproject", Ui.cssVariable "--dg-depth" (String.fromInt (level.depth - 1)) ]
                     [ span [ class "dg-sitting-subproject-title" ] [ text ("↳ " ++ level.project.title) ]
                     , if List.isEmpty level.actions then
                         span [ class "dg-sitting-hint" ] [ text "No Next Actions" ]
@@ -1365,7 +1365,7 @@ focusPicker model project =
                     [ div [ class "dg-sitting-cards" ] (List.map card entry.actions) ]
 
             else
-                [ div [ class "dg-sitting-subproject", style "--dg-depth" (String.fromInt (entry.depth - 1)) ]
+                [ div [ class "dg-sitting-subproject", Ui.cssVariable "--dg-depth" (String.fromInt (entry.depth - 1)) ]
                     [ span [ class "dg-sitting-subproject-title" ] [ text ("↳ " ++ entry.project.title) ]
                     , if List.isEmpty entry.actions then
                         span [ class "dg-sitting-hint" ] [ text "No Next Actions" ]
@@ -1929,7 +1929,8 @@ wrapUpView model active =
                 )
             ]
         , div [ class "dg-sitting-project" ]
-            [ span [] [ text (String.fromInt (focused model active // 60) ++ " of " ++ String.fromInt active.plannedMinutes ++ " minutes on") ]
+            [ -- Rounded as the History shows it (`focusedMinutes` in `protocol.ts`).
+              span [] [ text (String.fromInt (round (toFloat (focused model active) / 60)) ++ " of " ++ String.fromInt active.plannedMinutes ++ " minutes on") ]
             , strong [] [ text active.projectTitle ]
             ]
         , blockquote active.intention
