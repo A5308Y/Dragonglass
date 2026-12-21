@@ -4284,6 +4284,20 @@ div.dg-next-move-today-strip { cursor: default; }
   color: var(--text-muted);
 }
 .dg-next-move-chip.is-health { background: transparent; border: 1px solid var(--background-modifier-border); }
+.dg-next-move-chip { flex: none; white-space: nowrap; }
+/* On a phone the header and the check-in's chips stay one line each: Obsidian's own bar above already names the
+   view, so the title gives way to the two buttons, and chips that don't fit scroll sideways instead of wrapping. */
+body.is-phone .dg-next-move-view > .dg-view-header > div:not(.dg-header-actions) { display: none; }
+body.is-phone .dg-next-move-view > .dg-view-header { justify-content: flex-end; min-height: 0; }
+.dg-next-move-view .dg-header-actions { flex-wrap: nowrap; }
+body.is-phone .dg-next-move-summary {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+}
+body.is-phone .dg-next-move-summary::-webkit-scrollbar { display: none; }
 .dg-next-move-section-heading { margin: 0; font-size: var(--font-ui-small); font-weight: var(--font-semibold); color: var(--text-muted); }
 .dg-next-move-model { display: flex; flex-direction: column; gap: var(--dg-space-2); }
 .dg-next-move-model-note { margin: 0; color: var(--text-muted); font-size: var(--font-ui-small); }

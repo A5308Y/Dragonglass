@@ -514,8 +514,10 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   ids (`c1`…), picks up to five with a reason each, suggests a time slice, and may add one wildcard; unknown ids are
   dropped. "Ask again" asks only the model; the rules' order changes only with a new check-in. Don't put the model
   call before the first draw.
-- "Start" (or a tap on a row) records the choice and opens what it points at (the Action, the Sitting view, the Inbox processor, a
-  checklist run, the list note); body suggestions only record it. Nothing is written to Actions or Projects.
+- "Start" (or a tap on a row) records the choice and opens what it points at in Dragonglass's views, never the plain
+  note where a view exists: an Action its Project page (one without a Project the Action Board), the Sitting view,
+  the Inbox processor, the feeds, a checklist run. Only list notes open as notes, since they have no view. Body
+  suggestions only record it. Nothing is written to Actions or Projects.
 
 ## Transcribing voice memos
 

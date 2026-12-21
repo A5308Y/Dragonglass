@@ -997,25 +997,65 @@ checkInSummary session =
         answers =
             session.answers
 
+        -- An emoji and the value; the name is there for screen readers.
+        chip ( glyph, name, value ) =
+            span [ class "dg-next-move-chip" ]
+                [ span [ attribute "aria-hidden" "true" ] [ text glyph ], Ui.srOnly (name ++ " "), text value ]
+
         body =
             List.filterMap identity
-                [ when answers.hungry "hungry"
-                , when answers.thirsty "thirsty"
-                , when answers.restless "restless"
+                [ when answers.hungry ( "🍽️", "Hungry", "" )
+                , when answers.thirsty ( "💧", "Thirsty", "" )
+                , when answers.restless ( "🦶", "Restless", "" )
                 ]
     in
     div [ class "dg-next-move-summary" ]
-        (List.map (\line -> span [ class "dg-next-move-chip" ] [ text line ])
-            ([ "Energy " ++ String.fromInt answers.energy
-             , "Tiredness " ++ String.fromInt answers.tiredness
-             , "Mood " ++ String.fromInt answers.mood
-             , "Stress " ++ String.fromInt answers.stress
-             , availableText answers.available
+        (List.map chip
+            ([ ( "⚡", "Energy", String.fromInt answers.energy )
+             , ( "😴", "Tiredness", String.fromInt answers.tiredness )
+             , ( moodGlyph answers.mood, "Mood", String.fromInt answers.mood )
+             , ( "😬", "Stress", String.fromInt answers.stress )
+             , ( "⏱", "Time", shortAvailable answers.available )
              ]
                 ++ body
             )
             ++ List.map (\line -> span [ class "dg-next-move-chip is-health" ] [ text line ]) session.health
         )
+
+
+moodGlyph : Int -> String
+moodGlyph mood =
+    case mood of
+        1 ->
+            "😞"
+
+        2 ->
+            "🙁"
+
+        4 ->
+            "🙂"
+
+        5 ->
+            "😄"
+
+        _ ->
+            "😐"
+
+
+shortAvailable : String -> String
+shortAvailable available =
+    case available of
+        "15m" ->
+            "15m"
+
+        "2h" ->
+            "2h"
+
+        "open" ->
+            "open"
+
+        _ ->
+            "1h"
 
 
 {-| The quick look's only questions as one sentence, "I have [an hour] and [normal] energy.": each
@@ -1137,29 +1177,13 @@ groupView session ( label, suggestions ) =
         ]
 
 
-when : Bool -> String -> Maybe String
+when : Bool -> a -> Maybe a
 when condition label =
     if condition then
         Just label
 
     else
         Nothing
-
-
-availableText : String -> String
-availableText available =
-    case available of
-        "15m" ->
-            "15 min free"
-
-        "2h" ->
-            "2 hours free"
-
-        "open" ->
-            "open-ended"
-
-        _ ->
-            "1 hour free"
 
 
 minutesAgoText : Int -> String

@@ -208,6 +208,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       hooks: {
         processInbox: () => void this.processInbox(),
         openFeeds: () => void this.activateView(FEEDS_VIEW_TYPE),
+        openActionBoard: () => void this.activateView(BOARD_VIEW_TYPE),
       },
     }));
     // Uncaught errors from Dragonglass's code show above its views, not only in the console.

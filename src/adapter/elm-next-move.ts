@@ -55,6 +55,7 @@ const DISMISSED_HOURS = 3;
 export interface NextMoveHooks {
   processInbox: () => void;
   openFeeds: () => void;
+  openActionBoard: () => void;
 }
 
 /** One check-in's suggestions while the view shows them. */
@@ -460,7 +461,12 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
       case "open-action": {
         const action = this.services.repository.index.getSnapshot().actionsById.get(act.actionId);
         if (!action) throw new Error("This Action no longer exists.");
-        return this.services.openFile(action.file);
+        // Dragonglass's own views, not the note: the Project page lists the Action among the tree's open ones;
+        // one without a Project (a reading-list item) is on the board.
+        if (action.projectId && this.services.repository.index.getSnapshot().projectsById.has(action.projectId)) {
+          return this.services.showProjectDetail(action.projectId);
+        }
+        return this.hooks.openActionBoard();
       }
       case "sitting":
         return this.services.openSitting(act.projectId || undefined);
@@ -509,13 +515,14 @@ function chosenId(chosen: CheckInPick, session: Session): string {
 
 function healthLines(health: DayHealth): string[] {
   return [
-    health.sleepScore !== undefined ? `Sleep score ${health.sleepScore}` : "",
-    health.readiness !== undefined ? `Readiness ${health.readiness}` : "",
-    health.hrv !== undefined ? `HRV ${health.hrv} ms` : "",
-    health.sleepMinutes !== undefined ? `Slept ${Math.floor(health.sleepMinutes / 60)} h ${health.sleepMinutes % 60} min` : "",
-    health.steps !== undefined ? `${health.steps.toLocaleString("de-DE")} steps` : "",
-    health.outsideMinutes !== undefined ? `${health.outsideMinutes} min outside` : "",
-    health.lastMeal ? `Last meal ${health.lastMeal}` : "",
-    health.lastCaffeine ? `Last caffeine ${health.lastCaffeine}` : "",
+    // Short chips with an emoji each: the check-in's summary is one line on a phone.
+    health.sleepScore !== undefined ? `🛌 Sleep ${health.sleepScore}` : "",
+    health.readiness !== undefined ? `🔋 Readiness ${health.readiness}` : "",
+    health.hrv !== undefined ? `💓 HRV ${health.hrv}` : "",
+    health.sleepMinutes !== undefined ? `🌙 ${Math.floor(health.sleepMinutes / 60)} h ${health.sleepMinutes % 60} min slept` : "",
+    health.steps !== undefined ? `👟 ${health.steps.toLocaleString("de-DE")} steps` : "",
+    health.outsideMinutes !== undefined ? `🌳 ${health.outsideMinutes} min outside` : "",
+    health.lastMeal ? `🍽️ ${health.lastMeal}` : "",
+    health.lastCaffeine ? `☕ ${health.lastCaffeine}` : "",
   ].filter(Boolean);
 }
