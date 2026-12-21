@@ -35,6 +35,15 @@ button [ class "dg-foo dg-flat-button", onClick ... ] [ ... ]
 - Buttons meant to look like buttons (`mod-cta`, toolbar buttons, the decision
   buttons in reviews) keep Obsidian's surface and don't get the class.
 
+## The phone's navigation bar
+
+- On a phone Obsidian floats its bottom navigation bar over the view, so the last controls of a view (a form's
+  submit button, the end of a list) can sit under it, out of reach. This has happened on the board and on
+  "What to do next?". The rule at the top of `src/styles.css` pads every view by its `dragonglass-` type prefix
+  with the offset Obsidian publishes, but that doesn't always clear the bar: a view whose content ends in a
+  control also gets the board's extra room at the end of its scrolling area (`+ 80px`, after "On a phone
+  Obsidian's navigation bar"). Check a new view's bottom on a phone.
+
 ## Spacing and chips
 
 - Spacing comes in 4px steps (`--dg-space-1` … `--dg-space-5`), and small rounded labels share one chip shape
@@ -172,8 +181,9 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   A one-line gap inside a section stays plain muted text.
 - Quick wins (`isQuickWin` in `ActionBoard.elm`): Next Actions of current work, low energy, or normal
   energy with an estimate of at most `quickWinMinutes`. The switch is per device (`dragonglass-quick-wins`).
-- On a phone the board shows no streak, Quick Capture or Quick wins (CSS on `body.is-phone`, and the host
-  never opens a phone on Quick wins). Above the cards is one row: saved view, the attention and focus switches
+- On a phone the board shows no Quick Capture or Quick wins (CSS on `body.is-phone`, and the host never opens a
+  phone on Quick wins), and on no mobile device, tablets included, the streak and "Done, day by day"
+  (`body.is-mobile`). Above the cards is one row: saved view, the attention and focus switches
   in their short form (`summaryText`'s rest is hidden) and More, laid out in `.dg-board-top`, which wraps the
   header and toolbar. New Action is a round "+" (`.dg-fab`) in the corner. The user found the header taking a
   third of the screen.
