@@ -1552,11 +1552,8 @@ runningView model active =
                 text ""
             ]
         , div [ class "dg-progress-track" ] [ span [ style "width" (String.fromFloat progress ++ "%") ] [] ]
-        , blockquote active.intention
-        , notesView model
-        , sessionActions model active
-        , sessionSupportView model active
-        , div [ class "dg-sitting-controls" ]
+        , -- Right below the clock: under the Actions and Support Material they were off the screen.
+          div [ class "dg-sitting-controls" ]
             [ if paused then
                 button [ class "mod-cta", onClick Resume ] [ text "Resume" ]
 
@@ -1566,6 +1563,10 @@ runningView model active =
             , soundChoice model
             , button [ class "mod-warning", onClick Discard ] [ text "Discard" ]
             ]
+        , blockquote active.intention
+        , notesView model
+        , sessionActions model active
+        , sessionSupportView model active
         ]
 
 
@@ -1947,8 +1948,6 @@ wrapUpView model active =
                 ]
                 []
             ]
-        , sessionActions model active
-        , sessionSupportView model active
         , div [ class "dg-sitting-controls" ]
             [ button [ class "mod-cta", onClick Finish ] [ text "Save Sitting" ]
             , if timeUp then
@@ -1958,6 +1957,8 @@ wrapUpView model active =
                 button [ onClick KeepGoing ] [ text "Keep going" ]
             , button [ class "mod-warning", onClick Discard ] [ text "Discard" ]
             ]
+        , sessionActions model active
+        , sessionSupportView model active
         ]
 
 

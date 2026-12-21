@@ -1,0 +1,74 @@
+import { vi } from "vitest";
+import type { TFile } from "obsidian";
+import type { Action, InboxItem, Project } from "../src/domain/types";
+
+/**
+ * Just enough document to run a compiled Elm view: its first draw can be read and clicked, and the
+ * commands it sends are collected. Later draws never happen, since no animation frame comes.
+ */
+export class FakeNode {
+  childNodes: FakeNode[] = [];
+  parentNode: FakeNode | null = null;
+  attributes: Record<string, string> = {};
+  className = "";
+  disabled = false;
+  style = {};
+  private readonly listeners = new Map<string, (event: unknown) => void>();
+  constructor(readonly text = "") {}
+  appendChild(child: FakeNode): FakeNode { child.parentNode = this; this.childNodes.push(child); return child; }
+  replaceChild(child: FakeNode): FakeNode { child.parentNode = this; this.childNodes = [child]; return child; }
+  setAttribute(name: string, value: string): void { this.attributes[name] = value; }
+  removeAttribute(name: string): void { delete this.attributes[name]; }
+  addEventListener(name: string, listener: (event: unknown) => void): void { this.listeners.set(name, listener); }
+  get content(): string { return this.text + this.childNodes.map((child) => child.content).join(""); }
+  all(): FakeNode[] { return [this, ...this.childNodes.flatMap((child) => child.all())]; }
+  withClass(name: string): FakeNode[] {
+    return this.all().filter((node) => [...node.className.split(" "), ...(node.attributes.class ?? "").split(" ")].includes(name));
+  }
+  /** Everything clickable that shows exactly `label`. */
+  buttons(label: string): FakeNode[] { return this.all().filter((node) => node.listeners.has("click") && node.content === label); }
+  click(label: string): void {
+    const [button] = this.buttons(label);
+    if (!button) throw new Error(`No button '${label}'.`);
+    button.listeners.get("click")!({});
+  }
+}
+
+interface Program {
+  init(options: { node: HTMLElement; flags: unknown }): {
+    ports: Record<string, { send(event: unknown): void } & { subscribe(listener: (value: unknown) => void): void }>;
+  };
+}
+
+/** The compiled programs, once the fake document is in place; call from `beforeAll`. */
+export async function loadElm(): Promise<Record<string, Program>> {
+  const create = () => new FakeNode();
+  vi.stubGlobal("document", { createElement: create, createElementNS: create, createTextNode: (text: string) => new FakeNode(text), createDocumentFragment: create });
+  vi.stubGlobal("requestAnimationFrame", () => 0);
+  vi.stubGlobal("cancelAnimationFrame", () => undefined);
+  return (await import("../.generated/elm-runtime.js")).Elm as unknown as Record<string, Program>;
+}
+
+/** Draws a program with `flags`; what it draws is under `page`. */
+export function start(program: Program, flags: unknown) {
+  const page = new FakeNode();
+  const node = page.appendChild(new FakeNode()) as unknown as HTMLElement;
+  return { page, ports: program.init({ node, flags }).ports };
+}
+
+const file = (path: string) => {
+  const name = path.split("/").pop()!;
+  const dot = name.lastIndexOf(".");
+  return { path, name, basename: name.slice(0, dot), extension: name.slice(dot + 1) } as unknown as TFile;
+};
+
+export const project = (id: string, fields: Partial<Project> = {}): Project =>
+  ({ type: "gtd-project", id, title: `Project ${id}`, status: "active", created: "2026-09-20", file: file(`${id}.md`), ...fields }) as Project;
+
+export const action = (id: string, fields: Partial<Action> = {}): Action =>
+  ({ type: "gtd-action", id, title: `Action ${id}`, status: "next", context: "Laptop", created: "2026-12-01", projectId: "P1", file: file(`${id}.md`), ...fields }) as Action;
+
+export const inboxItem = (path: string): InboxItem => {
+  const its = file(path);
+  return { type: "gtd-inbox", id: path, title: its.extension === "md" ? its.basename : its.name, created: "2026-12-20", file: its } as unknown as InboxItem;
+};

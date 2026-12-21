@@ -49,7 +49,7 @@ abstract class GtdView<S extends Surface> extends ElmItemView<S> {
 
 export class GtdBrainstormView extends GtdView<ElmBrainstormHost> {
   getViewType(): string { return BRAINSTORM_VIEW_TYPE; }
-  getDisplayText(): string { return "GTD Brainstorm"; }
+  getDisplayText(): string { return "Brainstorm"; }
   getIcon(): string { return "lightbulb"; }
   protected mount(node: HTMLElement): ElmBrainstormHost { return new ElmBrainstormHost(node, this.services); }
 
@@ -62,7 +62,7 @@ export class GtdBrainstormView extends GtdView<ElmBrainstormHost> {
 
 export class GtdProjectReviewView extends GtdView<ElmProjectReviewHost> {
   getViewType(): string { return REVIEW_VIEW_TYPE; }
-  getDisplayText(): string { return "GTD Project Review"; }
+  getDisplayText(): string { return "Project Review"; }
   getIcon(): string { return "clipboard-check"; }
   protected mount(node: HTMLElement): ElmProjectReviewHost {
     return new ElmProjectReviewHost(node, this.services, () => {
@@ -75,7 +75,7 @@ export class GtdProjectReviewView extends GtdView<ElmProjectReviewHost> {
 export class GtdSomedayReviewView extends GtdView<ElmSomedayReviewHost> {
   constructor(leaf: WorkspaceLeaf, services: GtdServices, private readonly checklists: ChecklistService) { super(leaf, services); }
   getViewType(): string { return SOMEDAY_VIEW_TYPE; }
-  getDisplayText(): string { return "GTD Someday/Maybe Review"; }
+  getDisplayText(): string { return "Someday/Maybe Review"; }
   getIcon(): string { return "cloud"; }
   protected mount(node: HTMLElement): ElmSomedayReviewHost { return new ElmSomedayReviewHost(node, this.services, this.checklists); }
 }
@@ -93,7 +93,7 @@ export class GtdSittingView extends GtdView<ElmSittingHost> {
     super(leaf, services, { modEnter: true });
   }
   getViewType(): string { return SITTING_VIEW_TYPE; }
-  getDisplayText(): string { return "GTD Sitting"; }
+  getDisplayText(): string { return "Sitting"; }
   getIcon(): string { return "timer"; }
 
   /** Chooses the Project or checklist for the next session; a running session is left alone. */
@@ -114,7 +114,7 @@ export class GtdChecklistsView extends GtdView<ElmChecklistsHost> {
 
   constructor(leaf: WorkspaceLeaf, services: GtdServices, private readonly checklists: ChecklistService) { super(leaf, services); }
   getViewType(): string { return CHECKLISTS_VIEW_TYPE; }
-  getDisplayText(): string { return "GTD Checklists"; }
+  getDisplayText(): string { return "Checklists"; }
   getIcon(): string { return "clipboard-list"; }
 
   /** Shows a run, or the list of checklists for `null`. */
@@ -197,7 +197,7 @@ export class GtdInboxView extends GtdView<ElmInboxHost> {
 
   constructor(leaf: WorkspaceLeaf, services: GtdServices) { super(leaf, services, { modEnter: true }); }
   getViewType(): string { return INBOX_VIEW_TYPE; }
-  getDisplayText(): string { return "GTD Inbox"; }
+  getDisplayText(): string { return "Inbox"; }
   getIcon(): string { return "inbox"; }
 
   startProcessing(itemId?: string): void {
@@ -225,7 +225,7 @@ export class GtdInboxView extends GtdView<ElmInboxHost> {
 export class ActionBoardView extends GtdView<ElmActionBoardHost> {
   constructor(leaf: WorkspaceLeaf, services: GtdServices, private readonly sitting: SittingService) { super(leaf, services); }
   getViewType(): string { return BOARD_VIEW_TYPE; }
-  getDisplayText(): string { return "GTD Actions"; }
+  getDisplayText(): string { return "Actions"; }
   getIcon(): string { return "list-checks"; }
   protected mount(node: HTMLElement): ElmActionBoardHost { return new ElmActionBoardHost(node, this.services, this.sitting); }
 }
@@ -235,7 +235,7 @@ export class GtdProjectsView extends GtdView<ElmProjectsHost> {
 
   constructor(leaf: WorkspaceLeaf, services: GtdServices) { super(leaf, services, { modEnter: true }); }
   getViewType(): string { return PROJECTS_VIEW_TYPE; }
-  getDisplayText(): string { return "GTD Projects"; }
+  getDisplayText(): string { return "Projects"; }
   getIcon(): string { return "folder-kanban"; }
 
   override async setState(state: unknown, result: { history: boolean }): Promise<void> {
