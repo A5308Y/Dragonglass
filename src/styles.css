@@ -7,6 +7,13 @@
   overflow: hidden;
 }
 
+/* On the desktop Obsidian's status bar floats over the window's bottom right corner, where it covered
+   the ends of lists and buttons kept at the bottom. A strip of its height stays free below every view. */
+body:not(.is-mobile):has(.status-bar) .mod-root .workspace-leaf-content[data-type^="dragonglass-"] .view-content {
+  box-sizing: border-box;
+  padding-bottom: 28px;
+}
+
 /* Obsidian fixes its view header and bottom navbar over the content on iPhone
    in floating/full-screen modes. Keep zero-padding desktop layouts while
    honoring the mobile offsets the host publishes for those modes. Every
@@ -165,7 +172,9 @@ body:not(.is-phone) .dg-settings .setting-item-control > input[type="text"]:only
   width: min(260px, 30vw);
   min-width: 150px;
 }
-.dg-project-toolbar input[type="search"] { width: min(420px, 100%); }
+.dg-project-toolbar input[type="search"] { flex: 0 1 420px; }
+/* In a narrow pane the switches go to a second line instead of off the right edge. */
+.dg-project-toolbar { flex-wrap: wrap; overflow: visible; }
 .dg-toolbar-toggle {
   display: flex;
   flex: 0 0 auto;
@@ -1115,7 +1124,6 @@ body.is-mobile .dg-action-row-title { white-space: normal; overflow-wrap: anywhe
 .dg-project-banner {
   width: auto;
   height: clamp(110px, 16vw, 200px);
-  margin: 8px var(--dg-bar-inset) 0;
 }
 .dg-project-lineage {
   margin-top: 5px;
@@ -2312,6 +2320,16 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
 .dg-ideas-field textarea { flex: 1; min-height: 190px; }
 
 /* Elm modals: the form layout is the kit's (`.dg-modal`, `.dg-modal-actions`). */
+/* Save and Cancel stay in sight while a long form scrolls below them. */
+.dg-modal .dg-modal-actions {
+  position: sticky;
+  z-index: 1;
+  bottom: calc(-1 * var(--size-4-4, 16px));
+  padding-block: var(--dg-space-3);
+  background: var(--modal-background, var(--background-primary));
+}
+.dg-modal .dg-modal-more { padding: var(--dg-space-2) 0; color: var(--text-accent); font-size: var(--font-ui-small); }
+.dg-modal .dg-modal-more:hover { text-decoration: underline; }
 .dg-schedule-setting.is-hidden { display: none; }
 .dg-modal .dg-import-input { width: 100%; min-height: 190px; resize: vertical; font-family: var(--font-monospace); }
 .dg-modal .dg-modal-outcome { width: 100%; resize: vertical; }

@@ -156,11 +156,15 @@ type alias Model =
     , requests : Requests Pending
     , notice : Maybe String
     , busy : Bool
+
+    -- The Action form's rarely used fields are unfolded.
+    , moreOpen : Bool
     }
 
 
 type Msg
     = GotHost Decode.Value
+    | ShowMore
     | TextChanged Field String
     | ActionStatusChanged ActionStatus
     | EnergyChanged (Maybe Energy)
@@ -202,12 +206,17 @@ init : Decode.Value -> ( Model, Cmd Msg )
 init flagsValue =
     case Decode.decodeValue flagsDecoder flagsValue of
         Ok flags ->
+            let
+                form =
+                    buildForm flags.snapshot flags.images flags.form
+            in
             ( { snapshot = flags.snapshot
               , images = flags.images
-              , form = buildForm flags.snapshot flags.images flags.form
+              , form = form
               , requests = Host.noRequests
               , notice = Nothing
               , busy = False
+              , moreOpen = usesMore form
               }
             , Cmd.none
             )
@@ -219,9 +228,27 @@ init flagsValue =
               , requests = Host.noRequests
               , notice = Nothing
               , busy = False
+              , moreOpen = False
               }
             , Cmd.none
             )
+
+
+{-| Whether an Action already has one of the fields the form folds away: then they start open,
+so nothing it carries is hidden.
+-}
+usesMore : Form -> Bool
+usesMore form =
+    case form of
+        ActionForm _ fields ->
+            fields.focus
+                || (fields.energy /= Nothing)
+                || (fields.estimate /= Nothing)
+                || not (String.isEmpty fields.due)
+                || not (String.isEmpty (Picker.query fields.mode))
+
+        _ ->
+            False
 
 
 {-| Turns the host's request for a form into the form's starting state, read out
@@ -560,6 +587,9 @@ update msg model =
 
         ToggleAllDay allDay ->
             ( { model | form = mapSchedule (toggleAllDay allDay) model.form }, Cmd.none )
+
+        ShowMore ->
+            ( { model | moreOpen = True }, Cmd.none )
 
         ToggleFocus focus ->
             ( { model | form = mapActionFields (\fields -> { fields | focus = focus }) model.form }, Cmd.none )
@@ -1485,7 +1515,14 @@ actionView model mode fields =
                 [ settingRow "Context"
                     "Required for Next and Calendar Actions; optional for Done and Cancelled ones."
                     [ Picker.view contextPickerConfig (contextSuggestions model) fields.context ]
-                , settingRow "Mode"
+                ]
+
+            else
+                []
+
+        modeRows =
+            if keepsContext then
+                [ settingRow "Mode"
                     "Optional. The state of mind it suits, e.g. Focused, Creative, Restless."
                     [ Picker.view modePickerConfig (modeSuggestions model) fields.mode ]
                 ]
@@ -1533,12 +1570,27 @@ actionView model mode fields =
             , statusRow
             ]
                 ++ contextRows
-                ++ energyRows
-                ++ estimateRows
-                ++ [ settingRow "Due" "" [ dateInput "Due" fields.due DueField ]
-                   , focusRow
-                   ]
                 ++ conditionalRows
+                ++ (if model.moreOpen then
+                        modeRows
+                            ++ energyRows
+                            ++ estimateRows
+                            ++ [ settingRow "Due" "" [ dateInput "Due" fields.due DueField ]
+                               , focusRow
+                               ]
+
+                    else
+                        [ button [ type_ "button", class "dg-modal-more dg-flat-button", onClick ShowMore ]
+                            [ text
+                                (if keepsContext then
+                                    "+ Mode, energy, estimate, due date, focus"
+
+                                 else
+                                    "+ Due date, focus"
+                                )
+                            ]
+                        ]
+                   )
     in
     case mode of
         NewAction ->

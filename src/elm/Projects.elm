@@ -1530,6 +1530,15 @@ viewDetail model project =
         imageUrl =
             meta.imageUrl
 
+        -- The cover, as a banner over both tabs: the page should look like this Project. It
+        -- scrolls away with the tab, so on a small window it doesn't keep a third of the page.
+        banner =
+            if String.isEmpty imageUrl then
+                []
+
+            else
+                [ div [ class "dg-project-main-image dg-project-banner" ] [ img [ src imageUrl, alt ("Main image for " ++ project.title) ] [] ] ]
+
         completedActions =
             List.filter (\action -> action.status == ActionStatus.Done) (projectActions model project)
     in
@@ -1555,12 +1564,6 @@ viewDetail model project =
                 , button [ onClick (Send IgnoreReply (Command.EditProjectModal project.id)) ] [ text "Edit" ]
                 ]
             ]
-        , if String.isEmpty imageUrl then
-            text ""
-
-          else
-            -- The cover, as a banner over both tabs: the page should look like this Project.
-            div [ class "dg-project-main-image dg-project-banner" ] [ img [ src imageUrl, alt ("Main image for " ++ project.title) ] [] ]
         , Ui.maybeView meta.actionIssue
             (\issue -> div [ class "dg-warning" ] [ text ("Action issue: " ++ issue) ])
         , viewDetailTabs model project (treeOpenActions model project)
@@ -1574,24 +1577,26 @@ viewDetail model project =
                 section
           )
             [ class "dg-project-detail-content", attribute "role" "tabpanel" ]
-            (case model.detailTab of
-                OverviewTab ->
-                    [ viewOutcome model project
-                    , viewPlanIdeas model project
-                    , viewActionsSection model project completedActions
-                    , viewSubprojects model project
-                    , viewAgent model project
-                    ]
+            (banner
+                ++ (case model.detailTab of
+                        OverviewTab ->
+                            [ viewOutcome model project
+                            , viewPlanIdeas model project
+                            , viewActionsSection model project completedActions
+                            , viewSubprojects model project
+                            , viewAgent model project
+                            ]
 
-                SupportTab ->
-                    viewDiary model
-                        :: (case model.detail of
-                                Just detail ->
-                                    List.map (Html.map SupportMsg) (Support.view project.supportPath detail.material model.support)
+                        SupportTab ->
+                            viewDiary model
+                                :: (case model.detail of
+                                        Just detail ->
+                                            List.map (Html.map SupportMsg) (Support.view project.supportPath detail.material model.support)
 
-                                Nothing ->
-                                    []
-                           )
+                                        Nothing ->
+                                            []
+                                   )
+                   )
             )
         ]
 
