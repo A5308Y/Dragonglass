@@ -509,7 +509,10 @@ update msg model =
             ( clickRow itemId kind model, Cmd.none )
 
         ToggleChecked itemId ->
-            ( { model | checked = toggleInSet itemId model.checked, selected = Just itemId, anchor = Just itemId }, Cmd.none )
+            -- A click leaves the focus on the checkbox, where ⌫ and the arrows do nothing, so it goes back to the row.
+            ( { model | checked = toggleInSet itemId model.checked, selected = Just itemId, anchor = Just itemId }
+            , focusRow (Just itemId)
+            )
 
         ToggleSelecting ->
             ( { model | selecting = not model.selecting, checked = Set.empty }, Cmd.none )
