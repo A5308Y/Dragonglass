@@ -176,6 +176,7 @@ type Msg
     | DesiredOutcomeChanged String
     | NextActionChanged String
     | UseTitleAsAction
+    | UseTitleAsProject
     | ActionStatusChanged ActionStatus
     | WaitingSinceChanged String
     | FollowUpChanged String
@@ -388,6 +389,14 @@ update msg model =
             case currentItem model of
                 Just item ->
                     ( { model | nextAction = titlePrefill item }, focus nextActionId )
+
+                Nothing ->
+                    ( model, Cmd.none )
+
+        UseTitleAsProject ->
+            case currentItem model of
+                Just item ->
+                    ( { model | project = Picker.init (titlePrefill item) Nothing }, focus projectInputId )
 
                 Nothing ->
                     ( model, Cmd.none )
@@ -711,7 +720,7 @@ partnerRequest item model =
 
 {-| Fills the form with a suggestion: the Action, its Project (an existing one is
 chosen as in the picker, so its vision loads), its context and its mode. Without a Project the
-field is emptied, or the Item's title, prefilled there, would become one.
+field is emptied, or a name typed there would become one.
 -}
 useSuggestion : Suggestion -> Model -> ( Model, Cmd Msg )
 useSuggestion suggestion model =
@@ -833,18 +842,14 @@ resetCurrent current =
             ( { model | body = Nothing }, Cmd.none )
 
         Just item ->
-            let
-                -- A new Project is often named after the Item; the Action starts empty
-                -- ("Use title" fills it in), since the title is seldom the next physical step.
-                prefill =
-                    titlePrefill item
-            in
+            -- Project and Action both start empty; "Use title" beside each fills in the Item's title.
+            -- A prefilled Project made one of every Item, a recording's file name included.
             send (LoadBody item.id)
                 (Command.ReadInboxBody item.id)
                 { model
                     | seconds = decisionSeconds
                     , body = Nothing
-                    , project = Picker.init prefill Nothing
+                    , project = Picker.init "" Nothing
                     , context = Picker.init "" Nothing
                     , mode = Picker.init "" Nothing
                     , desiredOutcome = ""
@@ -1694,7 +1699,7 @@ processorView model =
                 , div [ class "dg-progress-track" ] [ span [ style "width" (String.fromFloat progress ++ "%") ] [] ]
                 , itemCard model item
                 , partnerPanel model item
-                , processingForm model
+                , processingForm model item
                 , if model.seconds == 0 then
                     div [ class "dg-warning" ] [ text "Two minutes elapsed. Make the smallest clear decision and keep moving." ]
 
@@ -1704,7 +1709,14 @@ processorView model =
                 -- Stays at the bottom of the view while the form scrolls, so the outcome is always in sight.
                 , section [ class "dg-processor-action" ]
                     [ p [ classList [ ( "dg-processor-outcome", True ), ( "is-ready", decision.ready ) ], attribute "aria-live" "polite" ]
-                        [ span [] [ text "Outcome" ], strong [] [ text decision.label ] ]
+                        [ span [] [ text "Outcome" ]
+                        , strong [] [ text decision.label ]
+                        , if isNote item || model.fileOriginal then
+                            text ""
+
+                          else
+                            small [] [ text ("The " ++ captureName item ++ " then goes to the trash. Tick “Keep as reference” to keep it.") ]
+                        ]
                     , div [ class "dg-processor-buttons" ]
                         [ withShortcut model
                             DeleteChord
@@ -1927,7 +1939,8 @@ transcriptView model item =
             div [ class "dg-inbox-transcript-status" ] [ transcribeButton "Transcribe" ]
 
         ( Nothing, False ) ->
-            text ""
+            p [ class "dg-inbox-transcript-status" ]
+                [ text "Transcribing isn't set up on this device. On a Mac, choose a model under “Transcribing voice memos” in Dragonglass's settings." ]
 
 
 itemCard : Model -> InboxItem -> Html Msg
@@ -1984,14 +1997,24 @@ itemCard model item =
         ]
 
 
-processingForm : Model -> Html Msg
-processingForm model =
+processingForm : Model -> InboxItem -> Html Msg
+processingForm model item =
     section [ class "dg-processing-form" ]
         [ div [ class "dg-processing-grid" ]
-            ([ processingField True
-                "Project"
-                "Optional. Choose a Project or type a new name. Type “>” after a Project to start a sub-project below it."
-                [ Picker.view (projectPicker model) (projectSuggestions model) model.project
+            ([ div [ class "dg-processing-field is-wide" ]
+                [ div [ class "dg-processing-field-heading" ]
+                    [ span [ class "dg-processing-label-with-link" ]
+                        [ label [ for projectInputId ] [ text "Project" ]
+                        , if isNote item then
+                            button [ class "dg-flat-button dg-processing-use-title", onClick UseTitleAsProject ]
+                                [ text "(Use title)", Ui.srOnly " as a new Project's name" ]
+
+                          else
+                            -- The title is a file name.
+                            text ""
+                        ]
+                    ]
+                , Picker.view (projectPicker model) (projectSuggestions model) model.project
                 , projectLocation model
                 , div [ class "dg-processing-toggles" ]
                     [ label [ class "dg-processing-inline-toggle" ]
@@ -1999,6 +2022,7 @@ processingForm model =
                     , label [ class "dg-processing-inline-toggle" ]
                         [ input [ type_ "checkbox", checked model.someday, onCheck SetSomeday ] [], span [] [ text "Someday/Maybe" ] ]
                     ]
+                , small [] [ text "Optional. Choose a Project or type a new name. Type “>” after a Project to start a sub-project below it." ]
                 ]
             , processingField True
                 "Project Vision"
@@ -2507,6 +2531,11 @@ disposition model =
             else
                 " + " ++ namedAction
 
+        -- Parked without a name, a Project is called after the Item: fine for a note, but a
+        -- recording or picture only has a file name.
+        parkReady =
+            optionalReady && (not (String.isEmpty projectName) || (Maybe.map isNote (currentItem model) |> Maybe.withDefault True))
+
         optionalReady =
             pathReady && (String.isEmpty action || actionIsReady model)
     in
@@ -2521,7 +2550,7 @@ disposition model =
                     "Create Backlog Project" ++ namedProject projectName
             )
                 ++ actionSuffix
-        , ready = optionalReady
+        , ready = parkReady
         }
 
     else if model.someday then
@@ -2535,7 +2564,7 @@ disposition model =
                     "Create Someday/Maybe Project" ++ namedProject projectName
             )
                 ++ actionSuffix
-        , ready = optionalReady
+        , ready = parkReady
         }
 
     else if model.fileOriginal then
@@ -2712,20 +2741,16 @@ fileOriginalHint model item =
                     "Files it with " ++ name ++ "'s support material"
 
         capture =
-            if item.file.extension == "md" then
-                "note"
-
-            else
-                "file"
+            captureName item
     in
     if model.someday || model.backlog then
         destination ++ ". Otherwise the " ++ capture ++ " goes to Obsidian's trash once the Project exists."
 
-    else if item.file.extension == "md" then
+    else if isNote item then
         destination ++ " and creates a separate Action. Otherwise the note itself becomes the Action."
 
     else
-        destination ++ ". Otherwise the file goes to Obsidian's trash once processed."
+        destination ++ ". Otherwise the " ++ capture ++ " goes to Obsidian's trash once processed."
 
 
 
@@ -2772,6 +2797,25 @@ isImage : String -> Bool
 isImage extension =
     List.member (String.toLower extension)
         [ "avif", "bmp", "gif", "jpeg", "jpg", "png", "svg", "webp" ]
+
+
+{-| Whether an Item is a note; the others are files of their own (recordings, pictures, attachments).
+-}
+isNote : InboxItem -> Bool
+isNote item =
+    item.file.extension == "md"
+
+
+captureName : InboxItem -> String
+captureName item =
+    if isNote item then
+        "note"
+
+    else if isAudio item.file.extension then
+        "recording"
+
+    else
+        "file"
 
 
 isAudio : String -> Bool
