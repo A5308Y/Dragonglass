@@ -672,6 +672,7 @@ export interface ElmNewProjectInput {
   area: string;
   image: string;
   tags: string[];
+  desiredOutcome: string;
   parentProjectId?: string;
 }
 
@@ -1479,6 +1480,7 @@ function isNewProjectInput(value: unknown): value is ElmNewProjectInput {
     && typeof value.area === "string"
     && typeof value.image === "string"
     && isStringArray(value.tags)
+    && typeof value.desiredOutcome === "string"
     && (value.parentProjectId === undefined || typeof value.parentProjectId === "string");
 }
 

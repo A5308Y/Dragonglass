@@ -155,6 +155,7 @@ class ModalsSurface extends ElmSurface<ElmModalEvent> {
           ...(image ? { image } : {}),
           ...(command.input.tags.length ? { tags: parseProjectTags(command.input.tags.join(",")) } : {}),
           ...(command.input.parentProjectId ? { parentProjectId: command.input.parentProjectId } : {}),
+          ...(command.input.desiredOutcome ? { desiredOutcome: command.input.desiredOutcome } : {}),
         });
         await this.handlers.onProjectCreated?.(file);
         return;

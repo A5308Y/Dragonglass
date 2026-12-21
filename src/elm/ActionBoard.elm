@@ -1127,7 +1127,7 @@ needsAttention today action =
             Maybe.map (\due -> due < today) action.due |> Maybe.withDefault False
 
         followUpDue =
-            action.status == ActionStatus.Waiting && (Maybe.map (\date -> date <= today) action.followUp |> Maybe.withDefault False)
+            isFollowUpDue today action
 
         -- The local day: a timed start carries it in `scheduledLocal`, since its UTC
         -- timestamp may fall on another date; an all-day start is the date itself.
@@ -1908,8 +1908,46 @@ sectionRank model key =
             alphabetical (mode == Nothing)
 
 
+{-| A card on a column: dragged, and worked with single keys.
+-}
 cardView : Model -> Action -> Html Msg
 cardView model action =
+    article
+        [ classList (( "is-drop-before", model.priorityDropTarget == Just action.id ) :: cardClasses model action)
+        , attribute "role" "listitem"
+        , attribute "data-card" action.id
+        , id (cardDomId action.id)
+        , tabindex 0
+        , draggable "true"
+        , on "dragstart" (Decode.succeed (DragStarted action.id))
+        , on "dragend" (Decode.succeed DragEnded)
+        , custom "dragover" (Decode.succeed { message = DragOverCard action.id, stopPropagation = True, preventDefault = True })
+        , custom "drop" (Decode.succeed { message = DropBefore action.id, stopPropagation = True, preventDefault = True })
+        , onCardKey action.id
+        ]
+        (cardContent model action)
+
+
+{-| How a card looks, on the board and in Quick wins.
+-}
+cardClasses : Model -> Action -> List ( String, Bool )
+cardClasses model action =
+    [ ( "dg-card", True )
+    , ( "is-follow-up-due", isFollowUpDue model.snapshot.today action )
+    , ( "needs-attention", needsAttention model.snapshot.today action )
+    , ( "is-done", action.status == ActionStatus.Done )
+    , ( "is-finishing", List.member action.id model.finishing )
+    , ( "dg-in-focus", action.focus && ActionStatus.isOpen action.status )
+    ]
+
+
+isFollowUpDue : String -> Action -> Bool
+isFollowUpDue today action =
+    action.status == ActionStatus.Waiting && (Maybe.map (\date -> date <= today) action.followUp |> Maybe.withDefault False)
+
+
+cardContent : Model -> Action -> List (Html Msg)
+cardContent model action =
     let
         -- The Project's titles from the top down; its status symbol goes on its own line, the last.
         projectTitles =
@@ -1939,104 +1977,72 @@ cardView model action =
             else
                 Nothing
 
-        followUpDue =
-            Maybe.map (\date -> date <= model.snapshot.today) followUp |> Maybe.withDefault False
-
         inFocus =
             action.focus && ActionStatus.isOpen action.status
     in
-    article
-        [ classList
-            [ ( "dg-card", True )
-            , ( "is-drop-before", model.priorityDropTarget == Just action.id )
-            , ( "is-follow-up-due", followUpDue )
-            , ( "needs-attention", needsAttention model.snapshot.today action )
-            , ( "is-done", action.status == ActionStatus.Done )
-            , ( "is-finishing", List.member action.id model.finishing )
-            , ( "dg-in-focus", inFocus )
-            ]
-        , attribute "role" "listitem"
-        , attribute "data-card" action.id
-        , id (cardDomId action.id)
-        , tabindex 0
-        , draggable "true"
-        , on "dragstart" (Decode.succeed (DragStarted action.id))
-        , on "dragend" (Decode.succeed DragEnded)
-        , custom "dragover" (Decode.succeed { message = DragOverCard action.id, stopPropagation = True, preventDefault = True })
-        , custom "drop" (Decode.succeed { message = DropBefore action.id, stopPropagation = True, preventDefault = True })
-        , onCardKey action.id
-        ]
-        [ div [ class "dg-card-title-row" ]
-            [ Ui.labelled
-                ((if action.status == ActionStatus.Done then
-                    "Reopen "
-
-                  else
-                    "Mark done: "
-                 )
-                    ++ action.title
-                )
-                (input
-                    [ type_ "checkbox"
-                    , class "dg-card-done"
-                    , checked (action.status == ActionStatus.Done || List.member action.id model.finishing)
-                    , onCheck (ToggleDone action.id)
-                    ]
-                    []
-                )
-            , if needsAttention model.snapshot.today action then
-                span [ class "dg-attention-dot" ] [ Ui.srOnly "Needs attention:" ]
+    [ div [ class "dg-card-title-row" ]
+        [ Ui.labelled
+            ((if action.status == ActionStatus.Done then
+                "Reopen "
 
               else
-                text ""
-            , span [ class "dg-card-title dg-action-card-title" ] (titleLinks action)
-            , Ui.focusBadge inFocus
-            , skipButton model action
-            , button
-                [ class "dg-icon-button dg-flat-button"
-                , Ui.onPointer (\x y -> Send IgnoreReply (actionMenu x y model action))
+                "Mark done: "
+             )
+                ++ action.title
+            )
+            (input
+                [ type_ "checkbox"
+                , class "dg-card-done"
+                , checked (action.status == ActionStatus.Done || List.member action.id model.finishing)
+                , onCheck (ToggleDone action.id)
                 ]
-                (Ui.iconLabel "•••" ("Actions for " ++ action.title))
+                []
+            )
+        , if needsAttention model.snapshot.today action then
+            span [ class "dg-attention-dot" ] [ Ui.srOnly "Needs attention:" ]
+
+          else
+            text ""
+        , span [ class "dg-card-title dg-action-card-title" ] (titleLinks action)
+        , Ui.focusBadge inFocus
+        , skipButton model action
+        , button
+            [ class "dg-icon-button dg-flat-button"
+            , Ui.onPointer (\x y -> Send IgnoreReply (actionMenu x y model action))
             ]
-        , case ( action.projectId, projectTitles ) of
-            ( Just projectId, Just titles ) ->
-                button [ class "dg-project-link dg-flat-button", onClick (Send IgnoreReply (Command.ShowProject projectId)) ]
-                    (Ui.projectLines titles)
-
-            ( Just _, Nothing ) ->
-                span [ class "dg-missing" ] [ text "Missing project" ]
-
-            ( Nothing, _ ) ->
-                text ""
-        , div [ class "dg-card-meta" ]
-            [ Ui.maybeView action.context (\context -> span [] (Ui.contextLabel context))
-            , Ui.maybeView (Data.scheduleText model.snapshot.today action) (\schedule -> span [ class "dg-card-schedule" ] [ text ("🗓 " ++ schedule) ])
-            , Ui.maybeView action.mode Mode.badge
-            , Ui.maybeView action.energy Energy.badge
-            , Ui.maybeView action.estimate Estimate.badge
-            , Ui.maybeView action.due
-                (\due -> Ui.dueDate overdue (Date.display due))
-            , if action.status == ActionStatus.Waiting then
-                span [] [ text ("Waiting since " ++ (Maybe.map Date.display action.waitingSince |> Maybe.withDefault "—")) ]
-
-              else
-                text ""
-            , if action.status == ActionStatus.Waiting then
-                Ui.maybeView action.delegatedTo (\to -> span [ class "dg-card-delegated" ] [ text ("✉ " ++ to) ])
-
-              else
-                text ""
-            , Ui.maybeView followUp
-                (\date ->
-                    -- Like overdue, a reached follow-up is said with a symbol and words, not colour alone.
-                    if followUpDue then
-                        span [ class "is-follow-up-due" ] [ text ("⚑ Follow up since " ++ Date.display date) ]
-
-                    else
-                        span [] [ text ("Follow up " ++ Date.display date) ]
-                )
-            ]
+            (Ui.iconLabel "•••" ("Actions for " ++ action.title))
         ]
+    , case ( action.projectId, projectTitles ) of
+        ( Just projectId, Just titles ) ->
+            button [ class "dg-project-link dg-flat-button", onClick (Send IgnoreReply (Command.ShowProject projectId)) ]
+                (Ui.projectLines titles)
+
+        ( Just _, Nothing ) ->
+            span [ class "dg-missing" ] [ text "Missing project" ]
+
+        ( Nothing, _ ) ->
+            text ""
+    , div [ class "dg-card-meta" ]
+        [ Ui.maybeView action.context (\context -> span [] (Ui.contextLabel context))
+        , Ui.maybeView (Data.scheduleText model.snapshot.today action) (\schedule -> span [ class "dg-card-schedule" ] [ text ("🗓 " ++ schedule) ])
+        , Ui.maybeView action.mode Mode.badge
+        , Ui.maybeView action.energy Energy.badge
+        , Ui.maybeView action.estimate Estimate.badge
+        , Ui.maybeView action.due
+            (\due -> Ui.dueDate overdue (Date.display due))
+        , if action.status == ActionStatus.Waiting then
+            span [] [ text ("Waiting since " ++ (Maybe.map Date.display action.waitingSince |> Maybe.withDefault "—")) ]
+
+          else
+            text ""
+        , if action.status == ActionStatus.Waiting then
+            Ui.maybeView action.delegatedTo (\to -> span [ class "dg-card-delegated" ] [ text ("✉ " ++ to) ])
+
+          else
+            text ""
+        , Ui.maybeView followUp (Ui.followUp model.snapshot.today)
+        ]
+    ]
 
 
 
@@ -2472,36 +2478,7 @@ quickWinsView model =
 
 quickWinItem : Model -> Action -> Html Msg
 quickWinItem model action =
-    let
-        project =
-            action.projectId |> Maybe.andThen (\projectId -> Data.findProject projectId model.snapshot.projects)
-    in
-    li [ classList [ ( "dg-quick-win", True ), ( "dg-in-focus", action.focus ), ( "is-finishing", List.member action.id model.finishing ) ] ]
-        [ button [ class "dg-quick-win-done", onClick (ToggleDone action.id True) ]
-            (Ui.iconLabel "✓" ("Mark done: " ++ action.title))
-        , div [ class "dg-quick-win-body" ]
-            [ div [ class "dg-title-line" ]
-                [ span [ class "dg-quick-win-title" ] (titleLinks action)
-                , Ui.focusBadge action.focus
-                ]
-            , div [ class "dg-card-meta" ]
-                [ Ui.maybeView project
-                    (\owner ->
-                        button [ class "dg-project-link dg-flat-button", onClick (Send IgnoreReply (Command.ShowProject owner.id)) ]
-                            [ text ("📁 " ++ owner.title) ]
-                    )
-                , Ui.maybeView action.context (\context -> span [] (Ui.contextLabel context))
-                , Ui.maybeView action.energy Energy.badge
-                , Ui.maybeView action.estimate Estimate.badge
-                , Ui.maybeView action.due (\due -> Ui.dueDate (due < model.snapshot.today) (Date.display due))
-                ]
-            ]
-        , button
-            [ class "dg-icon-button dg-flat-button"
-            , Ui.onPointer (\x y -> Send IgnoreReply (actionMenu x y model action))
-            ]
-            (Ui.iconLabel "•••" ("Actions for " ++ action.title))
-        ]
+    li [ classList (( "dg-quick-win", True ) :: cardClasses model action) ] (cardContent model action)
 
 
 nonEmpty : String -> Maybe String

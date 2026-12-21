@@ -320,6 +320,7 @@ type alias NewProjectInput =
     , area : String
     , image : String
     , tags : List String
+    , desiredOutcome : String
     , parentProjectId : Maybe ProjectId
     }
 
@@ -530,6 +531,7 @@ encode command =
                          , ( "area", Encode.string input.area )
                          , ( "image", Encode.string input.image )
                          , ( "tags", Encode.list Encode.string input.tags )
+                         , ( "desiredOutcome", Encode.string input.desiredOutcome )
                          ]
                             ++ maybeIdField "parentProjectId" input.parentProjectId
                         )

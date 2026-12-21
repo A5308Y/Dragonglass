@@ -3,6 +3,7 @@ module Gtd.Ui exposing
     , contextLabel
     , cssVariable
     , dueDate
+    , followUp
     , emptyState
     , focusBadge
     , issuesView
@@ -18,6 +19,7 @@ module Gtd.Ui exposing
 -}
 
 import Gtd.Data exposing (Issue)
+import Kit.Date as Date
 import Html exposing (Html, div, h3, p, span, text)
 import Html.Attributes exposing (attribute, class)
 import Html.Events
@@ -148,6 +150,18 @@ these and no `style` beside it: each would overwrite the other.
 cssVariable : String -> String -> Html.Attribute msg
 cssVariable name value =
     attribute "style" (name ++ ": " ++ value)
+
+
+{-| A Waiting Action's follow-up. Like overdue, a reached one is said with a symbol and words,
+not colour alone.
+-}
+followUp : String -> String -> Html msg
+followUp today date =
+    if date <= today then
+        span [ class "is-follow-up-due" ] [ text ("⚑ Follow up since " ++ Date.display date) ]
+
+    else
+        span [] [ text ("Follow up " ++ Date.display date) ]
 
 
 {-| An Action's due date (or a word for it) in a details line. Overdue is said with a symbol too,

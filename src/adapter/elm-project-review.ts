@@ -101,7 +101,7 @@ export class ElmProjectReviewHost extends ElmSurface<ElmProjectReviewEvent> {
           context: command.context.trim(),
           ...(command.mode?.trim() ? { mode: command.mode.trim() } : {}),
         });
-        new Notice("Next Action created.");
+        new Notice("Next Action created.", 2_000);
         return;
       case "add-diary-entry":
         return this.services.repository.addProjectDiaryEntry(command.projectId, command.body);

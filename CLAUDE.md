@@ -179,6 +179,7 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - Empty views and columns use `Ui.emptyState` (`Gtd.Ui`): a drawing (`EmptyArt`: Calm, Searching, Seedling, Talk,
   Star; one shape each, used as a mask in the accent colour like Inbox zero's), a title and a line saying what to do.
   A one-line gap inside a section stays plain muted text.
+- Quick wins draw the board's own card (`cardContent`), without dragging and card keys.
 - Quick wins (`isQuickWin` in `ActionBoard.elm`): Next Actions of current work, low energy, or normal
   energy with an estimate of at most `quickWinMinutes`. The switch is per device (`dragonglass-quick-wins`).
 - On a phone the board shows no Quick Capture or Quick wins (CSS on `body.is-phone`, and the host never opens a
@@ -250,6 +251,7 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   the card menu, the New Action / Edit dialog, or "Focus" (and F) on a Project page's Action rows.
 - On a phone or tablet (`body.is-mobile`) a Project page's Action rows show only Edit beside the tick box: Focus,
   Delegate and Delete crowded out the Actions (`dg-action-row-extra`). Don't add row buttons there for mobile.
+  Elsewhere a row shows Focus and Edit, and "•••" holds the rest (`actionRowMenu`).
 - It looks the same in every Action list: an open Action in focus gets `dg-in-focus` on its card or row
   (accent wash, hatched left edge) and `Ui.focusBadge` as a filled "★ Focus" pill on the title line, not in
   the details. Keep the stripes on the edge, never behind text, and keep accent on a card for focus alone.
@@ -286,7 +288,7 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 
 ## Delegating Actions by email
 
-- "Delegate by email…" (Action Board menu, "Delegate" on the Project page's Action rows) makes the Action
+- "Delegate by email…" (Action Board menu, "•••" on the Project page's Action rows) makes the Action
   Waiting with `delegated_to` and a follow-up, then opens the message in the mail app via `mailto:`.
   Dragonglass never sends mail itself, so it needs no SMTP account and works on the phone.
 - The subject carries `[DG-XXXXXXXX]` (the end of the Action's ULID, `delegationKey`). The mail import
