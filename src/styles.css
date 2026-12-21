@@ -2223,9 +2223,12 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   background: color-mix(in srgb, var(--background-primary) 94%, transparent);
   backdrop-filter: blur(10px);
 }
-.dg-review-content > .dg-workflow-footer > div:first-child { display: flex; flex-direction: column; }
+/* The buttons go below the text, and wrap, where the pane is too narrow for one line. Wrapped ones start on the
+   left: Obsidian's status bar covers the bottom right corner. */
+.dg-review-content > .dg-workflow-footer { flex-wrap: wrap; }
+.dg-review-content > .dg-workflow-footer > div:first-child { display: flex; flex: 1 1 220px; flex-direction: column; }
 .dg-review-content > .dg-workflow-footer span { color: var(--text-muted); font-size: var(--font-ui-smaller); }
-.dg-review-footer-actions { display: flex; align-items: center; gap: 8px; }
+.dg-review-footer-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 
 .dg-brainstorm-content {
   display: flex;
@@ -2414,7 +2417,8 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   .dg-action-capture > .dg-fuzzy-field { width: 100%; flex: 0 0 auto; }
   .dg-workflow-footer { align-items: stretch; flex-direction: column; }
   .dg-review-content > .dg-workflow-footer { bottom: -8px; margin: 14px -8px -8px; padding: 12px 8px; }
-  .dg-review-footer-actions { align-items: stretch; flex-direction: column-reverse; }
+  .dg-review-content > .dg-workflow-footer > div:first-child { flex: none; }
+  .dg-review-footer-actions { align-items: stretch; flex-direction: column-reverse; flex-wrap: nowrap; }
   .dg-workflow-footer button { min-height: 42px; }
   .dg-brainstorm-start { align-items: stretch; flex-direction: column; }
   .dg-brainstorm-start input,
@@ -2781,7 +2785,8 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
 .dg-sitting-card h3 { margin: 0; }
 
 /* The running Sitting's Project cover, blurred and faint behind everything on the card. */
-.dg-sitting-running.has-backdrop { position: relative; overflow: hidden; isolation: isolate; }
+/* `flex: none`: with `overflow: hidden` the card may otherwise shrink in the scrolling column and cut off its controls. */
+.dg-sitting-running.has-backdrop { position: relative; flex: none; overflow: hidden; isolation: isolate; }
 .dg-sitting-backdrop {
   position: absolute;
   inset: -40px;
