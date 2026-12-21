@@ -130,9 +130,8 @@ type alias Model =
     , body : Maybe LoadedBody
     , selected : Maybe InboxItemId
 
-    -- Rows ticked for a batch delete, and whether the list shows a checkbox on every row.
+    -- Rows picked with ⌘-click, Shift-click or Space, to delete together.
     , checked : Set InboxItemId
-    , selecting : Bool
 
     -- Where a Shift-click range starts: the last row clicked or moved to. Not the
     -- selection, which focus moves to the clicked row before the click arrives.
@@ -206,8 +205,6 @@ type Msg
     | SelectRow InboxItemId
     | ClickRow InboxItemId ClickKind
     | ToggleChecked InboxItemId
-    | ToggleSelecting
-    | CheckAllShown
     | ClearChecked
     | DeleteChecked
     | ProcessorChord Chord
@@ -276,7 +273,6 @@ initialModel snapshot =
     , body = Nothing
     , selected = Nothing
     , checked = Set.empty
-    , selecting = False
     , anchor = Nothing
     , preview = Nothing
     , previewRequested = Nothing
@@ -346,7 +342,8 @@ update msg model =
             ( { model | seconds = max 0 (model.seconds - 1) }, Cmd.none )
 
         SearchChanged search ->
-            ( { model | search = search }, Cmd.none )
+            -- Picked rows are let go, so a delete never takes Items the search hides.
+            ( { model | search = search, checked = Set.empty }, Cmd.none )
 
         StartProcessing maybeId ->
             enterProcessing maybeId model
@@ -509,19 +506,11 @@ update msg model =
             ( clickRow itemId kind model, Cmd.none )
 
         ToggleChecked itemId ->
-            -- A click leaves the focus on the checkbox, where ⌫ and the arrows do nothing, so it goes back to the row.
-            ( { model | checked = toggleInSet itemId model.checked, selected = Just itemId, anchor = Just itemId }
-            , focusRow (Just itemId)
-            )
-
-        ToggleSelecting ->
-            ( { model | selecting = not model.selecting, checked = Set.empty }, Cmd.none )
-
-        CheckAllShown ->
-            ( { model | checked = Set.fromList (List.map .id (listedItems model)) }, Cmd.none )
+            ( { model | checked = toggleInSet itemId model.checked, selected = Just itemId, anchor = Just itemId }, Cmd.none )
 
         ClearChecked ->
-            ( { model | checked = Set.empty }, Cmd.none )
+            -- The bar goes with its button, so the focus moves back to the list.
+            ( { model | checked = Set.empty }, focusRow (selectedItem model |> Maybe.map .id) )
 
         DeleteChecked ->
             deleteChecked model
@@ -856,7 +845,7 @@ selectRow maybeId model =
 
 
 {-| How a row was clicked: as in a mail client, ⌘-click (Ctrl elsewhere) adds or
-removes one row and Shift-click ticks every row from the selected one to this one.
+removes one row and Shift-click picks every row from the last one clicked to this one.
 -}
 type ClickKind
     = PlainClick
@@ -902,11 +891,7 @@ clickRow itemId kind model =
     in
     case kind of
         PlainClick ->
-            if model.selecting then
-                { clicked | checked = toggleInSet itemId model.checked, anchor = Just itemId }
-
-            else
-                { clicked | checked = Set.empty, anchor = Just itemId }
+            { clicked | checked = Set.empty, anchor = Just itemId }
 
         ToggleClick ->
             let
@@ -951,7 +936,7 @@ toggleInSet value set =
         Set.insert value set
 
 
-{-| ⌫ on a row deletes every ticked row when there are any, otherwise the row itself.
+{-| ⌫ on a row deletes every picked row when there are any, otherwise the row itself.
 -}
 deleteFromRow : InboxItemId -> Model -> ( Model, Cmd Msg )
 deleteFromRow itemId model =
@@ -962,7 +947,7 @@ deleteFromRow itemId model =
         deleteChecked model
 
 
-{-| Deletes the ticked rows with one command, so one Undo brings them all back. They
+{-| Deletes the picked rows with one command, so one Undo brings them all back. They
 leave the list at once and come back if the delete fails.
 -}
 deleteChecked : Model -> ( Model, Cmd Msg )
@@ -980,7 +965,7 @@ deleteChecked model =
         listed =
             List.map .id (listedItems model)
 
-        -- The first row after the last ticked one takes the focus, or else the last before it.
+        -- The first row after the last picked one takes the focus, or else the last before it.
         lastIndex =
             listed |> List.indexedMap Tuple.pair |> List.filter (\( _, id ) -> List.member id ids) |> List.map Tuple.first |> List.maximum |> Maybe.withDefault -1
 
@@ -1011,7 +996,6 @@ deleteChecked model =
                     | setAside = setAside
                     , snapshot = withoutSetAside setAside sent.hostSnapshot
                     , checked = Set.empty
-                    , selecting = False
                 }
         in
         selectRow neighbour moved |> Tuple.mapSecond (\focusCmd -> Cmd.batch [ sendCmd, focusCmd ])
@@ -1686,12 +1670,6 @@ listView model =
     div [ class "dg-inbox-mail" ]
         [ div [ class "dg-toolbar dg-inbox-toolbar" ]
             [ input [ type_ "search", placeholder "Search Inbox", value model.search, onInput SearchChanged ] []
-            , button
-                [ classList [ ( "is-active", model.selecting ) ]
-                , attribute "aria-pressed" (Ui.boolAttribute model.selecting)
-                , onClick ToggleSelecting
-                ]
-                [ text "Select" ]
             , span [ class "dg-shortcut-hint" ]
                 [ text
                     ("↑↓ move · ⌫ delete · Enter process · O open · "
@@ -1701,15 +1679,15 @@ listView model =
                             else
                                 "Ctrl"
                            )
-                        ++ "/Shift-click to pick several"
+                        ++ "-click, Shift-click or Space to pick several"
                     )
                 ]
             ]
-        , if model.selecting || not (Set.isEmpty model.checked) then
-            batchBar model
+        , if Set.isEmpty model.checked then
+            text ""
 
           else
-            text ""
+            batchBar model
         , if List.isEmpty model.snapshot.inboxItems then
             emptyInbox model
 
@@ -1737,16 +1715,12 @@ inboxRow model selectedId item =
     let
         isChecked =
             Set.member item.id model.checked
-
-        showChecks =
-            model.selecting || not (Set.isEmpty model.checked)
     in
     article
         [ classList
             [ ( "dg-inbox-row", True )
             , ( "is-selected", selectedId == Just item.id )
             , ( "is-checked", isChecked )
-            , ( "has-check", showChecks )
             ]
         , attribute "role" "listitem"
         , attribute "aria-current" (Ui.boolAttribute (selectedId == Just item.id))
@@ -1757,17 +1731,8 @@ inboxRow model selectedId item =
         , Html.Events.on "click" (Decode.map (ClickRow item.id) (clickKindDecoder model.mac))
         , Html.Events.on "dblclick" (Decode.succeed (Send IgnoreReply (Command.OpenFile item.file.path)))
         ]
-        [ if showChecks then
-            Ui.labelled ("Select “" ++ item.title ++ "”")
-                (input
-                    [ class "dg-batch-checkbox"
-                    , type_ "checkbox"
-                    , checked isChecked
-                    , tabindex -1
-                    , Html.Events.stopPropagationOn "click" (Decode.succeed ( ToggleChecked item.id, True ))
-                    ]
-                    []
-                )
+        [ if isChecked then
+            Ui.srOnly "Picked"
 
           else
             text ""
@@ -1782,31 +1747,18 @@ inboxRow model selectedId item =
         ]
 
 
-{-| What can be done to the ticked rows at once.
+{-| What can be done to the picked rows at once, shown while there are any.
 -}
 batchBar : Model -> Html Msg
 batchBar model =
     let
         count =
             Set.size model.checked
-
-        none =
-            count == 0
     in
     div [ class "dg-panel dg-batch-bar dg-inbox-batch-bar", attribute "role" "toolbar" ]
         [ span [ class "dg-batch-count" ] [ strong [] [ text (String.fromInt count) ], text " selected" ]
-        , button [ class "dg-batch-delete", Html.Attributes.disabled none, onClick DeleteChecked ]
-            [ text
-                (if count <= 1 then
-                    "Delete"
-
-                 else
-                    "Delete " ++ String.fromInt count
-                )
-            ]
-        , span [ class "dg-batch-spacer" ] []
-        , button [ onClick CheckAllShown ] [ text "Select all shown" ]
-        , button [ Html.Attributes.disabled none, onClick ClearChecked ] [ text "Clear" ]
+        , button [ class "dg-batch-delete", onClick DeleteChecked ] [ text ("Delete " ++ String.fromInt count) ]
+        , button [ onClick ClearChecked ] [ text "Clear" ]
         ]
 
 

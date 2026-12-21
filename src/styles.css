@@ -685,16 +685,16 @@ button.dg-project-link:hover { color: var(--text-accent); }
   border-radius: var(--radius-s);
   background: var(--background-secondary);
 }
-/* While rows can be ticked for a batch delete, each starts with its checkbox. */
-.dg-inbox-row.has-check { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
-.dg-inbox-row.has-check:has(.dg-inbox-row-thumb) { grid-template-columns: auto auto minmax(0, 1fr) auto; }
-.dg-inbox-row .dg-batch-checkbox { margin: 0; }
 /* Shift-click picks a range of rows, not the text between them. */
-.dg-inbox-row { user-select: none; }
-.dg-inbox-row.is-checked { background: color-mix(in srgb, var(--interactive-accent) 12%, transparent); }
+.dg-inbox-row { position: relative; user-select: none; }
 .dg-inbox-batch-bar { margin: 12px 12px 0; }
 .dg-inbox-row.is-selected { background: var(--background-modifier-hover); }
 .dg-inbox-row.is-selected .dg-inbox-row-title { font-weight: var(--font-semibold); }
+/* Rows picked for a batch delete: a tint and a bar on the left edge, also on the selected row. */
+.dg-inbox-row.is-checked {
+  background: color-mix(in srgb, var(--interactive-accent) 12%, transparent);
+  box-shadow: inset 4px 0 0 var(--interactive-accent);
+}
 .dg-inbox-row-title {
   min-width: 0;
   overflow: hidden;
