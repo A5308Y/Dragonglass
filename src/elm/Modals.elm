@@ -106,6 +106,9 @@ type alias ProjectFields =
     , tags : String
     , reviewed : String
     , parent : Picker Project
+
+    -- Only asked for a new Project; an existing one has it on its page.
+    , desiredOutcome : String
     }
 
 
@@ -131,6 +134,7 @@ type Field
     | DurationField
     | AreaField
     | TagsField
+    | OutcomeField
     | ReviewedField
     | ActivateField
     | ImportTextField
@@ -465,6 +469,7 @@ newProjectFields snapshot maybeParent status =
     , tags = ""
     , reviewed = ""
     , parent = projectPickerFor snapshot maybeParent
+    , desiredOutcome = ""
     }
 
 
@@ -477,6 +482,7 @@ editProjectFields snapshot images project =
     , image = Picker.init (Maybe.withDefault "" project.image) (firstImage images (Maybe.withDefault "" project.image))
     , tags = String.join ", " project.tags
     , reviewed = Maybe.withDefault "" project.reviewed
+    , desiredOutcome = ""
     , parent =
         case project.parentProjectId of
             Nothing ->
@@ -757,6 +763,9 @@ setProjectField field typed fields =
 
         TagsField ->
             { fields | tags = typed }
+
+        OutcomeField ->
+            { fields | desiredOutcome = typed }
 
         ReviewedField ->
             { fields | reviewed = typed }
@@ -1232,6 +1241,7 @@ submitProject mode fields model =
                         , area = ownArea fields
                         , image = image
                         , tags = tagList fields.tags
+                        , desiredOutcome = String.trim fields.desiredOutcome
                         , parentProjectId = Maybe.map .id (Picker.selection fields.parent)
                         }
                     )
@@ -1693,6 +1703,19 @@ projectView model mode fields =
                     "New Sub-project"
                 )
             , settingRow "Title" "" [ textInput "Title" "text" fields.title "Project title" (TextChanged TitleField) True ]
+            , settingRow "Desired outcome"
+                "Optional. The Project Review asks for it later."
+                [ Ui.labelled "Desired outcome"
+                    (textarea
+                        [ class "dg-modal-outcome"
+                        , rows 2
+                        , value fields.desiredOutcome
+                        , placeholder "What will be true when this Project is complete?"
+                        , onInput (TextChanged OutcomeField)
+                        ]
+                        []
+                    )
+                ]
             , settingRow "Status" "" [ statusSelect "Status" newProjectStatuses ProjectStatus.key ProjectStatus.label ProjectStatusChanged fields.status ]
             , areaRow model fields
             , imageRow

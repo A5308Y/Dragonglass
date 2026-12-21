@@ -976,10 +976,10 @@ viewFooter model blockers =
 
               else
                 span [] [ text "Add the missing Next Actions above or move the root Project to Someday/Maybe." ]
+            , button [ class "dg-review-delete dg-flat-button", disabled model.saving, onClick DeleteProject ] [ text "Delete Project…" ]
             ]
         , div [ class "dg-review-footer-actions" ]
-            [ button [ class "mod-warning", disabled model.saving, onClick DeleteProject ] [ text "Delete Project" ]
-            , button [ disabled model.saving, onClick MoveToSomeday ] [ text "Move to Someday/Maybe" ]
+            [ button [ disabled model.saving, onClick MoveToSomeday ] [ text "Move to Someday/Maybe" ]
             , button [ disabled model.saving, onClick CompleteProject ] [ text "✓ Complete Project" ]
             , button
                 [ class "mod-cta"

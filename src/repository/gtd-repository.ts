@@ -375,7 +375,7 @@ export class GtdRepository {
     else await this.trashInboxItem(item);
   }
 
-  async createProject(input: ProjectInput): Promise<TFile> {
+  async createProject(input: ProjectInput & { desiredOutcome?: string }): Promise<TFile> {
     return (await this.createProjectRecord(input)).file;
   }
 

@@ -63,6 +63,7 @@ type alias NewProjectInput =
     , area : String
     , image : String
     , tags : List String
+    , desiredOutcome : String
     , parentProjectId : Maybe ProjectId
     }
 

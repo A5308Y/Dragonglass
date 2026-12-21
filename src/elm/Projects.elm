@@ -9,6 +9,7 @@ import Gtd.Energy as Energy
 import Gtd.Estimate as Estimate
 import Gtd.Hierarchy as Hierarchy
 import Gtd.Id exposing (ActionId, ProjectId)
+import Gtd.Mode as Mode
 import Gtd.ProjectStatus as ProjectStatus exposing (ProjectStatus)
 import Gtd.Settings exposing (ProjectColumnsBy(..), ProjectSections(..))
 import Gtd.Support as Support
@@ -1891,7 +1892,21 @@ viewOutcome model project =
             Maybe.map .desiredOutcome model.detail |> Maybe.withDefault ""
     in
     section [ class "dg-detail-section dg-project-outcome-panel" ]
-        [ div [ class "dg-detail-section-heading" ]
+        [ -- Why before what, as in planning and in the note.
+          case Maybe.map .purpose model.detail of
+            Just purpose ->
+                if String.isEmpty purpose then
+                    text ""
+
+                else
+                    div [ class "dg-project-purpose" ]
+                        [ h3 [ class "dg-detail-eyebrow" ] [ text "Purpose" ]
+                        , markdownView purpose project.file.path
+                        ]
+
+            Nothing ->
+                text ""
+        , div [ class "dg-detail-section-heading" ]
             [ h3 [ class "dg-detail-eyebrow" ] [ text "Desired outcome" ]
             , if model.outcomeEditing then
                 text ""
@@ -1934,19 +1949,6 @@ viewOutcome model project =
 
           else
             markdownView outcome project.file.path
-        , case Maybe.map .purpose model.detail of
-            Just purpose ->
-                if String.isEmpty purpose then
-                    text ""
-
-                else
-                    div [ class "dg-project-purpose" ]
-                        [ h3 [ class "dg-detail-eyebrow" ] [ text "Purpose" ]
-                        , markdownView purpose project.file.path
-                        ]
-
-            Nothing ->
-                text ""
         ]
 
 
@@ -2265,11 +2267,14 @@ viewActionRow place action =
                  )
                     ++ Ui.maybeList action.context (\context -> span [] (Ui.contextLabel context))
                     ++ Ui.maybeList (Data.scheduleText today action) (\schedule -> span [ class "dg-action-schedule" ] [ text ("🗓 " ++ schedule) ])
+                    ++ Ui.maybeList action.mode Mode.badge
                     ++ Ui.maybeList action.energy Energy.badge
                     ++ Ui.maybeList action.estimate Estimate.badge
                     ++ Ui.maybeList action.due (\due -> Ui.dueDate (not done && due < today) ("Due " ++ Date.display due))
                     ++ (if action.status == ActionStatus.Waiting then
-                            Ui.maybeList action.delegatedTo (\to -> span [] [ text ("✉ " ++ to) ])
+                            Ui.maybeList action.waitingSince (\since -> span [] [ text ("Waiting since " ++ Date.display since) ])
+                                ++ Ui.maybeList action.delegatedTo (\to -> span [] [ text ("✉ " ++ to) ])
+                                ++ Ui.maybeList action.followUp (Ui.followUp today)
 
                         else
                             []
@@ -2294,14 +2299,29 @@ viewActionRow place action =
                         )
                     ]
             , button [ class "dg-action-row-edit dg-flat-button", onClick (Send IgnoreReply (Command.EditActionModal action.id)) ] [ text "Edit" ]
-            , if done then
-                text ""
-
-              else
-                button [ class "dg-action-row-edit dg-action-row-extra dg-flat-button", onClick (Send IgnoreReply (Command.DelegateActionByEmail action.id)) ] [ text "Delegate" ]
-            , button [ class "dg-action-row-delete dg-action-row-extra dg-flat-button", onClick (Send IgnoreReply (Command.TrashAction action.id)) ] [ text "Delete" ]
+            , button
+                [ class "dg-icon-button dg-action-row-extra dg-flat-button"
+                , Ui.onPointer (\x y -> Send IgnoreReply (actionRowMenu x y action))
+                ]
+                (Ui.iconLabel "•••" ("Actions for " ++ action.title))
             ]
         ]
+
+
+{-| What an Action row needs now and then, so Focus and Edit stand alone beside it.
+-}
+actionRowMenu : Float -> Float -> Action -> Command
+actionRowMenu x y action =
+    Command.ShowMenu x
+        y
+        ((if action.status == ActionStatus.Done then
+            []
+
+          else
+            [ MenuItem "Delegate by email…" (Command.DelegateActionByEmail action.id), MenuSeparator ]
+         )
+            ++ [ MenuItem "Delete" (Command.TrashAction action.id) ]
+        )
 
 
 completionStatus : Bool -> ActionStatus.ActionStatus

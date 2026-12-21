@@ -8,7 +8,7 @@ It is the Weekly Review's last step, so once the ideas are decided it lists the
 checklists to look over: a list only helps if you remember it when its moment comes.
 
 Sub-projects are listed under their top-level Project, in groups that start folded.
-"Keep all" keeps every idea still waiting, with the wake-up dates typed so far.
+"Keep all" at the end keeps every idea still waiting, with the wake-up dates typed so far.
 -}
 
 import Browser
@@ -47,6 +47,9 @@ type alias Model =
 
     -- Top-level Projects whose group of ideas is unfolded; groups start folded.
     , expanded : Set ProjectId
+
+    -- The one idea whose rarer decisions are shown.
+    , moreFor : Maybe ProjectId
     , error : Maybe String
     }
 
@@ -72,6 +75,7 @@ type Msg
     | Send Command
     | ToggleGroup ProjectId
     | KeepAll
+    | ToggleMore ProjectId
 
 
 main : Program Decode.Value Model Msg
@@ -102,6 +106,7 @@ initialModel snapshot checklists error =
     , requests = Host.noRequests
     , decisions = Dict.empty
     , expanded = Set.empty
+    , moreFor = Nothing
     , error = error
     }
 
@@ -150,6 +155,18 @@ update msg model =
 
                     else
                         Set.insert rootId model.expanded
+              }
+            , Cmd.none
+            )
+
+        ToggleMore projectId ->
+            ( { model
+                | moreFor =
+                    if model.moreFor == Just projectId then
+                        Nothing
+
+                    else
+                        Just projectId
               }
             , Cmd.none
             )
@@ -264,11 +281,6 @@ view model =
     div [ class "dg-view dg-someday-review" ]
         [ header [ class "dg-view-header" ]
             [ div [] [ h2 [] [ text "Someday/Maybe Review" ], span [ class "dg-count" ] [ text (String.fromInt (List.length pending)) ] ]
-            , if List.isEmpty pending then
-                text ""
-
-              else
-                div [ class "dg-header-actions" ] [ button [ onClick KeepAll ] [ text "Keep all" ] ]
             ]
         , Ui.maybeView model.error (\message -> div [ class "dg-panel dg-error" ] [ text message ])
         , if List.isEmpty pending then
@@ -277,7 +289,7 @@ view model =
           else
             div [ class "dg-someday-review-body" ]
                 [ p [ class "dg-someday-review-intro" ]
-                    [ text "Decide on each idea: Activate it now, commit to it in the Backlog, keep it for later (optionally waking it up on a date), or cancel it. Sub-projects are listed under their top-level Project." ]
+                    [ text "Decide on each idea: Activate it now or keep it for later, optionally waking it up on a date. Under ••• you can commit to it in the Backlog or cancel it. Sub-projects are listed under their top-level Project." ]
                 , div [ class "dg-someday-review-list" ] (List.map (viewGroup model) (groups model pending))
                 , div [ class "dg-workflow-footer" ]
                     [ div [] [ strong [] [ text "Done for now?" ], span [] [ text " Keep all keeps every idea still waiting for later, with the wake-up dates you typed." ] ]
@@ -559,14 +571,26 @@ viewItem model inGroup project =
             ]
         , div [ class "dg-someday-item-decisions" ]
             [ button [ onClick (decide ProjectStatus.Active Activated) ] [ text "Activate" ]
-            , button [ onClick (decide ProjectStatus.Backlog Committed) ] [ text "Backlog" ]
             , label [ class "dg-someday-wake" ]
                 [ span [] [ text "Wake up" ]
                 , input [ type_ "date", value (wakeDate model project.id), onInput (WakeDateChanged project.id) ] []
                 ]
             , button [ class "mod-cta", onClick (Keep project.id) ] [ text "Keep" ]
-            , button [ class "dg-someday-drop", onClick (decide ProjectStatus.Cancelled Cancelled) ] [ text "Cancel Project" ]
+            , button
+                [ class "dg-icon-button dg-flat-button"
+                , attribute "aria-expanded" (Ui.boolAttribute (model.moreFor == Just project.id))
+                , onClick (ToggleMore project.id)
+                ]
+                (Ui.iconLabel "•••" ("Other decisions for " ++ project.title))
             ]
+        , if model.moreFor == Just project.id then
+            div [ class "dg-someday-item-decisions dg-someday-item-more" ]
+                [ button [ onClick (decide ProjectStatus.Backlog Committed) ] [ text "Commit in the Backlog" ]
+                , button [ class "dg-someday-drop", onClick (decide ProjectStatus.Cancelled Cancelled) ] [ text "Cancel Project" ]
+                ]
+
+          else
+            text ""
         ]
 
 

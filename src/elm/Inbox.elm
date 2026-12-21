@@ -1709,7 +1709,7 @@ processorView model =
                         [ withShortcut model
                             DeleteChord
                             "Delete & Next"
-                            [ class "mod-warning"
+                            [ class "dg-processor-delete"
                             , Html.Attributes.disabled busy
                             , onClick (DeleteItem item.id)
                             ]
