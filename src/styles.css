@@ -4179,8 +4179,8 @@ button:is(.dg-chip, .dg-done-today-chip, .dg-progress-range) { height: auto; pad
   padding: var(--dg-space-3) var(--dg-space-4) var(--dg-space-5);
   overflow-y: auto;
 }
-.dg-next-move-survey,
-.dg-next-move-suggestions { display: flex; flex-direction: column; gap: var(--dg-space-3); }
+.dg-next-move-survey { display: flex; flex-direction: column; gap: var(--dg-space-3); }
+.dg-next-move-suggestions { display: flex; flex-direction: column; gap: var(--dg-space-4); }
 .dg-next-move-intro { margin: 0; font-size: var(--font-ui-medium); font-weight: var(--font-semibold); }
 .dg-next-move-recent {
   display: flex;
@@ -4208,30 +4208,73 @@ button:is(.dg-chip, .dg-done-today-chip, .dg-progress-range) { height: auto; pad
 .dg-next-move-hint { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 
 .dg-next-move-summary { display: flex; flex-wrap: wrap; gap: var(--dg-space-1); }
-/* The quick look's two questions: short labels, so they stay beside their choices even on a phone. */
-.dg-next-move-quick { display: flex; flex-direction: column; gap: var(--dg-space-2); }
-.dg-next-move-quick .dg-next-move-row { grid-template-columns: 4em 1fr; }
-.dg-next-move-calm-toggle {
-  padding: var(--dg-space-1) 0;
-  color: var(--text-muted);
-  font-size: var(--font-ui-small);
+/* The quick look as a sentence, "I have [an hour] and [normal] energy.": each word a chip that opens its choices. */
+.dg-next-move-sentence { display: flex; flex-direction: column; gap: var(--dg-space-2); }
+.dg-next-move-sentence-line { margin: 0; font-size: var(--font-ui-medium); color: var(--text-muted); line-height: 2; }
+.dg-next-move-word {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--dg-space-1);
+  height: auto;
+  padding: 0 var(--dg-space-2);
+  border-bottom: 2px solid var(--interactive-accent) !important;
+  border-radius: var(--radius-s);
+  color: var(--text-normal);
+  font-size: inherit;
+  font-weight: var(--font-semibold);
   cursor: pointer;
 }
-.dg-next-move-calm-toggle:hover { color: var(--text-normal); }
-/* "Already today": quiet, under the suggestions; a list of what happened, never of what didn't. */
-.dg-next-move-today {
-  display: flex;
-  flex-direction: column;
-  gap: var(--dg-space-2);
-  padding-top: var(--dg-space-3);
-  border-top: 1px solid var(--background-modifier-border);
+.dg-next-move-word:hover,
+.dg-next-move-word.is-open { background: var(--background-modifier-hover) !important; }
+.dg-next-move-word-caret { color: var(--text-faint); font-size: var(--font-ui-smaller); }
+/* "Too much?" in the header: a small chip, pressed while only three things are shown. */
+.dg-next-move-calm-toggle {
+  padding: var(--dg-chip-padding);
+  border: 1px solid var(--background-modifier-border) !important;
+  border-radius: var(--dg-chip-radius);
+  color: var(--text-muted);
+  font-size: var(--dg-chip-font);
+  line-height: var(--dg-chip-line);
+  height: auto;
+  cursor: pointer;
 }
-.dg-next-move-today-heading { margin: 0; font-size: var(--font-ui-medium); }
-.dg-next-move-today-lines { display: flex; flex-direction: column; gap: var(--dg-space-1); margin: 0; padding: 0; list-style: none; }
-.dg-next-move-today-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--dg-space-1) var(--dg-space-2); }
+.dg-next-move-calm-toggle:hover { color: var(--text-normal); background: var(--background-modifier-hover) !important; }
+.dg-next-move-calm-toggle.is-pressed {
+  color: var(--text-on-accent);
+  background: var(--interactive-accent) !important;
+  border-color: var(--interactive-accent) !important;
+}
+/* "Already today": first, one line of chips (the reward before the task); the titles open below. Never a line about what didn't happen. */
+.dg-next-move-today { display: flex; flex-direction: column; gap: var(--dg-space-2); }
+.dg-next-move-today-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dg-space-1);
+  height: auto;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+div.dg-next-move-today-strip { cursor: default; }
+.dg-next-move-today-chip {
+  padding: var(--dg-chip-padding);
+  border-radius: var(--dg-chip-radius);
+  font-size: var(--dg-chip-font);
+  line-height: var(--dg-chip-line);
+  background: var(--background-modifier-hover);
+  color: var(--text-muted);
+}
+.dg-next-move-today-chip.is-done {
+  color: var(--text-success);
+  background: color-mix(in srgb, var(--color-green) 12%, transparent);
+  font-weight: var(--font-semibold);
+}
+.dg-next-move-today-more { color: var(--text-faint); font-size: var(--font-ui-smaller); }
+.dg-next-move-today-lines { display: flex; flex-direction: column; gap: var(--dg-space-1); margin: 0; padding: 0 0 0 var(--dg-space-2); list-style: none; }
+.dg-next-move-today-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--dg-space-1) var(--dg-space-2); font-size: var(--font-ui-small); }
 .dg-next-move-today-text { font-weight: var(--font-semibold); }
-.dg-next-move-today-line.is-done .dg-next-move-today-text { color: var(--text-success); }
-.dg-next-move-today-detail { color: var(--text-muted); font-size: var(--font-ui-small); min-width: 0; overflow-wrap: anywhere; }
+.dg-next-move-today-detail { color: var(--text-muted); min-width: 0; overflow-wrap: anywhere; }
 .dg-next-move-chip {
   padding: var(--dg-chip-padding);
   border-radius: var(--dg-chip-radius);
@@ -4241,78 +4284,115 @@ button:is(.dg-chip, .dg-done-today-chip, .dg-progress-range) { height: auto; pad
   color: var(--text-muted);
 }
 .dg-next-move-chip.is-health { background: transparent; border: 1px solid var(--background-modifier-border); }
-/* Two columns side by side when there is room, stacked when the pane is narrow. */
-.dg-next-move-columns {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
-  gap: var(--dg-space-4);
-  align-items: start;
-}
-.dg-next-move-column { display: flex; flex-direction: column; gap: var(--dg-space-2); min-width: 0; }
-.dg-next-move-column-heading { margin: 0; font-size: var(--font-ui-medium); }
+.dg-next-move-section-heading { margin: 0; font-size: var(--font-ui-small); font-weight: var(--font-semibold); color: var(--text-muted); }
+.dg-next-move-model { display: flex; flex-direction: column; gap: var(--dg-space-2); }
 .dg-next-move-model-note { margin: 0; color: var(--text-muted); font-size: var(--font-ui-small); }
-.dg-next-move-model-note.is-asking { padding: var(--dg-space-3) var(--dg-space-4); border: 1px dashed var(--background-modifier-border); border-radius: var(--radius-l); }
-.dg-next-move-model-foot { display: flex; justify-content: flex-end; }
-.dg-next-move-again { align-self: flex-start; color: var(--text-accent); font-size: var(--font-ui-small); padding: 0 var(--dg-space-1); }
-.dg-next-move-rule-rank { color: var(--text-faint); font-size: var(--font-ui-smaller); }
-.dg-next-move-slice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--dg-space-2);
-  margin: 0;
-  padding: var(--dg-space-2) var(--dg-space-3);
-  border-left: 3px solid var(--background-modifier-border-hover);
-  background: var(--background-secondary);
-}
-.dg-next-move-slice-minutes { font-weight: var(--font-semibold); }
+.dg-next-move-model-foot { display: flex; justify-content: space-between; gap: var(--dg-space-3); }
+.dg-next-move-again { color: var(--text-accent); font-size: var(--font-ui-small); padding: 0 var(--dg-space-1); cursor: pointer; }
+.dg-next-move-again:last-child { margin-left: auto; }
+.dg-next-move-chosen { color: var(--color-green); font-size: var(--font-ui-small); font-weight: var(--font-semibold); }
+.dg-next-move-reason { color: var(--text-muted); font-size: var(--font-ui-small); font-style: italic; }
 
-.dg-next-move-cards { display: flex; flex-direction: column; gap: var(--dg-space-2); margin: 0; padding: 0; list-style: none; }
-.dg-next-move-card {
+/* The one suggestion: large, one button to start, one to see the next. */
+.dg-next-move-pick { display: flex; flex-direction: column; gap: var(--dg-space-4); }
+.dg-next-move-hero {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--dg-space-1);
-  padding: var(--dg-space-3) var(--dg-space-4);
+  gap: var(--dg-space-4);
+  padding: var(--dg-space-5);
   border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-l);
-  background: var(--background-primary);
+  border-radius: var(--radius-xl, 16px);
+  background: var(--background-secondary);
+  box-shadow: var(--shadow-s);
+  overflow: hidden;
+  isolation: isolate;
 }
-.dg-next-move-card.is-first { border-width: 2px; border-color: var(--background-modifier-border-hover); }
-.dg-next-move-card.is-chosen { border-color: var(--color-green); }
-.dg-next-move-card.is-wildcard { border-style: dashed; }
-.dg-next-move-card.dg-in-focus {
+.dg-next-move-hero.is-chosen { border-color: var(--color-green); }
+.dg-next-move-hero.dg-in-focus {
   border-color: color-mix(in srgb, var(--interactive-accent) 50%, var(--background-modifier-border));
   background:
     repeating-linear-gradient(-45deg, var(--interactive-accent) 0 2px, transparent 2px 4px) 0 0 / 5px 100% no-repeat,
-    color-mix(in srgb, var(--interactive-accent) 8%, var(--background-primary));
+    color-mix(in srgb, var(--interactive-accent) 8%, var(--background-secondary));
 }
-.dg-next-move-card-head { display: flex; align-items: baseline; gap: var(--dg-space-2); }
-.dg-next-move-card-head .dg-next-move-chosen { margin-left: auto; }
-.dg-next-move-bucket { color: var(--text-muted); font-size: var(--font-ui-smaller); text-transform: uppercase; letter-spacing: 0.04em; }
-.dg-next-move-chosen { color: var(--color-green); font-size: var(--font-ui-smaller); font-weight: var(--font-semibold); }
-.dg-next-move-title-line { display: flex; align-items: flex-start; gap: var(--dg-space-2); }
-.dg-next-move-title { font-size: var(--font-ui-medium); }
-.dg-next-move-project { display: flex; flex-direction: column; color: var(--text-muted); font-size: var(--font-ui-small); }
-.dg-next-move-project .dg-project-level { padding-left: calc(var(--dg-depth, 0) * 1em); }
-.dg-next-move-details { display: flex; flex-wrap: wrap; gap: var(--dg-space-1) var(--dg-space-3); color: var(--text-muted); font-size: var(--font-ui-small); }
-.dg-next-move-reason { margin: var(--dg-space-1) 0 0; font-style: italic; }
-.dg-next-move-card-actions { display: flex; align-items: center; gap: var(--dg-space-2); margin-top: var(--dg-space-2); }
-.dg-next-move-dismiss { color: var(--text-muted); padding: 0 var(--dg-space-2); }
-.dg-next-move-dismiss:hover { background: var(--background-modifier-hover) !important; }
+/* The Action's Project cover, blurred and faint, as behind the running Sitting. */
+.dg-next-move-backdrop {
+  position: absolute;
+  inset: -40px;
+  z-index: -1;
+  background-position: center 30%;
+  background-size: cover;
+  filter: blur(24px) saturate(1.2);
+  opacity: 0.25;
+  pointer-events: none;
+}
+.dg-next-move-hero-head { display: flex; align-items: flex-start; gap: var(--dg-space-3); }
+.dg-next-move-hero-text { display: flex; flex-direction: column; gap: var(--dg-space-2); min-width: 0; }
+.dg-next-move-hero-title { font-size: var(--font-ui-large); line-height: 1.3; overflow-wrap: anywhere; }
+.dg-next-move-hero-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dg-space-1) var(--dg-space-3);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+.dg-next-move-hero-actions { display: flex; flex-direction: column; align-items: center; gap: var(--dg-space-2); }
+.dg-next-move-start { width: 100%; height: auto; padding: var(--dg-space-3); font-size: var(--font-ui-medium); }
+.dg-next-move-else { color: var(--text-muted); font-size: var(--font-ui-small); padding: var(--dg-space-1) var(--dg-space-2); cursor: pointer; }
+.dg-next-move-else:hover { color: var(--text-normal); background: var(--background-modifier-hover) !important; }
+
+/* What kind of suggestion it is, as a picture in a soft round tile. */
+.dg-next-move-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2em;
+  height: 2em;
+  border-radius: 50%;
+  background: var(--background-modifier-hover);
+  font-size: var(--font-ui-medium);
+  line-height: 1;
+}
+.dg-next-move-hero .dg-next-move-icon { width: 2.4em; height: 2.4em; font-size: var(--font-ui-large); background: var(--background-primary); }
+.dg-next-move-icon.is-actions { background: color-mix(in srgb, var(--color-blue) 16%, transparent); }
+.dg-next-move-icon.is-body { background: color-mix(in srgb, var(--color-green) 16%, transparent); }
+.dg-next-move-icon.is-process { background: color-mix(in srgb, var(--color-orange) 16%, transparent); }
+.dg-next-move-icon.is-sitting { background: color-mix(in srgb, var(--color-purple) 16%, transparent); }
+.dg-next-move-icon:is(.is-reading, .is-list) { background: color-mix(in srgb, var(--color-yellow) 18%, transparent); }
+.dg-next-move-icon.is-checklists { background: color-mix(in srgb, var(--color-cyan) 16%, transparent); }
+.dg-next-move-icon.is-wildcard { background: color-mix(in srgb, var(--color-pink) 16%, transparent); }
+
+/* The others: one tappable row each, icon, title, minutes. */
+.dg-next-move-others { display: flex; flex-direction: column; gap: var(--dg-space-2); }
+.dg-next-move-options { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.dg-next-move-option { border-bottom: 1px solid var(--background-modifier-border); }
+.dg-next-move-option:last-child { border-bottom: none; }
+.dg-next-move-option.dg-in-focus {
+  background: repeating-linear-gradient(-45deg, var(--interactive-accent) 0 2px, transparent 2px 4px) 0 0 / 4px 100% no-repeat;
+}
+.dg-next-move-option-button {
+  display: flex;
+  align-items: center;
+  gap: var(--dg-space-3);
+  width: 100%;
+  height: auto;
+  padding: var(--dg-space-2) var(--dg-space-2) var(--dg-space-2) var(--dg-space-3);
+  border-radius: var(--radius-m);
+  text-align: left;
+  font-size: var(--font-ui-medium);
+  cursor: pointer;
+}
+.dg-next-move-option-button:hover { background: var(--background-modifier-hover) !important; }
+.dg-next-move-option-main { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.dg-next-move-option-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dg-space-2); color: var(--text-normal); overflow-wrap: anywhere; white-space: normal; }
+.dg-next-move-option-end { flex: none; color: var(--text-faint); font-size: var(--font-ui-small); }
+.dg-next-move-option.is-chosen .dg-next-move-option-end { color: var(--color-green); font-weight: var(--font-semibold); }
 
 .dg-next-move-all { display: flex; flex-direction: column; gap: var(--dg-space-2); }
 .dg-next-move-all-toggle { align-self: flex-start; padding: 0; color: var(--text-muted); }
 .dg-next-move-group h3 { margin: var(--dg-space-2) 0 var(--dg-space-1); font-size: var(--font-ui-small); color: var(--text-muted); }
-.dg-next-move-rows { display: flex; flex-direction: column; gap: var(--dg-space-1); margin: 0; padding: 0; list-style: none; }
-.dg-next-move-row-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--dg-space-3);
-  padding: var(--dg-space-1) var(--dg-space-2);
-  border-bottom: 1px solid var(--background-modifier-border);
-}
-.dg-next-move-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 @media (max-width: 520px) {
   .dg-next-move-row { grid-template-columns: 1fr; }
 }

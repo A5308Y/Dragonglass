@@ -36,6 +36,7 @@ import { focusedSeconds } from "../domain/sitting";
 import { projectBreadcrumbs } from "../domain/project-hierarchy";
 import { readDayHealth, readListNotes } from "../next-move/day-context";
 import { rankWithPlan } from "../next-move/ranker";
+import { projectImageUrl } from "../ui/image-input";
 import type { GtdServices } from "../ui/services";
 import { localDate } from "../utils/date";
 import { assertNever } from "./elm-host";
@@ -169,12 +170,21 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
           picks: session.model?.picks ?? [],
           modelSlice: session.model?.slice ?? null,
           wildcard: session.model?.wildcard ?? null,
-          suggestions: (session.calm ?? session.ruled).map(suggestionDto),
+          suggestions: (session.calm ?? session.ruled).map((candidate) => suggestionDto(candidate, this.coverOf(candidate))),
           chosen: checkIn?.chosen ? chosenId(checkIn.chosen, session) : "",
           dismissed: (checkIn?.dismissed ?? []).map((pick) => `${pick.bucket}:${pick.ref}`),
         }
         : null,
     };
+  }
+
+  /** An Action's Project cover (or the default image), drawn faintly behind it when it is the first suggestion. */
+  private coverOf(candidate: Candidate): string {
+    if (candidate.bucket !== "actions") return "";
+    const snapshot = this.services.repository.index.getSnapshot();
+    const projectId = snapshot.actionsById.get(candidate.ref)?.projectId;
+    const project = projectId ? snapshot.projectsById.get(projectId) : undefined;
+    return project ? projectImageUrl(this.services.app, project, this.services.getSettings().defaultProjectImage) : "";
   }
 
   private alreadyToday(): TodayLine[] {
@@ -474,8 +484,9 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
   }
 }
 
-function suggestionDto(candidate: Candidate): ElmSuggestionDto {
+function suggestionDto(candidate: Candidate, cover: string): ElmSuggestionDto {
   return {
+    cover,
     id: candidate.id,
     bucket: candidate.bucket,
     label: candidate.label,

@@ -1,8 +1,9 @@
 port module NextMove exposing (main)
 
-{-| "What to do next?": suggestions for the next move in two columns: the rules' order, shown at
-once and never moved, and the ChatGPT plan's picks beside it once it answers. It opens on a quick
-look (energy and time are the only choices, the rest is the last check-in's), so something worth
+{-| "What to do next?": one suggestion, large, with the rules' next few as plain rows under it,
+shown at once and never moved, and the ChatGPT plan's picks below them once it answers. What was
+done today comes first, in one line. It opens on a quick look ("I have [an hour] and [normal]
+energy", the rest is the last check-in's), so something worth
 doing shows before anything is asked; "Tell me more" opens the full check-in (energy, tiredness,
 mood, stress, time available, hungry / thirsty / restless).
 The host gathers them from fixed buckets and keeps the check-ins; this view only asks and shows.
@@ -14,7 +15,7 @@ import Gtd.Command exposing (CheckInAnswers)
 import Gtd.Command.NextMove as Command exposing (Command)
 import Gtd.Ui as Ui
 import Html exposing (Html, button, div, h2, h3, header, li, p, section, span, strong, text, textarea, ul)
-import Html.Attributes exposing (attribute, class, classList, id, placeholder, rows, value)
+import Html.Attributes exposing (attribute, class, classList, id, placeholder, rows, style, value)
 import Html.Events exposing (onClick, onInput)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -43,6 +44,9 @@ type alias Suggestion =
     , project : String
     , context : String
     , focus : Bool
+
+    -- An Action's Project cover, faint behind it when it is the one suggested; empty otherwise.
+    , cover : String
     }
 
 
@@ -109,9 +113,21 @@ type alias Model =
     { state : State
     , form : CheckInAnswers
     , showAll : Bool
+    , showToday : Bool
+    , showModelMore : Bool
+
+    -- Which word of the quick look's sentence has its choices open.
+    , picking : Maybe Word
     , requests : Requests ()
     , error : Maybe String
     }
+
+
+{-| The two choices in "I have [an hour] and [normal] energy."
+-}
+type Word
+    = TimeWord
+    | EnergyWord
 
 
 type Scale
@@ -137,6 +153,10 @@ type Msg
     | Submit
     | SameAsBefore
     | ToggleAll
+    | ToggleToday
+    | ToggleModelMore
+    | OpenWord Word
+    | Look String String
     | Send Command
 
 
@@ -154,10 +174,10 @@ init : Decode.Value -> ( Model, Cmd Msg )
 init flags =
     case Decode.decodeValue stateDecoder flags of
         Ok state ->
-            ( { state = state, form = startingForm state, showAll = False, requests = Host.noRequests, error = Nothing }, Cmd.none )
+            ( { state = state, form = startingForm state, showAll = False, showToday = False, showModelMore = False, picking = Nothing, requests = Host.noRequests, error = Nothing }, Cmd.none )
 
         Err error ->
-            ( { state = emptyState, form = defaultAnswers, showAll = False, requests = Host.noRequests, error = Just (Decode.errorToString error) }, Cmd.none )
+            ( { state = emptyState, form = defaultAnswers, showAll = False, showToday = False, showModelMore = False, picking = Nothing, requests = Host.noRequests, error = Just (Decode.errorToString error) }, Cmd.none )
 
 
 emptyState : State
@@ -258,18 +278,39 @@ update msg model =
             ( { model | form = { form | note = note } }, Cmd.none )
 
         Submit ->
-            send (Command.CheckIn model.form) { model | showAll = False }
+            send (Command.CheckIn model.form) { model | showAll = False, showModelMore = False }
 
         SameAsBefore ->
             case model.state.recent of
                 Just recent ->
-                    send (Command.CheckIn recent.answers) { model | showAll = False }
+                    send (Command.CheckIn recent.answers) { model | showAll = False, showModelMore = False }
 
                 Nothing ->
                     ( model, Cmd.none )
 
         ToggleAll ->
             ( { model | showAll = not model.showAll }, Cmd.none )
+
+        ToggleToday ->
+            ( { model | showToday = not model.showToday }, Cmd.none )
+
+        ToggleModelMore ->
+            ( { model | showModelMore = not model.showModelMore }, Cmd.none )
+
+        OpenWord word ->
+            ( { model
+                | picking =
+                    if model.picking == Just word then
+                        Nothing
+
+                    else
+                        Just word
+              }
+            , Cmd.none
+            )
+
+        Look energy available ->
+            send (Command.QuickLook { energy = energy, available = available }) { model | picking = Nothing, showAll = False, showModelMore = False }
 
         Send command ->
             send command model
@@ -342,14 +383,17 @@ view model =
             [ div [] [ h2 [] [ text "What to do next?" ] ]
             , case model.state.session of
                 Just session ->
-                    button [ class "dg-next-move-new", onClick (Send Command.NewCheckIn) ]
-                        [ text
-                            (if session.quick then
-                                "Tell me more"
+                    div [ class "dg-header-actions" ]
+                        [ calmSwitch session
+                        , button [ class "dg-next-move-new", onClick (Send Command.NewCheckIn) ]
+                            [ text
+                                (if session.quick then
+                                    "Tell me more"
 
-                             else
-                                "New check-in"
-                            )
+                                 else
+                                    "New check-in"
+                                )
+                            ]
                         ]
 
                 Nothing ->
@@ -516,20 +560,23 @@ suggestionsView model session =
                 List.drop topCount open
     in
     div [ class "dg-next-move-suggestions" ]
-        [ if session.quick then
-            quickChoices session
+        [ todayStrip model
+        , if session.quick then
+            quickSentence model session
 
           else
             checkInSummary session
-        , calmSwitch session
-        , div [ class "dg-next-move-columns" ]
-            [ rulesColumn session top
-            , if not session.calm && showsModelColumn model session then
-                modelColumn model session open
+        , case top of
+            [] ->
+                Ui.emptyState Ui.Calm "Nothing left to suggest" "Everything was set aside. Check in again, or rest for a moment."
 
-              else
-                text ""
-            ]
+            first :: others ->
+                heroCard session first others
+        , if List.isEmpty top || session.calm || not (showsModelColumn model session) then
+            text ""
+
+          else
+            modelSection model session open
         , if List.isEmpty rest then
             text ""
 
@@ -558,58 +605,390 @@ suggestionsView model session =
                   else
                     text ""
                 ]
-        , alreadyToday model.state.today
         ]
 
 
 {-| "Too much": the list itself can be the trouble, so one press leaves three small things. The
-host picks them (`calmRank`); pressed again, the rules' column is back as it was.
+host picks them (`calmRank`); pressed again, the rules' order is back as it was.
 -}
 calmSwitch : Session -> Html Msg
 calmSwitch session =
-    div [ class "dg-next-move-calm" ]
-        [ button
-            [ class "dg-flat-button dg-next-move-calm-toggle"
-            , attribute "aria-pressed" (Ui.boolAttribute session.calm)
-            , onClick (Send (Command.Calm (not session.calm)))
-            ]
-            [ text
-                (if session.calm then
-                    "Show all suggestions again"
+    button
+        [ classList [ ( "dg-flat-button dg-next-move-calm-toggle", True ), ( "is-pressed", session.calm ) ]
+        , attribute "aria-pressed" (Ui.boolAttribute session.calm)
+        , onClick (Send (Command.Calm (not session.calm)))
+        ]
+        [ text
+            (if session.calm then
+                "Show all"
 
-                 else
-                    "Too much? Show just three small things"
+             else
+                "Too much?"
+            )
+        ]
+
+
+{-| What was done today, first thing on the page and one line long: the reward before the next
+task. Its titles open below on request. On a day with nothing yet there is nothing here, not a
+line saying so.
+-}
+todayStrip : Model -> Html Msg
+todayStrip model =
+    let
+        lines =
+            model.state.today
+
+        chips =
+            Ui.srOnly "Already today: "
+                :: List.map (\line -> span [ class ("dg-next-move-today-chip is-" ++ line.kind) ] [ text line.text ]) lines
+
+        details =
+            List.filter (\line -> not (String.isEmpty line.detail)) lines
+    in
+    if List.isEmpty lines then
+        text ""
+
+    else if List.isEmpty details then
+        section [ class "dg-next-move-today" ] [ div [ class "dg-next-move-today-strip" ] chips ]
+
+    else
+        section [ class "dg-next-move-today" ]
+            [ button
+                [ class "dg-flat-button dg-next-move-today-strip"
+                , attribute "aria-expanded" (Ui.boolAttribute model.showToday)
+                , onClick ToggleToday
+                ]
+                (chips
+                    ++ [ span [ class "dg-next-move-today-more", attribute "aria-hidden" "true" ]
+                            [ text
+                                (if model.showToday then
+                                    "▾"
+
+                                 else
+                                    "▸"
+                                )
+                            ]
+                       ]
                 )
+            , if model.showToday then
+                ul [ class "dg-next-move-today-lines" ]
+                    (List.map
+                        (\line ->
+                            li [ class "dg-next-move-today-line" ]
+                                [ span [ class "dg-next-move-today-text" ] [ text line.text ]
+                                , span [ class "dg-next-move-today-detail" ] [ text line.detail ]
+                                ]
+                        )
+                        details
+                    )
+
+              else
+                text ""
+            ]
+
+
+{-| The one suggestion, large, with one button to start and one to see the next; the others
+follow as plain rows that are picked by a tap.
+-}
+heroCard : Session -> Suggestion -> List Suggestion -> Html Msg
+heroCard session suggestion others =
+    let
+        chosen =
+            session.chosen == suggestion.id
+    in
+    div [ class "dg-next-move-pick" ]
+        [ section
+            [ classList
+                [ ( "dg-next-move-hero", True )
+                , ( "has-backdrop", suggestion.cover /= "" )
+                , ( "is-chosen", chosen )
+                , ( "dg-in-focus", suggestion.focus )
+                ]
+            , attribute "aria-labelledby" "dg-next-move-hero-title"
+            ]
+            [ if suggestion.cover == "" then
+                text ""
+
+              else
+                -- The Project's cover, blurred and faint, as behind the running Sitting.
+                div [ class "dg-next-move-backdrop", attribute "aria-hidden" "true", style "background-image" ("url(\"" ++ suggestion.cover ++ "\")") ] []
+            , div [ class "dg-next-move-hero-head" ]
+                [ bucketIcon suggestion
+                , div [ class "dg-next-move-hero-text" ]
+                    [ strong [ class "dg-next-move-hero-title", id "dg-next-move-hero-title" ] [ text suggestion.title ]
+                    , heroDetails session suggestion
+                    ]
+                ]
+            , div [ class "dg-next-move-hero-actions" ]
+                [ button
+                    [ classList [ ( "dg-next-move-start", True ), ( "mod-cta", not chosen ) ]
+                    , onClick (Send (Command.Take { checkInId = session.checkInId, id = suggestion.id }))
+                    ]
+                    [ text (doLabel suggestion chosen) ]
+                , if chosen then
+                    span [ class "dg-next-move-chosen" ] [ text "✓ Chosen" ]
+
+                  else
+                    button
+                        [ class "dg-flat-button dg-next-move-else"
+                        , onClick (Send (Command.Dismiss { checkInId = session.checkInId, id = suggestion.id }))
+                        ]
+                        [ text "Something else" ]
+                ]
+            ]
+        , if List.isEmpty others then
+            text ""
+
+          else
+            section [ class "dg-next-move-others", attribute "aria-labelledby" "dg-next-move-others-heading" ]
+                [ h3 [ class "dg-next-move-section-heading", id "dg-next-move-others-heading" ] [ text "Or" ]
+                , ul [ class "dg-next-move-options" ] (List.map (optionRow session "") others)
+                ]
+        ]
+
+
+{-| One line under the hero's title: the time slice, the top Project, the context, focus and the
+first fact. The rest of the facts stay with the model.
+-}
+heroDetails : Session -> Suggestion -> Html Msg
+heroDetails session suggestion =
+    let
+        topProject =
+            String.split " > " suggestion.project |> List.head |> Maybe.withDefault ""
+
+        parts =
+            List.concat
+                [ [ [ text ("⏱ " ++ String.fromInt session.ruleSlice.minutes ++ " min") ] ]
+                , if String.isEmpty topProject then
+                    []
+
+                  else
+                    [ [ span [ attribute "aria-hidden" "true" ] [ text "📁 " ], Ui.srOnly "Project: ", text topProject ] ]
+                , if String.isEmpty suggestion.context then
+                    []
+
+                  else
+                    [ Ui.contextLabel suggestion.context ]
+                , List.map (\fact -> [ text fact ]) (List.take 1 suggestion.facts)
+                ]
+    in
+    div [ class "dg-next-move-hero-details" ]
+        (List.map (span []) parts ++ [ Ui.focusBadge suggestion.focus ])
+
+
+{-| A suggestion as one tappable row: its icon, its title (and the model's reason, when it has
+one), its minutes. Tapping takes it, as "Start" does.
+-}
+optionRow : Session -> String -> Suggestion -> Html Msg
+optionRow session reason suggestion =
+    let
+        chosen =
+            session.chosen == suggestion.id
+    in
+    li [ classList [ ( "dg-next-move-option", True ), ( "is-chosen", chosen ), ( "dg-in-focus", suggestion.focus ) ] ]
+        [ button
+            [ class "dg-flat-button dg-next-move-option-button"
+            , onClick (Send (Command.Take { checkInId = session.checkInId, id = suggestion.id }))
+            ]
+            [ bucketIcon suggestion
+            , span [ class "dg-next-move-option-main" ]
+                [ span [ class "dg-next-move-option-title" ] [ text suggestion.title, Ui.focusBadge suggestion.focus ]
+                , if String.isEmpty reason then
+                    text ""
+
+                  else
+                    span [ class "dg-next-move-reason" ] [ text reason ]
+                ]
+            , span [ class "dg-next-move-option-end" ]
+                [ text
+                    (if chosen then
+                        "✓ Chosen"
+
+                     else if suggestion.minutes > 0 then
+                        String.fromInt suggestion.minutes ++ " min"
+
+                     else
+                        ""
+                    )
+                ]
             ]
         ]
 
 
-{-| What was done today, under the suggestions. On a day with nothing yet there is nothing here,
-not a line saying so.
+{-| ChatGPT's picks below the rules' suggestions, so nothing on screen moves when it answers: its
+first pick with the reason, the others on request, then "Ask again".
 -}
-alreadyToday : List TodayLine -> Html Msg
-alreadyToday lines =
-    if List.isEmpty lines then
-        text ""
+modelSection : Model -> Session -> List Suggestion -> Html Msg
+modelSection model session open =
+    let
+        againButton =
+            if model.state.planReady then
+                button [ class "dg-flat-button dg-next-move-again", onClick (Send Command.RankAgain) ]
+                    [ text
+                        (if session.ranking == "none" && String.isEmpty session.rankingNote then
+                            "Ask ChatGPT"
 
-    else
-        section [ class "dg-next-move-today", attribute "aria-labelledby" "dg-next-move-today-heading" ]
-            [ h3 [ class "dg-next-move-today-heading", id "dg-next-move-today-heading" ] [ text "Already today" ]
-            , ul [ class "dg-next-move-today-lines" ]
-                (List.map
-                    (\line ->
-                        li [ class ("dg-next-move-today-line is-" ++ line.kind) ]
-                            [ span [ class "dg-next-move-today-text" ] [ text line.text ]
-                            , if String.isEmpty line.detail then
-                                text ""
+                         else
+                            "Ask again"
+                        )
+                    ]
 
-                              else
-                                span [ class "dg-next-move-today-detail" ] [ text line.detail ]
-                            ]
-                    )
-                    lines
-                )
-            ]
+            else
+                text ""
+
+        byId : Dict String Suggestion
+        byId =
+            Dict.fromList (List.map (\suggestion -> ( suggestion.id, suggestion )) open)
+
+        picked =
+            List.filterMap (\pick -> Dict.get pick.id byId |> Maybe.map (\suggestion -> ( pick.reason, suggestion ))) session.picks
+
+        wildcard =
+            case session.wildcard of
+                Just idea ->
+                    if List.member "wildcard" session.dismissed then
+                        []
+
+                    else
+                        [ ( idea.reason
+                          , { id = "wildcard"
+                            , bucket = "wildcard"
+                            , label = "Something else"
+                            , title = idea.title
+                            , minutes = 0
+                            , energy = "normal"
+                            , facts = []
+                            , project = ""
+                            , context = ""
+                            , focus = False
+                            , cover = ""
+                            }
+                          )
+                        ]
+
+                Nothing ->
+                    []
+
+        row ( reason, suggestion ) =
+            optionRow session reason suggestion
+    in
+    section [ class "dg-next-move-model", attribute "aria-labelledby" "dg-next-move-model-heading" ]
+        (h3 [ class "dg-next-move-section-heading", id "dg-next-move-model-heading" ] [ text "ChatGPT suggests" ]
+            :: (case session.ranking of
+                    "asking" ->
+                        [ p [ class "dg-next-move-model-note" ] [ text "Asking ChatGPT…" ] ]
+
+                    "model" ->
+                        case picked ++ wildcard of
+                            [] ->
+                                [ p [ class "dg-next-move-model-note" ] [ text "Everything it picked was set aside." ], againButton ]
+
+                            first :: more ->
+                                [ ul [ class "dg-next-move-options" ]
+                                    (row first
+                                        :: (if model.showModelMore then
+                                                List.map row more
+
+                                            else
+                                                []
+                                           )
+                                    )
+                                , div [ class "dg-next-move-model-foot" ]
+                                    [ if List.isEmpty more then
+                                        text ""
+
+                                      else
+                                        button
+                                            [ class "dg-flat-button dg-next-move-again"
+                                            , attribute "aria-expanded" (Ui.boolAttribute model.showModelMore)
+                                            , onClick ToggleModelMore
+                                            ]
+                                            [ text
+                                                (if model.showModelMore then
+                                                    "Fewer"
+
+                                                 else
+                                                    String.fromInt (List.length more) ++ " more from ChatGPT"
+                                                )
+                                            ]
+                                    , againButton
+                                    ]
+                                ]
+
+                    _ ->
+                        [ if String.isEmpty session.rankingNote then
+                            text ""
+
+                          else
+                            p [ class "dg-next-move-model-note" ] [ text session.rankingNote ]
+                        , againButton
+                        ]
+               )
+        )
+
+
+{-| What kind of suggestion it is, as a picture; the kind's name is there for screen readers.
+-}
+bucketIcon : Suggestion -> Html Msg
+bucketIcon suggestion =
+    span [ class ("dg-next-move-icon is-" ++ suggestion.bucket) ]
+        [ span [ attribute "aria-hidden" "true" ] [ text (bucketGlyph suggestion) ]
+        , Ui.srOnly (suggestion.label ++ ": ")
+        ]
+
+
+bucketGlyph : Suggestion -> String
+bucketGlyph suggestion =
+    case suggestion.id of
+        "body:walk" ->
+            "🚶"
+
+        "body:food" ->
+            "🍲"
+
+        "body:drink" ->
+            "💧"
+
+        "body:break" ->
+            "☕"
+
+        "body:nap" ->
+            "😴"
+
+        "body:wind-down" ->
+            "🌙"
+
+        "process:feeds" ->
+            "📰"
+
+        _ ->
+            case suggestion.bucket of
+                "actions" ->
+                    "🎯"
+
+                "process" ->
+                    "📥"
+
+                "sitting" ->
+                    "⏳"
+
+                "checklists" ->
+                    "📋"
+
+                "body" ->
+                    "🌿"
+
+                "reading" ->
+                    "📖"
+
+                "list" ->
+                    "📝"
+
+                "wildcard" ->
+                    "✨"
+
+                _ ->
+                    "•"
 
 
 checkInSummary : Session -> Html Msg
@@ -639,28 +1018,66 @@ checkInSummary session =
         )
 
 
-{-| The quick look's only questions, above suggestions already shown: each press gathers them again.
+{-| The quick look's only questions as one sentence, "I have [an hour] and [normal] energy.": each
+word opens its choices below, and a choice gathers the suggestions again.
 -}
-quickChoices : Session -> Html Msg
-quickChoices session =
+quickSentence : Model -> Session -> Html Msg
+quickSentence model session =
     let
-        look energy available =
-            Send (Command.QuickLook { energy = energy, available = available })
+        available =
+            session.answers.available
+
+        word which phrase =
+            button
+                [ classList [ ( "dg-flat-button dg-next-move-word", True ), ( "is-open", model.picking == Just which ) ]
+                , attribute "aria-expanded" (Ui.boolAttribute (model.picking == Just which))
+                , onClick (OpenWord which)
+                ]
+                [ text phrase, span [ class "dg-next-move-word-caret", attribute "aria-hidden" "true" ] [ text "▾" ] ]
+
+        choices labelText options =
+            div [ class "dg-next-move-choices dg-next-move-word-choices", attribute "role" "group", attribute "aria-labelledby" "dg-next-move-word-label" ]
+                (span [ class "dg-sr-only", id "dg-next-move-word-label" ] [ text labelText ] :: options)
     in
-    div [ class "dg-next-move-quick" ]
-        [ choiceRow "quick-energy"
-            "Energy"
-            (List.map
-                (\( key, label ) -> pressButton (session.level == key) (look key session.answers.available) [ text label ])
-                [ ( "low", "Low" ), ( "normal", "Normal" ), ( "high", "High" ) ]
-            )
-        , choiceRow "quick-time"
-            "Time"
-            (List.map
-                (\( key, label ) -> pressButton (session.answers.available == key) (look session.level key) [ text label ])
-                availableChoices
-            )
+    div [ class "dg-next-move-sentence" ]
+        [ p [ class "dg-next-move-sentence-line" ]
+            [ text "I have "
+            , word TimeWord (timePhrase available)
+            , text " and "
+            , word EnergyWord session.level
+            , text " energy."
+            ]
+        , case model.picking of
+            Just TimeWord ->
+                choices "Time until the next commitment"
+                    (List.map (\( key, label ) -> pressButton (available == key) (Look session.level key) [ text label ]) availableChoices)
+
+            Just EnergyWord ->
+                choices "Energy"
+                    (List.map
+                        (\( key, label ) -> pressButton (session.level == key) (Look key available) [ text label ])
+                        [ ( "low", "Low" ), ( "normal", "Normal" ), ( "high", "High" ) ]
+                    )
+
+            Nothing ->
+                text ""
         ]
+
+
+timePhrase : String -> String
+timePhrase available =
+    case available of
+        "15m" ->
+            "15 minutes"
+
+        "2h" ->
+            "two hours"
+
+        "open" ->
+            "open-ended time"
+
+        _ ->
+            "an hour"
 
 
 availableChoices : List ( String, String )
@@ -676,264 +1093,6 @@ showsModelColumn model session =
     model.state.planReady || session.ranking /= "none" || not (String.isEmpty session.rankingNote)
 
 
-{-| A column of suggestions under its heading; the heading names it for screen readers too.
--}
-column : String -> String -> List (Html Msg) -> Html Msg
-column key heading content =
-    let
-        headingId =
-            "dg-next-move-column-" ++ key
-    in
-    section [ class ("dg-next-move-column is-" ++ key), attribute "aria-labelledby" headingId ]
-        (h3 [ class "dg-next-move-column-heading", id headingId ] [ text heading ] :: content)
-
-
-sliceLine : Slice -> Html Msg
-sliceLine slice =
-    p [ class "dg-next-move-slice" ]
-        [ span [ class "dg-next-move-slice-minutes" ] [ text ("⏱ " ++ String.fromInt slice.minutes ++ " min") ]
-        , text slice.line
-        ]
-
-
-{-| The rules' first five, drawn at once and never reordered: only setting one aside or a new
-check-in changes it.
--}
-rulesColumn : Session -> List Suggestion -> Html Msg
-rulesColumn session top =
-    column "rules"
-        (if session.calm then
-            "Just these"
-
-         else
-            "By the rules"
-        )
-        (if List.isEmpty top then
-            [ Ui.emptyState Ui.Calm "Nothing left to suggest" "Everything was set aside. Check in again, or rest for a moment." ]
-
-         else
-            [ sliceLine session.ruleSlice
-            , ul [ class "dg-next-move-cards" ]
-                (List.indexedMap (\index suggestion -> card session { first = index == 0, reason = "", ruleRank = Nothing } suggestion) top)
-            ]
-        )
-
-
-{-| ChatGPT's picks, its time slice and its own idea; while it is asked, a line saying so.
--}
-modelColumn : Model -> Session -> List Suggestion -> Html Msg
-modelColumn model session open =
-    let
-        againButton =
-            if model.state.planReady then
-                button [ class "dg-flat-button dg-next-move-again", onClick (Send Command.RankAgain) ]
-                    [ text
-                        (if session.ranking == "none" && String.isEmpty session.rankingNote then
-                            "Ask ChatGPT"
-
-                         else
-                            "Ask again"
-                        )
-                    ]
-
-            else
-                text ""
-
-        rulePlace : Dict String Int
-        rulePlace =
-            Dict.fromList (List.indexedMap (\index suggestion -> ( suggestion.id, index + 1 )) open)
-
-        byId : Dict String Suggestion
-        byId =
-            Dict.fromList (List.map (\suggestion -> ( suggestion.id, suggestion )) open)
-
-        picked =
-            List.filterMap (\pick -> Dict.get pick.id byId |> Maybe.map (\suggestion -> ( suggestion, pick.reason ))) session.picks
-
-        wildcard =
-            session.wildcard
-                |> Maybe.andThen
-                    (\idea ->
-                        if List.member "wildcard" session.dismissed then
-                            Nothing
-
-                        else
-                            Just idea
-                    )
-    in
-    column "model"
-        "ChatGPT's picks"
-        (case session.ranking of
-            "asking" ->
-                [ p [ class "dg-next-move-model-note is-asking" ] [ text "Asking ChatGPT… its picks appear here." ] ]
-
-            "model" ->
-                [ Ui.maybeView session.modelSlice sliceLine
-                , if List.isEmpty picked && wildcard == Nothing then
-                    p [ class "dg-next-move-model-note" ] [ text "Everything it picked was set aside." ]
-
-                  else
-                    ul [ class "dg-next-move-cards" ]
-                        (List.indexedMap
-                            (\index ( suggestion, reason ) ->
-                                card session { first = index == 0, reason = reason, ruleRank = Dict.get suggestion.id rulePlace } suggestion
-                            )
-                            picked
-                            ++ (case wildcard of
-                                    Just idea ->
-                                        [ wildcardCard session idea ]
-
-                                    Nothing ->
-                                        []
-                               )
-                        )
-                , div [ class "dg-next-move-model-foot" ] [ againButton ]
-                ]
-
-            _ ->
-                [ p [ class "dg-next-move-model-note" ] [ text session.rankingNote ]
-                , againButton
-                ]
-        )
-
-
-{-| How a card is drawn in its column: the first gets the main button, the model's carry its
-reason and where the rules put the same suggestion.
--}
-type alias CardPlace =
-    { first : Bool, reason : String, ruleRank : Maybe Int }
-
-
-card : Session -> CardPlace -> Suggestion -> Html Msg
-card session place suggestion =
-    let
-        first =
-            place.first
-
-        chosen =
-            session.chosen == suggestion.id
-    in
-    li
-        [ classList
-            [ ( "dg-next-move-card", True )
-            , ( "is-first", first )
-            , ( "is-chosen", chosen )
-            , ( "dg-in-focus", suggestion.focus )
-            ]
-        ]
-        [ div [ class "dg-next-move-card-head" ]
-            [ span [ class "dg-next-move-bucket" ] [ text suggestion.label ]
-            , Ui.maybeView place.ruleRank (\rank -> span [ class "dg-next-move-rule-rank" ] [ text ("#" ++ String.fromInt rank ++ " by the rules") ])
-            , if chosen then
-                span [ class "dg-next-move-chosen" ] [ text "✓ Chosen" ]
-
-              else
-                text ""
-            ]
-        , div [ class "dg-next-move-title-line" ]
-            [ strong [ class "dg-next-move-title" ] [ text suggestion.title ]
-            , Ui.focusBadge suggestion.focus
-            ]
-        , if String.isEmpty suggestion.project then
-            text ""
-
-          else
-            div [ class "dg-next-move-project" ] (Ui.projectLines (String.split " > " suggestion.project))
-        , detailsLine suggestion
-        , if String.isEmpty place.reason then
-            text ""
-
-          else
-            p [ class "dg-next-move-reason" ] [ text place.reason ]
-        , div [ class "dg-next-move-card-actions" ]
-            [ button
-                [ classList [ ( "mod-cta", first && not chosen ) ]
-                , onClick (Send (Command.Take { checkInId = session.checkInId, id = suggestion.id }))
-                ]
-                [ text (doLabel suggestion chosen) ]
-            , if chosen then
-                text ""
-
-              else
-                button
-                    [ class "dg-flat-button dg-next-move-dismiss"
-                    , onClick (Send (Command.Dismiss { checkInId = session.checkInId, id = suggestion.id }))
-                    ]
-                    [ text "Not now" ]
-            ]
-        ]
-
-
-wildcardCard : Session -> Wildcard -> Html Msg
-wildcardCard session wildcard =
-    let
-        chosen =
-            session.chosen == "wildcard"
-    in
-    li [ classList [ ( "dg-next-move-card", True ), ( "is-wildcard", True ), ( "is-chosen", chosen ) ] ]
-        [ div [ class "dg-next-move-card-head" ]
-            [ span [ class "dg-next-move-bucket" ] [ text "Something else" ]
-            , if chosen then
-                span [ class "dg-next-move-chosen" ] [ text "✓ Chosen" ]
-
-              else
-                text ""
-            ]
-        , div [ class "dg-next-move-title-line" ] [ strong [ class "dg-next-move-title" ] [ text wildcard.title ] ]
-        , if String.isEmpty wildcard.reason then
-            text ""
-
-          else
-            p [ class "dg-next-move-reason" ] [ text wildcard.reason ]
-        , if chosen then
-            text ""
-
-          else
-            div [ class "dg-next-move-card-actions" ]
-                [ button [ onClick (Send (Command.Take { checkInId = session.checkInId, id = "wildcard" })) ] [ text "I'll do this" ]
-                , button
-                    [ class "dg-flat-button dg-next-move-dismiss"
-                    , onClick (Send (Command.Dismiss { checkInId = session.checkInId, id = "wildcard" }))
-                    ]
-                    [ text "Not now" ]
-                ]
-        ]
-
-
-detailsLine : Suggestion -> Html Msg
-detailsLine suggestion =
-    let
-        parts =
-            List.concat
-                [ if suggestion.minutes > 0 then
-                    [ [ text ("⏱ " ++ String.fromInt suggestion.minutes ++ " min") ] ]
-
-                  else
-                    []
-                , if String.isEmpty suggestion.context then
-                    []
-
-                  else
-                    [ Ui.contextLabel suggestion.context ]
-                , case suggestion.energy of
-                    "low" ->
-                        [ [ text "low energy" ] ]
-
-                    "high" ->
-                        [ [ text "high energy" ] ]
-
-                    _ ->
-                        []
-                , List.map (\fact -> [ text fact ]) suggestion.facts
-                ]
-    in
-    if List.isEmpty parts then
-        text ""
-
-    else
-        div [ class "dg-next-move-details" ] (List.map (span []) parts)
-
-
 doLabel : Suggestion -> Bool -> String
 doLabel suggestion chosen =
     if chosen then
@@ -945,7 +1104,7 @@ doLabel suggestion chosen =
                 "I'll do this"
 
             _ ->
-                "Do this"
+                "Start"
 
 
 groups : List Suggestion -> List ( String, List Suggestion )
@@ -974,20 +1133,7 @@ groupView : Session -> ( String, List Suggestion ) -> Html Msg
 groupView session ( label, suggestions ) =
     section [ class "dg-next-move-group" ]
         [ h3 [] [ text label ]
-        , ul [ class "dg-next-move-rows" ]
-            (List.map
-                (\suggestion ->
-                    li [ classList [ ( "dg-next-move-row-item", True ), ( "is-chosen", session.chosen == suggestion.id ) ] ]
-                        [ div [ class "dg-next-move-row-main" ]
-                            [ span [] [ text suggestion.title ]
-                            , detailsLine suggestion
-                            ]
-                        , button [ onClick (Send (Command.Take { checkInId = session.checkInId, id = suggestion.id })) ]
-                            [ text (doLabel suggestion (session.chosen == suggestion.id)) ]
-                        ]
-                )
-                suggestions
-            )
+        , ul [ class "dg-next-move-options" ] (List.map (optionRow session "") suggestions)
         ]
 
 
@@ -1104,6 +1250,7 @@ suggestionDecoder =
         |> andMap (Decode.field "project" Decode.string)
         |> andMap (Decode.field "context" Decode.string)
         |> andMap (Decode.field "focus" Decode.bool)
+        |> andMap (Decode.oneOf [ Decode.field "cover" Decode.string, Decode.succeed "" ])
 
 
 sliceDecoder : Decoder Slice

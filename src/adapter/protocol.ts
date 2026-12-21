@@ -1619,6 +1619,8 @@ export interface ElmSuggestionDto {
   project: string;
   context: string;
   focus: boolean;
+  /** An Action's Project cover as a resource URL, or empty. */
+  cover: string;
 }
 
 /** What "What to do next?" shows; built in `src/adapter/elm-next-move.ts`. */

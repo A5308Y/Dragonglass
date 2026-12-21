@@ -473,16 +473,16 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   only on "Ask ChatGPT", since the view can open by itself on every start; a full check-in asks by itself. Reopening
   the view gathers a quick look nobody acted on again once it is older than a recent check-in (`freshen`).
 - The view works on the phone too: only ChatGPT's picks need the desktop app, and there the column stays away.
-- "Already today" (under the suggestions, `src/domain/already-today.ts`, tested in `tests/already-today.test.ts`) counts
+- "Already today" (the chips on top, titles on request, `src/domain/already-today.ts`, tested in `tests/already-today.test.ts`) counts
   wider than Done: Actions done, Actions let go of (Cancelled), Sittings, finished checklist runs, the Weekly Review,
   time chosen for the body or a list, and then a clear Inbox. Read from the index, the Sitting log, the runs, the
   settings' `lastWeeklyReview` and the check-ins, like the board's progress: no store. An empty day shows nothing,
   never a line about what didn't happen. Processed Inbox Items aren't counted: nothing records them.
 - An Action's `completed` is when it ended, Done or Cancelled (`updateAction`); progress and the Project story read
   it only on Done Actions.
-- "Too much" (`calmRank`, `CALM_COUNT`) replaces the rules' column with three small things: Focus Reset first (even
-  when the check-in didn't call for it), one for the body, the lightest of the rest. The model's column and "All
-  options" hide meanwhile; pressing again brings the rules' column back unchanged.
+- "Too much?" (`calmRank`, `CALM_COUNT`) replaces the rules' suggestions with three small things: Focus Reset first
+  (even when the check-in didn't call for it), one for the body, the lightest of the rest. ChatGPT's picks and "All
+  options" hide meanwhile; pressing again ("Show all") brings the rules' order back unchanged.
 - The full check-in asks, optionally, what kept the person away (`AWAY_REASONS`, `away` on the check-in; `awayReasons`
   in `NextMove.elm` copies the texts: change both together). Recorded for Life Atlas and sent to the model with the
   check-in; the rules don't act on it.
@@ -500,14 +500,21 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   checklists (daily, Focus Reset), the body (walk, food, drink, break, nap, wind down), the reading list, and list notes
   in `nextMove.listsDirectory` (each open list line one suggestion; frontmatter `minutes`, `energy`, `when`). List notes
   are read, never written, like checklists. A new kind of list is a new note, not code.
-- Two columns: "By the rules" (`ruleRank`, no bucket more than three of the first five) is drawn at once and never
-  reordered while the session is shown; "ChatGPT's picks" fills in beside it when the plan answers
-  (`src/domain/next-move-ranking.ts`, `src/next-move/ranker.ts`). The user found one list that reorders itself a few
-  seconds in confusing, so don't merge the model's order into the rules' column. The model sees candidates by short
+- The layout is one answer, not a list (the user found the earlier columns of equal cards too much text): what was
+  done today as one line of chips on top, then the quick look as a sentence ("I have [an hour] and [normal] energy",
+  each word opens its choices), then the rules' first suggestion as a large card (icon, title, one details line,
+  "Start", "Something else" to set it aside), its Project's cover faint behind it like the running Sitting's, and the
+  rules' next four as plain rows (icon, title, minutes) that a tap takes. Kinds are shown by icon (`bucketGlyph`),
+  not by name. "Too much?" is a chip in the header.
+- The rules' order (`ruleRank`, no bucket more than three of the first five) is drawn at once and never reordered
+  while the session is shown; "ChatGPT suggests" fills in below it when the plan answers, its first pick with the
+  reason and the rest on request (`src/domain/next-move-ranking.ts`, `src/next-move/ranker.ts`). It sits below, not
+  beside or above, so nothing on screen moves when it answers. The user found one list that reorders itself a few
+  seconds in confusing, so don't merge the model's order into the rules'. The model sees candidates by short
   ids (`c1`…), picks up to five with a reason each, suggests a time slice, and may add one wildcard; unknown ids are
-  dropped. "Ask again" asks only the model; the rules' column changes only with a new check-in. Don't put the model
+  dropped. "Ask again" asks only the model; the rules' order changes only with a new check-in. Don't put the model
   call before the first draw.
-- "Do this" records the choice and opens what it points at (the Action, the Sitting view, the Inbox processor, a
+- "Start" (or a tap on a row) records the choice and opens what it points at (the Action, the Sitting view, the Inbox processor, a
   checklist run, the list note); body suggestions only record it. Nothing is written to Actions or Projects.
 
 ## Transcribing voice memos
