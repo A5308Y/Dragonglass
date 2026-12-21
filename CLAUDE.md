@@ -248,6 +248,8 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 
 - `focus: true` marks an Action to work on for now (`Ui.focusBadge`, ★). Set it with F on a board card,
   the card menu, the New Action / Edit dialog, or "Focus" (and F) on a Project page's Action rows.
+- On a phone or tablet (`body.is-mobile`) a Project page's Action rows show only Edit beside the tick box: Focus,
+  Delegate and Delete crowded out the Actions (`dg-action-row-extra`). Don't add row buttons there for mobile.
 - It looks the same in every Action list: an open Action in focus gets `dg-in-focus` on its card or row
   (accent wash, hatched left edge) and `Ui.focusBadge` as a filled "★ Focus" pill on the title line, not in
   the details. Keep the stripes on the edge, never behind text, and keep accent on a card for focus alone.

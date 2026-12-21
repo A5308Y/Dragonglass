@@ -2264,7 +2264,7 @@ viewActionRow place action =
 
               else
                 button
-                    [ class "dg-action-row-edit dg-flat-button"
+                    [ class "dg-action-row-edit dg-action-row-extra dg-flat-button"
                     , onClick (Send IgnoreReply (Command.SetActionFocus action.id (not action.focus)))
                     ]
                     [ text
@@ -2280,8 +2280,8 @@ viewActionRow place action =
                 text ""
 
               else
-                button [ class "dg-action-row-edit dg-flat-button", onClick (Send IgnoreReply (Command.DelegateActionByEmail action.id)) ] [ text "Delegate" ]
-            , button [ class "dg-action-row-delete dg-flat-button", onClick (Send IgnoreReply (Command.TrashAction action.id)) ] [ text "Delete" ]
+                button [ class "dg-action-row-edit dg-action-row-extra dg-flat-button", onClick (Send IgnoreReply (Command.DelegateActionByEmail action.id)) ] [ text "Delegate" ]
+            , button [ class "dg-action-row-delete dg-action-row-extra dg-flat-button", onClick (Send IgnoreReply (Command.TrashAction action.id)) ] [ text "Delete" ]
             ]
         ]
 

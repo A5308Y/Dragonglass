@@ -1052,6 +1052,10 @@ button.dg-action-row-title:hover { color: var(--text-accent); }
   background: var(--background-modifier-hover) !important;
 }
 .dg-action-row-delete:hover { background: color-mix(in srgb, var(--color-red) 10%, transparent) !important; }
+/* On a phone or tablet a row keeps only Edit (its dialog sets focus too): Focus, Delegate and Delete hid the
+   Actions themselves. Delegate and Delete stay on the board's card menu. Titles wrap instead of being cut off. */
+body.is-mobile .dg-action-row-extra { display: none; }
+body.is-mobile .dg-action-row-title { white-space: normal; overflow-wrap: anywhere; }
 .dg-action-row:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: -2px; }
 .dg-board-view .dg-board,
 .dg-project-board { align-items: flex-start; }
