@@ -3937,6 +3937,36 @@ body.is-phone .dg-today-list { max-height: 35vh; overflow-y: auto; }
   object-position: center 40%;
   background: var(--background-primary-alt);
 }
+/* The stimuli under the image: a question, another Project to combine with, a note excerpt; side by side when there is room. */
+.dg-brainstorm-stimuli {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: var(--dg-space-3);
+}
+.dg-brainstorm-stimuli:empty { display: none; }
+.dg-brainstorm-stimulus {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dg-space-2);
+  min-width: 0;
+  padding: var(--dg-space-3) var(--dg-space-4);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+}
+.dg-brainstorm-stimulus-head { display: flex; align-items: center; justify-content: space-between; gap: var(--dg-space-2); }
+.dg-brainstorm-stimulus h4 { margin: 0; color: var(--text-muted); font-size: var(--font-ui-small); font-weight: var(--font-semibold); }
+.dg-brainstorm-stimulus p { margin: 0; line-height: 1.4; overflow-wrap: anywhere; }
+.dg-brainstorm-stimulus.is-question p { font-size: var(--font-ui-medium); font-weight: var(--font-medium); }
+.dg-brainstorm-another { height: auto; padding: 2px var(--dg-space-2); color: var(--text-muted); font-size: var(--font-ui-smaller); cursor: pointer; }
+.dg-brainstorm-another:hover { color: var(--text-normal); background: var(--background-modifier-hover) !important; }
+.dg-brainstorm-excerpt-title { color: var(--text-muted); font-size: var(--font-ui-small); font-weight: var(--font-semibold); }
+.dg-brainstorm-excerpt { color: var(--text-normal); font-size: var(--font-ui-small); font-style: italic; }
+/* "Your ideas" with the count beside it: a soft aim, never a score that is kept. */
+.dg-ideas-heading { display: flex; align-items: baseline; justify-content: space-between; gap: var(--dg-space-3); }
+.dg-ideas-heading label { margin-bottom: 8px; }
+.dg-idea-count { color: var(--text-muted); font-size: var(--font-ui-small); font-variant-numeric: tabular-nums; }
+.dg-idea-count.is-past-first-aim { color: var(--text-success); }
 /* Twice as tall on the desktop, where there is room: the picture is a stimulus, and a strip shows too little of it. */
 body:not(.is-mobile) .dg-brainstorm-inspiration > img { height: clamp(180px, 32vh, 300px); }
 .dg-brainstorm-inspiration-bar {

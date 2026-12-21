@@ -171,6 +171,8 @@ type Command
     | SaveProjectBrainstorm { projectId : String, purpose : String, desiredOutcome : String, ideas : String }
     | SaveStandaloneBrainstorm String String
     | ShuffleBrainstormWords
+      -- Images and a note excerpt from the vault for a session: the Project's when given (empty: none).
+    | BrainstormMaterial String
     | FocusBrainstormIdeas Int Int
     | SuggestBrainstormIdeas { topic : String, desiredOutcome : String, ideas : String, offered : List String }
       -- Feeds
@@ -881,6 +883,9 @@ encode command =
 
         ShuffleBrainstormWords ->
             object "shuffle-brainstorm-words" []
+
+        BrainstormMaterial projectId ->
+            object "brainstorm-material" [ ( "projectId", Encode.string projectId ) ]
 
         FocusBrainstormIdeas start end ->
             object "focus-brainstorm-ideas" [ ( "start", Encode.int start ), ( "end", Encode.int end ) ]

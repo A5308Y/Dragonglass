@@ -14,6 +14,7 @@ type Command
     | SaveProjectBrainstorm { projectId : String, purpose : String, desiredOutcome : String, ideas : String }
     | SaveStandaloneBrainstorm String String
     | ShuffleBrainstormWords
+    | BrainstormMaterial String
     | FocusBrainstormIdeas Int Int
     | ShowProject ProjectId
       -- The Project's Support Material, as on the Project page.
@@ -50,6 +51,9 @@ encode command =
 
             ShuffleBrainstormWords ->
                 Base.ShuffleBrainstormWords
+
+            BrainstormMaterial projectId ->
+                Base.BrainstormMaterial projectId
 
             FocusBrainstormIdeas start end ->
                 Base.FocusBrainstormIdeas start end

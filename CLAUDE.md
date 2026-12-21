@@ -377,6 +377,14 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   `candidates` / `inSomeday` in Elm copy it: change both together. Opening such an Action anywhere (board card,
   Project page row, "What to do next?") starts its session in the Brainstorm view instead of opening the note:
   `openFile` in `main.ts` routes it, so views keep sending `open-file`. The Edit dialog still reaches the Action.
+- A session is about the number of ideas, and different stimuli bring different ones: the image (twice as tall on
+  the desktop), a question that changes the angle (`questions`), another Active Project to combine with, an
+  excerpt from a note, and ten words from a bank of 300 in five groups (`WORD_GROUPS`, `pickWords` in
+  `src/domain/brainstorm-stimuli.ts`). After `stallSeconds` without writing, the question, Project, image and
+  words change by themselves. "Your ideas" counts lines against a soft aim (20, then the next ten); nothing is kept.
+- The vault's material (`brainstorm-material`, `ElmBrainstormHost.material`) is read only: a Project's cover and
+  support-folder images go before the inspiration folder's, and the excerpt (`noteExcerpt`) comes from its support
+  notes, else from a note untouched for 30 days outside Dragonglass's own folders. It is never sent to the partner.
 - Every row of tappable buttons needs `justify-content: flex-start`: Obsidian centres a button's content, which
   left the topic rows ragged.
 

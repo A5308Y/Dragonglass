@@ -11,7 +11,7 @@ import Gtd.Support as Support
 import Kit.Date as Date
 import Kit.Host as Host exposing (RequestId, Requests)
 import Kit.Ui as Ui
-import Html exposing (Html, button, div, h2, h3, h4, header, img, input, label, li, p, section, small, span, text, textarea, ul)
+import Html exposing (Html, button, div, h2, h3, h4, header, img, input, label, li, p, section, small, span, strong, text, textarea, ul)
 import Html.Attributes exposing (alt, attribute, autofocus, class, classList, disabled, for, id, placeholder, src, title, value)
 import Html.Events exposing (on, onClick, onInput)
 import Json.Decode as Decode exposing (Decoder)
@@ -68,6 +68,8 @@ type Pending
     | OpenNewSupportNote ProjectId
       -- The partner's answer, for the partner generation that asked.
     | PartnerReply Int
+      -- The vault's material, for the session that asked; a late answer for another is dropped.
+    | ApplyMaterial (Maybe Session)
 
 
 {-| The local model as a brainstorming partner (see `src/domain/brainstorm-partner.ts`).
@@ -175,7 +177,24 @@ type alias Model =
 
     -- Where "Surprise me" picks next; starts random and moves on with each press.
     , surprise : Int
+
+    -- Stimuli: which question and which Project to combine with (indexes that move on), seconds
+    -- since anything was written (a pause brings new ones), and what the vault offers this session.
+    , question : Int
+    , crossover : Int
+    , stalledFor : Int
+    , material : Maybe Material
     }
+
+
+{-| Images and a note excerpt from the vault for a session (`brainstorm-material`).
+-}
+type alias Material =
+    { images : List String, excerpt : Maybe Excerpt }
+
+
+type alias Excerpt =
+    { title : String, text : String, fromProject : Bool }
 
 
 type Msg
@@ -186,6 +205,9 @@ type Msg
     | AbandonTopic
     | StartAction ActionId
     | Surprise
+    | NextQuestion
+    | NextCrossover
+    | AnotherExcerpt
     | ShufflePrompts
     | RestoreSetAside
     | DismissSetAside
@@ -243,6 +265,8 @@ init flags =
                             -- A different image to start with each time the view opens.
                             , inspiration = modBy (max 1 (List.length decoded.inspirations)) decoded.randomIndex
                             , surprise = decoded.randomIndex
+                            , question = decoded.randomIndex
+                            , crossover = decoded.randomIndex
                         }
                    )
             , Cmd.none
@@ -279,6 +303,10 @@ emptyModel snapshot words session =
     , inspiration = 0
     , inspirationShown = 0
     , surprise = 0
+    , question = 0
+    , crossover = 0
+    , stalledFor = 0
+    , material = Nothing
     }
 
 
@@ -302,18 +330,25 @@ update msg model =
                 ( model, Cmd.none )
 
             else
-                partnerTick
-                    (inspirationTick
-                        (if model.timerStarted then
-                            { model | seconds = max 0 (model.seconds - 1) }
+                let
+                    ( nudged, nudgeCmd ) =
+                        stallTick
+                            (inspirationTick
+                                (if model.timerStarted then
+                                    { model | seconds = max 0 (model.seconds - 1) }
 
-                         else
-                            model
-                        )
-                    )
+                                 else
+                                    model
+                                )
+                            )
+
+                    ( next, partnerCmd ) =
+                        partnerTick nudged
+                in
+                ( next, Cmd.batch [ nudgeCmd, partnerCmd ] )
 
         StartTimer ->
-            ( { model | timerStarted = True }, Cmd.none )
+            ( { model | timerStarted = True, stalledFor = 0 }, Cmd.none )
 
         Focused ->
             ( model, Cmd.none )
@@ -369,7 +404,7 @@ update msg model =
         RestoreSetAside ->
             case model.setAside of
                 Just saved ->
-                    loadProjectDetail
+                    restoreSession
                         { model
                             | session = saved.session
                             , topicDraft = saved.topicDraft
@@ -396,10 +431,10 @@ update msg model =
             send ApplyWords Command.ShuffleBrainstormWords model
 
         OutcomeChanged outcome ->
-            ( { model | desiredOutcome = outcome, timerStarted = True }, Cmd.none )
+            ( { model | desiredOutcome = outcome, timerStarted = True, stalledFor = 0 }, Cmd.none )
 
         PurposeChanged purpose ->
-            ( { model | purpose = purpose, timerStarted = True }, Cmd.none )
+            ( { model | purpose = purpose, timerStarted = True, stalledFor = 0 }, Cmd.none )
 
         IdeasChanged ideas ->
             let
@@ -408,7 +443,7 @@ update msg model =
             in
             ( { model
                 | ideas = ideas
-                , timerStarted = True
+                , timerStarted = True, stalledFor = 0
                 , selectionStart = String.length ideas
                 , selectionEnd = String.length ideas
                 , partner = { partner | quietFor = 0 }
@@ -460,7 +495,7 @@ update msg model =
             in
             ( { model
                 | ideas = ideas
-                , timerStarted = True
+                , timerStarted = True, stalledFor = 0
                 , selectionStart = String.length ideas
                 , selectionEnd = String.length ideas
                 , partner = withoutSuggestion suggestion partner
@@ -491,6 +526,15 @@ update msg model =
 
         NextInspiration ->
             ( { model | inspiration = model.inspiration + 1, inspirationShown = 0 }, Cmd.none )
+
+        NextQuestion ->
+            ( { model | question = model.question + 1 }, Cmd.none )
+
+        NextCrossover ->
+            ( { model | crossover = model.crossover + 1 }, Cmd.none )
+
+        AnotherExcerpt ->
+            askMaterial model
 
         Send pending command ->
             send pending command model
@@ -536,7 +580,7 @@ insertWord word model =
     in
     send IgnoreReply
         (Command.FocusBrainstormIdeas cursor cursor)
-        { model | ideas = before ++ insertion ++ after, timerStarted = True, selectionStart = cursor, selectionEnd = cursor }
+        { model | ideas = before ++ insertion ++ after, timerStarted = True, stalledFor = 0, selectionStart = cursor, selectionEnd = cursor }
 
 
 inspirationTick : Model -> Model
@@ -548,14 +592,137 @@ inspirationTick model =
         { model | inspirationShown = model.inspirationShown + 1 }
 
 
+{-| The image shown: the session's own (its Project's cover and support images) first, then the
+inspiration folder's.
+-}
 currentInspiration : Model -> Maybe String
 currentInspiration model =
-    case model.inspirations of
+    case (model.material |> Maybe.map .images |> Maybe.withDefault []) ++ model.inspirations of
         [] ->
             Nothing
 
         images ->
             itemAt (modBy (List.length images) model.inspiration) images
+
+
+{-| Seconds without writing, once something was written, before the stimuli change by themselves:
+a pause is when a new angle helps most.
+-}
+stallSeconds : Int
+stallSeconds =
+    30
+
+
+{-| Counts a pause and, once it is long enough, brings a new question, Project, image and words.
+-}
+stallTick : Model -> ( Model, Cmd Msg )
+stallTick model =
+    if not model.timerStarted then
+        ( model, Cmd.none )
+
+    else if model.stalledFor + 1 >= stallSeconds then
+        send ApplyWords
+            Command.ShuffleBrainstormWords
+            { model
+                | stalledFor = 0
+                , question = model.question + 1
+                , crossover = model.crossover + 1
+                , inspiration = model.inspiration + 1
+                , inspirationShown = 0
+            }
+
+    else
+        ( { model | stalledFor = model.stalledFor + 1 }, Cmd.none )
+
+
+{-| Asks the host for the session's material from the vault: its Project's, if it has one.
+-}
+askMaterial : Model -> ( Model, Cmd Msg )
+askMaterial model =
+    send (ApplyMaterial model.session)
+        (Command.BrainstormMaterial (currentProject model |> Maybe.map .id |> Maybe.withDefault ""))
+        model
+
+
+materialDecoder : Decoder Material
+materialDecoder =
+    Decode.map2 Material
+        (Decode.field "images" (Decode.list Decode.string))
+        (Decode.field "excerpt"
+            (Decode.nullable
+                (Decode.map3 Excerpt
+                    (Decode.field "title" Decode.string)
+                    (Decode.field "text" Decode.string)
+                    (Decode.field "fromProject" Decode.bool)
+                )
+            )
+        )
+
+
+{-| Questions that change the angle: reversal, no limits, other eyes, SCAMPER, the smallest version.
+-}
+questions : List String
+questions =
+    [ "How could this go completely wrong? Now turn each answer around."
+    , "What if money and time were no object?"
+    , "What would a child do here?"
+    , "What would an expert in a completely different field do?"
+    , "What would the 10-minute version look like?"
+    , "What if it had to be done by tomorrow?"
+    , "What could you leave out entirely?"
+    , "What could you combine it with?"
+    , "What could you make bigger, or much smaller?"
+    , "What could you borrow from somewhere else?"
+    , "What would you do if you were sure it couldn't fail?"
+    , "What is the most boring possible answer? And the wildest?"
+    , "Who else cares about this, and what would they suggest?"
+    , "What would make this fun?"
+    , "What would it look like in ten years?"
+    , "What if you had to do it with no screen at all?"
+    , "What is everyone else doing, and what is the opposite?"
+    , "What question are you avoiding?"
+    , "What would you do with a tenth of the effort?"
+    , "What would you do with ten times the effort?"
+    , "How would your favourite author, artist or hero approach it?"
+    , "What could you replace, or swap the order of?"
+    , "What would it be as a game?"
+    , "What would make it easier for the next person?"
+    , "What small experiment would tell you the most?"
+    , "What if you had to explain it to a stranger in one sentence?"
+    , "What could you reuse that already exists?"
+    , "What would you need to believe for the craziest idea to work?"
+    , "Which constraint could you remove? Which could you add?"
+    , "What would you try first if nobody were watching?"
+    ]
+
+
+{-| Active Projects other than the session's own, for a forced connection.
+-}
+crossoverProjects : Model -> List Project
+crossoverProjects model =
+    let
+        own =
+            currentProject model |> Maybe.map .id
+    in
+    List.filter (\item -> item.status == ProjectStatus.Active && Just item.id /= own) model.snapshot.projects
+
+
+{-| The ideas written so far: one per non-empty line.
+-}
+ideaCount : String -> Int
+ideaCount ideas =
+    String.lines ideas |> List.filter (\line -> not (String.isEmpty (String.trim line))) |> List.length
+
+
+{-| A soft aim: 20 to start, then the next ten above what is written.
+-}
+ideaAim : Int -> Int
+ideaAim count =
+    if count < 20 then
+        20
+
+    else
+        (count // 10 + 1) * 10
 
 
 partnerTick : Model -> ( Model, Cmd Msg )
@@ -708,6 +875,20 @@ setAside model =
             }
 
 
+{-| A set-aside session back as it was, with its own material from the vault asked again.
+-}
+restoreSession : Model -> ( Model, Cmd Msg )
+restoreSession model =
+    let
+        ( asked, materialCmd ) =
+            askMaterial { model | material = Nothing, stalledFor = 0 }
+
+        ( loaded, detailCmd ) =
+            loadProjectDetail asked
+    in
+    ( loaded, Cmd.batch [ materialCmd, detailCmd ] )
+
+
 newSession : Model -> ( Model, Cmd Msg )
 newSession model =
     let
@@ -725,15 +906,20 @@ newSession model =
                 , projectDetail = Nothing
                 , support = Support.init
                 , showAllDiary = False
+                , stalledFor = 0
+                , material = Nothing
             }
 
         ( shuffled, shuffleCmd ) =
             send ApplyWords Command.ShuffleBrainstormWords reset
 
+        ( withMaterial, materialCmd ) =
+            askMaterial shuffled
+
         ( loaded, detailCmd ) =
-            loadProjectDetail shuffled
+            loadProjectDetail withMaterial
     in
-    ( loaded, Cmd.batch [ shuffleCmd, detailCmd, focusFromTop loaded ] )
+    ( loaded, Cmd.batch [ shuffleCmd, materialCmd, detailCmd, focusFromTop loaded ] )
 
 
 {-| Puts the cursor where a session starts, then shows it from the top: focusing alone scrolls
@@ -835,6 +1021,9 @@ hasSavingRequest requests =
                         False
 
                     PartnerReply _ ->
+                        False
+
+                    ApplyMaterial _ ->
                         False
             )
 
@@ -1045,6 +1234,18 @@ finish pending resultValue model =
 
                 _ ->
                     ( model, Cmd.none )
+
+        ApplyMaterial session ->
+            if session /= model.session then
+                ( model, Cmd.none )
+
+            else
+                case Decode.decodeValue materialDecoder resultValue of
+                    Ok material ->
+                        ( { model | material = Just material }, Cmd.none )
+
+                    Err _ ->
+                        ( model, Cmd.none )
 
         PartnerReply generation ->
             if generation /= model.partner.generation then
@@ -1296,8 +1497,9 @@ viewSession model session =
                 ]
             ]
         , Ui.maybeView (currentInspiration model) inspirationView
+        , stimuliView model
         , section [ class "dg-word-bank" ]
-            [ div [ class "dg-section-heading" ] [ h3 [] [ text "Random prompts" ], button [ onClick ShufflePrompts ] [ text "Shuffle words" ] ]
+            [ div [ class "dg-section-heading" ] [ h3 [] [ text "Random words" ], button [ onClick ShufflePrompts ] [ text "Shuffle words" ] ]
             , div [] (List.map (\word -> button [ onClick (InsertWord word) ] [ text word ]) model.words)
             ]
         , Ui.maybeView project
@@ -1316,7 +1518,10 @@ viewSession model session =
             )
         , Ui.maybeView project (projectContextView model)
         , section [ class "dg-brainstorm-field dg-ideas-field" ]
-            [ label [ for "dg-brainstorm-ideas" ] [ text "Your ideas" ]
+            [ div [ class "dg-ideas-heading" ]
+                [ label [ for "dg-brainstorm-ideas" ] [ text "Your ideas" ]
+                , ideaCounter model.ideas
+                ]
             , textarea
                 [ id "dg-brainstorm-ideas"
                 , attribute "data-brainstorm-ideas" "true"
@@ -1435,6 +1640,90 @@ diaryView model entries =
         ]
 
 
+{-| The stimuli beside the image and the words: a question that changes the angle, another Project
+to combine with, and an excerpt from a note. Each has "Another"; a pause in writing changes the
+first two (and the image and words) by itself.
+-}
+stimuliView : Model -> Html Msg
+stimuliView model =
+    let
+        card key heading body more =
+            section [ class ("dg-brainstorm-stimulus is-" ++ key) ]
+                (div [ class "dg-brainstorm-stimulus-head" ]
+                    [ h4 [] [ text heading ]
+                    , button [ class "dg-flat-button dg-brainstorm-another", onClick more ] [ text "Another" ]
+                    ]
+                    :: body
+                )
+
+        crossover =
+            case crossoverProjects model of
+                [] ->
+                    text ""
+
+                projects ->
+                    Ui.maybeView (itemAt (modBy (List.length projects) model.crossover) projects)
+                        (\other ->
+                            card "crossover"
+                                "🔀 Combine it with"
+                                [ p [] [ text "What if this met ", strong [] [ text other.title ], text "?" ] ]
+                                NextCrossover
+                        )
+
+        excerpt =
+            case model.material |> Maybe.andThen .excerpt of
+                Just found ->
+                    card "excerpt"
+                        (if found.fromProject then
+                            "📄 From the Project's notes"
+
+                         else
+                            "📄 From your vault"
+                        )
+                        [ p [ class "dg-brainstorm-excerpt-title" ] [ text found.title ]
+                        , p [ class "dg-brainstorm-excerpt" ] [ text found.text ]
+                        ]
+                        AnotherExcerpt
+
+                Nothing ->
+                    text ""
+    in
+    div [ class "dg-brainstorm-stimuli" ]
+        [ card "question"
+            "❓ A question"
+            [ p [] [ text (itemAt (modBy (List.length questions) model.question) questions |> Maybe.withDefault "") ] ]
+            NextQuestion
+        , crossover
+        , excerpt
+        ]
+
+
+{-| How many ideas so far, against a soft aim that moves on once reached. Only this session's text
+is counted; nothing is kept.
+-}
+ideaCounter : String -> Html Msg
+ideaCounter ideas =
+    let
+        count =
+            ideaCount ideas
+
+        aim =
+            ideaAim count
+    in
+    span [ classList [ ( "dg-idea-count", True ), ( "is-past-first-aim", count >= 20 ) ] ]
+        [ text
+            ((if count == 1 then
+                "1 idea"
+
+              else
+                String.fromInt count ++ " ideas"
+             )
+                ++ " · aim for "
+                ++ String.fromInt aim
+            )
+        ]
+
+
 {-| One image from the inspiration folder, changed every three minutes. It is there
 to look at, not to read, so screen readers skip it.
 -}
@@ -1443,7 +1732,7 @@ inspirationView url =
     section [ class "dg-brainstorm-inspiration" ]
         [ img [ src url, alt "", attribute "aria-hidden" "true" ] []
         , div [ class "dg-brainstorm-inspiration-bar" ]
-            [ small [] [ text "Inspiration · a new one every three minutes" ]
+            [ small [] [ text "Inspiration · a new one every three minutes, or when you pause" ]
             , button [ class "dg-flat-button", onClick NextInspiration ] [ text "Next image" ]
             ]
         ]

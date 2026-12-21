@@ -1,6 +1,7 @@
-import { Notice, Platform } from "obsidian";
+import { Notice, Platform, type TFile } from "obsidian";
 import { askLocalPartner } from "../brainstorm/local-partner";
-import { isVaultImage } from "../ui/image-input";
+import { noteExcerpt, pickRandom, pickWords } from "../domain/brainstorm-stimuli";
+import { isVaultImage, resolveVaultImage } from "../ui/image-input";
 import { openWebLink } from "../ui/open-link";
 import { isPathInDirectory } from "../utils/path";
 import { ElmSurface } from "obsidian-elm-kit";
@@ -11,18 +12,11 @@ import { assertNever } from "./elm-host";
 import { executeSupportCommand, isSupportCommand, projectDetail } from "./project-detail";
 import { elmSnapshot, parseBrainstormCommand, type ElmBrainstormCommand, type ElmBrainstormEvent, type ElmSnapshotDto } from "./protocol";
 
-const WORDS = [
-  "alignment", "ambiguity", "attention", "boundary", "breakthrough", "calm", "challenge", "clarity", "coherence", "constraint",
-  "contrast", "curiosity", "decision", "empathy", "friction", "generosity", "momentum", "possibility", "question", "simplicity",
-  "absorb", "accelerate", "adapt", "align", "amplify", "anchor", "assemble", "balance", "blend", "branch",
-  "bridge", "build", "calibrate", "capture", "carve", "cascade", "clarify", "combine", "compress", "connect",
-  "algae", "aquifer", "archipelago", "aurora", "avalanche", "bark", "basalt", "blossom", "boulder", "canopy",
-  "canyon", "cave", "cedar", "current", "delta", "forest", "glacier", "horizon", "island", "river",
-  "anchor", "antenna", "anvil", "arcade", "arrow", "atrium", "axle", "balcony", "beacon", "bellows",
-  "blade", "bridge", "compass", "hinge", "key", "lens", "mirror", "pulley", "sieve", "window",
-  "airy", "amber", "aromatic", "azure", "bitter", "blurred", "bold", "braided", "brittle", "briny",
-  "crisp", "dappled", "echoing", "glowing", "grainy", "luminous", "muted", "rough", "silken", "warm",
-];
+/** Notes younger than this aren't offered as an excerpt from the vault: the point is to meet something forgotten. */
+const EXCERPT_MIN_AGE_DAYS = 30;
+
+/** How many notes are read at most to find one with enough prose for an excerpt. */
+const EXCERPT_TRIES = 8;
 
 export class ElmBrainstormHost extends ElmSurface<ElmBrainstormEvent> {
   constructor(private readonly node: HTMLElement, private readonly services: GtdServices) {
@@ -31,7 +25,7 @@ export class ElmBrainstormHost extends ElmSurface<ElmBrainstormEvent> {
       node: this.node,
       flags: {
         snapshot: this.snapshot(),
-        words: pickRandom(WORDS, 10),
+        words: pickWords(),
         randomIndex: Math.floor(Math.random() * 1_000_000),
         // The partner is the local model on this Mac, which a phone can't reach.
         partner: Platform.isDesktopApp,
@@ -112,7 +106,9 @@ export class ElmBrainstormHost extends ElmSurface<ElmBrainstormEvent> {
         new Notice("Standalone brainstorm captured to Inbox.");
         return;
       case "shuffle-brainstorm-words":
-        return pickRandom(WORDS, 10);
+        return pickWords();
+      case "brainstorm-material":
+        return this.material(command.projectId);
       case "focus-brainstorm-ideas": {
         const textarea = this.node.querySelector<HTMLTextAreaElement>("textarea[data-brainstorm-ideas]");
         window.requestAnimationFrame(() => {
@@ -137,11 +133,42 @@ export class ElmBrainstormHost extends ElmSurface<ElmBrainstormEvent> {
     }
     return assertNever(command);
   }
-}
 
-function pickRandom<T>(items: readonly T[], count: number): T[] {
-  const pool = [...items];
-  const result: T[] = [];
-  while (pool.length && result.length < count) result.push(...pool.splice(Math.floor(Math.random() * pool.length), 1));
-  return result;
+  /**
+   * Material from the vault for a session: the Project's cover and the images in its support folder (shown
+   * before the inspiration folder's), and an excerpt from one of its notes, or, without a Project or with
+   * no prose there, from an older note elsewhere in the vault. Read only; nothing leaves the vault.
+   */
+  private async material(projectId: string): Promise<{ images: string[]; excerpt: { title: string; text: string; fromProject: boolean } | null }> {
+    const { app } = this.services;
+    const project = projectId ? this.services.repository.index.getSnapshot().projectsById.get(projectId) : undefined;
+    const supportPath = project?.supportPath;
+    const supportFiles = supportPath ? app.vault.getFiles().filter((file) => isPathInDirectory(file.path, supportPath)) : [];
+    const cover = project?.image ? resolveVaultImage(app, project.image, project.file.path) : null;
+    const images = [...(cover ? [cover] : []), ...supportFiles.filter((file) => isVaultImage(file) && file.path !== cover?.path)]
+      .map((file) => app.vault.getResourcePath(file));
+
+    const fromProject = await this.excerptFrom(supportFiles.filter((file) => file.extension === "md"));
+    if (fromProject) return { images, excerpt: { ...fromProject, fromProject: true } };
+    const fromVault = await this.excerptFrom(this.olderNotes());
+    return { images, excerpt: fromVault ? { ...fromVault, fromProject: false } : null };
+  }
+
+  /** Notes outside Dragonglass's own folders, untouched for a while. */
+  private olderNotes(): TFile[] {
+    const settings = this.services.getSettings();
+    const own = [settings.inboxDirectory, settings.projectsDirectory, settings.actionsDirectory, settings.checklists.directory, settings.chat.directory]
+      .filter((folder) => folder.trim() !== "");
+    const before = Date.now() - EXCERPT_MIN_AGE_DAYS * 86_400_000;
+    return this.services.app.vault.getMarkdownFiles()
+      .filter((file) => file.stat.mtime < before && !own.some((folder) => isPathInDirectory(file.path, folder)));
+  }
+
+  private async excerptFrom(notes: readonly TFile[]): Promise<{ title: string; text: string } | null> {
+    for (const file of pickRandom(notes, EXCERPT_TRIES)) {
+      const text = noteExcerpt(await this.services.app.vault.cachedRead(file));
+      if (text) return { title: file.basename, text };
+    }
+    return null;
+  }
 }

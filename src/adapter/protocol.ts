@@ -818,6 +818,8 @@ export type ElmNonMenuCommand =
   | { type: "save-project-brainstorm"; projectId: string; purpose: string; desiredOutcome: string; ideas: string }
   | { type: "save-standalone-brainstorm"; topic: string; ideas: string }
   | { type: "shuffle-brainstorm-words" }
+  // Images and a note excerpt for a Brainstorm session, from the Project's material when `projectId` isn't empty.
+  | { type: "brainstorm-material"; projectId: string }
   | { type: "focus-brainstorm-ideas"; start: number; end: number }
   | { type: "suggest-brainstorm-ideas"; topic: string; desiredOutcome: string; ideas: string; offered: string[] }
   | { type: "open-file"; path: string }
@@ -921,7 +923,7 @@ export const SURFACE_COMMANDS = {
     "open-someday-review", "show-project",
   ],
   brainstorm: [
-    "load-project-detail", "save-brainstorm", "save-project-brainstorm", "save-standalone-brainstorm", "shuffle-brainstorm-words",
+    "load-project-detail", "save-brainstorm", "save-project-brainstorm", "save-standalone-brainstorm", "shuffle-brainstorm-words", "brainstorm-material",
     "focus-brainstorm-ideas", "show-project", "suggest-brainstorm-ideas", "open-file", "show-chat", "open-link",
     "create-support-note", "create-support-folder", "read-support-note", "update-support-note",
     "link-project-file", "unlink-project-file", "add-project-link", "remove-project-link",
@@ -1296,6 +1298,8 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
       return typeof value.topic === "string" && typeof value.ideas === "string";
     case "shuffle-brainstorm-words":
       return true;
+    case "brainstorm-material":
+      return typeof value.projectId === "string";
     case "suggest-processing":
       return isProcessingRequest(value.request);
     case "transcribe-inbox-item":
