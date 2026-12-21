@@ -192,6 +192,36 @@ export function ruleRank(all: readonly Candidate[]): Candidate[] {
   return [...top, ...rest];
 }
 
+/**
+ * The session's suggestions after something changed elsewhere (an Action done, a checklist run, a
+ * list line ticked): what is gone leaves, what stays keeps its place, and what is new goes in by its
+ * score, so finishing one thing doesn't reshuffle the rest under the reader. A list item counts as
+ * the same only with the same text, since its id is its place in the note.
+ */
+export function keepOrder(shown: readonly Candidate[], fresh: readonly Candidate[]): Candidate[] {
+  const freshByKey = new Map(fresh.map((candidate) => [sameKey(candidate), candidate]));
+  const kept = shown.flatMap((candidate) => {
+    const now = freshByKey.get(sameKey(candidate));
+    return now ? [now] : [];
+  });
+  const keptKeys = new Set(kept.map(sameKey));
+  const added = fresh
+    .filter((candidate) => !keptKeys.has(sameKey(candidate)))
+    .sort((left, right) => right.score - left.score || left.title.localeCompare(right.title));
+  const merged = [...kept];
+  for (const candidate of added) {
+    const before = merged.findIndex((other) => !added.includes(other) && other.score < candidate.score);
+    if (before === -1) merged.push(candidate);
+    else merged.splice(before, 0, candidate);
+  }
+  return merged;
+}
+
+/** What makes two gatherings' candidates the same suggestion. */
+export function sameKey(candidate: Pick<Candidate, "id" | "bucket" | "title">): string {
+  return candidate.bucket === "list" ? `${candidate.id}\n${candidate.title}` : candidate.id;
+}
+
 /** How many suggestions "Too much" leaves. */
 export const CALM_COUNT = 3;
 

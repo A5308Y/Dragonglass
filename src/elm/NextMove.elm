@@ -62,8 +62,9 @@ type alias Slice =
     { minutes : Int, line : String }
 
 
-{-| One check-in's suggestions. `suggestions` are in the rules' order and never move while the
-session is shown; the model's picks point into them and are shown in a column of their own.
+{-| One check-in's suggestions. `suggestions` are in the rules' order and keep their places while
+the session is shown (the host drops what was finished elsewhere and adds what is new); the model's
+picks point into them and are shown in a column of their own.
 -}
 type alias Session =
     { checkInId : String

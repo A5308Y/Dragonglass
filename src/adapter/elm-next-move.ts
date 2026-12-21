@@ -1,5 +1,5 @@
 import { Elm } from "../../.generated/elm-runtime.js";
-import { TFile } from "obsidian";
+import { TFile, type TAbstractFile } from "obsidian";
 import { ElmSurface } from "obsidian-elm-kit";
 import type { ChatGptPlan } from "../ai/chatgpt-plan";
 import { StoppedError } from "../ai/chatgpt-plan";
@@ -22,10 +22,12 @@ import { alreadyToday, type TodayLine } from "../domain/already-today";
 import {
   calmRank,
   candidates,
+  keepOrder,
   capacityLevel,
   minutesWithoutBreak,
   ruleRank,
   ruleSlice,
+  sameKey,
   type Candidate,
   type NextMoveInput,
   type SittingFacts,
@@ -34,7 +36,7 @@ import { recentForRanking, type Ranking } from "../domain/next-move-ranking";
 import { unreadItems } from "../domain/feed";
 import { focusedSeconds } from "../domain/sitting";
 import { projectBreadcrumbs } from "../domain/project-hierarchy";
-import { readDayHealth, readListNotes } from "../next-move/day-context";
+import { isListNote, readDayHealth, readListNotes } from "../next-move/day-context";
 import { rankWithPlan } from "../next-move/ranker";
 import { projectImageUrl } from "../ui/image-input";
 import type { GtdServices } from "../ui/services";
@@ -50,6 +52,8 @@ import {
 
 /** Set-asides younger than this make a suggestion sink in the next check-in. */
 const DISMISSED_HOURS = 3;
+/** How long changes elsewhere settle before the suggestions are gathered again, so typing in a note doesn't regather on every key. */
+const REGATHER_DELAY_MS = 400;
 
 /** What the host opens for a suggestion, beyond the shared services. */
 export interface NextMoveHooks {
@@ -68,7 +72,10 @@ interface Session {
   gatheredAt: number;
   answers: CheckInAnswers;
   health: DayHealth;
-  /** Every candidate in the rules' order, fixed for the session so its column never moves. */
+  /**
+   * Every candidate in the rules' order. Something finished elsewhere leaves it and something new
+   * goes in (`keepOrder`), but the rest keeps its place for the session.
+   */
   ruled: Candidate[];
   /** "Too much": the few shown instead of the rules' column (`calmRank`), or `null`. */
   calm: Candidate[] | null;
@@ -99,6 +106,8 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
   private asking: AbortController | null = null;
   /** A quick look being recorded, so two quick clicks don't file it twice. */
   private recording: Promise<string> | null = null;
+  /** A regather waiting for changes elsewhere to settle. */
+  private regatherTimer: number | null = null;
 
   constructor(
     private readonly node: HTMLElement,
@@ -113,16 +122,62 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
     super("What to do next?");
     this.listen(checkIns.subscribe(() => this.refresh()));
     this.listen(plan.subscribe(() => this.refresh()));
-    // "Already today" follows what happens elsewhere: an Action done on the board, a Sitting filed, a run finished.
-    this.listen(services.repository.index.subscribe(() => this.refresh(), "What to do next?"));
-    this.listen(sitting.subscribe(() => this.refresh()));
-    this.listen(checklists.subscribe(() => this.refresh()));
+    // "Already today" and the suggestions follow what happens elsewhere: an Action done on the board,
+    // a Sitting filed, a checklist run, a line ticked in a list note.
+    this.listen(services.repository.index.subscribe(() => this.changedElsewhere(), "What to do next?"));
+    this.listen(sitting.subscribe(() => this.changedElsewhere()));
+    this.listen(checklists.subscribe(() => this.changedElsewhere()));
+    const vault = services.app.vault;
+    const listChanged = (file: TAbstractFile, oldPath?: string) => {
+      const settings = services.getSettings().nextMove;
+      if (isListNote(file.path, settings) || (oldPath !== undefined && isListNote(oldPath, settings))) this.changedElsewhere();
+    };
+    for (const ref of [vault.on("modify", listChanged), vault.on("create", listChanged), vault.on("delete", listChanged), vault.on("rename", listChanged)]) {
+      this.listen(() => vault.offref(ref));
+    }
     this.listen(() => this.asking?.abort());
+    this.listen(() => {
+      if (this.regatherTimer !== null) window.clearTimeout(this.regatherTimer);
+    });
     void this.mount();
   }
 
   refresh(): void {
     this.send({ type: "next-move", nextMove: this.state() });
+  }
+
+  /** Something the suggestions come from changed: "Already today" at once, the suggestions once it settles. */
+  private changedElsewhere(): void {
+    this.refresh();
+    if (this.regatherTimer !== null) window.clearTimeout(this.regatherTimer);
+    this.regatherTimer = window.setTimeout(() => {
+      this.regatherTimer = null;
+      void this.regather();
+    }, REGATHER_DELAY_MS);
+  }
+
+  /**
+   * The session's suggestions gathered again with its answers: what was finished leaves, what is
+   * new goes in, the rest stays where it was. The model's column keeps its picks; one that is gone
+   * is simply not shown.
+   */
+  private async regather(): Promise<void> {
+    const session = this.session;
+    if (!session || this.closed) return;
+    const fresh = ruleRank(candidates(await this.input(session.answers, session.health, session.checkInId)));
+    if (this.session !== session || this.closed) return;
+    session.ruled = keepOrder(session.ruled, fresh);
+    if (session.calm) {
+      const focusReset = this.checklistNote(this.services.getSettings().checklists.focusReset);
+      const focusResetId = focusReset ? `checklists:${focusReset.path}` : "";
+      const byKey = new Map(session.ruled.map((candidate) => [sameKey(candidate), candidate]));
+      // "Too much" keeps its few, less what was finished; its Focus Reset isn't among the rules' own.
+      session.calm = session.calm.flatMap((candidate) => {
+        const now = byKey.get(sameKey(candidate));
+        return now ? [now] : candidate.id === focusResetId ? [candidate] : [];
+      });
+    }
+    this.refresh();
   }
 
   /** Opened again: a quick look nobody acted on and older than a recent check-in is gathered again. */
@@ -520,7 +575,9 @@ function suggestionDto(candidate: Candidate, cover: string): ElmSuggestionDto {
 function chosenId(chosen: CheckInPick, session: Session): string {
   if (chosen.bucket === "wildcard") return "wildcard";
   return [...(session.calm ?? []), ...session.ruled]
-    .find((candidate) => candidate.bucket === chosen.bucket && candidate.ref === chosen.ref)?.id ?? "";
+    .find((candidate) => candidate.bucket === chosen.bucket && candidate.ref === chosen.ref
+      // A list item's ref is its place in the note, which another item takes once it is ticked.
+      && (candidate.bucket !== "list" || candidate.title === chosen.title))?.id ?? "";
 }
 
 function healthLines(health: DayHealth): string[] {

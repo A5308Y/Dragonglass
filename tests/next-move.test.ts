@@ -7,11 +7,13 @@ import {
   calmRank,
   candidates,
   capacityLevel,
+  keepOrder,
   minutesWithoutBreak,
   parseListNote,
   parseNextMoveSettings,
   ruleRank,
   ruleSlice,
+  type Candidate,
   type NextMoveInput,
 } from "../src/domain/next-move";
 import type { Action, Project } from "../src/domain/types";
@@ -239,3 +241,35 @@ describe("Settings", () => {
     expect(parseNextMoveSettings({ listsDirectory: "/Lists/", sendHealth: false })).toMatchObject({ listsDirectory: "Lists", sendHealth: false });
   });
 });
+
+describe("keepOrder", () => {
+  const candidate = (id: string, score: number, changes: Partial<Candidate> = {}): Candidate => ({
+    id, bucket: "actions", label: "Action", ref: id, title: id, facts: [], act: { kind: "none" }, score, ...changes,
+  });
+
+  it("drops what was finished and keeps the rest where it was", () => {
+    const shown = [candidate("a", 30), candidate("b", 20), candidate("c", 10)];
+    // Rescored since: by the rules alone c would now come first.
+    expect(ids(keepOrder(shown, [candidate("c", 40), candidate("a", 30)]))).toEqual(["a", "c"]);
+  });
+
+  it("puts what is new in by its score", () => {
+    const shown = [candidate("a", 30), candidate("b", 10)];
+    expect(ids(keepOrder(shown, [candidate("a", 30), candidate("b", 10), candidate("n", 20), candidate("m", 5), candidate("t", 50)])))
+      .toEqual(["t", "a", "n", "b", "m"]);
+  });
+
+  it("takes the fresh version of what stays", () => {
+    const [kept] = keepOrder([candidate("a", 30)], [candidate("a", 25, { title: "Renamed" })]);
+    expect(kept).toMatchObject({ title: "Renamed", score: 25 });
+  });
+
+  it("treats a list item as gone once its line is ticked, though the next one takes its place in the note", () => {
+    const item = (index: number, title: string) =>
+      candidate(`list:GTD/Lists/Nice.md#${index}`, 15 - index, { bucket: "list", label: "Nice", ref: `GTD/Lists/Nice.md#${index}`, title });
+    const shown = [item(0, "Bake bread"), item(1, "Call Ben")];
+    const after = keepOrder(shown, [item(0, "Call Ben")]);
+    expect(after.map((other) => other.title)).toEqual(["Call Ben"]);
+  });
+});
+
