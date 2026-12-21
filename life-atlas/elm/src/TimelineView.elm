@@ -29,7 +29,7 @@ import Calories.Meals as Meals
 import Dict
 import Html exposing (Html, button, div, h4, input, span, text)
 import Html.Attributes exposing (attribute, class, style, title, type_, value)
-import Html.Events exposing (on, onClick, preventDefaultOn)
+import Html.Events exposing (on, onClick, preventDefaultOn, stopPropagationOn)
 import Json.Decode as D
 import Json.Encode as E
 import Process
@@ -1832,7 +1832,17 @@ chart model loaded =
             else
                 []
     in
-    div [ class "atlas-chart", style "height" (pixels layout.height), preventDefaultOn "wheel" wheelDecoder ]
+    div
+        [ class "atlas-chart"
+        , style "height" (pixels layout.height)
+        , preventDefaultOn "wheel" wheelDecoder
+
+        -- Obsidian's phone app opens a sidebar on a sideways swipe, which it reads
+        -- from touch events bubbling up to it; a swipe on the chart pans the chart.
+        , stopPropagationOn "touchstart" (D.succeed ( NoOp, True ))
+        , stopPropagationOn "touchmove" (D.succeed ( NoOp, True ))
+        , stopPropagationOn "touchend" (D.succeed ( NoOp, True ))
+        ]
         ([ Svg.svg
             [ SA.width (String.fromFloat layout.width)
             , SA.height (String.fromFloat layout.height)
