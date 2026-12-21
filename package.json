@@ -15,7 +15,8 @@
     "deploy:vaults": "obsidian-elm deploy",
     "deploy:test-vault": "obsidian-elm deploy --test-vault-only",
     "deploy:reload": "npm run deploy && obsidian vault=General plugin:reload id=dragonglass-gtd",
-    "test": "obsidian-elm build-elm && vitest run",
+    "typecheck": "obsidian-elm typecheck",
+    "test": "obsidian-elm build-elm && npm run typecheck && vitest run",
     "test:watch": "vitest"
   },
   "keywords": [

@@ -330,7 +330,8 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - `npm run deploy` builds and copies the plugin into `Test Vault/` and the vaults in
   `.dragonglass-vaults.json`; `npm run deploy:vaults` only copies the existing `main.js`,
   `manifest.json` and `styles.css`.
-- `npm test` compiles Elm (for its generated types) and runs the vitest suite.
+- `npm test` compiles Elm (for its generated types), type-checks the TypeScript and runs the vitest suite.
+  `npm run typecheck` does only the type check; vitest itself never checks types.
 
 ## Elm views that keep time
 
