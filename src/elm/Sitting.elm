@@ -12,6 +12,7 @@ view only counts down from the start and pause times the host reports.
 -}
 
 import Browser
+import Browser.Dom
 import Dict
 import Gtd.ActionCard as ActionCard
 import Gtd.ActionStatus as ActionStatus
@@ -30,7 +31,7 @@ import Kit.Host as Host exposing (Requests)
 import Kit.Picker as Picker exposing (Picker)
 import Kit.Ui as Ui
 import Html exposing (Html, article, button, div, h2, h3, header, input, label, li, p, section, span, strong, text, textarea, ul)
-import Html.Attributes exposing (attribute, checked, class, classList, disabled, for, id, placeholder, rows, style, title, type_, value)
+import Html.Attributes exposing (attribute, checked, class, classList, disabled, for, id, placeholder, rows, style, tabindex, title, type_, value)
 import Html.Events exposing (onBlur, onCheck, onClick, onInput)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -556,6 +557,7 @@ update msg model =
                                         }
                             )
                             { model | wrappingUp = False, outcome = Nothing, reflection = "" }
+                            |> Tuple.mapSecond (\cmd -> Cmd.batch [ cmd, scrollToTop ])
 
                 _ ->
                     ( model, Cmd.none )
@@ -569,6 +571,7 @@ update msg model =
         FinishEarly ->
             -- Writing the wrap-up is not focus time, so the clock stops while it is open.
             send Command.PauseSitting { model | wrappingUp = True }
+                |> Tuple.mapSecond (\cmd -> Cmd.batch [ cmd, scrollToTop ])
 
         KeepGoing ->
             send Command.ResumeSitting { model | wrappingUp = False }
@@ -633,11 +636,11 @@ update msg model =
                         , error = Nothing
                         }
               }
-            , Cmd.none
+            , Task.attempt (\_ -> NoOp) (Browser.Dom.focus logProjectId)
             )
 
         CloseLog ->
-            ( { model | logForm = Nothing }, Cmd.none )
+            ( { model | logForm = Nothing }, Task.attempt (\_ -> NoOp) (Browser.Dom.focus logButtonId) )
 
         LogPicker pickerMsg ->
             withLogForm model
@@ -1171,6 +1174,19 @@ sessionKey session =
 
 
 
+bodyId : String
+bodyId =
+    "dg-sitting-body"
+
+
+{-| Start sits below a form that can be long, and the clock is at the top.
+-}
+scrollToTop : Cmd Msg
+scrollToTop =
+    Task.attempt (\_ -> NoOp) (Browser.Dom.setViewportOf bodyId 0 0)
+
+
+
 -- VIEW
 
 
@@ -1180,7 +1196,7 @@ view model =
         [ header [ class "dg-view-header" ]
             [ div [] [ h2 [] [ text "Sitting" ] ] ]
         , Ui.maybeView model.error (\message -> div [ class "dg-panel dg-error" ] [ text message ])
-        , div [ class "dg-sitting-body" ]
+        , div [ id bodyId, class "dg-sitting-body" ]
             [ case model.state.active of
                 Just active ->
                     if model.wrappingUp || remaining model active <= 0 then
@@ -1193,6 +1209,7 @@ view model =
                     setupView model
             , historyView model
             ]
+        , Ui.maybeView model.logForm (logFormView model)
         ]
 
 
@@ -1202,8 +1219,28 @@ setupView model =
         selected =
             Picker.selection model.subject
 
+        -- What Start still waits for, said beside the button.
+        missing =
+            List.filterMap identity
+                [ if selected == Nothing then
+                    Just "what it's for (a Project, a checklist or focus)"
+
+                  else
+                    Nothing
+                , if String.isEmpty (String.trim model.intention) then
+                    Just "an intention"
+
+                  else
+                    Nothing
+                , if plannedMinutes model == Nothing then
+                    Just "a length from 1 to 180 minutes"
+
+                  else
+                    Nothing
+                ]
+
         ready =
-            selected /= Nothing && not (String.isEmpty (String.trim model.intention)) && plannedMinutes model /= Nothing
+            List.isEmpty missing
     in
     section [ class "dg-sitting-card" ]
         [ h3 [] [ text "New Sitting" ]
@@ -1253,7 +1290,12 @@ setupView model =
                 []
             ]
         , div [ class "dg-sitting-start" ]
-            [ label [ class "dg-sitting-minutes" ]
+            [ if ready then
+                text ""
+
+              else
+                span [ class "dg-sitting-missing" ] [ text ("Still needs " ++ String.join " and " missing) ]
+            , label [ class "dg-sitting-minutes" ]
                 [ input
                     [ type_ "number"
                     , Html.Attributes.min "1"
@@ -2039,13 +2081,8 @@ historyView model =
                     (scopeSubject model == Nothing)
                 , scopeButton model AllSessions "All" False
                 ]
-            , if model.logForm == Nothing then
-                button [ onClick OpenLog ] [ text "Log a past Sitting…" ]
-
-              else
-                text ""
+            , button [ id logButtonId, onClick OpenLog ] [ text "Log a past Sitting…" ]
             ]
-        , Ui.maybeView model.logForm (logFormView model)
         , div [ class "dg-sitting-totals" ]
             [ totalTile "Today" today (total today)
             , totalTile "This week" week (total week)
@@ -2078,74 +2115,105 @@ logFormView model form =
             else
                 SaveLog
     in
-    section [ class "dg-sitting-card dg-sitting-log" ]
-        [ h3 [] [ text "Log a past Sitting" ]
-        , p [ class "dg-muted" ] [ text "For time spent without the timer. It counts in the totals but isn't sent to mite." ]
-        , div [ class "dg-sitting-field" ]
-            [ span [ class "dg-sitting-label" ] [ text "Project" ]
-            , Picker.view
-                (Picker.config
-                    { placeholder = "Search Projects…"
-                    , label = Hierarchy.breadcrumb model.snapshot.projects
-                    , hint = Hierarchy.area model.snapshot.projects
-                    , tag = LogPicker
-                    }
-                )
-                (projectSuggestions model (Picker.query form.project))
-                form.project
-            ]
-        , div [ class "dg-sitting-log-when" ]
-            [ div [ class "dg-sitting-field" ]
-                [ label [ class "dg-sitting-label", for "dg-sitting-log-day" ] [ text "Day" ]
-                , input [ id "dg-sitting-log-day", type_ "date", Html.Attributes.max model.state.today, value form.day, onInput (LogChanged LogDay) ] []
+    div [ class "dg-dialog-layer", tabindex -1, onEscape form ]
+        [ section [ class "dg-sitting-card dg-sitting-log", attribute "role" "dialog", attribute "aria-labelledby" "dg-sitting-log-title" ]
+            [ h3 [ id "dg-sitting-log-title" ] [ text "Log a past Sitting" ]
+            , p [ class "dg-muted" ] [ text "For time spent without the timer. It counts in the totals but isn't sent to mite." ]
+            , div [ class "dg-sitting-field" ]
+                [ span [ class "dg-sitting-label" ] [ text "Project" ]
+                , Picker.view
+                    (Picker.config
+                        { placeholder = "Search Projects…"
+                        , label = Hierarchy.breadcrumb model.snapshot.projects
+                        , hint = Hierarchy.area model.snapshot.projects
+                        , tag = LogPicker
+                        }
+                        |> Picker.withInputId logProjectId
+                    )
+                    (projectSuggestions model (Picker.query form.project))
+                    form.project
+                ]
+            , div [ class "dg-sitting-log-when" ]
+                [ div [ class "dg-sitting-field" ]
+                    [ label [ class "dg-sitting-label", for "dg-sitting-log-day" ] [ text "Day" ]
+                    , input [ id "dg-sitting-log-day", type_ "date", Html.Attributes.max model.state.today, value form.day, onInput (LogChanged LogDay) ] []
+                    ]
+                , div [ class "dg-sitting-field" ]
+                    [ label [ class "dg-sitting-label", for "dg-sitting-log-time" ] [ text "Started at" ]
+                    , input [ id "dg-sitting-log-time", type_ "time", value form.time, onInput (LogChanged LogTime) ] []
+                    ]
+                , div [ class "dg-sitting-field" ]
+                    [ label [ class "dg-sitting-label", for "dg-sitting-log-minutes" ] [ text "Minutes" ]
+                    , input
+                        [ id "dg-sitting-log-minutes"
+                        , type_ "number"
+                        , Html.Attributes.min "1"
+                        , Html.Attributes.max "180"
+                        , value form.minutes
+                        , onInput (LogChanged LogMinutes)
+                        ]
+                        []
+                    ]
                 ]
             , div [ class "dg-sitting-field" ]
-                [ label [ class "dg-sitting-label", for "dg-sitting-log-time" ] [ text "Started at" ]
-                , input [ id "dg-sitting-log-time", type_ "time", value form.time, onInput (LogChanged LogTime) ] []
-                ]
-            , div [ class "dg-sitting-field" ]
-                [ label [ class "dg-sitting-label", for "dg-sitting-log-minutes" ] [ text "Minutes" ]
-                , input
-                    [ id "dg-sitting-log-minutes"
-                    , type_ "number"
-                    , Html.Attributes.min "1"
-                    , Html.Attributes.max "180"
-                    , value form.minutes
-                    , onInput (LogChanged LogMinutes)
+                [ label [ class "dg-sitting-label", for "dg-sitting-log-intention" ] [ text "Intention" ]
+                , textarea
+                    [ id "dg-sitting-log-intention"
+                    , rows 2
+                    , value form.intention
+                    , placeholder "What was the Sitting for?"
+                    , onInput (LogChanged LogIntention)
+                    , Ui.onModEnter save
                     ]
                     []
                 ]
-            ]
-        , div [ class "dg-sitting-field" ]
-            [ label [ class "dg-sitting-label", for "dg-sitting-log-intention" ] [ text "Intention" ]
-            , textarea
-                [ id "dg-sitting-log-intention"
-                , rows 2
-                , value form.intention
-                , placeholder "What was the Sitting for?"
-                , onInput (LogChanged LogIntention)
-                , Ui.onModEnter save
+            , outcomeChoice "dg-sitting-log-outcome-label" form.outcome LogOutcome
+            , div [ class "dg-sitting-field" ]
+                [ label [ class "dg-sitting-label", for "dg-sitting-log-reflection" ] [ text "Reflection (optional)" ]
+                , textarea
+                    [ id "dg-sitting-log-reflection"
+                    , rows 2
+                    , value form.reflection
+                    , onInput (LogChanged LogReflection)
+                    , Ui.onModEnter save
+                    ]
+                    []
                 ]
-                []
-            ]
-        , outcomeChoice "dg-sitting-log-outcome-label" form.outcome LogOutcome
-        , div [ class "dg-sitting-field" ]
-            [ label [ class "dg-sitting-label", for "dg-sitting-log-reflection" ] [ text "Reflection (optional)" ]
-            , textarea
-                [ id "dg-sitting-log-reflection"
-                , rows 2
-                , value form.reflection
-                , onInput (LogChanged LogReflection)
-                , Ui.onModEnter save
+            , Ui.maybeView form.error (\message -> p [ class "dg-error" ] [ text message ])
+            , div [ class "dg-sitting-controls" ]
+                [ button [ class "mod-cta", disabled (save == NoOp), onClick SaveLog ] [ text "Save Sitting" ]
+                , button [ onClick CloseLog ] [ text "Cancel" ]
                 ]
-                []
-            ]
-        , Ui.maybeView form.error (\message -> p [ class "dg-error" ] [ text message ])
-        , div [ class "dg-sitting-controls" ]
-            [ button [ class "mod-cta", disabled (save == NoOp), onClick SaveLog ] [ text "Save Sitting" ]
-            , button [ onClick CloseLog ] [ text "Cancel" ]
             ]
         ]
+
+
+logProjectId : String
+logProjectId =
+    "dg-sitting-log-project"
+
+
+logButtonId : String
+logButtonId =
+    "dg-sitting-log-open"
+
+
+{-| Escape closes the dialog, unless it is there to close the Project field's suggestions.
+The layer takes the focus on a click beside the fields (tabindex), so Escape still reaches it.
+-}
+onEscape : LogForm -> Html.Attribute Msg
+onEscape form =
+    Html.Events.on "keydown"
+        (Decode.field "key" Decode.string
+            |> Decode.andThen
+                (\key ->
+                    if key == "Escape" && not form.project.open then
+                        Decode.succeed CloseLog
+
+                    else
+                        Decode.fail "not this dialog's key"
+                )
+        )
 
 
 scopeButton : Model -> Scope -> String -> Bool -> Html Msg

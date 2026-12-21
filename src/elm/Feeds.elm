@@ -386,7 +386,7 @@ view model =
                     [ text (String.fromInt openCount) ]
                 ]
             , div [ class "dg-header-actions" ]
-                [ if model.feeds.undoCount > 0 then
+                ([ if model.feeds.undoCount > 0 then
                     button
                         [ class "dg-feed-undo"
                         , onClick (Send Working Command.UndoDiscard)
@@ -396,25 +396,35 @@ view model =
                   else
                     text ""
                 , button [ onClick (Send IgnoreReply Command.OpenInbox) ] [ text "Inbox" ]
-                , button [ onClick (Send IgnoreReply Command.AddFeed) ] [ text "Add feed…" ]
-                , button
-                    [ class "mod-cta"
-                    , disabled (model.feeds.status == Feed.Fetching)
-                    , onClick (Send Working Command.RefreshFeeds)
-                    ]
-                    [ text
-                        (if model.feeds.status == Feed.Fetching then
-                            "Fetching…"
-
-                         else
-                            "Fetch"
-                        )
-                    ]
                 ]
+                    ++ (if model.feeds.enabled then
+                            [ button [ onClick (Send IgnoreReply Command.AddFeed) ] [ text "Add feed…" ]
+                            , button
+                                [ class "mod-cta"
+                                , disabled (model.feeds.status == Feed.Fetching)
+                                , onClick (Send Working Command.RefreshFeeds)
+                                ]
+                                [ text
+                                    (if model.feeds.status == Feed.Fetching then
+                                        "Fetching…"
+
+                                     else
+                                        "Fetch"
+                                    )
+                                ]
+                            ]
+
+                        else
+                            []
+                       )
+                )
             ]
         , Ui.maybeView model.error (\message -> div [ class "dg-panel dg-error" ] [ text message ])
         , if not model.feeds.enabled then
-            emptyState Ui.Seedling "Feeds are switched off" "Turn them on in Dragonglass settings, then subscribe to a feed."
+            Ui.emptyStateWith Ui.Seedling
+                "Feeds are switched off"
+                "Turn them on in Dragonglass settings, then subscribe to a feed."
+                [ button [ class "mod-cta", onClick (Send IgnoreReply Command.OpenSettings) ] [ text "Open settings" ] ]
 
           else if List.isEmpty model.feeds.feeds then
             emptyState Ui.Seedling "No feeds yet" "Add one, and its Items appear here for triage."

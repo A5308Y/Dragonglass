@@ -219,19 +219,37 @@ listView model =
 
         daily =
             List.filter (\summary -> summary.path == state.daily) state.checklists |> List.head
+
+        -- The daily one stands on its own above, so it isn't listed twice.
+        others =
+            List.filter (\summary -> summary.path /= state.daily) state.checklists
     in
     div []
         [ Ui.maybeView daily (todayView state)
-        , section [ class "dg-checklists-section" ]
-            [ h3 [] [ text "All checklists" ]
-            , if List.isEmpty state.checklists then
-                Ui.emptyState Ui.Seedling
+        , if List.isEmpty state.checklists then
+            section [ class "dg-checklists-section" ]
+                [ h3 [] [ text "All checklists" ]
+                , Ui.emptyState Ui.Seedling
                     ("No checklists in “" ++ state.directory ++ "” yet")
                     "Every note in that folder is a checklist, and its task lines (- [ ]) are the items."
+                ]
 
-              else
-                ul [ class "dg-checklists-list" ] (List.map (summaryView state) state.checklists)
-            ]
+          else if List.isEmpty others then
+            text ""
+
+          else
+            section [ class "dg-checklists-section" ]
+                [ h3 []
+                    [ text
+                        (if daily == Nothing then
+                            "All checklists"
+
+                         else
+                            "Other checklists"
+                        )
+                    ]
+                , ul [ class "dg-checklists-list" ] (List.map (summaryView state) others)
+                ]
         , if List.isEmpty state.recent then
             text ""
 
@@ -248,6 +266,7 @@ todayView state summary =
     section [ class "dg-checklist-card dg-checklists-today" ]
         [ span [ class "dg-checklist-label" ] [ text "Today" ]
         , h3 [] [ text summary.title ]
+        , span [ class "dg-checklists-row-meta" ] (sizeView state summary)
         , p []
             [ text
                 (if state.dailyDone then
@@ -267,8 +286,23 @@ todayView state summary =
               else
                 button [ class "mod-cta", onClick (Send (Command.StartRun summary.path)) ] [ text (startLabel summary) ]
             , button [ onClick (Send (Command.StartSitting summary.path)) ] [ text "Sitting" ]
+            , button [ class "dg-flat-button dg-checklists-row-action", onClick (Send (Command.OpenNote summary.path)) ]
+                (Ui.iconLabel "Edit" ("Edit the note " ++ summary.title))
             ]
         ]
+
+
+{-| How long a checklist is, and whether that is too long to be read.
+-}
+sizeView : State -> Summary -> List (Html Msg)
+sizeView state summary =
+    span [] [ text (Ui.plural summary.itemCount "item") ]
+        :: (if summary.itemCount > state.shortLimit then
+                [ span [ class "dg-checklist-long" ] [ text "long: likely to be skimmed" ] ]
+
+            else
+                []
+           )
 
 
 summaryView : State -> Summary -> Html Msg
@@ -278,17 +312,7 @@ summaryView state summary =
             [ strong [] [ text summary.title ]
             , span [ class "dg-checklists-row-meta" ]
                 (List.concat
-                    [ [ span [] [ text (Ui.plural summary.itemCount "item") ] ]
-                    , if summary.itemCount > state.shortLimit then
-                        [ span [ class "dg-checklist-long" ] [ text "long: likely to be skimmed" ] ]
-
-                      else
-                        []
-                    , if summary.path == state.daily then
-                        [ span [] [ text "daily" ] ]
-
-                      else
-                        []
+                    [ sizeView state summary
                     , [ span []
                             [ text
                                 (if summary.openRunId /= Nothing then

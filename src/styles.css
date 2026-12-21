@@ -65,6 +65,16 @@ body.is-phone .workspace-leaf-content[data-type^="dragonglass-"] .view-content {
   font-weight: var(--font-semibold);
 }
 
+.dg-settings-section-state {
+  margin-left: var(--dg-space-3);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-normal);
+}
+/* Paths and addresses are long: a text field gets half its row, the same in every row. */
+body:not(.is-phone) .dg-settings .setting-item-control:has(> input[type="text"]:only-of-type) { flex: 0 0 min(340px, 50%); }
+body:not(.is-phone) .dg-settings .setting-item-control > input[type="text"]:only-of-type { flex: 1; min-width: 0; width: 100%; }
+
 .dg-settings-section-content {
   margin-top: 0.75em;
 }
@@ -2817,7 +2827,10 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
 }
 .dg-sitting-hint { color: var(--text-faint); font-size: var(--font-ui-smaller); }
 .dg-sitting-reset { margin: 0; color: var(--text-muted); font-size: var(--font-ui-small); }
-.dg-sitting-reset .dg-sitting-project-link { font-size: inherit; }
+/* Two classes, to outrank Obsidian's button colour: these are links and have to look it. */
+.dg-sitting-view .dg-sitting-project-link { color: var(--text-accent); }
+.dg-sitting-reset .dg-sitting-project-link { font-size: inherit; text-decoration: underline; }
+.dg-sitting-missing { margin-right: auto; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .dg-sitting-reset.is-prominent {
   padding: 8px 12px;
   border-left: 3px solid var(--interactive-accent);
@@ -3728,6 +3741,7 @@ body.is-phone .dg-today-list { max-height: 35vh; overflow-y: auto; }
   font-size: var(--font-ui-medium);
   font-weight: var(--font-semibold);
 }
+.dg-empty-state > button { margin-top: var(--dg-space-3); }
 .dg-empty-state p { max-width: 420px; margin: 6px 0 0; color: var(--text-muted); font-size: var(--font-ui-small); }
 /* A sun resting on the horizon: nothing asks for attention. */
 .dg-empty-art.is-calm {
@@ -3844,9 +3858,8 @@ body.is-phone .dg-today-list { max-height: 35vh; overflow-y: auto; }
 .dg-inbox-partner-check > p { margin: 0 0 6px; font-size: var(--font-ui-small); }
 .dg-inbox-partner-check:not(.is-good) > p > strong { color: var(--text-warning); }
 
-/* One inspiration image in a brainstorm, shown whole in a landscape frame of fixed
-   shape, so the page doesn't jump when it changes every three minutes. It keeps to the
-   same readable column as the fields around it. */
+/* One inspiration image in a brainstorm: a strip of fixed height, so it neither pushes the fields
+   out of view nor moves them when it changes every three minutes. */
 .dg-brainstorm-content { width: 100%; }
 .dg-brainstorm-content > * { width: min(952px, 100%); min-width: 0; align-self: center; }
 .dg-brainstorm-inspiration {
@@ -3860,15 +3873,10 @@ body.is-phone .dg-today-list { max-height: 35vh; overflow-y: auto; }
 .dg-brainstorm-inspiration > img {
   display: block;
   width: 100%;
-  height: auto;
-  aspect-ratio: 16 / 9;
-  max-height: 70vh;
-  object-fit: contain;
+  height: clamp(90px, 16vh, 150px);
+  object-fit: cover;
+  object-position: center 40%;
   background: var(--background-primary-alt);
-}
-/* On a phone it leaves room for the ideas below it. */
-@media (max-width: 600px) {
-  .dg-brainstorm-inspiration > img { max-height: 42vh; }
 }
 .dg-brainstorm-inspiration-bar {
   display: flex;
@@ -3977,6 +3985,20 @@ body.is-phone .dg-today-list { max-height: 35vh; overflow-y: auto; }
 .dg-plan-idea-done:hover { color: var(--text-normal); background: var(--background-modifier-hover) !important; }
 .dg-estimate { white-space: nowrap; }
 
+/* A dialog over its own view, so it scrolls and closes with it. */
+.dg-sitting-view { position: relative; }
+.dg-dialog-layer {
+  position: absolute;
+  z-index: 10;
+  inset: 0;
+  display: flex;
+  padding: var(--dg-space-4);
+  overflow-y: auto;
+  background: color-mix(in srgb, var(--background-primary) 70%, transparent);
+}
+.dg-dialog-layer:focus { outline: none; }
+.dg-dialog-layer > section { width: min(560px, 100%); margin: auto; box-sizing: border-box; box-shadow: var(--shadow-l); }
+
 /* Logging a past session: day, start and length side by side. */
 .dg-sitting-log-when { display: flex; flex-wrap: wrap; gap: 10px; }
 .dg-sitting-log-when input[type="number"] { width: 80px; }
@@ -3985,8 +4007,6 @@ body.is-phone .dg-today-list { max-height: 35vh; overflow-y: auto; }
 /* Chat: the conversations beside the open one; on a narrow pane the list goes above it. */
 .dg-chat-view { flex-direction: row; flex-wrap: wrap; overflow: hidden; }
 .dg-chat-notice,
-.dg-chat-sign-in { margin: 24px auto; max-width: 560px; }
-.dg-chat-sign-in .mod-cta { margin-top: 8px; }
 .dg-chat-list {
   flex: 0 0 240px;
   max-height: 100%;
@@ -4204,7 +4224,9 @@ button:is(.dg-chip, .dg-done-today-chip, .dg-progress-range) { height: auto; pad
 .dg-next-move-label { color: var(--text-muted); }
 .dg-next-move-choices { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dg-space-2); }
 .dg-next-move-scale { display: flex; gap: var(--dg-space-1); }
-.dg-next-move-end { color: var(--text-faint); font-size: var(--font-ui-smaller); }
+.dg-next-move-end { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+/* The scales start at the same place on every row, whatever their low end is called. */
+.dg-next-move-end.is-low { width: 6em; text-align: right; }
 .dg-next-move-choice { min-width: 2.4em; }
 .dg-next-move-choice.is-pressed {
   background: var(--interactive-accent) !important;

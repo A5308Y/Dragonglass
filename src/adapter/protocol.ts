@@ -807,6 +807,7 @@ export type ElmNonMenuCommand =
   | { type: "rank-again" }
   /** Back to the survey. */
   | { type: "new-check-in" }
+  | { type: "back-to-suggestions" }
   | { type: "load-review-project"; projectId: string }
   | { type: "create-review-action"; title: string; projectId: string; context: string; mode?: string }
   | { type: "complete-project-review"; projectId: string; desiredOutcome?: string; activeProjectIds: string[] }
@@ -852,6 +853,7 @@ export type ElmNonMenuCommand =
   | { type: "prompt"; title: string; placeholder: string }
   | { type: "refresh-feeds" }
   | { type: "add-feed" }
+  | { type: "open-settings" }
   | { type: "keep-feed-items"; keys: string[] }
   | { type: "discard-feed-items"; keys: string[] }
   | { type: "undo-feed-discard" }
@@ -908,7 +910,7 @@ export const SURFACE_COMMANDS = {
     "read-desired-outcome", "show-project-issues", "suggest-processing", "transcribe-inbox-item",
   ],
   feeds: [
-    "refresh-feeds", "add-feed", "keep-feed-items", "read-feed-item", "discard-feed-items", "undo-feed-discard", "open-link",
+    "refresh-feeds", "add-feed", "open-settings", "keep-feed-items", "read-feed-item", "discard-feed-items", "undo-feed-discard", "open-link",
     "open-inbox",
   ],
   projectReview: [
@@ -949,7 +951,7 @@ export const SURFACE_COMMANDS = {
     "move-chat-to-project",
     "open-file",
   ],
-  nextMove: ["check-in", "quick-look", "calm", "take-suggestion", "dismiss-suggestion", "rank-again", "new-check-in"],
+  nextMove: ["check-in", "quick-look", "calm", "take-suggestion", "dismiss-suggestion", "rank-again", "new-check-in", "back-to-suggestions"],
   modals: [
     "save-new-action", "save-action", "schedule-action", "convert-action-to-subproject", "save-new-project", "save-project",
     "trash-project", "add-project-tags", "set-projects-parent", "set-project-blockers", "parse-import-list",
@@ -1205,6 +1207,7 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
       return typeof value.checkInId === "string" && typeof value.id === "string";
     case "rank-again":
     case "new-check-in":
+    case "back-to-suggestions":
       return true;
     case "show-project":
       return typeof value.projectId === "string";
@@ -1377,6 +1380,7 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
       return typeof value.title === "string" && typeof value.placeholder === "string";
     case "refresh-feeds":
     case "add-feed":
+    case "open-settings":
     case "undo-feed-discard":
       return true;
     case "keep-feed-items":

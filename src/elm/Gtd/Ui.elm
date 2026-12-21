@@ -4,6 +4,7 @@ module Gtd.Ui exposing
     , cssVariable
     , dueDate
     , emptyState
+    , emptyStateWith
     , focusBadge
     , issuesView
     , projectLines
@@ -39,15 +40,24 @@ why it's empty. For whole views and columns, not for a one-line gap inside a sec
 -}
 emptyState : EmptyArt -> String -> String -> Html msg
 emptyState art title line =
+    emptyStateWith art title line []
+
+
+{-| The same, ending in the button that gets out of it.
+-}
+emptyStateWith : EmptyArt -> String -> String -> List (Html msg) -> Html msg
+emptyStateWith art title line controls =
     div [ class "dg-empty-state" ]
-        [ div [ class ("dg-empty-art " ++ artClass art), attribute "aria-hidden" "true" ] []
-        , h3 [] [ text title ]
-        , if line == "" then
+        ([ div [ class ("dg-empty-art " ++ artClass art), attribute "aria-hidden" "true" ] []
+         , h3 [] [ text title ]
+         , if line == "" then
             text ""
 
-          else
+           else
             p [] [ text line ]
-        ]
+         ]
+            ++ controls
+        )
 
 
 artClass : EmptyArt -> String

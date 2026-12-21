@@ -1,6 +1,7 @@
 port module Brainstorm exposing (main)
 
 import Browser
+import Browser.Dom
 import Gtd.ActionStatus as ActionStatus
 import Gtd.Command.Brainstorm as Command exposing (Command)
 import Gtd.Data as Data exposing (Action, Project, Snapshot)
@@ -14,6 +15,7 @@ import Html.Attributes exposing (alt, attribute, autofocus, class, classList, di
 import Html.Events exposing (on, onClick, onInput)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
+import Task
 import Time
 
 
@@ -151,6 +153,9 @@ type alias Model =
     , showAllDiary : Bool
     , words : List String
     , seconds : Int
+
+    -- The five minutes run from the first thing written, or from the button.
+    , timerStarted : Bool
     , selectionStart : Int
     , selectionEnd : Int
     , requests : Requests Pending
@@ -193,6 +198,8 @@ type Msg
     | ToggleAllDiary
     | SupportMsg Support.Msg
     | NextInspiration
+    | StartTimer
+    | Focused
     | Send Pending Command
     | NoOp
 
@@ -264,6 +271,7 @@ emptyModel snapshot words session =
     , showAllDiary = False
     , words = words
     , seconds = sessionSeconds
+    , timerStarted = False
     , selectionStart = 0
     , selectionEnd = 0
     , requests = Host.noRequests
@@ -298,7 +306,21 @@ update msg model =
                 ( model, Cmd.none )
 
             else
-                partnerTick (inspirationTick { model | seconds = max 0 (model.seconds - 1) })
+                partnerTick
+                    (inspirationTick
+                        (if model.timerStarted then
+                            { model | seconds = max 0 (model.seconds - 1) }
+
+                         else
+                            model
+                        )
+                    )
+
+        StartTimer ->
+            ( { model | timerStarted = True }, Cmd.none )
+
+        Focused ->
+            ( model, Cmd.none )
 
         TopicChanged topic ->
             ( { model | topicDraft = topic }, Cmd.none )
@@ -344,6 +366,7 @@ update msg model =
                     , support = Support.init
                     , showAllDiary = False
                     , seconds = sessionSeconds
+                    , timerStarted = False
                 }
 
         ShuffleTask ->
@@ -375,6 +398,7 @@ update msg model =
                             , support = Support.init
                             , showAllDiary = False
                             , seconds = saved.seconds
+                            , timerStarted = saved.seconds < sessionSeconds
                             , selectionStart = String.length saved.ideas
                             , selectionEnd = String.length saved.ideas
                             , setAside = Nothing
@@ -390,10 +414,10 @@ update msg model =
             send ApplyWords Command.ShuffleBrainstormWords model
 
         OutcomeChanged outcome ->
-            ( { model | desiredOutcome = outcome }, Cmd.none )
+            ( { model | desiredOutcome = outcome, timerStarted = True }, Cmd.none )
 
         PurposeChanged purpose ->
-            ( { model | purpose = purpose }, Cmd.none )
+            ( { model | purpose = purpose, timerStarted = True }, Cmd.none )
 
         IdeasChanged ideas ->
             let
@@ -402,6 +426,7 @@ update msg model =
             in
             ( { model
                 | ideas = ideas
+                , timerStarted = True
                 , selectionStart = String.length ideas
                 , selectionEnd = String.length ideas
                 , partner = { partner | quietFor = 0 }
@@ -453,6 +478,7 @@ update msg model =
             in
             ( { model
                 | ideas = ideas
+                , timerStarted = True
                 , selectionStart = String.length ideas
                 , selectionEnd = String.length ideas
                 , partner = withoutSuggestion suggestion partner
@@ -528,7 +554,7 @@ insertWord word model =
     in
     send IgnoreReply
         (Command.FocusBrainstormIdeas cursor cursor)
-        { model | ideas = before ++ insertion ++ after, selectionStart = cursor, selectionEnd = cursor }
+        { model | ideas = before ++ insertion ++ after, timerStarted = True, selectionStart = cursor, selectionEnd = cursor }
 
 
 inspirationTick : Model -> Model
@@ -682,10 +708,11 @@ save model =
 
 
 {-| The work Shuffle or Change topic is about to clear, when there is any.
+Purpose and Desired outcome come filled in from the Project, so they only count once something was typed.
 -}
 setAside : Model -> Maybe SetAside
 setAside model =
-    if String.isEmpty (String.trim model.ideas) && String.isEmpty (String.trim model.desiredOutcome) && String.isEmpty (String.trim model.purpose) then
+    if String.isEmpty (String.trim model.ideas) && (not model.timerStarted || String.isEmpty (String.trim (model.desiredOutcome ++ model.purpose))) then
         model.setAside
 
     else
@@ -708,6 +735,7 @@ newSession model =
                 , desiredOutcome = ""
                 , ideas = ""
                 , seconds = sessionSeconds
+                , timerStarted = False
                 , selectionStart = 0
                 , selectionEnd = 0
                 , error = Nothing
@@ -723,7 +751,26 @@ newSession model =
         ( loaded, detailCmd ) =
             loadProjectDetail shuffled
     in
-    ( loaded, Cmd.batch [ shuffleCmd, detailCmd ] )
+    ( loaded, Cmd.batch [ shuffleCmd, detailCmd, focusFromTop loaded ] )
+
+
+{-| Puts the cursor where a session starts, then shows it from the top: focusing alone scrolls
+down to the field, past the topic and the prompts. With a Project that is its Purpose, the first
+field in sight; the ideas are far below it, where typing would go unseen.
+-}
+focusFromTop : Model -> Cmd Msg
+focusFromTop model =
+    Browser.Dom.focus
+        (case currentProject model of
+            Just _ ->
+                "dg-brainstorm-purpose"
+
+            Nothing ->
+                "dg-brainstorm-ideas"
+        )
+        |> Task.onError (\_ -> Task.succeed ())
+        |> Task.andThen (\_ -> Browser.Dom.setViewportOf "dg-brainstorm-content" 0 0)
+        |> Task.attempt (\_ -> Focused)
 
 
 loadProjectDetail : Model -> ( Model, Cmd Msg )
@@ -1066,8 +1113,11 @@ view model =
                 , span [ class "dg-count" ]
                     [ text (String.fromInt (List.length available)) ]
                 ]
-            , case model.session of
-                Just _ ->
+            , case ( model.session, model.timerStarted ) of
+                ( Just _, False ) ->
+                    button [ onClick StartTimer ] [ text "Start five minutes" ]
+
+                ( Just _, True ) ->
                     span [ classList [ ( "dg-brainstorm-timer", True ), ( "is-done", model.seconds == 0 ) ] ]
                         [ text
                             (if model.seconds == 0 then
@@ -1078,7 +1128,7 @@ view model =
                             )
                         ]
 
-                Nothing ->
+                ( Nothing, _ ) ->
                     text ""
             ]
         , Ui.maybeView model.error (\message -> div [ class "dg-panel dg-error" ] [ text message ])
@@ -1156,7 +1206,7 @@ viewSession model session =
                 ProjectSession _ ->
                     project |> Maybe.map .title |> Maybe.withDefault "A Project that no longer exists"
     in
-    div [ class "dg-brainstorm-content" ]
+    div [ id "dg-brainstorm-content", class "dg-brainstorm-content" ]
         [ section [ class "dg-brainstorm-task" ]
             [ div []
                 [ span []
@@ -1232,7 +1282,6 @@ viewSession model session =
             [ label [ for "dg-brainstorm-ideas" ] [ text "Your ideas" ]
             , textarea
                 [ id "dg-brainstorm-ideas"
-                , autofocus True
                 , attribute "data-brainstorm-ideas" "true"
                 , value model.ideas
                 , placeholder "Let it flow—there are no wrong answers.\n\nTry another angle. Reverse it. Find the simplest version. Imagine unlimited resources."

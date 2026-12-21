@@ -15,6 +15,7 @@ type Command
     | Dismiss { checkInId : String, id : String }
     | RankAgain
     | NewCheckIn
+    | BackToSuggestions
 
 
 encode : Command -> Encode.Value
@@ -41,4 +42,7 @@ encode command =
 
             NewCheckIn ->
                 Base.NewCheckIn
+
+            BackToSuggestions ->
+                Base.BackToSuggestions
         )

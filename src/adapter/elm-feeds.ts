@@ -1,6 +1,7 @@
 import { Notice } from "obsidian";
 import { showUndoNotice } from "../ui/undo";
 import { openWebLink } from "../ui/open-link";
+import { openDragonglassSettings } from "../ui/open-settings";
 import { ElmSurface } from "obsidian-elm-kit";
 import { Elm } from "../../.generated/elm-runtime.js";
 import { findSource, type FeedItem } from "../domain/feed";
@@ -55,6 +56,8 @@ export class ElmFeedsHost extends ElmSurface<ElmFeedsEvent> {
         new Notice(`Subscribed to “${source.title}”.`);
         return;
       }
+      case "open-settings":
+        return openDragonglassSettings(this.services.app);
       case "read-feed-item":
         return this.addReadingAction(command.key, command.comments);
       case "keep-feed-items": {
