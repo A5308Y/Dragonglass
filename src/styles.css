@@ -3917,8 +3917,8 @@ body.is-phone .dg-today-list { max-height: 35vh; overflow-y: auto; }
 .dg-inbox-partner-check > p { margin: 0 0 6px; font-size: var(--font-ui-small); }
 .dg-inbox-partner-check:not(.is-good) > p > strong { color: var(--text-warning); }
 
-/* One inspiration image in a brainstorm: a strip of fixed height, so it neither pushes the fields
-   out of view nor moves them when it changes every three minutes. */
+/* One inspiration image in a brainstorm: a fixed height, so it doesn't move the fields when it
+   changes every three minutes. */
 .dg-brainstorm-content { width: 100%; }
 .dg-brainstorm-content > * { width: min(952px, 100%); min-width: 0; align-self: center; }
 .dg-brainstorm-inspiration {
@@ -3937,6 +3937,8 @@ body.is-phone .dg-today-list { max-height: 35vh; overflow-y: auto; }
   object-position: center 40%;
   background: var(--background-primary-alt);
 }
+/* Twice as tall on the desktop, where there is room: the picture is a stimulus, and a strip shows too little of it. */
+body:not(.is-mobile) .dg-brainstorm-inspiration > img { height: clamp(180px, 32vh, 300px); }
 .dg-brainstorm-inspiration-bar {
   display: flex;
   align-items: center;
