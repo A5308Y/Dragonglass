@@ -613,6 +613,8 @@
   --atlas-food: #b8875a;
   --atlas-food-caffeine: #4e342e;
   --atlas-food-alcohol: #c2185b;
+  --atlas-checkin-energy: #e08a00;
+  --atlas-checkin-mood: #1565c0;
 }
 
 .theme-dark {
@@ -633,6 +635,8 @@
   --atlas-food: #9c7048;
   --atlas-food-caffeine: #e0c4a4;
   --atlas-food-alcohol: #ec6f9e;
+  --atlas-checkin-energy: #f2a93b;
+  --atlas-checkin-mood: #64a8f0;
 }
 
 /* A tag's color slot sets the variables its marks, chips and keys use. */
@@ -685,6 +689,11 @@
 .atlas-food-caffeine { fill: var(--atlas-food-caffeine); }
 .atlas-food-alcohol { fill: var(--atlas-food-alcohol); }
 .atlas-key-food { background: var(--atlas-food); }
+
+/* Check-ins from Dragonglass: a bar as tall as the energy, a dot at the mood's height. */
+.atlas-checkin-energy { fill: var(--atlas-checkin-energy); }
+.atlas-checkin-mood { fill: var(--atlas-checkin-mood); }
+.atlas-key-checkin { background: var(--atlas-checkin-energy); }
 
 /* Calorie log ---------------------------------------------------------------
    Carried over from the Lamdera app (calories, Frontend/Styles.elm), scoped to

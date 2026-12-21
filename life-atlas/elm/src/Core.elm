@@ -16,6 +16,7 @@ import Json.Decode as D
 import Json.Encode as E
 import Atlas.Activity as Activity
 import Atlas.Calendar as Calendar
+import Atlas.CheckIns as CheckIns
 import Atlas.Day as Day
 import Atlas.Location as Location
 import Atlas.Report as Report
@@ -236,8 +237,15 @@ for a note that doesn't exist yet.
 -}
 dailyNoteChanges : D.Decoder (Result String E.Value)
 dailyNoteChanges =
+    D.map2 (\checkIns withRest -> withRest checkIns)
+        (D.oneOf [ D.field "checkIns" (D.nullable CheckIns.inputDecoder), D.succeed Nothing ])
+        dailyNoteChangesWith
+
+
+dailyNoteChangesWith : D.Decoder (Maybe CheckIns.Input -> Result String E.Value)
+dailyNoteChangesWith =
     D.map6
-        (\files days tags location screen food ->
+        (\files days tags location screen food checkIns ->
             files
                 |> Result.map
                     (\parsed ->
@@ -264,9 +272,15 @@ dailyNoteChanges =
                                         foodStats =
                                             food |> Maybe.map (\f -> Meals.dayStats f day)
 
+                                        feelings =
+                                            checkIns |> Maybe.andThen (\c -> CheckIns.dayMeans c day)
+
                                         changes =
                                             Summary.propertyChanges (Maybe.withDefault (E.object []) frontmatter)
-                                                (Summary.properties data tagTypes exposure screenStats foodStats ++ Summary.retiredProperties)
+                                                (Summary.properties data tagTypes exposure screenStats foodStats
+                                                    ++ CheckIns.properties feelings
+                                                    ++ Summary.retiredProperties
+                                                )
 
                                         nothingToWrite =
                                             not (Summary.hasData data)
@@ -276,6 +290,8 @@ dailyNoteChanges =
                                                 && Maybe.andThen .total screenStats
                                                 == Nothing
                                                 && Maybe.andThen .kcal foodStats
+                                                == Nothing
+                                                && feelings
                                                 == Nothing
                                     in
                                     if nothingToWrite || List.isEmpty changes then

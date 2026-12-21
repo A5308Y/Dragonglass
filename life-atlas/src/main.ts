@@ -7,6 +7,7 @@ import { AuthorizationFlow } from "./oura/authFlow";
 import { DEFAULT_SETTINGS, LifeAtlasSettingTab, type LifeAtlasSettings } from "./settings";
 import { CalorieCatalog } from "./calorieCatalog";
 import { CalorieStore } from "./calorieStore";
+import { CheckInLog } from "./checkIns";
 import { DailyNotes, daysBetween } from "./dailyNotes";
 import { Core } from "./elm/core";
 import { LocationLog } from "./location";
@@ -37,6 +38,7 @@ export default class LifeAtlasPlugin extends Plugin {
   screen!: ScreenLog;
   weather!: WeatherData;
   calendar!: CalendarData;
+  checkIns!: CheckInLog;
   private flow: AuthorizationFlow | null = null;
   private syncing = false;
   /** The day an automatic sync was last attempted, so a failing one isn't retried all day. */
@@ -56,6 +58,7 @@ export default class LifeAtlasPlugin extends Plugin {
     this.calendar = new CalendarData(this.app, this.core, () => this.settings);
     this.location = new LocationLog(this.app, () => this.settings, this.weather);
     this.screen = new ScreenLog(this.app, this.core, () => this.settings);
+    this.checkIns = new CheckInLog(this.app, () => this.settings);
     this.dailyNotes = new DailyNotes(
       this.app,
       this.core,
@@ -65,6 +68,7 @@ export default class LifeAtlasPlugin extends Plugin {
       this.location,
       this.screen,
       () => this.foodInput(),
+      this.checkIns,
     );
     // Tag edits made on another device are written to the notes by that device.
     this.registerEvent(
@@ -145,7 +149,7 @@ export default class LifeAtlasPlugin extends Plugin {
         this.refreshTimelines();
         this.refreshCalorieViews("oura");
       } else if (this.weather.isWeatherFile(file) || this.calendar.isCalendarFile(file)) this.refreshTimelines();
-      else if (this.location.isLogFile(file) || this.screen.isLogFile(file)) {
+      else if (this.location.isLogFile(file) || this.screen.isLogFile(file) || this.checkIns.isLogFile(file)) {
         // New events concern today, or yesterday right after midnight.
         this.refreshTimelines();
         const now = new Date();

@@ -11,6 +11,7 @@ does the rest and asks the host to navigate or open the tag dialog.
 
 import Atlas.Activity as Activity
 import Atlas.Calendar as Calendar
+import Atlas.CheckIns as CheckIns exposing (CheckIn)
 import Atlas.Day as Day exposing (Day)
 import Atlas.Location as Location exposing (Exposure, Place(..))
 import Atlas.Numbers as Numbers
@@ -88,6 +89,9 @@ type alias Loaded =
 
     -- Meals from the calorie log, when there is one.
     , food : Maybe FoodView
+
+    -- Dragonglass's check-ins of the loaded range, when there is a check-ins file.
+    , checkIns : Maybe (List CheckIn)
 
     -- Google Calendar events, when the calendar is turned on.
     , calendar : Maybe CalendarView
@@ -262,6 +266,7 @@ type Track
     | SkyTrack
     | ScreenTrack
     | FoodTrack
+    | CheckInTrack
     | ActivityTrack
     | SleepTrack
     | HeartTrack
@@ -284,6 +289,9 @@ trackKey track =
 
         FoodTrack ->
             "food"
+
+        CheckInTrack ->
+            "checkins"
 
         ActivityTrack ->
             "activity"
@@ -312,6 +320,9 @@ trackName track =
 
         FoodTrack ->
             "Food"
+
+        CheckInTrack ->
+            "Check-in"
 
         ActivityTrack ->
             "Activity"
@@ -975,9 +986,10 @@ hostDecoder =
 
 dataDecoder : D.Decoder (Result String Loaded)
 dataDecoder =
-    D.map3 (\food calendar loadRest -> loadRest food calendar)
+    D.map4 (\food calendar checkIns loadRest -> loadRest food calendar checkIns)
         (D.field "food" (D.nullable Meals.inputDecoder))
         (D.oneOf [ D.field "calendar" (D.nullable Calendar.filesDecoder), D.succeed Nothing ])
+        (D.oneOf [ D.field "checkIns" (D.nullable CheckIns.inputDecoder), D.succeed Nothing ])
         (D.map8 load
             (D.field "day" Day.decoder)
             (D.field "today" Day.decoder)
@@ -990,8 +1002,8 @@ dataDecoder =
         )
 
 
-load : Day -> Day -> Zone -> List ( String, String ) -> List Tag -> Maybe Location.Input -> String -> Maybe Screen.Input -> Maybe Meals.Input -> Maybe (List Calendar.Event) -> Result String Loaded
-load day today zone months tags locationInput locationPath screenInput foodInput calendarEvents =
+load : Day -> Day -> Zone -> List ( String, String ) -> List Tag -> Maybe Location.Input -> String -> Maybe Screen.Input -> Maybe Meals.Input -> Maybe (List Calendar.Event) -> Maybe CheckIns.Input -> Result String Loaded
+load day today zone months tags locationInput locationPath screenInput foodInput calendarEvents checkInInput =
     months
         |> List.foldr
             (\( name, text ) acc ->
@@ -1058,6 +1070,9 @@ load day today zone months tags locationInput locationPath screenInput foodInput
                                 }
                             )
                 , food = Maybe.map (foodView zone day range) foodInput
+                , checkIns =
+                    checkInInput
+                        |> Maybe.map (.checkIns >> List.filter (\c -> c.time >= range.start && c.time < range.end))
                 , calendar =
                     calendarEvents
                         |> Maybe.map
@@ -1206,6 +1221,7 @@ type alias Layout =
     , skyTop : Float
     , screenTop : Float
     , foodTop : Float
+    , checkInTop : Float
     , activityTop : Float
     , locationTop : Float
     , stagesTop : Float
@@ -1305,6 +1321,13 @@ foodRow =
     16
 
 
+{-| Tall enough to tell five steps of energy and mood apart.
+-}
+checkInRow : Float
+checkInRow =
+    20
+
+
 calendarLane : Float
 calendarLane =
     18
@@ -1347,7 +1370,7 @@ layoutFor model loaded =
         lanes =
             placed |> List.map (\p -> p.lane + 1) |> List.maximum |> Maybe.withDefault 1
 
-        -- Optional tracks stack under the tags: Calendar, Place, Sky, Screen, Food, Activity.
+        -- Optional tracks stack under the tags: Calendar, Place, Sky, Screen, Food, Check-in, Activity.
         laneHeight =
             laneHeightFor model.touchDevice
 
@@ -1374,6 +1397,7 @@ layoutFor model loaded =
             , ( SkyTrack, (loaded.location |> Maybe.map (.weather >> List.isEmpty >> not)) == Just True )
             , ( ScreenTrack, loaded.screen /= Nothing )
             , ( FoodTrack, loaded.food /= Nothing )
+            , ( CheckInTrack, loaded.checkIns /= Nothing )
             , ( ActivityTrack, not (List.isEmpty loaded.activity) )
             , ( SleepTrack, True )
             , ( HeartTrack, True )
@@ -1397,6 +1421,9 @@ layoutFor model loaded =
 
                 FoodTrack ->
                     foodRow
+
+                CheckInTrack ->
+                    checkInRow
 
                 ActivityTrack ->
                     activityRow
@@ -1479,6 +1506,7 @@ layoutFor model loaded =
     , skyTop = topOf SkyTrack
     , screenTop = topOf ScreenTrack
     , foodTop = topOf FoodTrack
+    , checkInTop = topOf CheckInTrack
     , activityTop = topOf ActivityTrack
     , locationTop = topOf PlaceTrack
     , stagesTop = topOf SleepTrack
@@ -1824,6 +1852,7 @@ chart model loaded =
                             ++ skyMarks layout loaded
                             ++ when ScreenTrack (screenMarks layout loaded)
                             ++ when FoodTrack (foodMarks layout loaded)
+                            ++ when CheckInTrack (checkInMarks layout loaded)
                             ++ when ActivityTrack (activityMarks layout loaded)
                             ++ when SleepTrack (stageMarks layout loaded)
                             ++ when HeartTrack (heartRateMarks layout loaded)
@@ -2174,6 +2203,85 @@ foodMarks layout loaded =
     List.map bar meals ++ List.concatMap ticks meals
 
 
+{-| Each check-in as a bar as tall as its energy (1–5) and a dot at the height of its mood.
+-}
+checkInMarks : Layout -> Loaded -> List (Svg Msg)
+checkInMarks layout loaded =
+    let
+        mark c =
+            let
+                x =
+                    layout.x c.time
+
+                barHeight =
+                    toFloat c.energy / 5 * checkInRow
+
+                moodY =
+                    layout.checkInTop + 3 + toFloat (5 - c.mood) / 4 * (checkInRow - 6)
+            in
+            [ Svg.rect
+                [ SA.x (String.fromFloat (x - 2))
+                , SA.y (String.fromFloat (layout.checkInTop + checkInRow - barHeight))
+                , SA.width "4"
+                , SA.height (String.fromFloat barHeight)
+                , SA.rx "1"
+                , SA.class "atlas-checkin-energy"
+                ]
+                []
+            , Svg.circle
+                [ SA.cx (String.fromFloat (x + 5))
+                , SA.cy (String.fromFloat moodY)
+                , SA.r "2.5"
+                , SA.class "atlas-checkin-mood"
+                ]
+                []
+            ]
+    in
+    loaded.checkIns |> Maybe.withDefault [] |> List.concatMap mark
+
+
+checkInValues : CheckIn -> String
+checkInValues c =
+    [ "Energy " ++ String.fromInt c.energy
+    , "tired " ++ String.fromInt c.tiredness
+    , "mood " ++ String.fromInt c.mood
+    , "stress " ++ String.fromInt c.stress
+    ]
+        |> String.join " · "
+
+
+{-| The note, the body's state and what was chosen next, as far as there are any.
+-}
+checkInLabel : CheckIn -> String
+checkInLabel c =
+    let
+        body =
+            [ ( c.hungry, "hungry" ), ( c.thirsty, "thirsty" ), ( c.restless, "restless" ) ]
+                |> List.filter Tuple.first
+                |> List.map Tuple.second
+    in
+    [ if String.isEmpty (String.trim c.note) then
+        Nothing
+
+      else
+        Just (String.trim c.note)
+    , if List.isEmpty body then
+        Nothing
+
+      else
+        Just (String.join ", " body)
+    , Maybe.map (\title -> "chose " ++ title) c.chosen
+    ]
+        |> List.filterMap identity
+        |> (\parts ->
+                if List.isEmpty parts then
+                    "Check-in"
+
+                else
+                    String.join " · " parts
+           )
+
+
 {-| One bar per 5 minutes, as tall as the MET above resting (1 MET). Hours the
 ring wasn't worn stay empty.
 -}
@@ -2366,6 +2474,9 @@ trackLabels layout =
 
                 FoodTrack ->
                     13
+
+                CheckInTrack ->
+                    14
 
                 ActivityTrack ->
                     18
@@ -2903,6 +3014,14 @@ readout model layout loaded =
                                                     (Meals.sizeLabel m.meal.size ++ " · " ++ String.fromInt (round m.meal.kcal) ++ " kcal")
                                                     (m.meal.items |> List.map (\i -> i.food ++ " " ++ String.fromInt i.grams ++ " g") |> String.join ", ")
                                             )
+                                    )
+                                ++ when CheckInTrack
+                                    (loaded.checkIns
+                                        |> Maybe.withDefault []
+                                        |> List.filter (\c -> abs (layout.x c.time - layout.x time) <= 8)
+                                        |> List.sortBy (\c -> abs (c.time - time))
+                                        |> List.take 1
+                                        |> List.map (\c -> row "atlas-key-checkin" (checkInValues c) (checkInLabel c))
                                     )
                                 ++ when ActivityTrack
                                     (Activity.slotAt loaded.activity time

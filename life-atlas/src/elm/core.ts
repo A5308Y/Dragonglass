@@ -1,4 +1,5 @@
 import { ElmCore } from "obsidian-elm-kit";
+import type { CheckInInput } from "../checkIns";
 import type { LocationInput } from "../location";
 import type { ScreenInput } from "../screen";
 import { Elm } from "./compiled.js";
@@ -105,6 +106,7 @@ export interface CoreApi {
       location: LocationInput | null;
       screen: ScreenInput | null;
       food: FoodInput | null;
+      checkIns: CheckInInput | null;
     };
     result: { day: string; changes: Record<string, unknown> }[];
   };

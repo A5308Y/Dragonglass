@@ -41,6 +41,8 @@ export interface TimelinePorts {
           locationPath: string;
           screen: unknown;
           food: unknown;
+          /** Dragonglass's check-ins file and zone; null when off or missing. */
+          checkIns: unknown;
           /** Calendar month files; null when the calendar is off. */
           calendar: Record<string, string> | null;
         };

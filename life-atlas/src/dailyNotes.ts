@@ -1,4 +1,5 @@
 import { type App, moment, normalizePath, TFile } from "obsidian";
+import type { CheckInLog } from "./checkIns";
 import type { Core, FoodInput } from "./elm/core";
 import { type LocationLog, startOfDay } from "./location";
 import type { OuraData } from "./ouraData";
@@ -29,6 +30,7 @@ export class DailyNotes {
     private readonly locationLog: LocationLog,
     private readonly screenLog: ScreenLog,
     private readonly food: () => Promise<FoodInput | null>,
+    private readonly checkInLog: CheckInLog,
   ) {}
 
   enabled(): boolean {
@@ -60,6 +62,8 @@ export class DailyNotes {
       location: await this.locationLog.input(startOfDay(sorted[0]!), startOfDay(sorted[sorted.length - 1]!) + 86_400_000),
       screen: await this.screenLog.input(startOfDay(sorted[0]!), startOfDay(sorted[sorted.length - 1]!) + 2 * 86_400_000),
       food: await this.food(),
+      // The check-ins of a day reach 4:00 the morning after.
+      checkIns: await this.checkInLog.input(startOfDay(sorted[0]!), startOfDay(sorted[sorted.length - 1]!) + 2 * 86_400_000),
     });
 
     for (const { day, changes: properties } of changes) {

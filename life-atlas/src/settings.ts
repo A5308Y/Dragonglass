@@ -17,6 +17,8 @@ export interface LifeAtlasSettings {
   caloriesFile: string;
   foodsFile: string;
   presetsFile: string;
+  /** Dragonglass's check-ins (read only); empty turns them off. */
+  checkInsFile: string;
   /** Marks a day as reviewed when nothing happened; no row of its own in the report. */
   checkInTag: string;
   tagReminder: boolean;
@@ -62,6 +64,7 @@ export const DEFAULT_SETTINGS: LifeAtlasSettings = {
   caloriesFile: "Life Atlas/calories.json",
   foodsFile: "Life Atlas/Foods.md",
   presetsFile: "Life Atlas/Presets.md",
+  checkInsFile: "GTD/check-ins.json",
   checkInTag: "nothing notable",
   tagReminder: true,
   yesterdayReminderTime: "09:00",
@@ -292,6 +295,20 @@ export class LifeAtlasSettingTab extends PluginSettingTab {
       .addText((text) =>
         text.setValue(settings.presetsFile).onChange(async (value) => {
           settings.presetsFile = value.trim() || DEFAULT_SETTINGS.presetsFile;
+          await this.plugin.saveSettings();
+        }),
+      );
+
+    new Setting(containerEl).setName("Check-ins").setHeading();
+    new Setting(containerEl)
+      .setName("Check-ins file")
+      .setDesc(
+        "Written by Dragonglass's \"What to do next?\": energy, tiredness, mood and stress at a moment. " +
+          "Life Atlas only reads it, for the timeline and the daily notes. Empty turns it off.",
+      )
+      .addText((text) =>
+        text.setValue(settings.checkInsFile).onChange(async (value) => {
+          settings.checkInsFile = value.trim();
           await this.plugin.saveSettings();
         }),
       );

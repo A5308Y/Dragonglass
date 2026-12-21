@@ -111,6 +111,7 @@ After each import, and whenever you change a tag or log food, the plugin writes 
 | `atlas_screen_mac`, `atlas_screen_after_21`, `atlas_screen_before_bed` | Minutes this Mac's display was on: all day, after 21:00 (until 4:00), and in the hour before bed (see Mac screen time) |
 | `atlas_kcal` | Calories eaten that day, from the calorie log |
 | `atlas_last_meal`, `atlas_last_caffeine` | When the last meal (100 kcal or more) and the last caffeine were, as `HH:MM`, on days where the times are known (see Calorie log) |
+| `atlas_energy`, `atlas_tiredness`, `atlas_mood`, `atlas_stress` | The day's average of the Dragonglass check-ins (1–5, one decimal; see Check-ins) |
 
 Sleep values are for the night *before* the day, as in the Oura app. Activity and tags are for the day itself.
 
@@ -132,11 +133,21 @@ Sleep values are for the night *before* the day, as in the Oura app. Activity an
 - **Sync** and **Sleep report:** the arrows and moon icons in the view's header. Sync imports new data, like **Life Atlas: Import Oura data** (the arrows turn while it runs); the sleep report is regenerated and opens in a new tab.
 - **Tagging:** drag across the chart to tag a span, or click to tag a moment. On a phone, press and hold to tag a moment, hold and drag for a span. Click or tap a tag to edit it. Past days without any tag show a **No tags · add** marker in the Tags track.
 - **Calendar:** Google Calendar events in their own track, when turned on (see [Google Calendar](#google-calendar)).
+- **Check-in:** Dragonglass's check-ins, when there is a check-ins file (see [Check-ins](#check-ins)): a bar as tall as the energy and a dot at the height of the mood. The readout gives all four values, the note, hungry/thirsty/restless and what was chosen next.
 - **Readout:** the strip above the chart shows heart rate, sleep stage, tags, calendar events and the other tracks at the pointer (on a phone: where you tapped). It stays at the top while you scroll.
-- **Folding tracks:** click or tap a track's name (Calendar, Place, Sky, Screen, Food, Activity, the sleep stages, HR) to fold it to a thin dotted row, and again to bring it back. Folded tracks are left out of the readout as well. The timeline remembers them per device.
+- **Folding tracks:** click or tap a track's name (Calendar, Place, Sky, Screen, Food, Check-in, Activity, the sleep stages, HR) to fold it to a thin dotted row, and again to bring it back. Folded tracks are left out of the readout as well. The timeline remembers them per device.
 - **Keys** (after clicking into the timeline): ← → move through time, `[` `]` previous and next day, `+` `−` zoom, `0` the whole day, `T` today, `N` add a tag.
 - **Table:** **Per hour** under the chart unfolds what the chart shows as numbers per hour, for the visible stretch. The hour under the crosshair is highlighted. On a phone it's a list, one line per hour with only what that hour has.
 - **Location log status:** what the log holds is in the unfolded tiles. Under the chart it only shows up when there's a problem: lines that weren't understood, or no home coordinates.
+
+## Check-ins
+
+Dragonglass's **What to do next?** starts with a short check-in: energy, tiredness, mood and stress (1–5), time available, hungry/thirsty/restless and a note. It saves them to `GTD/check-ins.json` (setting **Check-ins file**; empty turns this off). Life Atlas only reads that file, never writes it:
+
+- **Timeline:** a **Check-in** track (see Timeline).
+- **Daily notes:** `atlas_energy`, `atlas_tiredness`, `atlas_mood` and `atlas_stress`, the day's averages. They are updated for today and yesterday whenever the file changes; **Update daily notes from Oura data** fills in earlier days.
+- **Days:** like meals, a check-in before 4:00 counts for the evening before.
+- Deleted check-ins (kept in the file as tombstones) and entries that can't be read are skipped.
 
 ## Location
 
