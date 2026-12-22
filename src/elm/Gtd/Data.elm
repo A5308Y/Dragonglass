@@ -13,7 +13,9 @@ module Gtd.Data exposing
     , findAction
     , findProject
     , focusFirst
+    , isFollowUpDue
     , modes
+    , needsAttention
     , projectArea
     , projectDecoder
     , schedule
@@ -158,6 +160,50 @@ focusFirst actions =
             List.partition .focus actions
     in
     inFocus ++ rest
+
+
+{-| An Action that needs attention today: overdue, a Waiting Action due for
+follow-up, or a Calendar Action from an earlier day that was never ticked off.
+The board lists today's above its columns instead. This is the rule behind the
+Action Board's ribbon dot (`actionNeedsAttention` in `src/domain/attention.ts`);
+change both together, or the dot points at cards the board does not mark. A Project's
+page counts by it too.
+-}
+needsAttention : String -> Action -> Bool
+needsAttention today action =
+    let
+        open =
+            action.status /= ActionStatus.Done && action.status /= ActionStatus.Cancelled
+
+        overdue =
+            Maybe.map (\due -> due < today) action.due |> Maybe.withDefault False
+
+        followUpDue =
+            isFollowUpDue today action
+
+        -- The local day: a timed start carries it in `scheduledLocal`, since its UTC
+        -- timestamp may fall on another date; an all-day start is the date itself.
+        calendarDay =
+            (case action.scheduledLocal of
+                Just local ->
+                    Just local
+
+                Nothing ->
+                    action.scheduledStart
+            )
+                |> Maybe.map (String.left 10)
+
+        calendarDue =
+            action.status == ActionStatus.Scheduled && (Maybe.map (\date -> date < today) calendarDay |> Maybe.withDefault False)
+    in
+    open && (overdue || followUpDue || calendarDue)
+
+
+{-| A Waiting Action whose follow-up day has come.
+-}
+isFollowUpDue : String -> Action -> Bool
+isFollowUpDue today action =
+    action.status == ActionStatus.Waiting && (Maybe.map (\date -> date <= today) action.followUp |> Maybe.withDefault False)
 
 
 {-| The first Project with an id, stopping there: views call this inside loops over

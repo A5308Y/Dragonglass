@@ -67,7 +67,7 @@ describe("CSS custom properties", () => {
 
   it("carry the Project page's progress", () => {
     const page = draw("Projects", [project("P1")], [action("A1", { status: "done" }), action("A2"), action("A3"), action("A4")], { initialProjectId: "P1" });
-    expect(page.withClass("dg-progress-ring")[0]!.attributes.style).toBe("--dg-ring-progress: 25");
+    expect(page.withClass("dg-progress-bar")[0]!.attributes.style).toBe("--dg-progress: 25%");
   });
 });
 

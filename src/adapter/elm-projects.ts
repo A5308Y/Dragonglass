@@ -1,6 +1,6 @@
 import { exportProjectTree } from "../ui/export-project";
 import { delegateActionByEmail } from "../ui/delegate-action";
-import { Menu, Notice, type MenuItem } from "obsidian";
+import { Menu, Notice, Platform, type MenuItem } from "obsidian";
 import { trashWithUndo } from "../ui/undo";
 import { openWebLink } from "../ui/open-link";
 import { ElmSurface } from "obsidian-elm-kit";
@@ -31,6 +31,8 @@ interface ProjectFlags {
   projectMeta: ElmProjectMetaDto[];
   initialProjectId: string | null;
   isMac: boolean;
+  /** A phone draws a Project's page its own way: one column, with the buttons under More. */
+  isPhone: boolean;
 }
 
 export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
@@ -80,6 +82,7 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
       projectMeta: this.projectMeta(),
       initialProjectId,
       isMac: /Mac|iPhone|iPad/.test(navigator.platform),
+      isPhone: Platform.isPhone,
     };
   }
 
@@ -102,6 +105,7 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
         imageUrl: projectImageUrl(this.services.app, project, defaultImage),
         actionIssue: projectActionIssue(project, snapshot.projects, snapshot.actions),
         blockers: activeProjectBlockers(project, snapshot.projectsById).map((blocker) => blocker.title),
+        created: project.created,
       };
     });
   }

@@ -4551,9 +4551,7 @@ body:not(.is-phone) .dg-board-view .dg-more-count,
 body:not(.is-phone) .dg-board-view .dg-summary-rest,
 body.is-phone .dg-board-view:not(.is-controls-open) .dg-summary-rest { display: none; }
 
-/* A Project's page has room for its buttons, so More is the phone's alone there. */
-.dg-header-actions > .dg-more-toggle { display: none; }
-body.is-phone .dg-header-actions > .dg-more-toggle { display: inline-flex; flex: 0 0 auto; }
+.dg-header-actions > .dg-more-toggle { flex: 0 0 auto; }
 
 body.is-phone .dg-view-header { padding: var(--dg-space-2) var(--dg-space-4); }
 body.is-phone .is-controls-open > .dg-one-bar > .dg-view-picker { order: 0; }
@@ -4603,7 +4601,7 @@ body.is-phone .dg-project-detail .dg-detail-heading > h2 { order: 3; flex: 1 0 1
    `padding`. Titles and links drawn as buttons then stand indented from the text around them, so they get theirs
    back here: a new flat button that should line up with text belongs in the first list. */
 body.is-tablet button.dg-flat-button:is(
-  .dg-card-title, .dg-project-title, .dg-action-row-title, .dg-subproject-title, .dg-someday-item-title, .dg-feed-title,
+  .dg-support-summary-row, .dg-list-toggle, .dg-quiet-button, .dg-card-title, .dg-project-title, .dg-action-row-title, .dg-subproject-title, .dg-someday-item-title, .dg-feed-title,
   .dg-disclosure, .dg-issue-file, .dg-sitting-project-link, .dg-checklist-back, .dg-checklists-row-title,
   .dg-review-checklist-title, .dg-inbox-image-open, .dg-project-column-collapse, .dg-progress-cell,
   .dg-next-move-today-strip, .dg-next-move-all-toggle
@@ -4616,3 +4614,145 @@ body.is-tablet button.dg-flat-button:is(.dg-feed-collapse, .dg-next-move-word, .
 body.is-tablet button.dg-flat-button:is(.dg-chat-list-item, .dg-next-move-option-button) { padding: var(--dg-space-2); }
 body.is-tablet :is(.dg-workflow-footer button.dg-review-delete, button.dg-flat-button.dg-processing-more, .dg-modal button.dg-modal-more) { padding-inline: 0; }
 body.is-tablet button.dg-next-move-start { height: auto; padding: var(--dg-space-3); }
+
+/* A PROJECT'S PAGE (everywhere but on a phone, whose page is `viewPhoneDetail`)
+   One bar with the tabs in it, then what the Project is for beside its cover, then two columns: the work, and the
+   diary and material beside it, or below it in a narrow pane. A list is one outlined box with a hairline between its
+   rows and a grey band above each status; don't put cards or grey panels inside it. */
+.dg-project-page { --dg-bar-inset: max(24px, calc((100% - 1200px) / 2)); }
+.dg-project-page > .dg-project-bar { overflow: hidden; scrollbar-gutter: stable; }
+/* In line with the columns below, not a band across the pane: the bar's inset is a share of its own width. */
+.dg-project-page.is-controls-open > .dg-project-bar > .dg-more-controls { flex: 1 0 100%; margin: 0; padding: 0; border: 0; background: none; }
+.dg-project-page > .dg-project-bar > .dg-detail-tabs {
+  align-self: stretch;
+  margin: -8px 0 -8px var(--dg-space-2);
+  padding: 0;
+  border: 0;
+  overflow: visible;
+}
+.dg-project-page .dg-detail-tabs > button.dg-detail-tab { height: auto; min-height: 48px; padding-block: 0; font-size: var(--font-ui-small); }
+.dg-project-page .dg-detail-tabs > button.dg-detail-tab.is-active { color: var(--text-normal); font-weight: var(--font-medium); }
+.dg-project-page .dg-detail-tab.is-active::after { bottom: 0; }
+.dg-project-page :is(.dg-detail-tab-count, .dg-detail-count) { min-width: 0; padding: 0; background: none; font-size: var(--font-ui-smaller); font-weight: var(--font-normal); }
+.dg-project-page > .dg-project-detail-content { padding: var(--dg-space-5) var(--dg-bar-inset) 48px; gap: 28px; }
+
+.dg-project-hero,
+.dg-project-columns { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 28px 32px; align-items: start; }
+.dg-project-hero:not(:has(> .dg-project-cover)) { grid-template-columns: minmax(0, 1fr); }
+.dg-project-hero-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dg-space-1) var(--dg-space-3); }
+.dg-project-hero-title h2 { min-width: 0; margin: 0; overflow-wrap: anywhere; font-size: 26px; font-weight: var(--font-semibold); line-height: 1.2; letter-spacing: -0.015em; }
+.dg-project-hero-outcome,
+.dg-project-hero-empty { max-width: 68ch; margin: 10px 0 0; font-size: var(--font-ui-medium); line-height: 1.55; }
+.dg-project-hero-purpose { display: flex; gap: 0.35em; max-width: 78ch; margin-top: var(--dg-space-1); font-size: var(--font-ui-small); line-height: 1.5; }
+.dg-project-hero-purpose .dg-outcome { min-width: 0; line-height: inherit; }
+.dg-project-hero-purpose,
+.dg-project-hero-purpose .dg-outcome,
+.dg-project-hero-empty,
+.dg-project-hero-facts { color: var(--text-muted); }
+.dg-project-hero-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-top: 14px; font-size: var(--font-ui-smaller); }
+.dg-project-cover { height: 148px; overflow: hidden; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); }
+.dg-project-cover img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 30%; }
+
+.dg-progress-bar-wrap { display: inline-flex; flex: 0 0 auto; align-items: center; gap: var(--dg-space-2); }
+.dg-progress-bar { width: 120px; height: 6px; overflow: hidden; border-radius: 3px; background: var(--background-modifier-border); }
+.dg-progress-bar::before { content: ""; display: block; width: var(--dg-progress, 0%); height: 100%; border-radius: inherit; background: var(--color-green); transition: width 700ms ease-out; }
+.dg-progress-bar-label { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dg-project-hero-facts .dg-progress-bar-label { color: var(--text-normal); }
+@media (prefers-reduced-motion: reduce) { .dg-progress-bar::before { transition: none; } }
+
+/* Steps that stand beside a heading: words only. */
+.dg-project-page button.dg-quiet-button { height: auto; min-height: 24px; padding: 2px 0; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.dg-project-page button.dg-quiet-button:hover { color: var(--text-normal); }
+
+.dg-project-work,
+.dg-project-aside { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
+.dg-project-page .dg-detail-section { padding: 0; border: 0; border-radius: 0; background: none; }
+.dg-project-page .dg-detail-section + .dg-detail-section { margin-top: 0; }
+.dg-project-page .dg-detail-section-heading { justify-content: flex-start; flex-wrap: nowrap; gap: var(--dg-space-2); min-height: 26px; margin-bottom: var(--dg-space-2); }
+.dg-project-page .dg-detail-section-actions { gap: var(--dg-space-4); margin-left: auto; }
+.dg-project-page .dg-detail-section h3.dg-detail-eyebrow { color: var(--text-normal); font-size: var(--font-ui-medium); letter-spacing: normal; text-transform: none; }
+
+.dg-list,
+.dg-project-page .dg-plan-idea-list { display: block; margin: 0; overflow: hidden; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); }
+.dg-list > * + *,
+.dg-list .dg-subproject-band > * + *,
+.dg-project-page .dg-plan-idea + .dg-plan-idea { border-top: 1px solid var(--background-modifier-border); }
+.dg-list-band { display: flex; align-items: center; gap: var(--dg-space-2); min-height: 28px; padding: 2px var(--dg-space-3); background: var(--background-secondary); }
+.dg-detail-section .dg-list-band h3 { margin: 0; color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: var(--font-semibold); }
+.dg-list-band > button { margin-left: auto; }
+.dg-list-empty { padding: var(--dg-space-3); color: var(--text-muted); }
+.dg-list-none { margin: 0; color: var(--text-muted); font-size: var(--font-ui-small); }
+.dg-list-foot { display: flex; flex-wrap: wrap; gap: 0 18px; padding: 2px var(--dg-space-3); }
+button.dg-list-toggle.dg-flat-button { height: auto; min-height: 28px; padding: 2px 0; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+button.dg-list-toggle:hover { color: var(--text-normal); }
+
+/* The box has the edges, so a row keeps only the line above it, in focus or not. */
+.dg-list > .dg-action-row { padding: 10px var(--dg-space-3); border-width: 0; border-radius: 0; }
+.dg-list > * + .dg-action-row,
+.dg-list > * + .dg-action-row:hover { border: 0; border-top: 1px solid var(--background-modifier-border); }
+.dg-list .dg-action-row-actions > button:not(:hover) { color: var(--text-muted); }
+.dg-list .dg-action-row-actions > .dg-action-row-edit { font-size: var(--font-ui-small); }
+
+.dg-project-page .dg-subproject-toolbar { margin: 0 0 var(--dg-space-2); }
+.dg-project-page .dg-subproject-toolbar > span { display: none; }
+.dg-project-page .dg-subproject-toolbar button { height: 26px; font-size: var(--font-ui-smaller); }
+
+.dg-project-page .dg-plan-idea { padding: 6px var(--dg-space-2) 6px var(--dg-space-3); border-width: 0; border-radius: 0; font-size: var(--font-ui-small); }
+.dg-project-page .dg-plan-idea button { min-height: 28px; height: 28px; padding: 3px 10px; font-size: var(--font-ui-smaller); }
+
+.dg-subproject-row.dg-subproject-card { display: flex; flex-direction: row; align-items: center; gap: 10px; padding: 10px var(--dg-space-3); border-width: 0; border-radius: 0; background: none; --dg-check-size: 17px; }
+.dg-list .dg-subproject-band > * + .dg-subproject-row { border: 0; border-top: 1px solid var(--background-modifier-border); }
+.dg-subproject-row:hover { background: var(--background-modifier-hover); }
+.dg-subproject-row.is-drop-before::before { top: -1px; }
+.dg-subproject-row input.dg-subproject-done { flex: 0 0 auto; align-self: flex-start; width: var(--dg-check-size); height: var(--dg-check-size); margin: calc((var(--dg-title-line) - var(--dg-check-size)) / 2) 0 0; cursor: pointer; }
+.dg-subproject-row-main { flex: 1 1 auto; min-width: 0; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.dg-subproject-row-main > * + * { margin-top: 2px; }
+.dg-subproject-row-title { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--dg-space-2); }
+.dg-subproject-row-title .dg-subproject-title { flex: 0 1 auto; font-weight: var(--font-medium); }
+.dg-subproject-row-title .dg-subproject-title:hover { color: var(--text-accent); }
+.dg-subproject-row-title .dg-project-tags { margin-top: 0; }
+.dg-subproject-row-next { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dg-subproject-row .dg-subproject-blocked { margin-top: 2px; }
+.dg-subproject-row > .dg-icon-button:not(:hover) { color: var(--text-muted); }
+.dg-subproject-row-issue { color: var(--text-warning); }
+.dg-subproject-row .dg-progress-bar-wrap { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.dg-subproject-row .dg-progress-bar { width: 56px; height: 5px; }
+.dg-subproject-row button.dg-subproject-row-add { flex: 0 0 auto; height: 28px; min-height: 28px; padding: 3px 10px; font-size: var(--font-ui-smaller); }
+
+.dg-project-page .dg-diary-add { flex-direction: column; align-items: stretch; margin-top: 0; }
+.dg-project-aside .dg-diary-add textarea { flex: 0 0 auto; min-height: 36px; padding: 7px 10px; font-size: var(--font-ui-small); }
+.dg-project-aside .dg-diary-add textarea:placeholder-shown { resize: none; }
+.dg-project-aside button.dg-diary-more { width: auto; height: auto; min-height: 24px; margin-top: var(--dg-space-2); padding: 2px 0; color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: var(--font-normal); }
+.dg-project-aside button.dg-diary-more:hover { color: var(--text-normal); }
+.dg-project-aside .dg-diary-add button { align-self: flex-end; }
+.dg-project-aside .dg-diary-list > div { padding: 0; border: 0; font-size: var(--font-ui-small); }
+.dg-project-aside .dg-diary-list > div + div { margin-top: var(--dg-space-3); }
+.dg-support-summary-row.dg-flat-button { display: flex; align-items: center; justify-content: flex-start; gap: var(--dg-space-2); width: 100%; height: auto; min-height: 27px; padding: 3px 0; color: var(--text-normal); font-size: var(--font-ui-small); }
+.dg-support-summary-row:hover .dg-support-summary-label { color: var(--text-accent); text-decoration: underline; text-underline-offset: 3px; }
+.dg-support-summary-icon { flex: 0 0 16px; color: var(--text-muted); text-align: center; }
+.dg-support-summary-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dg-support-summary-hint { flex: 0 0 auto; margin-left: auto; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+
+@container dg-pane (max-width: 1100px) {
+  /* A sub-project has its parent's way back as well, so its tabs need a line of their own sooner. */
+  .dg-project-page > .dg-project-bar:has(> .dg-parent-back) > .dg-detail-tabs { order: 1; flex: 1 0 100%; margin: 0 0 -8px; }
+  .dg-project-page > .dg-project-bar:has(> .dg-parent-back) > .dg-more-controls { order: 2; }
+}
+@container dg-pane (max-width: 960px) {
+  .dg-project-page { --dg-bar-inset: 16px; }
+  .dg-project-page > .dg-project-bar { gap: 6px; }
+  .dg-project-page > .dg-project-bar > .dg-detail-tabs { margin-left: 0; }
+  .dg-project-columns { grid-template-columns: minmax(0, 1fr); }
+  .dg-project-hero { grid-template-columns: minmax(0, 1fr) 200px; gap: 20px; }
+  .dg-project-cover { height: 120px; }
+}
+@container dg-pane (max-width: 830px) {
+  .dg-project-page > .dg-project-bar > .dg-detail-tabs { order: 1; flex: 1 0 100%; margin: 0 0 -8px; }
+  .dg-project-page > .dg-project-bar > .dg-more-controls { order: 2; }
+}
+@container dg-pane (max-width: 600px) {
+  .dg-project-page { --dg-bar-inset: 12px; }
+  .dg-project-hero { grid-template-columns: minmax(0, 1fr); }
+  .dg-project-cover { grid-row: 1; height: 90px; }
+  .dg-project-page > .dg-project-bar > .dg-bar-end { margin-left: 0; }
+}

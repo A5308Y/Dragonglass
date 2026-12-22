@@ -80,6 +80,8 @@ export interface ElmProjectMetaDto {
   imageUrl: string;
   actionIssue: string | null;
   blockers: string[];
+  /** The day the Project was created. */
+  created: string;
 }
 
 export interface ElmProjectSupportFileDto extends ElmFileDto {

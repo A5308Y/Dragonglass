@@ -1136,42 +1136,6 @@ verbEnding count =
         ""
 
 
-{-| An Action that needs attention today: overdue, a Waiting Action due for
-follow-up, or a Calendar Action from an earlier day that was never ticked off.
-Today's are listed above the columns instead. This is the rule behind the
-Action Board's ribbon dot (`actionNeedsAttention` in `src/domain/attention.ts`);
-change both together, or the dot points at cards the board does not mark.
--}
-needsAttention : String -> Action -> Bool
-needsAttention today action =
-    let
-        open =
-            action.status /= ActionStatus.Done && action.status /= ActionStatus.Cancelled
-
-        overdue =
-            Maybe.map (\due -> due < today) action.due |> Maybe.withDefault False
-
-        followUpDue =
-            isFollowUpDue today action
-
-        -- The local day: a timed start carries it in `scheduledLocal`, since its UTC
-        -- timestamp may fall on another date; an all-day start is the date itself.
-        calendarDay =
-            (case action.scheduledLocal of
-                Just local ->
-                    Just local
-
-                Nothing ->
-                    action.scheduledStart
-            )
-                |> Maybe.map (String.left 10)
-
-        calendarDue =
-            action.status == ActionStatus.Scheduled && (Maybe.map (\date -> date < today) calendarDay |> Maybe.withDefault False)
-    in
-    open && (overdue || followUpDue || calendarDue)
-
-
 {-| True once the vault agrees with a move the board already drew.
 -}
 converged : ActionId -> ActionStatus -> Snapshot -> Bool
@@ -1216,10 +1180,10 @@ boardView model =
 
         -- What the ribbon dot counts, against what the current view shows of it.
         needing =
-            model.snapshot.actions |> List.map (effectiveAction model) |> List.filter (needsAttention model.snapshot.today) |> List.length
+            model.snapshot.actions |> List.map (effectiveAction model) |> List.filter (Data.needsAttention model.snapshot.today) |> List.length
 
         needingShown =
-            onScreen ++ today |> List.filter (needsAttention model.snapshot.today) |> List.length
+            onScreen ++ today |> List.filter (Data.needsAttention model.snapshot.today) |> List.length
 
         -- Open Actions in focus, against those this view shows.
         inFocus =
@@ -1838,7 +1802,7 @@ groupView model group =
             [ span [] [ text (groupLabel model group.key) ]
             , span [ class "dg-column-counts" ]
                 [ readingLimitButton model group.key
-                , case List.length (List.filter (needsAttention model.snapshot.today) group.actions) of
+                , case List.length (List.filter (Data.needsAttention model.snapshot.today) group.actions) of
                     0 ->
                         text ""
 
@@ -2016,17 +1980,12 @@ cardView model action =
 cardClasses : Model -> Action -> List ( String, Bool )
 cardClasses model action =
     [ ( "dg-card", True )
-    , ( "is-follow-up-due", isFollowUpDue model.snapshot.today action )
-    , ( "needs-attention", needsAttention model.snapshot.today action )
+    , ( "is-follow-up-due", Data.isFollowUpDue model.snapshot.today action )
+    , ( "needs-attention", Data.needsAttention model.snapshot.today action )
     , ( "is-done", action.status == ActionStatus.Done )
     , ( "is-finishing", List.member action.id model.finishing )
     , ( "dg-in-focus", action.focus && ActionStatus.isOpen action.status )
     ]
-
-
-isFollowUpDue : String -> Action -> Bool
-isFollowUpDue today action =
-    action.status == ActionStatus.Waiting && (Maybe.map (\date -> date <= today) action.followUp |> Maybe.withDefault False)
 
 
 cardContent : Model -> Action -> List (Html Msg)
@@ -2081,7 +2040,7 @@ cardContent model action =
                 ]
                 []
             )
-        , if needsAttention model.snapshot.today action then
+        , if Data.needsAttention model.snapshot.today action then
             span [ class "dg-attention-dot" ] [ Ui.srOnly "Needs attention:" ]
 
           else
@@ -2751,7 +2710,7 @@ buildGroups model =
                 |> List.map (effectiveAction model)
                 |> List.filter
                     (if model.attentionOnly then
-                        needsAttention model.snapshot.today
+                        Data.needsAttention model.snapshot.today
 
                      else if model.focusOnly then
                         \action -> action.focus && matchesAll model action
