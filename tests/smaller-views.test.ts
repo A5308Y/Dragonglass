@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { elmSnapshot, parseNextMoveCommand } from "../src/adapter/protocol";
 import type { GtdSnapshot } from "../src/domain/types";
 import { defaultSettings } from "../src/state/defaults";
-import { action, loadElm, project, start } from "./fake-elm";
+import { action, drawFrame, loadElm, project, start } from "./fake-elm";
 
 let elm: Awaited<ReturnType<typeof loadElm>>;
 beforeAll(async () => { elm = await loadElm(); });
@@ -54,6 +54,29 @@ describe("Feeds switched off", () => {
     expect(page.buttons("Fetch")).toEqual([]);
     expect(page.buttons("Add feed…")).toEqual([]);
     expect(page.buttons("Open settings")).toHaveLength(1);
+  });
+});
+
+describe("Feeds", () => {
+  it("counts the unread Items of collapsed feeds in the heading, but not in Discard all", () => {
+    const feed = (id: string, count: number) => ({
+      id, title: id, items: Array.from({ length: count }, (_, index) => ({ key: `${id}-${index}`, title: `${id} ${index}` })),
+    });
+    const feeds = { enabled: true, state: "idle", feeds: [feed("News", 2), feed("Blog", 3)] };
+    const { page } = start(elm.Feeds!, { feeds });
+    const heading = () => page.withClass("dg-view-title")[0]!.content;
+    expect(heading()).toBe("RSS Feeds5");
+    expect(page.buttons("Discard all (5)")).toHaveLength(1);
+
+    page.click("▾Collapse News");
+    drawFrame();
+    expect(heading()).toBe("RSS Feeds5");
+    expect(page.buttons("Discard all (3)")).toHaveLength(1);
+
+    page.click("Collapse feeds");
+    drawFrame();
+    expect(heading()).toBe("RSS Feeds5");
+    expect(page.buttons("Discard all (0)")).toHaveLength(1);
   });
 });
 

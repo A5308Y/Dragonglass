@@ -372,6 +372,7 @@ view model =
         sections =
             visibleSections model
 
+        -- What "Discard all" takes: collapsing a feed protects it.
         openCount =
             List.length (visibleRows model)
     in
@@ -383,7 +384,7 @@ view model =
                     [ class "dg-count"
 
                     ]
-                    [ text (String.fromInt openCount) ]
+                    [ text (String.fromInt (Feed.totalUnread model.feeds)) ]
                 ]
             , div [ class "dg-header-actions" ]
                 ([ if model.feeds.undoCount > 0 then
