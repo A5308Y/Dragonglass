@@ -102,6 +102,9 @@ type alias Model =
     , streaming : Maybe { path : String, text : String }
     , requests : Requests ()
     , error : Maybe String
+
+    -- In a narrow pane: the other conversations are unfolded.
+    , listOpen : Bool
     }
 
 
@@ -113,6 +116,8 @@ type Msg
     | ChooseEffort String
     | Send Command
     | NewChat
+    | OpenChat String
+    | ToggleList
     | NoOp
 
 
@@ -137,7 +142,7 @@ init flags =
                 Err problem ->
                     ( emptyState, Just (Decode.errorToString problem) )
     in
-    ( { state = state, draft = "", asked = Nothing, streaming = Nothing, requests = Host.noRequests, error = error }, scrollToEnd )
+    ( { state = state, draft = "", asked = Nothing, streaming = Nothing, requests = Host.noRequests, error = error, listOpen = False }, scrollToEnd )
 
 
 emptyState : State
@@ -212,9 +217,15 @@ update msg model =
         NewChat ->
             let
                 ( sent, cmd ) =
-                    send Command.New model
+                    send Command.New { model | listOpen = False }
             in
             ( sent, Cmd.batch [ cmd, Task.attempt (\_ -> NoOp) (Browser.Dom.focus inputId) ] )
+
+        OpenChat path ->
+            send (Command.Open path) { model | listOpen = False }
+
+        ToggleList ->
+            ( { model | listOpen = not model.listOpen }, Cmd.none )
 
         NoOp ->
             ( model, Cmd.none )
@@ -341,8 +352,22 @@ conversationList model =
         currentPath =
             Maybe.map .path model.state.current
     in
-    section [ class "dg-chat-list" ]
-        [ button [ class "dg-chat-new", onClick NewChat ] [ text "+ New chat" ]
+    section [ classList [ ( "dg-chat-list", True ), ( "is-open", model.listOpen ) ] ]
+        [ -- Shown in a narrow pane, where it stands for the list.
+          button [ class "dg-chat-switch", Ui.flat, attribute "aria-expanded" (Ui.boolAttribute model.listOpen), onClick ToggleList ]
+            [ span [] [ text (Maybe.map .title model.state.current |> Maybe.withDefault "New chat") ]
+            , span [ attribute "aria-hidden" "true" ]
+                [ text
+                    (if model.listOpen then
+                        "▴"
+
+                     else
+                        "▾"
+                    )
+                ]
+            , Ui.srOnly "Other conversations"
+            ]
+        , button [ class "dg-chat-new", onClick NewChat ] [ text "+ New chat" ]
         , h3 [ id "dg-chat-list-heading", class "dg-chat-list-heading" ] [ text "Conversations" ]
         , if List.isEmpty model.state.conversations then
             p [ class "dg-muted" ] [ text "None yet. Your chats will be listed here." ]
@@ -355,7 +380,7 @@ conversationList model =
                             [ button
                                 [ classList [ ( "dg-chat-list-item", True ), ( "is-current", currentPath == Just summary.path ) ]
                                 , Ui.flat
-                                , onClick (Send (Command.Open summary.path))
+                                , onClick (OpenChat summary.path)
                                 ]
                                 [ span [ class "dg-chat-list-title" ] [ text summary.title ]
                                 , span [ class "dg-chat-list-date" ] [ text summary.updated ]

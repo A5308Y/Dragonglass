@@ -1406,8 +1406,24 @@ viewProjectCard model project =
         meta =
             projectMeta project.id model
 
-        openCount =
-            projectActions model project |> List.filter (\action -> ActionStatus.isOpen action.status) |> List.length
+        openActions =
+            treeOpenActions model project
+
+        -- What the zeros would only make noise about is left out.
+        facts =
+            List.filterMap identity
+                [ countOf (List.length openActions) (\count -> String.fromInt count ++ " open")
+                , countOf meta.activeSubprojects (\count -> Ui.plural count "sub-project")
+                , countOf meta.supportFiles (\count -> Ui.plural count "file")
+                , Maybe.map (\reviewed -> "Reviewed " ++ Date.display reviewed) project.reviewed
+                ]
+
+        countOf count describe =
+            if count > 0 then
+                Just (describe count)
+
+            else
+                Nothing
 
         selected =
             Set.member project.id model.selectedIds
@@ -1481,21 +1497,24 @@ viewProjectCard model project =
           else
             Ui.maybeView (Hierarchy.area model.snapshot.projects project) (\area -> div [ class "dg-project-area" ] [ text area ])
         , div [ class "dg-project-tags" ] (List.map viewTag project.tags)
-        , div [ class "dg-project-metrics" ]
-            [ span [] [ strong [] [ text (String.fromInt openCount) ], text " open" ]
-            , span [] [ strong [] [ text (String.fromInt meta.activeSubprojects) ], text " sub" ]
-            , span []
-                [ strong [] [ text (String.fromInt meta.supportFiles) ]
-                , text
-                    (if meta.supportFiles == 1 then
-                        " file"
+        , Ui.maybeView (nextAction openActions)
+            (\action ->
+                div [ class "dg-project-next" ]
+                    [ span [ attribute "aria-hidden" "true" ] [ text "→" ]
+                    , span [] [ Ui.srOnly "Next Action: ", text (plainTitle action.title) ]
+                    ]
+            )
+        , blockedBy meta.blockers
+        , if onlyWaiting model project then
+            div [] [ waitingOnlyBadge ]
 
-                     else
-                        " files"
-                    )
-                ]
-            ]
-        , Ui.maybeView project.reviewed (\reviewed -> div [ class "dg-project-reviewed" ] [ text ("Reviewed " ++ Date.display reviewed) ])
+          else
+            text ""
+        , if List.isEmpty facts then
+            text ""
+
+          else
+            div [ class "dg-project-facts" ] [ text (String.join " · " facts) ]
         , if project.status == ProjectStatus.Someday then
             Ui.maybeView project.activateAt (\date -> div [ class "dg-project-reviewed" ] [ text ("Activates " ++ Date.display date) ])
 
@@ -2552,22 +2571,7 @@ viewSubprojectCard model project =
 
           else
             div [ class "dg-project-tags" ] (List.map viewTag project.tags)
-        , if List.isEmpty blockers then
-            text ""
-
-          else
-            div [ class "dg-subproject-blocked" ]
-                [ text
-                    ("Blocked by "
-                        ++ (case blockers of
-                                [ only ] ->
-                                    only
-
-                                _ ->
-                                    String.fromInt (List.length blockers) ++ " Projects"
-                           )
-                    )
-                ]
+        , blockedBy blockers
         , Ui.maybeView meta.actionIssue (\issue -> div [ class "dg-project-health" ] [ text issue ])
         , if onlyWaiting model project then
             div [] [ waitingOnlyBadge ]
@@ -2663,13 +2667,13 @@ projectMenu x y model project =
     Command.ShowMenu x
         y
         (statusEntries project (\status -> Command.SetProjectStatus project.id status)
+            ++ areaEntries model project
             ++ (if project.parentProjectId == Nothing then
-                    MenuSeparator :: rankEntries model project
+                    rankEntries model project
 
                 else
                     []
                )
-            ++ areaEntries model project
             ++ [ MenuSeparator
                , MenuItem "Start Sitting…" (Command.OpenSitting project.id)
                ]
@@ -2717,9 +2721,9 @@ areaEntries model project =
             []
 
         ( Nothing, areas ) ->
-            MenuSeparator
-                :: List.map (\area -> entry ("Area: " ++ area) (Just area)) areas
-                ++ [ entry "No area" Nothing ]
+            [ MenuSubmenu ("Area: " ++ Maybe.withDefault "none" current)
+                (List.map (\area -> entry area (Just area)) areas ++ [ entry "No area" Nothing ])
+            ]
 
 
 {-| Move up and Move down among the Projects sharing this one's parent and status,
@@ -2755,7 +2759,6 @@ subprojectMenu x y model project =
     Command.ShowMenu x
         y
         (statusEntries project (\status -> Command.MoveSubproject project.id status Nothing)
-            ++ [ MenuSeparator ]
             ++ rankEntries model project
             ++ [ MenuSeparator
                , MenuItem "Blocked by…" (Command.ProjectDependenciesModal project.id)
@@ -2786,20 +2789,23 @@ delegateEntry model project =
 
 statusEntries : Project -> (ProjectStatus -> Command) -> List MenuEntry
 statusEntries project toCommand =
-    List.map
-        (\status ->
-            MenuItem
-                ((if project.status == status then
-                    "✓ "
+    [ MenuSubmenu ("Status: " ++ ProjectStatus.label project.status)
+        (List.map
+            (\status ->
+                MenuItem
+                    ((if project.status == status then
+                        "✓ "
 
-                  else
-                    ""
-                 )
-                    ++ ProjectStatus.label status
-                )
-                (toCommand status)
+                      else
+                        ""
+                     )
+                        ++ ProjectStatus.label status
+                    )
+                    (toCommand status)
+            )
+            ProjectStatus.board
         )
-        ProjectStatus.board
+    ]
 
 
 
@@ -2899,6 +2905,52 @@ onlyWaiting model project =
     ProjectStatus.isOpen project.status
         && not (List.isEmpty open)
         && List.all (\action -> action.status == ActionStatus.Waiting) open
+
+
+{-| The open Projects this one waits for, by name when there is just one.
+-}
+blockedBy : List String -> Html msg
+blockedBy blockers =
+    case blockers of
+        [] ->
+            text ""
+
+        [ only ] ->
+            div [ class "dg-subproject-blocked" ] [ text ("Blocked by " ++ only) ]
+
+        _ ->
+            div [ class "dg-subproject-blocked" ] [ text ("Blocked by " ++ String.fromInt (List.length blockers) ++ " Projects") ]
+
+
+{-| The Next Action a card names: one in focus first, then the one due soonest, then the oldest.
+-}
+nextAction : List Action -> Maybe Action
+nextAction actions =
+    actions
+        |> List.filter (\action -> action.status == ActionStatus.Next)
+        |> List.sortBy (\action -> ( Maybe.withDefault "9999" action.due, action.created, action.title ))
+        |> Data.focusFirst
+        |> List.head
+
+
+{-| A title as its links read, for a place that is itself a button.
+-}
+plainTitle : String -> String
+plainTitle title =
+    Links.segments title
+        |> List.map
+            (\segment ->
+                case segment of
+                    Links.Plain plain ->
+                        plain
+
+                    Links.Web link ->
+                        link.label
+
+                    Links.Note link ->
+                        link.label
+            )
+        |> String.concat
 
 
 waitingOnlyBadge : Html msg

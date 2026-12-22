@@ -155,6 +155,9 @@ type alias Model =
     , someday : Bool
     , backlog : Bool
     , fileOriginal : Bool
+
+    -- The form's mode, energy and estimate are unfolded.
+    , moreOpen : Bool
     , requests : Requests Pending
     , error : Maybe String
 
@@ -189,6 +192,7 @@ type Msg
     | ActionStatusChanged ActionStatus
     | WaitingSinceChanged String
     | FollowUpChanged String
+    | ShowMore
     | EnergyChanged (Maybe Energy)
     | EstimateChanged (Maybe Int)
     | SetAllDay Bool
@@ -291,6 +295,7 @@ initialModel snapshot =
     , someday = False
     , backlog = False
     , fileOriginal = False
+    , moreOpen = False
     , requests = Host.noRequests
     , error = Nothing
     , partnerAvailable = False
@@ -425,6 +430,9 @@ update msg model =
 
         FollowUpChanged followUp ->
             ( { model | followUp = followUp }, Cmd.none )
+
+        ShowMore ->
+            ( { model | moreOpen = True }, Cmd.none )
 
         EnergyChanged energy ->
             ( { model | energy = energy }, Cmd.none )
@@ -586,7 +594,7 @@ update msg model =
                         decision =
                             disposition model
                     in
-                    if not decision.ready then
+                    if not (List.isEmpty decision.missing) then
                         ( model, Cmd.none )
 
                     else if Set.member item.id (busyItems model) then
@@ -793,6 +801,9 @@ useSuggestion suggestion model =
 
                         Nothing ->
                             model.mode
+
+                -- What it filled in is shown.
+                , moreOpen = model.moreOpen || suggestion.mode /= Nothing
             }
 
         ( withProject, cmd ) =
@@ -1060,6 +1071,7 @@ resetCurrent current =
                     , someday = False
                     , backlog = False
                     , fileOriginal = False
+                    , moreOpen = False
                     , error = Nothing
                 }
                 |> Tuple.mapSecond (\loadCmd -> Cmd.batch [ loadCmd, focusFormFromTop ])
@@ -1821,7 +1833,7 @@ readingPane model item =
                                 )
                             ]
                        , button [ class "mod-cta", Html.Attributes.disabled busy, onClick (StartProcessing (Just item.id)) ] [ text "Process" ]
-                       , button [ class "mod-warning", Html.Attributes.disabled busy, onClick (DeleteItem item.id) ] [ text "Delete" ]
+                       , button [ class "dg-quiet-danger", Html.Attributes.disabled busy, onClick (DeleteItem item.id) ] [ text "Delete" ]
                        ]
                 )
             ]
@@ -1974,9 +1986,14 @@ processorView model =
 
                 -- Stays at the bottom of the view while the form scrolls, so the outcome is always in sight.
                 , section [ class "dg-processor-action" ]
-                    [ p [ classList [ ( "dg-processor-outcome", True ), ( "is-ready", decision.ready ) ], attribute "aria-live" "polite" ]
+                    [ p [ classList [ ( "dg-processor-outcome", True ), ( "is-ready", List.isEmpty decision.missing ) ], attribute "aria-live" "polite" ]
                         [ span [] [ text "Outcome" ]
                         , strong [] [ text decision.label ]
+                        , if List.isEmpty decision.missing then
+                            text ""
+
+                          else
+                            small [ class "dg-processor-missing" ] [ text ("Still needs " ++ spokenList decision.missing) ]
                         , if isNote item || model.fileOriginal then
                             text ""
 
@@ -2005,7 +2022,7 @@ processorView model =
                             ProcessChord
                             "Process"
                             [ class "mod-cta"
-                            , Html.Attributes.disabled (not decision.ready || busy)
+                            , Html.Attributes.disabled (not (List.isEmpty decision.missing) || busy)
                             , onClick ProcessItem
                             ]
                         ]
@@ -2265,36 +2282,14 @@ itemCard model item =
 
 processingForm : Model -> InboxItem -> Html Msg
 processingForm model item =
+    let
+        -- A Waiting Action is someone else's to move, so it has no context or energy.
+        waiting =
+            model.actionStatus == ActionStatus.Waiting
+    in
     section [ class "dg-processing-form" ]
         [ div [ class "dg-processing-grid" ]
-            ([ div [ class "dg-processing-field is-wide" ]
-                [ div [ class "dg-processing-field-heading" ]
-                    [ span [ class "dg-processing-label-with-link" ]
-                        [ label [ for projectInputId ] [ text "Project" ]
-                        , if isNote item then
-                            button [ class "dg-flat-button dg-processing-use-title", onClick UseTitleAsProject ]
-                                [ text "(Use title)", Ui.srOnly " as a new Project's name" ]
-
-                          else
-                            -- The title is a file name.
-                            text ""
-                        ]
-                    ]
-                , Picker.view (projectPicker model) (projectSuggestions model) model.project
-                , projectLocation model
-                , div [ class "dg-processing-toggles" ]
-                    [ label [ class "dg-processing-inline-toggle" ]
-                        [ input [ type_ "checkbox", checked model.backlog, onCheck SetBacklog ] [], span [] [ text "Backlog" ] ]
-                    , label [ class "dg-processing-inline-toggle" ]
-                        [ input [ type_ "checkbox", checked model.someday, onCheck SetSomeday ] [], span [] [ text "Someday/Maybe" ] ]
-                    ]
-                , small [] [ text "Optional. Choose a Project or type a new name. Type “>” after a Project to start a sub-project below it." ]
-                ]
-            , processingField True
-                "Project Vision"
-                "Loaded from an existing Project when you choose it, and saved back if you change it. A new Project starts with it."
-                [ textarea [ value model.desiredOutcome, placeholder "What will be true when this Project is complete?", onInput DesiredOutcomeChanged ] [] ]
-            , div [ class "dg-processing-field" ]
+            ([ div [ classList [ ( "dg-processing-field", True ), ( "is-wide", waiting ) ] ]
                 [ div [ class "dg-processing-field-heading" ]
                     [ span [ class "dg-processing-label-with-link" ]
                         [ label [ for nextActionId ] [ text "Action" ]
@@ -2304,22 +2299,55 @@ processingForm model item =
                 , input [ id nextActionId, value model.nextAction, placeholder "What is the next physical Action?", onInput NextActionChanged ] []
                 , small [] [ text (actionHint model.actionStatus) ]
                 ]
-            , processingField False
-                "Action status"
-                "Choose Next, Waiting, or Calendar."
-                [ Ui.labelled "Action status" (actionStatusSelect model.actionStatus) ]
-            ]
-                ++ (-- A Waiting Action is someone else's to move, so it has no context or energy.
-                    if model.actionStatus == ActionStatus.Waiting then
+             , -- The slot stays when the field goes: the fields after it keep their elements, and the status its focus.
+               if waiting then
+                text ""
+
+               else
+                div [ class "dg-processing-field" ]
+                    [ div [ class "dg-processing-field-heading" ] [ span [] [ text "Context" ] ]
+                    , Picker.view (contextPicker model) (contextSuggestions model) model.context
+                    , small [] [ text "Required for this Action." ]
+                    ]
+             , div [ class "dg-processing-field is-wide" ]
+                 [ div [ class "dg-processing-field-heading" ]
+                     [ span [ class "dg-processing-label-with-link" ]
+                         [ label [ for projectInputId ] [ text "Project" ]
+                         , if isNote item then
+                             button [ class "dg-flat-button dg-processing-use-title", onClick UseTitleAsProject ]
+                                 [ text "(Use title)", Ui.srOnly " as a new Project's name" ]
+
+                           else
+                             -- The title is a file name.
+                             text ""
+                         ]
+                     ]
+                 , Picker.view (projectPicker model) (projectSuggestions model) model.project
+                 , projectLocation model
+                 , div [ class "dg-processing-toggles" ]
+                     [ label [ class "dg-processing-inline-toggle" ]
+                         [ input [ type_ "checkbox", checked model.backlog, onCheck SetBacklog ] [], span [] [ text "Backlog" ] ]
+                     , label [ class "dg-processing-inline-toggle" ]
+                         [ input [ type_ "checkbox", checked model.someday, onCheck SetSomeday ] [], span [] [ text "Someday/Maybe" ] ]
+                     ]
+                 , small [] [ text "Optional. Choose a Project or type a new name. Type “>” after a Project to start a sub-project below it." ]
+                 ]
+             , processingField True
+                 "Desired outcome"
+                 "Loaded from an existing Project when you choose it, and saved back if you change it. A new Project starts with it."
+                 [ textarea [ value model.desiredOutcome, placeholder "What will be true when this Project is complete?", onInput DesiredOutcomeChanged ] [] ]
+             , processingField False
+                 "Action status"
+                 "Choose Next, Waiting, or Calendar."
+                 [ Ui.labelled "Action status" (actionStatusSelect model.actionStatus) ]
+             ]
+                ++ waitingFields model
+                ++ scheduleFields model
+                ++ (if waiting then
                         []
 
-                    else
+                    else if model.moreOpen then
                         [ div [ class "dg-processing-field" ]
-                            [ div [ class "dg-processing-field-heading" ] [ span [] [ text "Context" ] ]
-                            , Picker.view (contextPicker model) (contextSuggestions model) model.context
-                            , small [] [ text "Required for this Action." ]
-                            ]
-                        , div [ class "dg-processing-field" ]
                             [ div [ class "dg-processing-field-heading" ] [ span [] [ text "Mode" ] ]
                             , Picker.view modePicker (modeSuggestions model) model.mode
                             , small [] [ text "Optional. The state of mind it suits." ]
@@ -2333,9 +2361,12 @@ processingForm model item =
                             "Optional. Roughly how long the Action takes."
                             [ estimateSelect model.estimate ]
                         ]
+
+                    else
+                        [ button [ type_ "button", class "dg-processing-more dg-flat-button is-wide", onClick ShowMore ]
+                            [ text "+ Mode, energy, estimate" ]
+                        ]
                    )
-                ++ waitingFields model
-                ++ scheduleFields model
             )
         ]
 
@@ -2684,7 +2715,7 @@ modeSuggestions model =
 
 
 type alias Decision =
-    { operation : Disposition, label : String, ready : Bool }
+    { operation : Disposition, label : String, missing : List String }
 
 
 {-| The Project field's next state. Typing “>” right after a Project, chosen or
@@ -2739,7 +2770,7 @@ pickProject pickerMsg model =
             plain
 
 
-{-| The single primary button, and whether the form has said enough to press it.
+{-| The single primary button, and what the form still has to say before it can be pressed.
 -}
 disposition : Model -> Decision
 disposition model =
@@ -2771,8 +2802,12 @@ disposition model =
                     Picker.query model.project
 
         -- A path that names no parent is never created (the field says why).
-        pathReady =
-            project /= Nothing || Hierarchy.typedPathProblem path == Nothing
+        pathMissing =
+            if project /= Nothing || Hierarchy.typedPathProblem path == Nothing then
+                []
+
+            else
+                [ "a parent Project that exists" ]
 
         newProjectKind =
             case path of
@@ -2799,11 +2834,22 @@ disposition model =
 
         -- Parked without a name, a Project is called after the Item: fine for a note, but a
         -- recording or picture only has a file name.
-        parkReady =
-            optionalReady && (not (String.isEmpty projectName) || (Maybe.map isNote (currentItem model) |> Maybe.withDefault True))
+        parkMissing =
+            if String.isEmpty projectName && not (Maybe.map isNote (currentItem model) |> Maybe.withDefault True) then
+                "a Project name" :: optionalMissing
 
-        optionalReady =
-            pathReady && (String.isEmpty action || actionIsReady model)
+            else
+                optionalMissing
+
+        -- An Action may be left out here, but not half filled in.
+        optionalMissing =
+            pathMissing
+                ++ (if String.isEmpty action then
+                        []
+
+                    else
+                        actionMissing model
+                   )
     in
     if model.backlog then
         { operation = ParkAsBacklog
@@ -2816,7 +2862,7 @@ disposition model =
                     "Create Backlog Project" ++ namedProject projectName
             )
                 ++ actionSuffix
-        , ready = parkReady
+        , missing = parkMissing
         }
 
     else if model.someday then
@@ -2830,7 +2876,7 @@ disposition model =
                     "Create Someday/Maybe Project" ++ namedProject projectName
             )
                 ++ actionSuffix
-        , ready = parkReady
+        , missing = parkMissing
         }
 
     else if model.fileOriginal then
@@ -2843,7 +2889,7 @@ disposition model =
                 "File with " ++ quoted projectName
             )
                 ++ actionSuffix
-        , ready = optionalReady
+        , missing = optionalMissing
         }
 
     else
@@ -2857,8 +2903,28 @@ disposition model =
 
             else
                 "Create " ++ newProjectKind ++ " " ++ quoted projectName ++ " + " ++ namedAction
-        , ready = pathReady && not (String.isEmpty action) && actionIsReady model
+        , missing =
+            (if String.isEmpty action then
+                [ "an Action" ]
+
+             else
+                []
+            )
+                ++ actionMissing model
+                ++ pathMissing
         }
+
+
+{-| “a, b and c”.
+-}
+spokenList : List String -> String
+spokenList names =
+    case List.reverse names of
+        last :: (_ :: _) as rest ->
+            String.join ", " (List.reverse (List.drop 1 rest)) ++ " and " ++ last
+
+        _ ->
+            String.concat names
 
 
 quoted : String -> String
@@ -2888,27 +2954,42 @@ actionLabel status =
             "Next Action"
 
 
-actionIsReady : Model -> Bool
-actionIsReady model =
+{-| What an Action of the chosen status lacks besides its text.
+-}
+actionMissing : Model -> List String
+actionMissing model =
     let
-        hasContext =
-            not (ActionStatus.requiresContext model.actionStatus) || not (String.isEmpty (Picker.query model.context))
-
-        scheduleReady =
-            if model.actionStatus /= ActionStatus.Scheduled then
-                True
-
-            else if model.schedule.allDay then
-                String.length model.schedule.start == 10
+        context =
+            if ActionStatus.requiresContext model.actionStatus && String.isEmpty (Picker.query model.context) then
+                [ "a context" ]
 
             else
-                String.length model.schedule.start >= 16
-                    && (String.toInt (String.trim model.schedule.duration)
+                []
+
+        schedule =
+            if model.actionStatus /= ActionStatus.Scheduled then
+                []
+
+            else if model.schedule.allDay then
+                missingUnless (String.length model.schedule.start == 10) "a date"
+
+            else
+                missingUnless (String.length model.schedule.start >= 16) "a date and time"
+                    ++ missingUnless
+                        (String.toInt (String.trim model.schedule.duration)
                             |> Maybe.map (\minutes -> minutes > 0)
                             |> Maybe.withDefault False
-                       )
+                        )
+                        "a duration"
+
+        missingUnless given name =
+            if given then
+                []
+
+            else
+                [ name ]
     in
-    hasContext && scheduleReady
+    context ++ schedule
 
 
 processingInput : Model -> Command.InboxInput

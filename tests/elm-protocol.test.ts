@@ -338,4 +338,13 @@ describe("Elm adapter protocol", () => {
       entries: [{ label: "Wrong surface", command: { type: "trash-project", projectId: "P1" } }],
     }))).toBeNull();
   });
+
+  it("checks the entries of a submenu as it does the menu's own", () => {
+    const menu = (entry: object) => parseProjectsCommand({ protocolVersion: ELM_PROTOCOL_VERSION, requestId: "1", command: { type: "show-menu", x: 1, y: 2, entries: [entry] } });
+    const command = { type: "trash-project", projectId: "P1" };
+    expect(menu({ label: "Status", entries: [{ label: "Delete", command }, { separator: true }] })?.command.type).toBe("show-menu");
+    expect(menu({ label: "Status", entries: [{ label: "Wrong", command: { type: "nonsense" } }] })).toBeNull();
+    expect(menu({ label: "Status", command, entries: [] })).toBeNull();
+    expect(menu({ entries: [] })).toBeNull();
+  });
 });

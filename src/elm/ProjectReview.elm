@@ -535,7 +535,7 @@ view model =
 
         ( Nothing, [] ) ->
             div [ class "dg-view dg-review-view" ]
-                [ header [ class "dg-view-header" ] [ div [] [ h2 [] [ text "Project Review" ] ] ]
+                [ h2 [] [ Ui.srOnly "Project Review" ]
                 , div [ class "dg-workflow-complete" ]
                     [ div [ class "dg-empty-art is-calm", attribute "aria-hidden" "true" ] []
                     , h3 [] [ text "Review complete" ]
@@ -564,7 +564,8 @@ viewLooseActions : Model -> List Action -> Html Msg
 viewLooseActions model actions =
     div [ class "dg-view dg-review-view" ]
         [ header [ class "dg-view-header dg-review-header" ]
-            [ div [ class "dg-review-title" ] [ span [ class "dg-review-eyebrow" ] [ text "Guided workflow" ], h2 [] [ text "Project Review" ] ]
+            [ -- The tab already shows the name.
+              h2 [] [ Ui.srOnly "Project Review" ]
             , div [ class "dg-review-timers" ]
                 [ div [] [ span [] [ text "Session" ], strong [] [ text (Ui.timer model.sessionSeconds) ] ] ]
             ]
@@ -629,7 +630,8 @@ viewProject model project =
     in
     div [ class "dg-view dg-review-view" ]
         [ header [ class "dg-view-header dg-review-header" ]
-            [ div [ class "dg-review-title" ] [ span [ class "dg-review-eyebrow" ] [ text "Guided workflow" ], h2 [] [ text "Project Review" ] ]
+            [ -- The tab already shows the name.
+              h2 [] [ Ui.srOnly "Project Review" ]
             , div [ class "dg-review-timers" ]
                 [ div [] [ span [] [ text "Session" ], strong [] [ text (Ui.timer model.sessionSeconds) ] ]
                 , div [ classList [ ( "is-overdue", model.projectSeconds <= 30 ) ] ] [ span [] [ text "Project budget" ], strong [] [ text (Ui.timer model.projectSeconds) ] ]

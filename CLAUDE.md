@@ -65,6 +65,13 @@ button [ class "dg-foo dg-flat-button", onClick ... ] [ ... ]
   don't restyle single buttons. Filled accent (`mod-cta`) is the one main step on a screen, outlined everything else,
   `.dg-flat-button` minor steps. Pills are only for small labels (the chips above).
 - A dialog built without Elm needs `dg-button-scope` on its content to get this.
+- Narrow and wide layouts ask the pane, not the window: `@container dg-pane (max-width: 600px)`, since a view often
+  sits in a side pane. Only what is about the device stays `@media` (`hover: none`) or `body.is-phone`; modals are
+  outside the pane, so a rule for them can't be in a `dg-pane` query.
+- Obsidian pads every button 20px at the sides on a tablet. A flat button that must line up with the text around it
+  gets its padding back in "TABLET: FLAT BUTTONS" in `src/styles.css`; add new ones there.
+- A delete or discard beside the main step is `dg-quiet-danger` (red words). Feeds' Keep and Discard stay as they are.
+- A long choice in a card's menu (status, area) is a submenu: `MenuSubmenu` in `Gtd.Command.Projects`.
 - On a phone the Action board and the Projects boards are flat lists ("PHONE: FLAT LISTS" in `src/styles.css`): a
   heading, then rows from edge to edge with a hairline between them, 16px from the screen's edges. Don't put a card
   in a frame there; a panel is for something that stands alone, like the suggestion in What to do next?.
@@ -281,7 +288,7 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   Delegate and Delete crowded out the Actions (`dg-action-row-extra`). Don't add row buttons there for mobile.
   Elsewhere a row shows Focus and Edit, and "•••" holds the rest (`actionRowMenu`).
 - It looks the same in every Action list: an open Action in focus gets `dg-in-focus` on its card or row
-  (accent wash, hatched left edge) and `Ui.focusBadge` as a filled "★ Focus" pill on the title line, not in
+  (accent wash, hatched left edge) and `Ui.focusBadge` as a filled "★" pill on the title line, not in
   the details. Keep the stripes on the edge, never behind text, and keep accent on a card for focus alone.
 - A Project page's "Open Actions" lists the open Actions of the whole tree, the Project and its Active
   sub-projects (`treeOpenActions`, as for a Sitting), for picking what to focus on: one list, in focus

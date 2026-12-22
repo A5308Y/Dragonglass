@@ -871,6 +871,8 @@ export interface ElmMenuEntry<C> {
   label?: string;
   separator?: boolean;
   command?: C;
+  /** The entries of a submenu, which has a label but no command of its own. */
+  entries?: ElmMenuEntry<C>[];
 }
 
 interface ElmActionBoardMenuCommand {
@@ -1089,6 +1091,10 @@ function isMenuCommand(value: Record<string, unknown>, commandValidator: Command
 function isMenuEntry(value: unknown, commandValidator: CommandValidator<unknown>): boolean {
   if (!isRecord(value)) return false;
   if (value.separator === true) return value.label === undefined && value.command === undefined;
+  if (value.entries !== undefined) {
+    return typeof value.label === "string" && value.command === undefined
+      && Array.isArray(value.entries) && value.entries.every((entry) => isMenuEntry(entry, commandValidator));
+  }
   return typeof value.label === "string" && commandValidator(value.command)
     && isRecord(value.command) && value.command.type !== "show-menu";
 }

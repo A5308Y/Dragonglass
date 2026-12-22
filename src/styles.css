@@ -2,6 +2,9 @@
 .workspace-leaf-content[data-type^="dragonglass-"] .view-content {
   padding: 0;
   overflow: hidden;
+  /* What the narrow layouts ask about (`@container dg-pane`): the pane, not the window, so a
+     view in a side pane on a wide screen gets them too. */
+  container: dg-pane / inline-size;
 }
 
 /* On the desktop Obsidian's status bar floats over the window's bottom right corner, where it covered
@@ -211,8 +214,9 @@ body:not(.is-phone) .dg-settings .setting-item-control > input[type="text"]:only
 .dg-batch-count { color: var(--text-muted); font-size: var(--font-ui-small); white-space: nowrap; }
 .dg-batch-count strong { color: var(--text-normal); }
 .dg-batch-spacer { flex: 1 1 auto; }
-.dg-batch-delete:not(:disabled) { color: var(--text-error); }
-.dg-batch-delete:not(:disabled):hover { background: color-mix(in srgb, var(--color-red) 12%, transparent) !important; }
+/* A delete or discard beside the main step: red words, not a red button. */
+:is(.dg-batch-delete, .dg-quiet-danger):not(:disabled) { color: var(--text-error); }
+:is(.dg-batch-delete, .dg-quiet-danger):not(:disabled):hover { background: color-mix(in srgb, var(--color-red) 12%, transparent) !important; }
 .dg-batch-checkbox {
   width: 16px;
   height: 16px;
@@ -707,6 +711,18 @@ dg-markdown.dg-inbox-preview > :first-child { margin-top: 0; }
 .callout[data-callout="dg-attachments"] .callout-title { font-weight: var(--font-semibold); }
 .dg-inbox-reading-body.is-empty { color: var(--text-muted); font-style: italic; }
 .dg-inbox-row-actions { display: flex; align-items: center; gap: 6px; }
+/* With room for both, the list is on the left and the selected Item beside it, each at full height. */
+@container dg-pane (min-width: 900px) {
+  .dg-inbox-mail {
+    display: grid;
+    grid-template-columns: minmax(280px, 38%) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .dg-inbox-mail > * { grid-column: 1 / -1; }
+  .dg-inbox-mail > :is(.dg-inbox-list, .dg-inbox-reading, .dg-inbox-zero, .dg-empty-state) { grid-row: 3; }
+  .dg-inbox-mail > .dg-inbox-list:not(:last-child) { grid-column: 1; margin-right: 0; }
+  .dg-inbox-mail > .dg-inbox-reading { grid-column: 2; margin-top: 12px; }
+}
 .dg-inbox-meta {
   display: block;
   margin-top: 3px;
@@ -1149,27 +1165,18 @@ body.is-mobile .dg-action-row-title { white-space: normal; overflow-wrap: anywhe
   background: var(--background-modifier-hover);
   font-size: var(--font-ui-smaller);
 }
-.dg-project-metrics {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+/* The next step, in the words of its Action; then what else the Project holds, on one quiet line. */
+.dg-project-next {
+  display: flex;
   gap: 6px;
-  margin-top: 10px;
-}
-.dg-project-metrics span {
-  padding: 6px 8px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  border-radius: var(--radius-s);
-  color: var(--text-muted);
-  background: var(--background-secondary);
-  font-size: var(--font-ui-smaller);
-}
-.dg-project-metrics strong {
-  margin-right: 3px;
+  margin-top: var(--dg-space-2);
   color: var(--text-normal);
   font-size: var(--font-ui-small);
+  line-height: 1.35;
 }
+.dg-project-next > :first-child { flex: 0 0 auto; color: var(--text-accent); }
+.dg-project-next > :last-child { min-width: 0; overflow-wrap: anywhere; }
+.dg-project-facts { margin-top: var(--dg-space-2); color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .dg-project-reviewed,
 .dg-project-health {
   margin-top: 7px;
@@ -1521,7 +1528,7 @@ body.is-mobile .dg-action-row-title { white-space: normal; overflow-wrap: anywhe
   display: grid;
   place-content: center;
   appearance: none;
-  border: 1px solid var(--background-modifier-border);
+  border: 1px solid var(--checkbox-border-color);
   border-radius: 3px;
   background: var(--background-primary);
   cursor: pointer;
@@ -1550,7 +1557,7 @@ body.is-mobile .dg-action-row-title { white-space: normal; overflow-wrap: anywhe
 }
 .dg-processing-toggle > small { order: 3; grid-column: 1 / -1; }
 
-.dg-processing-field.is-wide { grid-column: 1 / -1; }
+.dg-processing-grid > .is-wide { grid-column: 1 / -1; }
 .dg-processing-field > span,
 .dg-processing-field-heading > span,
 .dg-inbox-file-toggle > span {
@@ -1816,9 +1823,6 @@ body.is-phone .dg-shortcut { display: none; }
     radial-gradient(circle at 8% 0%, color-mix(in srgb, var(--interactive-accent) 8%, transparent), transparent 28%),
     var(--background-primary);
 }
-.dg-review-header { min-height: 64px; }
-.dg-review-title { display: block !important; }
-.dg-review-title h2 { margin-top: 2px; }
 .dg-review-eyebrow {
   display: block;
   color: var(--text-accent);
@@ -1828,21 +1832,14 @@ body.is-phone .dg-shortcut { display: none; }
   line-height: 1.2;
   text-transform: uppercase;
 }
-.dg-review-timers { justify-content: flex-end; flex-wrap: wrap; }
-.dg-review-timers > div {
-  display: grid;
-  min-width: 92px;
-  padding: 5px 9px;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-s);
-  background: var(--background-secondary);
-}
+/* The review's bar is its two clocks, as one line of text. */
+.dg-review-header { min-height: 0; padding-block: var(--dg-space-2); }
+.dg-review-header > h2 { margin: 0; }
+.dg-review-timers { flex-wrap: wrap; }
+.dg-review-timers > div { display: flex; align-items: baseline; gap: var(--dg-space-2); }
 .dg-review-timers span {
-  color: var(--text-faint);
+  color: var(--text-muted);
   font-size: var(--font-ui-smaller);
-  font-weight: var(--font-semibold);
-  letter-spacing: .04em;
-  text-transform: uppercase;
 }
 .dg-review-timers strong { color: var(--text-normal); font-size: var(--font-ui-small); }
 .dg-review-timers .is-overdue strong { color: var(--text-error); }
@@ -2358,8 +2355,10 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   padding-block: var(--dg-space-3);
   background: var(--modal-background, var(--background-primary));
 }
-.dg-modal .dg-modal-more { padding: var(--dg-space-2) 0; color: var(--text-accent); font-size: var(--font-ui-small); }
-.dg-modal .dg-modal-more:hover { text-decoration: underline; }
+:is(.dg-modal .dg-modal-more, .dg-processing-more) { padding: var(--dg-space-2) 0; color: var(--text-accent); font-size: var(--font-ui-small); }
+/* In the Inbox's form it is a grid cell, which would stretch it across the row. */
+.dg-processing-more { justify-self: start; }
+:is(.dg-modal .dg-modal-more, .dg-processing-more):hover { text-decoration: underline; }
 .dg-schedule-setting.is-hidden { display: none; }
 .dg-modal .dg-import-input { width: 100%; min-height: 190px; resize: vertical; font-family: var(--font-monospace); }
 .dg-modal .dg-modal-outcome { width: 100%; resize: vertical; }
@@ -2378,7 +2377,7 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
 }
 
 
-@media (max-width: 600px) {
+@container dg-pane (max-width: 600px) {
   .dg-view-header {
     flex: 0 0 auto;
     align-items: flex-start;
@@ -2426,7 +2425,7 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
     white-space: nowrap;
   }
   .dg-feed-discard { min-height: 38px; }
-  .dg-feed-row { flex-direction: column; }
+  .dg-feed-main { flex-basis: 100%; }
   /* Up to six buttons (Open, Comments, Keep, + Read, + Read comments, Discard): three
      to a row. The longest gets the room its label and padding need from the other two. */
   .dg-feed-row-actions { width: 100%; flex-wrap: wrap; gap: var(--dg-space-2); }
@@ -2439,8 +2438,10 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
     white-space: nowrap;
   }
   .dg-processing-grid { grid-template-columns: 1fr; }
-  .dg-processing-field.is-wide { grid-column: auto; }
+  .dg-processing-grid > .is-wide { grid-column: auto; }
   .dg-processor-action button { min-height: 42px; white-space: normal; }
+  /* No room for the keys beside the words. */
+  .dg-processor-action .dg-shortcut { display: none; }
   .dg-row-actions { grid-column: 1; grid-row: auto; }
   .dg-action-row { grid-template-columns: auto minmax(0, 1fr) auto; }
   .dg-project-detail-content { padding: 8px; gap: 8px; }
@@ -2563,7 +2564,7 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   white-space: nowrap;
 }
 /* A failed fetch gets a line of its own there: beside Discard it pushed the feed's title out of sight. */
-@media (max-width: 600px) {
+@container dg-pane (max-width: 600px) {
   .dg-feed-section-header:has(.dg-feed-error) { flex-wrap: wrap; }
   .dg-feed-section-header:has(.dg-feed-error) .dg-feed-section-controls { display: contents; }
   .dg-feed-section-header .dg-feed-error { order: 1; flex: 1 0 100%; }
@@ -2571,8 +2572,9 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
 
 .dg-feed-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
-  gap: 12px;
+  gap: 8px 12px;
   padding: 10px 12px;
   border-top: 1px solid var(--background-modifier-border);
 }
@@ -2582,7 +2584,8 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   outline-offset: -2px;
 }
 
-.dg-feed-main { min-width: 0; flex: 1 1 auto; }
+/* The title keeps a readable width: where six buttons don't fit beside it, they go below. */
+.dg-feed-main { min-width: 0; flex: 1 1 320px; }
 /* Obsidian gives buttons a fixed height, which on mobile cut long titles off after a few
    lines; the whole title shows. Mobile's own button rules are more specific, hence !important. */
 .dg-feed-title.dg-flat-button {
@@ -2760,9 +2763,14 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   font-size: var(--font-ui-smaller);
   white-space: nowrap;
 }
-@media (hover: none), (max-width: 600px) {
+@media (hover: none) {
   /* A fingertip needs a bigger done checkbox than a mouse pointer. The card's size
      also sets how the box is centred and how far the lines below it are indented. */
+  .dg-card { --dg-check-size: 20px; }
+  .dg-subproject-card { --dg-check-size: 20px; }
+  .dg-shortcut-hint { display: none; }
+}
+@container dg-pane (max-width: 600px) {
   .dg-card { --dg-check-size: 20px; }
   .dg-subproject-card { --dg-check-size: 20px; }
   .dg-shortcut-hint { display: none; }
@@ -2774,6 +2782,8 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   gap: 4px;
   padding: 0 var(--dg-bar-inset, 16px);
   overflow-x: auto;
+  /* The line under the active tab reaches 1px below the row, which made it scroll by that pixel. */
+  overflow-y: hidden;
   border-bottom: 1px solid var(--background-modifier-border);
 }
 .dg-detail-tab {
@@ -2986,14 +2996,14 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
 }
-.dg-sitting-session-meta .dg-sitting-project-link { font-size: inherit; font-weight: var(--font-medium); }
+.dg-sitting-session-meta .dg-sitting-project-link { max-width: 100%; height: auto; font-size: inherit; font-weight: var(--font-medium); text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .dg-sitting-outcome-achieved { color: var(--text-success); }
 .dg-sitting-outcome-missed { color: var(--text-error); }
 .dg-sitting-session-reflection { margin: 4px 0 0; color: var(--text-muted); font-size: var(--font-ui-small); white-space: pre-wrap; }
 .dg-sitting-more { align-self: center; }
 .dg-sitting-status { font-variant-numeric: tabular-nums; }
 
-@media (max-width: 600px) {
+@container dg-pane (max-width: 600px) {
   .dg-sitting-totals { grid-template-columns: 1fr; }
   .dg-sitting-session { grid-template-columns: 1fr; gap: 2px; }
   .dg-sitting-clock { font-size: 2.6em; }
@@ -3536,7 +3546,7 @@ body.is-phone .dg-board-view.is-controls-open > .dg-board {
    that cap either nests one scroll area in another (Chrome) or is ignored (Safari),
    and then the whole list scrolls under pinned headings, with cards showing through
    the board's padding above them. */
-@media (max-width: 600px) {
+@container dg-pane (max-width: 600px) {
   .dg-board-view .dg-column,
   .dg-project-board .dg-project-column { max-height: none; }
   .dg-board-view .dg-column .dg-card-list,
@@ -3640,7 +3650,7 @@ body.is-phone .dg-brainstorm-start-screen {
   font-weight: var(--font-semibold);
 }
 /* Narrow: the Project goes to a line of its own. */
-@media (max-width: 600px) {
+@container dg-pane (max-width: 600px) {
   .dg-today { padding-block: 6px; }
   .dg-today-item { flex-wrap: wrap; }
   .dg-today-time { min-width: 0; }
@@ -3998,8 +4008,8 @@ body:not(.is-mobile) .dg-brainstorm-inspiration > img { height: clamp(180px, 32v
 .dg-sitting-log-when input[type="number"] { width: 80px; }
 .dg-sitting-log .dg-error { margin: 0; }
 
-/* Chat: the conversations beside the open one; on a narrow pane the list goes above it. */
-.dg-chat-view { flex-direction: row; flex-wrap: wrap; overflow: hidden; }
+/* Chat: the conversations beside the open one. */
+.dg-chat-view { flex-direction: row; overflow: hidden; }
 .dg-chat-notice,
 .dg-chat-list {
   flex: 0 0 240px;
@@ -4010,6 +4020,7 @@ body:not(.is-mobile) .dg-brainstorm-inspiration > img { height: clamp(180px, 32v
   box-sizing: border-box;
 }
 .dg-chat-new { width: 100%; }
+.dg-chat-switch { display: none; }
 .dg-chat-list-heading {
   margin: 14px 6px 6px;
   color: var(--text-muted);
@@ -4094,6 +4105,41 @@ body:not(.is-mobile) .dg-brainstorm-inspiration > img { height: clamp(180px, 32v
   border-top: 1px solid var(--background-modifier-border);
 }
 .dg-chat-input { flex: 1 1 auto; min-height: 4.5em; max-height: 40vh; resize: vertical; }
+
+/* A narrow pane has no room for both, so the list is one line above the conversation: its title, which
+   unfolds the others, and New chat. The question box stays in sight below. */
+@container dg-pane (max-width: 600px) {
+  .dg-chat-view { flex-direction: column; }
+  .dg-chat-list {
+    flex: 0 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--dg-space-2);
+    max-height: 50%;
+    padding: var(--dg-space-2) var(--dg-space-3);
+    border-right: 0;
+    border-bottom: 1px solid var(--background-modifier-border);
+  }
+  .dg-chat-list > .dg-chat-switch {
+    flex: 1 1 0;
+    display: flex;
+    justify-content: flex-start;
+    gap: var(--dg-space-1);
+    min-width: 0;
+    padding: 0 var(--dg-space-1);
+    color: var(--text-normal);
+    font-weight: var(--font-semibold);
+  }
+  .dg-chat-switch > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dg-chat-new { flex: 0 0 auto; width: auto; }
+  .dg-chat-list-heading,
+  .dg-chat-list:not(.is-open) > :is(ul, p) { display: none; }
+  .dg-chat-list > :is(ul, p) { flex: 1 0 100%; margin: 0; }
+  .dg-chat-main { flex: 1 1 0; height: auto; min-height: 0; }
+  .dg-chat-header { padding: var(--dg-space-1) var(--dg-space-3) var(--dg-space-2); }
+  .dg-chat-header h2 { display: none; }
+}
 
 /* The notes attached to the chat, above the question box. */
 .dg-chat-attached {
@@ -4432,7 +4478,7 @@ body.is-phone .dg-next-move-summary::-webkit-scrollbar { display: none; }
 .dg-next-move-all { display: flex; flex-direction: column; gap: var(--dg-space-2); }
 .dg-next-move-all-toggle { align-self: flex-start; padding: 0; color: var(--text-muted); }
 .dg-next-move-group h3 { margin: var(--dg-space-2) 0 var(--dg-space-1); font-size: var(--font-ui-small); color: var(--text-muted); }
-@media (max-width: 520px) {
+@container dg-pane (max-width: 520px) {
   .dg-next-move-row { grid-template-columns: 1fr; }
 }
 
@@ -4461,6 +4507,8 @@ body.is-mobile :is(.dg-view, .dg-modal-shell, .dg-finished-modal, .dg-button-sco
   --input-border-width: 1px;
 }
 body.is-phone .dg-view > .dg-fab { border-radius: 14px; }
+/* With today's finished Actions along the foot of the board, the "+" sits above that line. */
+body.is-phone .dg-board-view:has(> .dg-done-today) > .dg-fab { bottom: calc(var(--dg-space-4) + 44px); }
 body.is-phone .dg-board-view :is(.dg-attention-summary, .dg-focus-summary) { min-height: var(--input-height); }
 body.is-mobile .dg-next-move-calm-toggle { min-height: var(--input-height); padding-inline: var(--dg-space-3); border-radius: var(--dg-control-radius); }
 
@@ -4610,7 +4658,19 @@ body.is-phone .dg-project-detail.is-controls-open > .dg-view-header::before { co
 body.is-phone .dg-project-detail .dg-detail-heading > :not(button) { order: 4; }
 body.is-phone .dg-project-detail .dg-detail-heading > h2 { order: 3; flex: 1 0 100%; white-space: normal; overflow-wrap: anywhere; }
 
-/* The review's bar is its two clocks, as one line of text. */
-body.is-phone .dg-review-header { min-height: 0; }
-body.is-phone .dg-review-header > .dg-review-title { display: none !important; }
-body.is-phone .dg-review-timers > div { display: flex; align-items: baseline; gap: var(--dg-space-2); min-width: 0; padding: 0; border: 0; background: transparent; }
+/* TABLET: FLAT BUTTONS
+   Obsidian pads every button 20px at the sides on a tablet, through a selector that outranks a component's own
+   `padding`. Titles and links drawn as buttons then stand indented from the text around them, so they get theirs
+   back here: a new flat button that should line up with text belongs in the first list. */
+body.is-tablet button.dg-flat-button:is(
+  .dg-card-title, .dg-project-title, .dg-action-row-title, .dg-subproject-title, .dg-someday-item-title, .dg-feed-title,
+  .dg-disclosure, .dg-issue-file, .dg-sitting-project-link, .dg-checklist-back, .dg-checklists-row-title,
+  .dg-review-checklist-title, .dg-inbox-image-open, .dg-project-column-collapse, .dg-progress-cell,
+  .dg-next-move-today-strip, .dg-next-move-all-toggle
+) { padding: 0; }
+body.is-tablet .dg-review-tree-list button.dg-flat-button:not(.dg-review-activate) { padding: 0; }
+body.is-tablet button.dg-flat-button:is(.dg-icon-button, .dg-next-move-again, .dg-chat-switch) { padding: 0 var(--dg-space-1); }
+body.is-tablet button.dg-flat-button:is(.dg-feed-collapse, .dg-next-move-word, .dg-subproject-secondary-toggle, .dg-support-note-toggle, .dg-linked-file-open, .dg-chat-open-note) { padding-inline: var(--dg-space-2); }
+body.is-tablet button.dg-flat-button:is(.dg-chat-list-item, .dg-next-move-option-button) { padding: var(--dg-space-2); }
+body.is-tablet :is(.dg-workflow-footer button.dg-review-delete, button.dg-flat-button.dg-processing-more, .dg-modal button.dg-modal-more) { padding-inline: 0; }
+body.is-tablet button.dg-next-move-start { height: auto; padding: var(--dg-space-3); }

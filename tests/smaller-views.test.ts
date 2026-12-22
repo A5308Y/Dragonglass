@@ -46,6 +46,22 @@ describe("What to do next?", () => {
   });
 });
 
+describe("The Someday/Maybe Review", () => {
+  it("shows a wake-up date only where one is set or asked for", () => {
+    const projects = [project("P1", { status: "someday" }), project("P2", { status: "someday", activateAt: "2027-03-01" })];
+    const vault: GtdSnapshot = {
+      revision: 1, inboxItems: [], actions: [], projects, inboxItemsById: new Map(), actionsById: new Map(),
+      projectsById: new Map(projects.map((item) => [item.id, item])), issues: [],
+    };
+    const { page } = start(elm.SomedayReview!, { snapshot: elmSnapshot(vault, defaultSettings(), "2026-12-21", () => ""), checklists: [] });
+    expect(page.withClass("dg-someday-wake")).toHaveLength(1);
+    page.click("Wake up…");
+    drawFrame();
+    expect(page.withClass("dg-someday-wake")).toHaveLength(2);
+    expect(page.buttons("Wake up…")).toEqual([]);
+  });
+});
+
 describe("Feeds switched off", () => {
   it("offers the settings instead of fetching", () => {
     const feeds = { enabled: false, feeds: [], items: [], undoCount: 0, status: { state: "idle" } };

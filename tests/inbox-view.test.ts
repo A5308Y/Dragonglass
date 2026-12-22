@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { elmSnapshot } from "../src/adapter/protocol";
 import type { GtdSnapshot } from "../src/domain/types";
 import { defaultSettings } from "../src/state/defaults";
-import { inboxItem, loadElm, start } from "./fake-elm";
+import { drawFrame, inboxItem, loadElm, start } from "./fake-elm";
 
 let elm: Awaited<ReturnType<typeof loadElm>>;
 beforeAll(async () => { elm = await loadElm(); });
@@ -20,7 +20,7 @@ function process(path: string, transcribe = false) {
 describe("processing an Inbox Item", () => {
   it("doesn't take the Item's title as a new Project by itself", () => {
     const note = process("Inbox/Birthday present.md");
-    expect(note.withClass("dg-processor-outcome")[0]!.content).toBe("OutcomeCreate Next Action");
+    expect(note.withClass("dg-processor-outcome")[0]!.content).toBe("OutcomeCreate Next ActionStill needs an Action and a context");
     expect(note.withClass("dg-processing-use-title")).toHaveLength(2);
   });
 
@@ -30,6 +30,19 @@ describe("processing an Inbox Item", () => {
     expect(outcome).toContain("Create Next Action");
     expect(outcome).toContain("The recording then goes to the trash.");
     expect(memo.withClass("dg-processing-use-title")).toHaveLength(1);
+  });
+
+  it("asks for the Action first, and folds what is rarely used", () => {
+    const form = process("Inbox/Note.md").withClass("dg-processing-form")[0]!;
+    const at = (label: string) => form.content.indexOf(label);
+    expect(at("Action(Use title)")).toBe(0);
+    expect(at("Context")).toBeGreaterThan(0);
+    expect(at("Project(Use title)")).toBeGreaterThan(at("Context"));
+    expect(at("Desired outcome")).toBeGreaterThan(at("Project(Use title)"));
+    expect(form.content).not.toContain("Estimate");
+    form.click("+ Mode, energy, estimate");
+    drawFrame();
+    expect(form.content).toContain("Estimate");
   });
 
   it("says how to set up transcribing where there is no Transcribe button", () => {

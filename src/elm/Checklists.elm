@@ -430,7 +430,7 @@ runView model run =
 
               else
                 button [ onClick (Send (Command.OpenNote run.path)) ] [ text "Edit checklist" ]
-            , button [ class "mod-warning", onClick (Send (Command.DiscardRun run.id)) ] [ text "Discard" ]
+            , button [ class "dg-quiet-danger", onClick (Send (Command.DiscardRun run.id)) ] [ text "Discard" ]
             ]
         ]
 

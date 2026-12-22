@@ -12,6 +12,7 @@ Sub-projects are listed under their top-level Project, in groups that start fold
 -}
 
 import Browser
+import Browser.Dom
 import Dict exposing (Dict)
 import Gtd.ActionStatus as ActionStatus
 import Gtd.Command.SomedayReview as Command exposing (Command)
@@ -28,6 +29,7 @@ import Html.Events exposing (onClick, onInput)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Set exposing (Set)
+import Task
 
 
 port somedayToHost : Encode.Value -> Cmd msg
@@ -70,6 +72,8 @@ type alias ReviewChecklist =
 type Msg
     = GotHost Decode.Value
     | WakeDateChanged ProjectId String
+    | AskWakeDate ProjectId
+    | NoOp
     | Keep ProjectId
     | Decide ProjectId Decision Command
     | Send Command
@@ -135,6 +139,14 @@ update msg model =
 
         WakeDateChanged projectId date ->
             ( { model | wakeDrafts = Dict.insert projectId date model.wakeDrafts }, Cmd.none )
+
+        AskWakeDate projectId ->
+            ( { model | wakeDrafts = Dict.insert projectId "" model.wakeDrafts }
+            , Task.attempt (\_ -> NoOp) (Browser.Dom.focus (wakeInputId projectId))
+            )
+
+        NoOp ->
+            ( model, Cmd.none )
 
         Keep projectId ->
             send (Just ( projectId, Kept ))
@@ -571,11 +583,16 @@ viewItem model inGroup project =
             ]
         , div [ class "dg-someday-item-decisions" ]
             [ button [ onClick (decide ProjectStatus.Active Activated) ] [ text "Activate" ]
-            , label [ class "dg-someday-wake" ]
-                [ span [] [ text "Wake up" ]
-                , input [ type_ "date", value (wakeDate model project.id), onInput (WakeDateChanged project.id) ] []
-                ]
-            , button [ class "mod-cta", onClick (Keep project.id) ] [ text "Keep" ]
+            , -- Most rows need no date, so the field shows where one is set or asked for.
+              if String.isEmpty (wakeDate model project.id) && not (Dict.member project.id model.wakeDrafts) then
+                button [ onClick (AskWakeDate project.id) ] [ text "Wake up…" ]
+
+              else
+                label [ class "dg-someday-wake" ]
+                    [ span [] [ text "Wake up" ]
+                    , input [ id (wakeInputId project.id), type_ "date", value (wakeDate model project.id), onInput (WakeDateChanged project.id) ] []
+                    ]
+            , button [ onClick (Keep project.id) ] [ text "Keep" ]
             , button
                 [ class "dg-icon-button dg-flat-button"
                 , attribute "aria-expanded" (Ui.boolAttribute (model.moreFor == Just project.id))
@@ -592,6 +609,11 @@ viewItem model inGroup project =
           else
             text ""
         ]
+
+
+wakeInputId : ProjectId -> String
+wakeInputId projectId =
+    "dg-someday-wake-" ++ projectId
 
 
 {-| The titles of a Project's parents, top-level first.
