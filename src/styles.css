@@ -3505,7 +3505,7 @@ button.dg-card-skip {
 .dg-checklist-removed li > * { display: inline; }
 
 /* On a phone the Action board opens on what can be done: one row of the saved view, the
-   attention and focus switches and More, the Actions, and a round "+" for a New Action.
+   attention and focus switches and More, the Actions, and a floating "+" for a New Action.
    More (`.is-controls-open`) brings back the title and count, New Action and Open Inbox,
    the saved-view menu, search, filters and layout. Quick Capture (Obsidian's own capture
    is a swipe away) and Quick wins aren't shown on a phone at all, and the streak (summary
@@ -3571,7 +3571,6 @@ body.is-phone .dg-board-view:not(.is-controls-open) .dg-fab {
   width: 52px;
   height: 52px;
   padding: 0;
-  border-radius: 50%;
   font-size: var(--font-ui-large);
   font-weight: var(--font-semibold);
   box-shadow: var(--shadow-s);
@@ -4531,3 +4530,28 @@ body.is-phone .dg-next-move-summary::-webkit-scrollbar { display: none; }
 @media (max-width: 520px) {
   .dg-next-move-row { grid-template-columns: 1fr; }
 }
+
+/* MOBILE: SHAPE, BUTTONS AND FIELDS
+   On a phone or tablet Obsidian turns every button and field into a pill (a 44px radius) and draws them as light
+   grey without an edge, which vanishes on our light grey bars. Here a control is a 10px rounded rectangle with a
+   hairline on the page's own background, as on the desktop; the filled accent (`mod-cta`) stays the one main
+   step, and pills are left to the small labels. Obsidian's own rules read these variables, so setting them on
+   our views and dialogs is enough: don't restyle single buttons. Its bars, menus and dialogs keep their shape. */
+body { --dg-control-radius: 10px; }
+body.is-mobile :is(.dg-view, .dg-modal-shell, .dg-finished-modal, .dg-button-scope) {
+  --button-radius: var(--dg-control-radius);
+  --input-radius: var(--dg-control-radius);
+  --textarea-radius: var(--dg-control-radius);
+  --radius-m: var(--dg-control-radius);
+  --radius-xl: var(--radius-l);
+  --interactive-normal: var(--background-primary);
+  --dropdown-background: var(--background-primary);
+  --background-modifier-form-field: var(--background-primary);
+  --input-border-width: 1px;
+  --input-shadow: inset 0 0 0 1px var(--background-modifier-border-hover);
+  --input-shadow-hover: var(--input-shadow);
+}
+body.is-mobile :is(.dg-view, .dg-modal-shell, .dg-finished-modal, .dg-button-scope) button.mod-cta { box-shadow: none; }
+body.is-phone .dg-board-view .dg-fab { border-radius: 14px; }
+body.is-phone .dg-board-view :is(.dg-attention-summary, .dg-focus-summary) { min-height: var(--input-height); }
+body.is-mobile .dg-next-move-calm-toggle { min-height: var(--input-height); padding-inline: var(--dg-space-3); border-radius: var(--dg-control-radius); }
