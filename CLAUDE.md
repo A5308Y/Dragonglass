@@ -44,6 +44,9 @@ button [ class "dg-foo dg-flat-button", onClick ... ] [ ... ]
   control also gets the board's extra room at the end of its scrolling area (`+ 80px`, after "On a phone
   Obsidian's navigation bar"). Check a new view's bottom on a phone.
 
+- These rules hang on Obsidian's `view-content` class, so Elm renders into a child of `contentEl` (the kit's
+  default), never into `contentEl` itself: it takes the node over and the class is lost, and with it the room for
+  the title bar, the navigation bar and the status bar.
 - On the desktop the status bar floats over the bottom right corner instead; a rule at the same place keeps a
   strip free below every `dragonglass-` view.
 

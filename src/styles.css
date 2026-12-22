@@ -1,8 +1,5 @@
-.workspace-leaf-content[data-type="dragonglass-action-board"] .view-content,
-.workspace-leaf-content[data-type="dragonglass-brainstorm"] .view-content,
-.workspace-leaf-content[data-type="dragonglass-inbox"] .view-content,
-.workspace-leaf-content[data-type="dragonglass-projects"] .view-content,
-.workspace-leaf-content[data-type="dragonglass-project-review"] .view-content {
+/* Every Dragonglass view, by prefix, fills its tab edge to edge and scrolls inside itself. */
+.workspace-leaf-content[data-type^="dragonglass-"] .view-content {
   padding: 0;
   overflow: hidden;
 }
