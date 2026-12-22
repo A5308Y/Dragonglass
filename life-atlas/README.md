@@ -260,6 +260,7 @@ Needs Elm 0.19.2 and `elm-test` on the `PATH`.
 - `npm run dev`: watch build, recompiling Elm on change.
 - `npm run build`: optimized build into `main.js`, and `styles.css` from `src/styles.css`.
 - `npm run deploy`: build, then copy `main.js`, `manifest.json` and `styles.css` into `Test Vault/` (if present) and every vault listed in `.life-atlas-vaults.json` (`{ "vaults": ["/path/to/vault"] }`, gitignored). `npx obsidian-elm deploy --test-vault-only` skips the listed vaults.
+- `npm run deploy:reload`: the same, then reloads the plugin in those vaults. It needs Obsidian's command line tool (Settings → General → Command line interface).
 
 The views use the look they share with Dragonglass: the bar, buttons, fields and corners come from the kit's `css/base.css` and `Kit.Ui`. `src/styles.css` only holds what is Life Atlas's own, so change a shared control in the kit. There are no hover tooltips, and dates read 21.12.2026 (`Kit.Date`).
 
