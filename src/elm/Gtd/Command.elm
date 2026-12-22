@@ -213,6 +213,7 @@ type Command
 
 type MenuEntry
     = MenuItem String Command
+    | MenuSubmenu String (List MenuEntry)
     | MenuSeparator
 
 
@@ -1003,6 +1004,9 @@ encodeMenuEntry entry =
 
         MenuItem label command ->
             Encode.object [ ( "label", Encode.string label ), ( "command", encode command ) ]
+
+        MenuSubmenu label entries ->
+            Encode.object [ ( "label", Encode.string label ), ( "entries", Encode.list encodeMenuEntry entries ) ]
 
 
 maybeIntField : String -> Maybe Int -> List ( String, Encode.Value )

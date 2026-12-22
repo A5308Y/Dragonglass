@@ -69,6 +69,7 @@ type Command
 
 type MenuEntry
     = MenuItem String Command
+    | MenuSubmenu String (List MenuEntry)
     | MenuSeparator
 
 
@@ -230,6 +231,9 @@ menuToBase entry =
     case entry of
         MenuItem label command ->
             Base.MenuItem label (toBase command)
+
+        MenuSubmenu label entries ->
+            Base.MenuSubmenu label (List.map menuToBase entries)
 
         MenuSeparator ->
             Base.MenuSeparator

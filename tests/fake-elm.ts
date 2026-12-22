@@ -15,6 +15,11 @@ export class FakeNode {
   style = {};
   private readonly listeners = new Map<string, (event: unknown) => void>();
   constructor(public text = "") {}
+  insertBefore(child: FakeNode, next: FakeNode | null): FakeNode {
+    child.parentNode = this;
+    this.childNodes.splice(next ? this.childNodes.indexOf(next) : this.childNodes.length, 0, child);
+    return child;
+  }
   appendChild(child: FakeNode): FakeNode { child.parentNode = this; this.childNodes.push(child); return child; }
   replaceChild(child: FakeNode, old: FakeNode): FakeNode { child.parentNode = this; this.childNodes = this.childNodes.map((node) => node === old ? child : node); return old; }
   /** How Elm changes a text node. */
@@ -53,7 +58,7 @@ export function drawFrame(): void {
 /** The compiled programs, once the fake document is in place; call from `beforeAll`. */
 export async function loadElm(): Promise<Record<string, Program>> {
   const create = () => new FakeNode();
-  vi.stubGlobal("document", { createElement: create, createElementNS: create, createTextNode: (text: string) => new FakeNode(text), createDocumentFragment: create });
+  vi.stubGlobal("document", { createElement: create, getElementById: () => null, createElementNS: create, createTextNode: (text: string) => new FakeNode(text), createDocumentFragment: create });
   vi.stubGlobal("requestAnimationFrame", (draw: () => void) => frames.push(draw));
   vi.stubGlobal("cancelAnimationFrame", () => undefined);
   return (await import("../.generated/elm-runtime.js")).Elm as unknown as Record<string, Program>;

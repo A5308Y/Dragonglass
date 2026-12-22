@@ -9,7 +9,7 @@ import { AttachNoteModal } from "../ui/attach-note";
 import { OpenProjectModal } from "../ui/open-project";
 import { showUndoNotice } from "../ui/undo";
 import type { GtdServices } from "../ui/services";
-import { localDateTime } from "../utils/date";
+import { displayDateTime } from "../utils/date";
 import { assertNever } from "./elm-host";
 import { parseChatCommand, type ElmChatCommand, type ElmChatDto, type ElmChatEvent } from "./protocol";
 
@@ -157,7 +157,7 @@ export class ElmChatHost extends ElmSurface<ElmChatEvent> {
       model: preferred && (models.length === 0 || models.includes(preferred)) ? preferred : models[0] ?? preferred,
       modelsError,
       effort: this.services.getSettings().chat.effort,
-      conversations: conversations.map((entry) => ({ path: entry.path, title: entry.title, updated: localDateTime(new Date(entry.updated)) })),
+      conversations: conversations.map((entry) => ({ path: entry.path, title: entry.title, updated: displayDateTime(new Date(entry.updated)) })),
       current: current
         ? { path: current.path, title: current.title, turns: current.turns.map((turn) => ({ role: turn.role, text: turn.text, model: turn.model ?? "" })) }
         : null,

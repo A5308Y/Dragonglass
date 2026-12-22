@@ -111,3 +111,30 @@ describe("a Projects column", () => {
     expect(heading([project("P1"), project("P2")], [], [meta("P1", "No next Action"), meta("P2", null)])).toBe("2 Projects1 issue");
   });
 });
+
+describe("a Project's card", () => {
+  const card = (actions: Action[], meta: object = {}) =>
+    draw("Projects", [project("P1")], actions, {
+      initialProjectId: null,
+      projectMeta: [{ id: "P1", breadcrumb: "P1", activeSubprojects: 0, supportFiles: 0, imageUrl: "", actionIssue: null, blockers: [], ...meta }],
+    });
+  const next = (actions: Action[]) => texts(card(actions).withClass("dg-project-next"));
+
+  it("names the Action in focus, else the one due soonest", () => {
+    const actions = [action("A1"), action("A2", { due: "2026-12-24" }), action("A3", { status: "waiting", due: TODAY })];
+    expect(next(actions)).toEqual(["→Next Action: Action A2"]);
+    expect(next([...actions, action("A4", { focus: true, title: "Ask [Kim](https://example.com)" })])).toEqual(["→Next Action: Ask Kim"]);
+    expect(next([])).toEqual([]);
+  });
+
+  it("counts only what there is", () => {
+    expect(texts(card([action("A1")]).withClass("dg-project-facts"))).toEqual(["1 open"]);
+    expect(texts(card([action("A1")], { activeSubprojects: 1, supportFiles: 2 }).withClass("dg-project-facts"))).toEqual(["1 open · 1 sub-project · 2 files"]);
+    expect(card([]).withClass("dg-project-facts")).toEqual([]);
+  });
+
+  it("says what blocks it", () => {
+    expect(texts(card([], { blockers: ["Garden"] }).withClass("dg-subproject-blocked"))).toEqual(["Blocked by Garden"]);
+    expect(texts(card([], { blockers: ["Garden", "Roof"] }).withClass("dg-subproject-blocked"))).toEqual(["Blocked by 2 Projects"]);
+  });
+});

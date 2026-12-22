@@ -1,6 +1,6 @@
 import { exportProjectTree } from "../ui/export-project";
 import { delegateActionByEmail } from "../ui/delegate-action";
-import { Menu, Notice } from "obsidian";
+import { Menu, Notice, type MenuItem } from "obsidian";
 import { trashWithUndo } from "../ui/undo";
 import { openWebLink } from "../ui/open-link";
 import { ElmSurface } from "obsidian-elm-kit";
@@ -317,15 +317,24 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
 
   private showMenu(x: number, y: number, entries: ElmProjectsMenuEntry[]): void {
     const menu = new Menu();
+    this.fillMenu(menu, entries);
+    menu.showAtPosition({ x, y });
+  }
+
+  private fillMenu(menu: Menu, entries: ElmProjectsMenuEntry[]): void {
     for (const entry of entries) {
       if (entry.separator) menu.addSeparator();
+      else if (entry.label && entry.entries) menu.addItem((item) => {
+        // Obsidian has submenus, but its published types don't mention them.
+        const submenu = (item.setTitle(entry.label!) as MenuItem & { setSubmenu(): Menu }).setSubmenu();
+        this.fillMenu(submenu, entry.entries!);
+      });
       else if (entry.label && entry.command) menu.addItem((item) => item.setTitle(entry.label!).onClick(() => {
         void this.execute(entry.command!).catch((error: unknown) => {
           new Notice(error instanceof Error ? error.message : "The Project operation failed.");
         });
       }));
     }
-    menu.showAtPosition({ x, y });
   }
 }
 
