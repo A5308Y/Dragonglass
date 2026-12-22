@@ -68,10 +68,13 @@ button [ class "dg-foo dg-flat-button", onClick ... ] [ ... ]
 - On a phone the Action board and the Projects boards are flat lists ("PHONE: FLAT LISTS" in `src/styles.css`): a
   heading, then rows from edge to edge with a hairline between them, 16px from the screen's edges. Don't put a card
   in a frame there; a panel is for something that stands alone, like the suggestion in What to do next?.
-- On a phone every view has one bar ("PHONE: ONE BAR PER VIEW" in `src/styles.css`): the search or the way back,
-  the main step and More (`Ui.moreToggle`, with `is-controls-open` on the view's root), and a list's "new" as the
-  floating `.dg-fab`. Obsidian's bar names the view, so its title goes in a `.dg-view-title`, hidden there. A new
-  header button belongs under More unless it is used all the time.
+- Every view has one bar ("ONE BAR PER VIEW" in `src/styles.css`): `.dg-toolbar.dg-one-bar` holds the search, More
+  (`Ui.moreToggle`, with `is-controls-open` on the view's root) and on the right the main step (`.dg-bar-end` starts
+  that side, `.dg-bar-new` is the list's "new"). Everything used less often sits in `.dg-more-controls`, a second
+  row under More; a new control belongs there unless it is used all the time. Obsidian names the view, so a title
+  goes in a `.dg-view-title`, which is hidden, except on the desktop in RSS Feeds (its unread count) and while
+  processing the Inbox. On a phone the bar keeps only the search (or the way back) and More,
+  and a list's "new" is the floating `.dg-fab`.
 
 ## No tooltips; accessible names as hidden text
 
@@ -207,10 +210,12 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   energy with an estimate of at most `quickWinMinutes`. The switch is per device (`dragonglass-quick-wins`).
 - On a phone the board shows no Quick Capture or Quick wins (CSS on `body.is-phone`, and the host never opens a
   phone on Quick wins), and on no mobile device, tablets included, the streak and "Done, day by day"
-  (`body.is-mobile`). Above the cards is one row: saved view, the attention and focus switches
-  in their short form (`summaryText`'s rest is hidden) and More, laid out in `.dg-board-top`, which wraps the
-  header and toolbar. New Action is a round "+" (`.dg-fab`) in the corner. The user found the header taking a
-  third of the screen.
+  (`body.is-mobile`). Above the cards is one row: saved view, the attention and focus switches in their short form
+  (`summaryText`'s rest is hidden, as on the desktop) and More. New Action is a round "+" (`.dg-fab`) in the corner.
+  The user found the header taking a third of the screen.
+- On the desktop that row also has search, Filter, Quick Capture and New Action. Under More: columns, sections, sort,
+  Quick wins, the day's progress, Clear focus, Open Inbox and the card keys. Closing More closes the progress panel.
+  Quick wins has a bar of its own without More.
 
 ## Checklists
 
