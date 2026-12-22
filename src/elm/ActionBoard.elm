@@ -168,6 +168,9 @@ type alias Model =
     , quickWins : Bool
     , quickContext : Maybe (Maybe String)
 
+    -- The Action taken in "What to do next?", shown above the columns whatever the view leaves out.
+    , pinned : Maybe ActionId
+
     -- What got done day by day, from the host; the grid is open, and a day picked in it.
     , progress : Maybe Progress
     , progressOpen : Bool
@@ -211,6 +214,7 @@ type Msg
     | ToggleFocusOnly
     | ToggleQuickWins
     | PickQuickContext (Maybe (Maybe String))
+    | Unpin
     | ToggleProgress
     | ShowProgressYear Bool
     | PickDay String
@@ -288,6 +292,7 @@ init flags =
             ( { model
                 | focusOnly = Decode.decodeValue (Decode.field "focusOnly" Decode.bool) flags |> Result.withDefault False
                 , quickWins = Decode.decodeValue (Decode.field "quickWins" Decode.bool) flags |> Result.withDefault False
+                , pinned = Decode.decodeValue (Decode.field "pinnedActionId" Decode.string) flags |> Result.toMaybe
                 , progress = Decode.decodeValue (Decode.field "progress" progressDecoder) flags |> Result.toMaybe
               }
             , Task.perform GotZone Time.here
@@ -315,6 +320,7 @@ initialModel snapshot active configuration =
     , focusOnly = False
     , quickWins = False
     , quickContext = Nothing
+    , pinned = Nothing
     , progress = Nothing
     , progressOpen = False
     , progressYear = False
@@ -379,6 +385,9 @@ update msg model =
 
         PickQuickContext context ->
             ( { model | quickContext = context }, Cmd.none )
+
+        Unpin ->
+            ( { model | pinned = Nothing }, Cmd.none )
 
         ToggleProgress ->
             ( { model | progressOpen = not model.progressOpen, pickedDay = Nothing }, Cmd.none )
@@ -988,6 +997,7 @@ type HostEvent
     = SnapshotEvent Snapshot
     | ProgressEvent Progress
     | CelebrateEvent Celebration
+    | PinActionEvent ActionId
     | Replied Host.Outcome
 
 
@@ -1007,6 +1017,9 @@ receiveHost value model =
 
         Ok (ProgressEvent progress) ->
             ( { model | progress = Just progress }, Cmd.none )
+
+        Ok (PinActionEvent actionId) ->
+            ( { model | pinned = Just actionId }, Cmd.none )
 
         Ok (CelebrateEvent celebration) ->
             let
@@ -1182,19 +1195,26 @@ boardView model =
         today =
             todayActions model
 
+        pinned =
+            pinnedAction model
+
+        -- What is on screen: the pinned Action counts once, also when the view holds it too.
+        onScreen =
+            (groups |> List.concatMap .actions |> List.filter (not << isPinned pinned)) ++ Ui.maybeList pinned identity
+
         -- What the ribbon dot counts, against what the current view shows of it.
         needing =
             model.snapshot.actions |> List.map (effectiveAction model) |> List.filter (needsAttention model.snapshot.today) |> List.length
 
         needingShown =
-            (groups |> List.concatMap .actions) ++ today |> List.filter (needsAttention model.snapshot.today) |> List.length
+            onScreen ++ today |> List.filter (needsAttention model.snapshot.today) |> List.length
 
         -- Open Actions in focus, against those this view shows.
         inFocus =
             model.snapshot.actions |> List.map (effectiveAction model) |> List.filter (\action -> action.focus && ActionStatus.isOpen action.status) |> List.length
 
         inFocusShown =
-            (groups |> List.concatMap .actions) |> List.filter (\action -> action.focus && ActionStatus.isOpen action.status) |> List.length
+            onScreen |> List.filter (\action -> action.focus && ActionStatus.isOpen action.status) |> List.length
 
         anyFocus =
             List.any .focus model.snapshot.actions
@@ -1316,7 +1336,7 @@ boardView model =
             text ""
          ]
             ++ (if model.quickWins then
-                    [ todayView model today, quickWinsView model ]
+                    [ pinnedView model pinned, todayView model today, quickWinsView model ]
 
                 else
                     [ div [ class "dg-board-refinements" ]
@@ -1327,6 +1347,7 @@ boardView model =
                             text ""
                         , filterChips model
                         ]
+                    , pinnedView model pinned
                     , todayView model today
                     , div [ classList [ ( "dg-board", True ), ( "is-single-column", List.length groups == 1 ) ], attribute "role" "list" ]
                         (if List.isEmpty groups then
@@ -1341,7 +1362,9 @@ boardView model =
                             ]
 
                          else
-                            List.map (groupView model) groups
+                            groups
+                                |> List.map (\group -> { group | actions = List.filter (not << isPinned pinned) group.actions })
+                                |> List.map (groupView model)
                         )
                     ]
                )
@@ -2441,7 +2464,8 @@ quickWinsView model =
                 )
 
           else
-            ul [ class "dg-quick-win-list" ] (List.map (quickWinItem model) shown)
+            ul [ class "dg-quick-win-list" ]
+                (shown |> List.filter (not << isPinned (pinnedAction model)) |> List.map (quickWinItem model))
         ]
 
 
@@ -2457,6 +2481,60 @@ nonEmpty value =
 
     else
         Just value
+
+
+
+-- PINNED
+
+
+{-| The pinned Action while it is open. A Calendar Action of today is in the strip above the
+columns anyway. Finished it leaves, and Undo brings it back.
+-}
+pinnedAction : Model -> Maybe Action
+pinnedAction model =
+    model.pinned
+        |> Maybe.andThen (\actionId -> Data.findAction actionId model.snapshot.actions)
+        |> Maybe.map (effectiveAction model)
+        |> Maybe.andThen
+            (\action ->
+                if ActionStatus.isOpen action.status && not (Agenda.isToday (agendaClock model) action) then
+                    Just action
+
+                else
+                    Nothing
+            )
+
+
+isPinned : Maybe Action -> Action -> Bool
+isPinned pinned action =
+    Maybe.map .id pinned == Just action.id
+
+
+{-| The Action taken in "What to do next?", whatever the view filters, hides or searches for: its
+card moves here from its column until it is finished or dismissed. It keeps the card's id and
+keys, but isn't dragged, since it has no place in an order here.
+-}
+pinnedView : Model -> Maybe Action -> Html Msg
+pinnedView model pinned =
+    case pinned of
+        Nothing ->
+            text ""
+
+        Just action ->
+            section [ class "dg-pinned", attribute "aria-labelledby" "dg-pinned-label" ]
+                [ div [ class "dg-pinned-head" ]
+                    [ span [ id "dg-pinned-label", class "dg-today-label" ] [ text "Picked in What to do next?" ]
+                    , button [ class "dg-icon-button dg-flat-button dg-pinned-dismiss", onClick Unpin ]
+                        (Ui.iconLabel "×" ("Unpin " ++ action.title))
+                    ]
+                , article
+                    [ classList (cardClasses model action)
+                    , id (cardDomId action.id)
+                    , tabindex 0
+                    , onCardKey action.id
+                    ]
+                    (cardContent model action)
+                ]
 
 
 
@@ -3628,6 +3706,9 @@ hostEventDecoder =
 
                     "celebrate" ->
                         Decode.map CelebrateEvent (Decode.field "celebration" celebrationDecoder)
+
+                    "pin-action" ->
+                        Decode.map PinActionEvent (Decode.field "actionId" Decode.string)
 
                     "command-result" ->
                         Decode.map Replied Host.outcomeDecoder

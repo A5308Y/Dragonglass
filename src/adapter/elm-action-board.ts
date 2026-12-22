@@ -36,12 +36,12 @@ const QUICK_WINS_KEY = "dragonglass-quick-wins";
 export class ElmActionBoardHost extends ElmSurface<ElmActionBoardEvent> {
   private readonly chime = new DoneChime();
 
-  constructor(node: HTMLElement, private readonly services: GtdServices, private readonly sitting: SittingService) {
+  constructor(node: HTMLElement, private readonly services: GtdServices, private readonly sitting: SittingService, pinnedActionId: string | null = null) {
     super("Action board");
     const focusOnly = services.app.loadLocalStorage(FOCUS_ONLY_KEY) === true;
     // A phone has no Quick wins switch (see the styles), so it never opens on the list.
     const quickWins = !Platform.isPhone && services.app.loadLocalStorage(QUICK_WINS_KEY) === true;
-    const app = Elm.ActionBoard.init({ node, flags: { ...this.snapshot(), focusOnly, quickWins, progress: this.progress() } });
+    const app = Elm.ActionBoard.init({ node, flags: { ...this.snapshot(), focusOnly, quickWins, pinnedActionId, progress: this.progress() } });
     this.connect({
       fromHost: app.ports.fromHost,
       toHost: app.ports.toHost,
@@ -58,6 +58,11 @@ export class ElmActionBoardHost extends ElmSurface<ElmActionBoardEvent> {
 
   refresh(): void {
     this.sendSnapshot();
+  }
+
+  /** Shows an Action above the columns, whatever the view filters or hides. */
+  pin(actionId: string): void {
+    this.send({ type: "pin-action", actionId });
   }
 
   private snapshot(): ElmSnapshotDto {
