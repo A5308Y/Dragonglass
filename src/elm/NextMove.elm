@@ -7,7 +7,7 @@ energy", the rest is the last check-in's), so something worth
 doing shows before anything is asked; "Tell me more" opens the full check-in (energy, tiredness,
 mood, stress, time available, hungry / thirsty / restless).
 The time ends at the next commitment on the calendar, and one of the Actions' modes can be named, so
-Actions that have it come first. An Action is started and finished on its large card, without leaving.
+Actions that have it come first, and the contexts possible now, so the others stay away. An Action is started and finished on its large card, without leaving.
 The host gathers them from fixed buckets and keeps the check-ins; this view only asks and shows.
 -}
 
@@ -116,6 +116,9 @@ type alias State =
     -- The modes the open Actions have, the most used first.
     , modes : List String
 
+    -- Their contexts, the most used first, without the reading list's.
+    , contexts : List String
+
     -- What many Actions or Projects lack, on the days there is something worth filling in.
     , fillIn : Maybe FillIn
     }
@@ -157,12 +160,13 @@ type alias Model =
     }
 
 
-{-| The choices in "I have [an hour] and [normal] energy, in [any] mode."
+{-| The choices in "I have [an hour] and [normal] energy, in [any] mode and [any] context."
 -}
 type Word
     = TimeWord
     | EnergyWord
     | ModeWord
+    | ContextWord
 
 
 type Scale
@@ -185,6 +189,7 @@ type Msg
     | Flip Toggle
     | FlipAway String
     | SetMode String
+    | SetContexts (List String)
     | SetNote String
     | Submit
     | SameAsBefore
@@ -192,7 +197,7 @@ type Msg
     | ToggleToday
     | ToggleModelMore
     | OpenWord Word
-    | Look { energy : String, available : String, mode : String }
+    | Look { energy : String, available : String, mode : String, contexts : List String }
     | Send Command
     | Focused
 
@@ -219,12 +224,12 @@ init flags =
 
 emptyState : State
 emptyState =
-    { today = [], recent = Nothing, planReady = False, session = Nothing, calendar = { now = Nothing, next = Nothing, problem = "" }, modes = [], fillIn = Nothing }
+    { today = [], recent = Nothing, planReady = False, session = Nothing, calendar = { now = Nothing, next = Nothing, problem = "" }, modes = [], contexts = [], fillIn = Nothing }
 
 
 defaultAnswers : CheckInAnswers
 defaultAnswers =
-    { energy = 3, tiredness = 3, mood = 3, stress = 3, available = "1h", hungry = False, thirsty = False, restless = False, mode = "", note = "", away = [] }
+    { energy = 3, tiredness = 3, mood = 3, stress = 3, available = "1h", hungry = False, thirsty = False, restless = False, mode = "", contexts = [], note = "", away = [] }
 
 
 {-| A recent check-in's answers to start from, without its note: the scales rarely change in
@@ -314,6 +319,9 @@ update msg model =
         SetMode mode ->
             ( { model | form = { form | mode = mode } }, Cmd.none )
 
+        SetContexts contexts ->
+            ( { model | form = { form | contexts = contexts } }, Cmd.none )
+
         SetNote note ->
             ( { model | form = { form | note = note } }, Cmd.none )
 
@@ -350,7 +358,16 @@ update msg model =
             )
 
         Look choice ->
-            send (Command.QuickLook choice) { model | picking = Nothing, showAll = False, showModelMore = False }
+            send (Command.QuickLook choice)
+                { model
+                    | picking =
+                        -- Several contexts can be possible at once, so their choices stay open.
+                        if model.picking == Just ContextWord then
+                            model.picking
+
+                        else
+                            Nothing
+                    , showAll = False, showModelMore = False }
 
         Send command ->
             send command model
@@ -538,6 +555,11 @@ surveyView model =
                     (\( key, label ) -> pressButton (form.mode == key) (SetMode key) [ text label ])
                     (modeChoices model.state form.mode)
                 )
+        , if List.isEmpty (contextChoices model.state form.contexts) then
+            text ""
+
+          else
+            choiceRow "context" "Contexts possible now" (contextButtons model.state form.contexts SetContexts)
         , choiceRow "away"
             "If you stayed away, why? (optional)"
             (List.map
@@ -1211,6 +1233,7 @@ checkInSummary state session =
                 , when answers.thirsty ( "💧", "Thirsty", "" )
                 , when answers.restless ( "🦶", "Restless", "" )
                 , when (answers.mode /= "") ( Mode.symbol, "Mode", answers.mode )
+                , when (not (List.isEmpty answers.contexts)) ( "📍", "Contexts", String.join ", " answers.contexts )
                 ]
     in
     div [ class "dg-next-move-summary" ]
@@ -1266,7 +1289,7 @@ shortAvailable state available =
 
 
 {-| The quick look's only questions as one sentence, "I have [until 14:00] and [normal] energy, in
-[any] mode.": each
+[any] mode and [any] context.": each
 word opens its choices below, and a choice gathers the suggestions again.
 -}
 quickSentence : Model -> Session -> Html Msg
@@ -1278,8 +1301,11 @@ quickSentence model session =
         mode =
             session.answers.mode
 
+        contexts =
+            session.answers.contexts
+
         choice =
-            { energy = session.level, available = available, mode = mode }
+            { energy = session.level, available = available, mode = mode, contexts = contexts }
 
         modes =
             modeChoices model.state mode
@@ -1292,6 +1318,36 @@ quickSentence model session =
                 ]
                 [ text phrase, span [ class "dg-next-move-word-caret", attribute "aria-hidden" "true" ] [ text "▾" ] ]
 
+        modeWords =
+            if List.isEmpty modes then
+                []
+
+            else
+                [ word ModeWord
+                    (if mode == "" then
+                        "any"
+
+                     else
+                        mode
+                    )
+                , text " mode"
+                ]
+
+        contextWords =
+            if List.isEmpty (contextChoices model.state contexts) then
+                []
+
+            else
+                [ word ContextWord
+                    (if List.isEmpty contexts then
+                        "any"
+
+                     else
+                        String.join " or " contexts
+                    )
+                , text " context"
+                ]
+
         choices labelText options =
             div [ class "dg-next-move-choices dg-next-move-word-choices", attribute "role" "group", attribute "aria-labelledby" "dg-next-move-word-label" ]
                 (span [ class "dg-sr-only", id "dg-next-move-word-label" ] [ text labelText ] :: options)
@@ -1303,21 +1359,12 @@ quickSentence model session =
             , text " and "
             , word EnergyWord session.level
             , text " energy"
-            , if List.isEmpty modes then
-                text "."
+            , case List.intersperse [ text " and " ] (List.filter (not << List.isEmpty) [ modeWords, contextWords ]) of
+                [] ->
+                    text "."
 
-              else
-                span []
-                    [ text ", in "
-                    , word ModeWord
-                        (if mode == "" then
-                            "any"
-
-                         else
-                            mode
-                        )
-                    , text " mode."
-                    ]
+                named ->
+                    span [] (text ", in " :: List.concat named ++ [ text "." ])
             ]
         , case model.picking of
             Just TimeWord ->
@@ -1333,6 +1380,9 @@ quickSentence model session =
 
             Just ModeWord ->
                 choices "Mode" (List.map (\( key, label ) -> pressButton (mode == key) (Look { choice | mode = key }) [ text label ]) modes)
+
+            Just ContextWord ->
+                choices "Contexts possible now" (contextButtons model.state contexts (\chosen -> Look { choice | contexts = chosen }))
 
             Nothing ->
                 text ""
@@ -1395,6 +1445,29 @@ modeChoices state current =
 
     else
         ( "", "Any" ) :: List.map (\mode -> ( mode, Mode.label mode )) known
+
+
+{-| The contexts in use, and any chosen before that no open Action has any more.
+-}
+contextChoices : State -> List String -> List String
+contextChoices state chosen =
+    state.contexts ++ List.filter (\context -> not (List.member context state.contexts)) chosen
+
+
+{-| "Any", then a switch for each context, since more than one can be possible at once.
+-}
+contextButtons : State -> List String -> (List String -> Msg) -> List (Html Msg)
+contextButtons state chosen choose =
+    let
+        flipped context =
+            if List.member context chosen then
+                List.filter ((/=) context) chosen
+
+            else
+                chosen ++ [ context ]
+    in
+    pressButton (List.isEmpty chosen) (choose []) [ text "Any" ]
+        :: List.map (\context -> pressButton (List.member context chosen) (choose (flipped context)) [ text context ]) (contextChoices state chosen)
 
 
 timePhrase : State -> String -> String
@@ -1504,7 +1577,7 @@ minutesAgoText minutes =
 
 stateDecoder : Decoder State
 stateDecoder =
-    Decode.map7 State
+    Decode.map8 State
         (Decode.field "today"
             (Decode.list
                 (Decode.map3 TodayLine
@@ -1532,6 +1605,7 @@ stateDecoder =
             )
         )
         (Decode.field "modes" (Decode.list Decode.string))
+        (Decode.field "contexts" (Decode.list Decode.string))
         (Decode.field "fillIn"
             (Decode.nullable
                 (Decode.map2 FillIn
@@ -1554,6 +1628,7 @@ answersDecoder =
         |> andMap (Decode.field "thirsty" Decode.bool)
         |> andMap (Decode.field "restless" Decode.bool)
         |> andMap (Decode.field "mode" Decode.string)
+        |> andMap (Decode.field "contexts" (Decode.list Decode.string))
         |> andMap (Decode.field "note" Decode.string)
         |> andMap (Decode.field "away" (Decode.list Decode.string))
 

@@ -30,6 +30,7 @@ import {
   keepOrder,
   capacityLevel,
   minutesWithoutBreak,
+  contextsInUse,
   modesInUse,
   ruleRank,
   sameKey,
@@ -318,6 +319,7 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
         problem: this.calendar.problem(),
       },
       modes: modesInUse(snapshot.actions, snapshot.projectsById),
+      contexts: contextsInUse(snapshot.actions, snapshot.projectsById, this.services.getSettings().feeds.readingContext),
       fillIn: this.fillIn(),
     };
   }
@@ -386,7 +388,7 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
       case "check-in":
         return this.checkIn(command.answers);
       case "quick-look":
-        await this.quickLook(command.energy, command.available, command.mode);
+        await this.quickLook(command.energy, command.available, command.mode, command.contexts);
         return this.refresh();
       case "calm": {
         const session = this.session;
@@ -469,12 +471,12 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
     await this.gatherQuick(answers, "auto", started);
   }
 
-  /** The quick look again with another energy level, time or mode; the rest stays as it was. */
-  private async quickLook(level: keyof typeof QUICK_ENERGY, available: TimeChoice, mode: string): Promise<void> {
+  /** The quick look again with another energy level, time, mode or contexts; the rest stays as it was. */
+  private async quickLook(level: keyof typeof QUICK_ENERGY, available: TimeChoice, mode: string, contexts: string[]): Promise<void> {
     const base = this.session?.answers ?? defaultAnswers();
     const time = this.session?.time ?? "auto";
-    const shown = { ...base, ...(capacityLevel(base) === level ? {} : QUICK_ENERGY[level]), mode, note: "", away: [], available };
-    // Changing the energy or the mode sends the time as it was shown, which isn't picking it.
+    const shown = { ...base, ...(capacityLevel(base) === level ? {} : QUICK_ENERGY[level]), mode, contexts, note: "", away: [], available };
+    // Changing anything else sends the time as it was shown, which isn't picking it.
     if (available === this.shownAnswers(base, time).available) return this.gatherQuick({ ...shown, available: base.available }, time);
     const picked = this.answered(shown, base.available);
     await this.gatherQuick(picked.answers, picked.time);

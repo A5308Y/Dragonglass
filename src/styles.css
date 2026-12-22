@@ -4292,8 +4292,11 @@ button:is(.dg-chip, .dg-progress-range) { height: auto; padding: var(--dg-chip-p
   display: inline-flex;
   align-items: baseline;
   gap: var(--dg-space-1);
+  max-width: 100%;
   height: auto;
   padding: 0 var(--dg-space-2);
+  text-align: start;
+  white-space: normal; /* several contexts can be longer than a phone is wide */
   border-bottom: 2px solid var(--interactive-accent) !important;
   border-radius: var(--radius-s);
   color: var(--text-normal);

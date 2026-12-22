@@ -137,10 +137,11 @@ The view suggests one thing to do, large, with a few alternatives below. An Acti
 
 **Open Project** on a started Action opens its Project page. An Action without a Project has **Show on the board** instead, which opens the Action board with its card above the columns (**Picked in What to do next?**), whatever the view filters or hides. It stays there until it is finished or dismissed with ×, and the view itself doesn't change.
 
-The sentence on top says what the suggestions are based on, for example "I have until 14:00 and normal energy, in focused mode". Each word can be changed:
+The sentence on top says what the suggestions are based on, for example "I have until 14:00 and normal energy, in focused mode and Laptop or Phone context". Each word can be changed:
 
 - **Time** ends at the next event on your calendar, if that is sooner than the time you would have otherwise. Actions with a longer estimate are left out. Picking a time by hand overrides the calendar. All-day events don't count.
 - **Mode** is one of the modes your Next Actions have. Actions with that mode come first and those with another mode later; Actions without one stay where they are. The word is only there once an Action has a mode. **Restless** in the full check-in also favors Actions with the mode "restless".
+- **Context** is where you are and what you have at hand. Several can be chosen, for example Home and Laptop. Actions that need another context are left out; Actions without one stay, and so do Calendar Actions, the reading list and an Action you already started. The word is only there once a Next Action has a context. The choice is kept for the next look within 45 minutes, then starts at "any" again.
 
 Calendar Actions are suggested from 15 minutes before their start, all day when they have no time, and afterwards until they are ticked off. Events from Google Calendar are read through the [calendar bridge](integrations/google-calendar/README.md) while Google Calendar sync is on; **Calendars** in the view's settings lists which ones (your main calendar by default, empty for none). ChatGPT, if you use it there, is told when the next event starts, never what it is.
 

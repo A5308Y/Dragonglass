@@ -69,6 +69,13 @@ describe("A check-in", () => {
     }
   });
 
+  it("keeps the contexts possible now, once each; older check-ins have none", () => {
+    const checkIn = newCheckIn("a", { ...defaultAnswers(), contexts: [" Home", "Laptop", "Home", ""] }, {}, at("2026-12-06T09:00:00Z"));
+    expect(checkIn.contexts).toEqual(["Home", "Laptop"]);
+    expect(parseCheckInStore({ entries: [checkIn] }).entries[0]!.contexts).toEqual(["Home", "Laptop"]);
+    expect(parseCheckInStore({ entries: [{ id: "x", at: "2026-12-06T09:00:00Z" }] }).entries[0]!.contexts).toEqual([]);
+  });
+
   it("keeps only known reasons for staying away, once each, in their order", () => {
     const checkIn = newCheckIn("a", { ...defaultAnswers(), away: ["leisure", "bored", "options", "leisure"] as never }, {}, at("2026-12-06T09:00:00Z"));
     expect(checkIn.away).toEqual(["options", "leisure"]);

@@ -244,9 +244,22 @@ export function keepOrder(shown: readonly Candidate[], fresh: readonly Candidate
 
 /** The modes the Next Actions of current work have, the most used first, for saying which one fits now. */
 export function modesInUse(actions: readonly Action[], projectsById: ReadonlyMap<string, Project>): string[] {
+  return inUse(actions, projectsById, (action) => action.mode);
+}
+
+/** Their contexts likewise, without the reading list's, which has suggestions of its own. */
+export function contextsInUse(actions: readonly Action[], projectsById: ReadonlyMap<string, Project>, readingContext: string): string[] {
+  return inUse(actions, projectsById, (action) => action.context === readingContext ? undefined : action.context);
+}
+
+function inUse(
+  actions: readonly Action[],
+  projectsById: ReadonlyMap<string, Project>,
+  detail: (action: Action) => string | undefined,
+): string[] {
   const counts = new Map<string, { name: string; count: number }>();
   for (const action of actions) {
-    const name = action.mode?.trim();
+    const name = detail(action)?.trim();
     if (!name || action.status !== "next" || !belongsToCurrentWork(action, projectsById)) continue;
     const entry = counts.get(name.toLowerCase());
     if (entry) entry.count += 1;
@@ -315,6 +328,15 @@ export function isQuickWin(action: Action, projectsById: ReadonlyMap<string, Pro
 export function belongsToCurrentWork(action: Action, projectsById: ReadonlyMap<string, Project>): boolean {
   if (!action.projectId) return true;
   return projectsById.get(action.projectId)?.status === "active";
+}
+
+/**
+ * Whether an Action can be done in the contexts the person says are possible now. Unlike a mode, a
+ * context isn't a matter of taste: nobody mows the lawn from the train. An Action without one always can.
+ */
+function possibleHere(action: Action, answers: CheckInAnswers): boolean {
+  const needs = action.context?.trim().toLowerCase();
+  return !needs || !answers.contexts.length || answers.contexts.some((context) => context.trim().toLowerCase() === needs);
 }
 
 /**
@@ -392,6 +414,7 @@ function actionCandidates(input: NextMoveInput): Candidate[] {
   const started = (action: Action) => action.id === input.startedActionId;
   return input.actions
     .filter((action) => action.status === "next" && belongsToCurrentWork(action, input.projectsById) && action.context !== input.readingContext)
+    .filter((action) => started(action) || possibleHere(action, answers))
     .filter((action) => started(action) || !(level === "low" && action.energy === "high"))
     .filter((action) => started(action) || action.estimate === undefined || action.estimate <= available)
     .map((action) => {
@@ -491,7 +514,8 @@ function sittingCandidates(input: NextMoveInput): Candidate[] {
   if (available < 25) return [];
   const level = capacityLevel(answers);
   const minutes = available >= 120 && level === "high" ? 90 : available >= 60 && level !== "low" ? 50 : 25;
-  const focused = input.actions.filter((action) => action.status === "next" && action.focus && belongsToCurrentWork(action, input.projectsById));
+  const focused = input.actions.filter((action) => action.status === "next" && action.focus
+    && belongsToCurrentWork(action, input.projectsById) && possibleHere(action, answers));
   const byProject = new Map<string, number>();
   for (const action of focused) byProject.set(action.projectId ?? "", (byProject.get(action.projectId ?? "") ?? 0) + 1);
   const spread = byProject.size > 1 || byProject.has("");

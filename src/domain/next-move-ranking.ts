@@ -40,6 +40,7 @@ export const RANKING_INSTRUCTIONS = [
   "Weigh their state honestly: low energy or high tiredness favours light, short things or rest; high energy favours the",
   "hardest important work; stress favours something small and finishable or a reset; restlessness favours moving.",
   "If they name the mode they are in (their inner state, such as focused or creative), prefer actions marked with that mode.",
+  "If they name the contexts possible now (where they are, what is at hand), actions that need another one are already left out.",
   "The time available already ends at their next calendar event, if one is named: pick what can be finished before it.",
   "Actions that are on the calendar now or about to start come before other work.",
   "Body needs come first when they are real: hungry means food before work, thirsty means a drink.",
@@ -92,6 +93,7 @@ export function rankingInput(request: RankingRequest): string {
     `- time available: ${request.until
       ? `about ${request.minutes} minutes, until their next calendar event at ${request.until}`
       : answers.available === "open" ? "open-ended" : `about ${request.minutes} minutes`}`,
+    ...(answers.contexts.length ? [`- contexts possible now: ${clipLine(answers.contexts.join(", "), 300)}`] : []),
     ...(answers.mode ? [`- mode they are in: ${clipLine(answers.mode, 100)}`] : []),
     ...(answers.hungry ? ["- hungry"] : []),
     ...(answers.thirsty ? ["- thirsty"] : []),

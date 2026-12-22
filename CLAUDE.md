@@ -596,6 +596,10 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - Calendar Actions are candidates once their time has come (`calendarCandidates`), whatever the energy or time left.
 - `answers.mode` is one of the modes in use (`modesInUse`), asked in the sentence and the full check-in. It moves Actions up
   or down (`modeScore`) and never hides one; an Action without a mode is left where it is.
+- `answers.contexts` are the contexts possible now (`contextsInUse`, without the reading list's), several at once, so their
+  choices stay open in the sentence. A context is a limit, not a taste, so Actions that need another one are left out
+  (`possibleHere`), also from a Sitting's count. Those without a context, Calendar Actions, the reading list and the
+  started Action stay.
 - Suggestions come from fixed buckets by rules (`candidates` in `src/domain/next-move.ts`, tested in
   `tests/next-move.test.ts`): Actions (capped at `ACTION_LIMIT`), processing (Inbox, feeds), a Sitting with its length,
   checklists (daily, Focus Reset), the body (walk, food, drink, break, nap, wind down), the reading list, and list notes

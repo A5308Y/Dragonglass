@@ -164,7 +164,7 @@ describe("The calendar in What to do next?", () => {
   it("ends the time at the next event, also when the calendar answers late", async () => {
     const vault = world(actions);
     const { page, title, settle } = await vault.open();
-    expect(sentence(page)).toContain("I have an hour▾ and normal▾ energy.");
+    expect(sentence(page)).toContain("I have an hour▾ and normal▾ energy, in any▾ context.");
     expect(title()).toBe("Paint the fence");
     vault.calendar([dentist]);
     await settle();
@@ -213,11 +213,52 @@ describe("Modes in What to do next?", () => {
     const vault = world([action("A1", { title: "Sort nails", mode: "restless", focus: true }), action("A2", { title: "Write the plan", mode: "focused" })]);
     const { page, title, press } = await vault.open();
     expect(title()).toBe("Sort nails");
-    expect(sentence(page)).toContain("in any▾ mode.");
+    expect(sentence(page)).toContain("in any▾ mode and any▾ context.");
     await press("any▾");
     await press("◐ focused");
     expect(title()).toBe("Write the plan");
     await press("Start");
     expect(vault.latest()!.mode).toBe("focused");
+  });
+});
+
+describe("Contexts in What to do next?", () => {
+  it("are asked in the sentence, several at once, and leave out Actions that need another", async () => {
+    const vault = world([
+      action("A1", { title: "Mow the lawn", context: "Garden", focus: true }),
+      action("A2", { title: "Write the plan", context: "Laptop" }),
+      action("A3", { title: "Ring the bank", context: "Phone" }),
+    ]);
+    const { page, title, press } = await vault.open();
+    expect(title()).toBe("Mow the lawn");
+    expect(sentence(page)).toContain("in any▾ context.");
+    await press("any▾");
+    await press("Laptop");
+    expect(title()).toBe("Write the plan");
+    expect(page.content).not.toContain("Mow the lawn");
+    expect(page.content).not.toContain("Ring the bank");
+    // The choices stay open for a second one.
+    await press("Phone");
+    expect(sentence(page)).toContain("in Laptop or Phone▾ context.");
+    expect(page.content).toContain("Ring the bank");
+    await press("Start");
+    expect(vault.latest()!.contexts).toEqual(["Laptop", "Phone"]);
+    await press("Any");
+    expect(sentence(page)).toContain("in any▾ context.");
+    expect(page.content).toContain("Mow the lawn");
+  });
+
+  it("can be chosen in the full check-in too, with the mode", async () => {
+    const vault = world([
+      action("A1", { title: "Mow the lawn", context: "Garden", focus: true }),
+      action("A2", { title: "Write the plan", context: "Laptop", mode: "focused" }),
+    ]);
+    const { title, press } = await vault.open();
+    await press("Tell me more");
+    await press("◐ focused");
+    await press("Laptop");
+    await press("Suggest");
+    expect(title()).toBe("Write the plan");
+    expect(vault.latest()).toMatchObject({ mode: "focused", contexts: ["Laptop"] });
   });
 });

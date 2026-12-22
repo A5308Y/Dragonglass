@@ -9,7 +9,7 @@ import {
   capacityLevel,
   keepOrder,
   minutesWithoutBreak,
-  modesInUse,
+  contextsInUse, modesInUse,
   parseListNote,
   parseNextMoveSettings,
   ruleRank,
@@ -129,6 +129,42 @@ describe("The mode an Action fits", () => {
       action("d", { mode: "creative", status: "done" }), action("e", { mode: "social", projectId: "q" }), action("f"),
     ];
     expect(modesInUse(list, input().projectsById)).toEqual(["focused", "restless"]);
+  });
+});
+
+describe("The contexts possible now", () => {
+  const actions = [action("anywhere"), action("mow", { context: "Garden" }), action("mail", { context: "Laptop" }), action("call", { context: "Phone" })];
+  const offered = (answers: Partial<CheckInAnswers>, more: Partial<NextMoveInput> = {}) =>
+    ids(candidates(input({ actions, ...more }, answers)).filter((candidate) => candidate.bucket === "actions")).sort();
+
+  it("leave out Actions that need another one, and keep those without", () => {
+    expect(offered({})).toEqual(["actions:anywhere", "actions:call", "actions:mail", "actions:mow"]);
+    expect(offered({ contexts: ["laptop"] })).toEqual(["actions:anywhere", "actions:mail"]);
+    expect(offered({ contexts: ["Laptop", "Phone"] })).toEqual(["actions:anywhere", "actions:call", "actions:mail"]);
+  });
+
+  it("keep the Action already started, what is on the calendar and the reading list", () => {
+    expect(offered({ contexts: ["Laptop"] }, { startedActionId: "mow" })).toContain("actions:mow");
+    const planned = action("planned", { context: "Errands", status: "scheduled", scheduledStart: input().today });
+    expect(offered({ contexts: ["Laptop"] }, { actions: [planned] })).toEqual(["actions:planned"]);
+    const book = action("book", { context: "Read/Review" });
+    expect(ids(candidates(input({ actions: [book] }, { contexts: ["Laptop"] })))).toContain("reading:book");
+  });
+
+  it("count only the Actions in focus that are possible for a Sitting", () => {
+    const focused = [action("a", { focus: true, context: "Laptop" }), action("b", { focus: true, context: "Garden" })];
+    const sitting = (contexts: string[]) => candidates(input({ actions: focused }, { contexts })).find((candidate) => candidate.bucket === "sitting");
+    expect(sitting([])!.facts).toEqual(["2 Actions in focus"]);
+    expect(sitting(["Laptop"])!.facts).toEqual(["1 Action in focus"]);
+    expect(sitting(["Phone"])).toBeUndefined();
+  });
+
+  it("are chosen from those of current work, the most used first, without the reading list's", () => {
+    const list = [
+      action("a", { context: "Phone" }), action("b", { context: "Laptop" }), action("c", { context: "laptop" }),
+      action("d", { context: "Read/Review" }), action("e", { context: "Shop", projectId: "q" }), action("f", { context: "Desk", status: "done" }),
+    ];
+    expect(contextsInUse(list, input().projectsById, "Read/Review")).toEqual(["Laptop", "Phone"]);
   });
 });
 
