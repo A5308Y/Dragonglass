@@ -29,9 +29,10 @@ import { ancestorsToActivate, projectStatusLabel, projectsReopenedByOpenAction, 
 import { linkedFileEntry, normalizeScheduledStart } from "../domain/validation";
 import { isAllDaySchedule } from "../domain/schedule";
 import { plainTitle } from "../domain/text";
+import type { GtdChange } from "../domain/usage-log";
 import { displayDate, localDate, parseDateOnly } from "../utils/date";
 import { diaryEntryMarkdown, noteBody, parseDiaryEntries, prependMarkdownSectionLine, readMarkdownSection, cachedSectionHasText, replaceNoteBody, setMarkdownSection, setMarkdownSectionBefore, type DiaryEntry } from "../utils/markdown";
-import { baseName, generatedFolderNames, normalizeVaultPath, parentPath, safeName } from "../utils/path";
+import { baseName, generatedFolderNames, normalizeVaultPath, parentPath, rawInboxId, safeName } from "../utils/path";
 import { createUlid } from "../utils/ulid";
 import { GtdIndex } from "./gtd-index";
 
@@ -49,6 +50,9 @@ export class GtdRepository {
    */
   onProjectsReopened: ((actionTitle: string, projects: readonly Project[]) => void) | undefined;
 
+  /** Told about every change written here, for the usage log. Files edited by hand or synced in don't count. */
+  onChange: ((change: GtdChange) => void) | undefined;
+
   private queues = new Map<string, Promise<unknown>>();
 
   constructor(
@@ -57,8 +61,9 @@ export class GtdRepository {
     private readonly getSettings: () => GtdSettings,
   ) {}
 
-  async createInboxItem(title: string, details = ""): Promise<TFile> {
-    return (await this.createInboxRecord(title, details)).file;
+  /** `automatic`: nobody is adding it just now, it came from an agent's run. */
+  async createInboxItem(title: string, details = "", options: { automatic?: boolean } = {}): Promise<TFile> {
+    return (await this.createInboxRecord(title, details, "", options.automatic)).file;
   }
 
   /**
@@ -69,8 +74,13 @@ export class GtdRepository {
    * cache to catch up with the file it just wrote.
    */
   /** An Inbox Item from an outside source; `messageId` marks one imported from email. */
-  async createIdentifiedInboxItem(title: string, details = "", messageId = ""): Promise<InboxItem> {
-    return this.createInboxRecord(title, details, messageId);
+  async createIdentifiedInboxItem(
+    title: string,
+    details = "",
+    messageId = "",
+    options: { automatic?: boolean } = {},
+  ): Promise<InboxItem> {
+    return this.createInboxRecord(title, details, messageId, options.automatic);
   }
 
   /**
@@ -88,14 +98,16 @@ export class GtdRepository {
       path = normalizePath(`${directory}/${stem} ${counter}${extension}`);
     }
     const buffer = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
-    return (await this.app.vault.createBinary(path, buffer)).path;
+    const file = await this.app.vault.createBinary(path, buffer);
+    this.changed({ entity: "inbox-item", id: rawInboxId(file.path), change: "created", automatic: true });
+    return file.path;
   }
 
   /** Creates one Action file directly, without an Inbox Item, and returns its id. */
-  async createAction(input: ActionInput): Promise<string> {
+  async createAction(input: ActionInput, options: { automatic?: boolean } = {}): Promise<string> {
     const project = input.projectId ? this.requireProject(input.projectId) : undefined;
     const id = createUlid();
-    await this.createActionFile(input.title, input, localDate(), project, id);
+    await this.createActionFile(input.title, input, localDate(), project, id, options.automatic);
     await this.reopenForOpenAction(input.projectId, input.status, input.title);
     return id;
   }
@@ -125,7 +137,11 @@ export class GtdRepository {
     return created;
   }
 
-  private async createInboxRecord(title: string, details = "", messageId = ""): Promise<InboxItem> {
+  private changed(change: GtdChange): void {
+    this.onChange?.(change);
+  }
+
+  private async createInboxRecord(title: string, details = "", messageId = "", automatic = false): Promise<InboxItem> {
     const id = createUlid();
     const cleanTitle = title.trim();
     if (!cleanTitle) throw new Error("An Inbox Item title is required.");
@@ -142,6 +158,7 @@ export class GtdRepository {
     };
     const body = `# ${cleanTitle}\n\n${details.trim()}${details.trim() ? "\n" : ""}`;
     const file = await this.app.vault.create(path, markdown(frontmatter, body));
+    this.changed({ entity: "inbox-item", id, change: "created", ...(automatic ? { automatic } : {}) });
     return {
       type: "gtd-inbox-item", id, title: cleanTitle, created: String(frontmatter.created), createdAt: String(frontmatter.created_at), file,
       ...(messageId ? { messageId } : {}),
@@ -161,12 +178,12 @@ export class GtdRepository {
       await this.createActionFile(title, input, item.created, project);
       // A Markdown capture becomes the Action itself; anything else has been consumed by it.
       // Keeping the original is the caller's explicit choice, made through the reference disposition.
-      await this.trashInboxItem(item);
+      await this.consumeInboxItem(item, "action");
       return;
     }
+    const actionId = item.raw ? createUlid() : item.id;
     await this.enqueue(item.file.path, async () => {
       const oldTitle = item.title;
-      const actionId = item.raw ? createUlid() : item.id;
       await this.app.fileManager.processFrontMatter(item.file, (frontmatter) => {
         frontmatter.type = "gtd-action";
         frontmatter.id = actionId;
@@ -195,6 +212,8 @@ export class GtdRepository {
       const target = this.uniqueMarkdownPath(directory, title, actionId);
       if (target !== item.file.path) await this.app.fileManager.renameFile(item.file, target);
     });
+    this.changed({ entity: "inbox-item", id: item.id, change: "processed", to: "action" });
+    this.changed({ entity: "action", id: actionId, change: "created", to: input.status });
   }
 
   private async fileInboxItemToProject(item: InboxItem, project: Project): Promise<void> {
@@ -204,6 +223,7 @@ export class GtdRepository {
       const target = this.uniqueInboxDestination(supportPath, item);
       if (target !== item.file.path) await this.app.fileManager.renameFile(item.file, target);
     });
+    this.changed({ entity: "inbox-item", id: item.id, change: "processed", to: "project" });
   }
 
   private async fileInboxItemToGeneralReference(item: InboxItem): Promise<void> {
@@ -213,16 +233,25 @@ export class GtdRepository {
       const target = this.uniqueInboxDestination(directory, item);
       if (target !== item.file.path) await this.app.fileManager.renameFile(item.file, target);
     });
+    this.changed({ entity: "inbox-item", id: item.id, change: "processed", to: "reference" });
   }
 
   async trashInboxItem(itemOrId: InboxItem | string): Promise<void> {
     const item = this.resolveInboxItem(itemOrId);
     await this.app.fileManager.trashFile(item.file);
+    this.changed({ entity: "inbox-item", id: item.id, change: "deleted" });
+  }
+
+  /** The Item became something else, so its own file goes. */
+  private async consumeInboxItem(item: InboxItem, to: "action" | "project"): Promise<void> {
+    await this.app.fileManager.trashFile(item.file);
+    this.changed({ entity: "inbox-item", id: item.id, change: "processed", to });
   }
 
   async trashAction(id: string): Promise<void> {
     const action = this.requireAction(id);
     await this.app.fileManager.trashFile(action.file);
+    this.changed({ entity: "action", id, change: "deleted", from: action.status });
   }
 
   /**
@@ -233,7 +262,7 @@ export class GtdRepository {
   async moveActionToInbox(id: string): Promise<() => Promise<void>> {
     const action = this.requireAction(id);
     const directory = await this.ensureFolder(normalizeVaultPath(this.getSettings().inboxDirectory) || "GTD/Inbox");
-    return this.enqueue(action.file.path, async () => {
+    const undo = await this.enqueue(action.file.path, async () => {
       const originalPath = action.file.path;
       const original = await this.app.vault.read(action.file);
       await this.app.fileManager.processFrontMatter(action.file, (frontmatter) => {
@@ -254,8 +283,11 @@ export class GtdRepository {
           await this.app.fileManager.renameFile(moved, originalPath);
         }
         await this.app.vault.modify(moved, original);
+        this.changed({ entity: "action", id, change: "status", from: "inbox", to: action.status });
       };
     });
+    this.changed({ entity: "action", id, change: "status", from: action.status, to: "inbox" });
+    return undo;
   }
 
   async convertActionToSubproject(id: string, title: string, parentProjectId: string): Promise<Project> {
@@ -277,6 +309,7 @@ export class GtdRepository {
       const reason = error instanceof Error ? error.message : String(error);
       throw new Error(`Created the sub-project, but could not trash the original Action: ${reason}`);
     }
+    this.changed({ entity: "action", id, change: "deleted", from: action.status, to: "project" });
     return project;
   }
 
@@ -322,6 +355,8 @@ export class GtdRepository {
     if (!supportPath || !pathIsWithin(project.file.path, supportPath)) {
       await this.app.fileManager.trashFile(project.file);
     }
+    for (const action of actions) this.changed({ entity: "action", id: action.id, change: "deleted", from: action.status });
+    this.changed({ entity: "project", id: project.id, change: "deleted", from: project.status });
   }
 
   async processInboxAsNextAction(itemOrId: InboxItem | string, input: InboxProcessingInput): Promise<void> {
@@ -372,7 +407,7 @@ export class GtdRepository {
 
     if (title) await this.createActionFile(title, processingActionInput(title, context, input, project), item.created, project);
     if (input.fileOriginal) await this.fileInboxItemToProject(item, project);
-    else await this.trashInboxItem(item);
+    else await this.consumeInboxItem(item, "project");
   }
 
   async createProject(input: ProjectInput & { desiredOutcome?: string }): Promise<TFile> {
@@ -455,6 +490,7 @@ export class GtdRepository {
     };
     const body = `# ${title}\n\n## Desired outcome\n\n${input.desiredOutcome?.trim() ?? ""}\n\n## Notes\n\n${input.notes?.trim() ?? ""}\n\n## Support material\n\n\`${supportPath}/\`\n`;
     const file = await this.app.vault.create(path, markdown(frontmatter, body));
+    this.changed({ entity: "project", id, change: "created", to: status });
     for (const ancestor of activating) await this.activateProjectFile(ancestor);
     if (activating.length) this.onParentsActivated?.(title, activating);
     const project: Project = { type: "gtd-project", id, title, status, created, file, supportPath };
@@ -472,7 +508,7 @@ export class GtdRepository {
     return project;
   }
 
-  async updateAction(id: string, changes: ActionChanges): Promise<void> {
+  async updateAction(id: string, changes: ActionChanges, options: { automatic?: boolean } = {}): Promise<void> {
     const action = this.requireAction(id);
     const resolvedStatus = changes.status ?? action.status;
     const resolvedContext = changes.context !== undefined ? changes.context.trim() : action.context?.trim() ?? "";
@@ -537,6 +573,16 @@ export class GtdRepository {
         await this.renameMarkdownFile(action.file, changes.title.trim(), action.id);
       }
     });
+    this.changed({
+      entity: "action",
+      id,
+      ...(resolvedStatus !== action.status
+        ? { change: "status", from: action.status, to: resolvedStatus }
+        : changes.focus !== undefined && changes.focus !== (action.focus === true)
+          ? { change: "focus", to: changes.focus ? "on" : "off" }
+          : { change: "edited" }),
+      ...(options.automatic ? { automatic: true } : {}),
+    });
     // An open Action moved into a finished Project, or one there opened again, reopens it.
     const projectId = changes.projectId !== undefined ? changes.projectId || undefined : action.projectId;
     const moved = changes.projectId !== undefined && (changes.projectId || undefined) !== action.projectId;
@@ -566,6 +612,9 @@ export class GtdRepository {
         frontmatter.priority = ranks.get(action.id);
       })
     )));
+    // One move, however many Actions made room for it.
+    const [first] = ranks.keys();
+    if (first !== undefined) this.changed({ entity: "action", id: first, change: "ordered" });
   }
 
   async reopenAction(id: string): Promise<void> {
@@ -655,6 +704,15 @@ export class GtdRepository {
         await this.renameMarkdownFile(project.file, changes.title.trim(), project.id);
       }
     });
+    const status = changes.status ?? project.status;
+    this.changed({
+      entity: "project",
+      id,
+      ...(status !== project.status
+        ? { change: "status", from: project.status, to: status }
+        : { change: changes.reviewed ? "reviewed" : "edited" }),
+      ...(options.automatic ? { automatic: true } : {}),
+    });
     for (const ancestor of activating) await this.activateProjectFile(ancestor);
   }
 
@@ -688,6 +746,7 @@ export class GtdRepository {
       frontmatter.completed = null;
       frontmatter.activate_at = null;
     }));
+    this.changed({ entity: "project", id: project.id, change: "status", from: project.status, to: "active", automatic: true });
   }
 
   async setProjectStatus(id: string, status: Project["status"], options: ProjectWriteOptions = {}): Promise<void> {
@@ -841,7 +900,7 @@ export class GtdRepository {
     return this.createActionFile(title, { title, status: "next", context }, captured, project);
   }
 
-  private async createActionFile(title: string, input: ActionInput, captured: string, project?: Project, id = createUlid()): Promise<TFile> {
+  private async createActionFile(title: string, input: ActionInput, captured: string, project?: Project, id = createUlid(), automatic = false): Promise<TFile> {
     const context = input.context.trim();
     if (actionRequiresContext(input.status) && !context) throw new Error("A context is required.");
     validateActionSchedule(input.status, input.scheduledStart, input.durationMinutes);
@@ -870,7 +929,9 @@ export class GtdRepository {
       completed: status === "done" ? new Date().toISOString() : null,
     };
     const body = input.body?.trim() ? `${input.body.trim()}\n\n` : "";
-    return this.app.vault.create(path, markdown(frontmatter, `# ${title}\n\n${body}## Done when\n\n`));
+    const file = await this.app.vault.create(path, markdown(frontmatter, `# ${title}\n\n${body}## Done when\n\n`));
+    this.changed({ entity: "action", id, change: "created", to: status, ...(automatic ? { automatic } : {}) });
+    return file;
   }
 
   private async prepareProcessingProject(

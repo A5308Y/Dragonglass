@@ -1070,7 +1070,7 @@ export class AgentService {
         hasReport: report instanceof TFile,
         reportExcerpt: report instanceof TFile ? await this.app.vault.read(report) : "",
       });
-      await this.repository.createInboxItem(item.title, item.body);
+      await this.repository.createInboxItem(item.title, item.body, { automatic: true });
     } catch (error) {
       new Notice(`Could not add the agent's report to the Inbox: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -1118,7 +1118,7 @@ export class AgentService {
     if (current === wanted) return;
     this.actionState.set(action.id, wanted);
     try {
-      await this.repository.updateAction(action.id, { title, followUp });
+      await this.repository.updateAction(action.id, { title, followUp }, { automatic: true });
     } catch {
       this.actionState.delete(action.id);
     }
@@ -1132,7 +1132,7 @@ export class AgentService {
     await this.repository.updateAction(action.id, {
       ...(run.actionTitle ? { title: run.actionTitle } : {}),
       status: "done",
-    });
+    }, { automatic: true });
   }
 
   /**
@@ -1154,7 +1154,7 @@ export class AgentService {
           ...(run.previewUrl ? [`- [Preview](${run.previewUrl})`] : []),
           ...(run.branch ? [`- Branch: \`${run.branch}\``] : []),
         ].join("\n"),
-      });
+      }, { automatic: true });
       run.reviewActionId = reviewActionId;
       await this.writeHostNotes(run.id, { reviewActionId });
     } catch (error) {

@@ -10,6 +10,7 @@
 import { type CheckInAnswers, type DayHealth } from "./check-in";
 import { actionNeedsAttention } from "./attention";
 import { clock } from "./commitments";
+import { openFor } from "./action-age";
 import { actionSchedule } from "./schedule";
 import type { Action, Project } from "./types";
 import { addLocalDays, displayDate, localDate } from "../utils/date";
@@ -415,6 +416,9 @@ function actionCandidates(input: NextMoveInput): Candidate[] {
         score += 10;
         facts.push("quick win");
       }
+      const age = openFor(action, today);
+      // For the person to weigh; an old Action isn't put higher for its age.
+      if (age) facts.push(`open for ${age}`);
       if ((action.energy === "high" && level === "high") || (action.energy === "low" && level === "low")) score += 10;
       if (action.energy === "high" && level === "normal") score -= 5;
       score += modeScore(action, answers);

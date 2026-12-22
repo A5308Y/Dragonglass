@@ -72,6 +72,10 @@ type alias Action =
     , scheduledLocal : Maybe String
     , durationMinutes : Maybe Int
     , priority : Maybe Int
+
+    -- Only on Next Actions open for some weeks: how long, and what might get them moving.
+    , openFor : Maybe String
+    , ageSuggestion : Maybe String
     }
 
 
@@ -382,6 +386,8 @@ actionDecoder =
         |> optional "scheduledLocal" (Decode.maybe Decode.string) Nothing
         |> optional "durationMinutes" (Decode.maybe Decode.int) Nothing
         |> optional "priority" (Decode.maybe Decode.int) Nothing
+        |> optional "openFor" (Decode.maybe Decode.string) Nothing
+        |> optional "ageSuggestion" (Decode.maybe Decode.string) Nothing
 
 
 projectDecoder : Decoder Project

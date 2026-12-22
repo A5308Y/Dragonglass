@@ -54,6 +54,8 @@ import { ChatGptPlan } from "./ai/chatgpt-plan";
 import { ChatService } from "./chat/chat-service";
 import { CheckInService } from "./check-ins/check-in-service";
 import { projectBriefReader } from "./chat/project-brief";
+import { parseUsageLogSettings } from "./domain/usage-log";
+import { UsageLog } from "./usage/usage-log";
 import { Transcriber } from "./inbox/transcriber";
 
 /** The view each Dragonglass link name opens. */
@@ -89,6 +91,7 @@ export default class DragonglassGtdPlugin extends Plugin {
   chatPlan!: ChatGptPlan;
   private chat!: ChatService;
   private checkIns!: CheckInService;
+  private usageLog!: UsageLog;
   private services!: GtdServices;
   private activationRun: Promise<void> | null = null;
   savedViews!: SavedViewService;
@@ -122,6 +125,8 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.repository.onProjectsReopened = (actionTitle, projects) => {
       new Notice(`“${actionTitle}” is still to do, so ${quotedTitles(projects)} ${projects.length === 1 ? "is" : "are"} Active again.`);
     };
+    this.usageLog = new UsageLog(this.app, () => this.settings.usageLog);
+    this.repository.onChange = (change) => this.usageLog.record(change);
     this.calendarSync = new GoogleCalendarSync(this.app, this.index, () => this.calendarSecret.settings());
     this.calendarReader = new CalendarReader(() => this.calendarSecret.settings(), () => this.settings.nextMove.calendarIds);
     this.feeds = new FeedService(this.app, () => this.settings.feeds);
@@ -246,6 +251,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.registerCommands();
 
     this.app.workspace.onLayoutReady(() => void this.initializeIndex());
+    this.app.workspace.onLayoutReady(() => this.usageLog.start(this));
     // Read ahead, so "What to do next?" usually opens knowing the next event.
     this.app.workspace.onLayoutReady(() => void this.calendarReader.refresh());
     // Sessions finished while offline, or on a device without the mite key, go out once the vault has settled.
@@ -349,6 +355,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       transcription: parseTranscriptionSettings(saved?.transcription),
       chat: parseChatSettings(saved?.chat),
       nextMove: parseNextMoveSettings(saved?.nextMove),
+      usageLog: parseUsageLogSettings(saved?.usageLog),
       processingPartner: {
         provider: PROCESSING_PARTNER_PROVIDERS.find((provider) => provider === saved?.processingPartner?.provider)
           ?? defaults.processingPartner.provider,
@@ -705,7 +712,7 @@ export default class DragonglassGtdPlugin extends Plugin {
           // finished one; the notice says which, since nobody was asked.
           const parents = ancestorsToActivate(project.parentProjectId, this.index.getSnapshot().projectsById);
           // Keep activate_at as the calendar record of the automatic transition.
-          await this.repository.updateProject(project.id, { status: "active" }, { reopenAncestors: true });
+          await this.repository.updateProject(project.id, { status: "active" }, { reopenAncestors: true, automatic: true });
           activated += 1;
           if (parents.length) {
             const reopened = parents.filter((parent) => parent.status === "completed" || parent.status === "cancelled");

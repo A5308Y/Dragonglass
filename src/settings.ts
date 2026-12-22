@@ -13,6 +13,7 @@ import {
 } from "./domain/work-balance";
 import { codeRepositoryLabel, type CodeRepository } from "./domain/delegation";
 import { DEFAULT_NEXT_MOVE, parseCalendarIds } from "./domain/next-move";
+import { DEFAULT_USAGE_LOG } from "./domain/usage-log";
 import { START_VIEW_KEY, startView } from "./domain/view-links";
 import { projectBreadcrumbs } from "./domain/project-hierarchy";
 import type { MiteChoice } from "./sitting/mite-sync";
@@ -185,6 +186,22 @@ export class GtdSettingTab extends PluginSettingTab {
     this.displayMail(containerEl);
     this.displayAgent(containerEl);
     this.displayCalendar(containerEl);
+    const usageLog = this.plugin.settings.usageLog;
+    new Setting(containerEl)
+      .setName("Usage log")
+      .setDesc("Notes which Dragonglass view is open and for how long, and what is changed from it, so Life Atlas's day report "
+        + "can show which views help. It holds ids and times, no titles or text, and stays in the vault: one file "
+        + "per device and month.")
+      .addToggle((toggle) => toggle.setValue(usageLog.enabled).onChange(async (value) => {
+        usageLog.enabled = value;
+        await this.plugin.saveSettings(false);
+      }));
+    new Setting(containerEl)
+      .setName("Usage log folder")
+      .addText((text) => text.setPlaceholder(DEFAULT_USAGE_LOG.directory).setValue(usageLog.directory).onChange(async (value) => {
+        usageLog.directory = normalizeVaultPath(value) || DEFAULT_USAGE_LOG.directory;
+        await this.plugin.saveSettings(false);
+      }));
     new Setting(containerEl)
       .setName("Log timings")
       .setDesc("For finding what makes clicks slow: writes to the developer console (View → Toggle Developer Tools → Console) "

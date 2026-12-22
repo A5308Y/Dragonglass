@@ -3,6 +3,7 @@ import type { MiteSettings } from "./mite";
 import type { TranscriptionSettings } from "./transcription";
 import type { ChatSettings } from "./chat";
 import type { NextMoveSettings } from "./next-move";
+import type { UsageLogSettings } from "./usage-log";
 
 export const ACTION_STATUSES = [
   "next",
@@ -187,6 +188,8 @@ export interface ProjectWriteOptions {
   reopenAncestors?: boolean;
   /** Puts an earlier state back exactly, as Undo does, without applying the tree rules. */
   restoring?: boolean;
+  /** Nobody asked for it just now, so the usage log puts it down to no view. */
+  automatic?: boolean;
 }
 
 export type ProjectChanges = Partial<
@@ -300,6 +303,8 @@ export interface GtdSettings {
   /** "What to do next?": check-ins, list notes and the model that ranks; see `next-move.ts`. */
   nextMove: NextMoveSettings;
   agent: AgentSettings;
+  /** Which views are used and what is changed from them, for Life Atlas; see `usage-log.ts`. */
+  usageLog: UsageLogSettings;
   /** The weekday the Weekly Review falls due, as `Date.getDay()` counts: 0 is Sunday. */
   weeklyReviewDay: number;
   /** The day the last Weekly Review was finished, or `""` before the first one. */

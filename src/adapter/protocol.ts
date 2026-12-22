@@ -8,6 +8,7 @@ import {
   type ElmClosedEvent,
   type ElmCommandResultEvent,
 } from "obsidian-elm-kit";
+import { ageSuggestion, openFor } from "../domain/action-age";
 import { inboxCreatedTime } from "../domain/inbox-processing";
 import { isEstimate } from "../domain/estimate";
 import type { FeedStoreData } from "../domain/feed";
@@ -68,6 +69,9 @@ export interface ElmActionDto extends Omit<Action, "file"> {
    * Only the host knows the vault's zone, so the editor is given the reading it shows.
    */
   scheduledLocal?: string;
+  /** How long an old Next Action has been open, and what might get it moving; see `action-age.ts`. */
+  openFor?: string;
+  ageSuggestion?: string;
 }
 
 export interface ElmProjectDto extends Omit<Project, "file"> {
@@ -594,6 +598,7 @@ export function elmSnapshot(
       ...(action.scheduledStart && !isAllDaySchedule(action.scheduledStart)
         ? { scheduledLocal: dateTimeLocal(action.scheduledStart) }
         : {}),
+      ...withAge(action, today),
     })),
     projects: snapshot.projects.map((project) => ({ ...project, file: fileDto(project.file) })),
     issues: snapshot.issues.map((issue) => ({ ...issue })),
@@ -610,6 +615,12 @@ export function elmSnapshot(
       readingContext: settings.feeds.readingContext.trim() || "Read/Review",
     },
   };
+}
+
+function withAge(action: Action, today: string): Pick<ElmActionDto, "openFor" | "ageSuggestion"> {
+  const age = openFor(action, today);
+  const suggestion = ageSuggestion(action, today);
+  return { ...(age ? { openFor: age } : {}), ...(suggestion ? { ageSuggestion: suggestion } : {}) };
 }
 
 /** The `datetime-local` reading of an absolute timestamp, or empty when it is not one. */
