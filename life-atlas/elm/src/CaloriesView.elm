@@ -13,6 +13,9 @@ Out: `{ add: [draft] }`, `{ remove: id }` or `{ set: { day, field, value } }`.
 
 -}
 
+import Atlas.Day as Day
+import Atlas.Store as Store
+import Atlas.Tags as Tags
 import Browser
 import Browser.Dom
 import Browser.Events
@@ -43,9 +46,6 @@ import Html.Attributes as Attr
 import Html.Events as Events
 import Json.Decode as D
 import Json.Encode as E
-import Atlas.Day as Day
-import Atlas.Store as Store
-import Atlas.Tags as Tags
 import Task
 import Time
 

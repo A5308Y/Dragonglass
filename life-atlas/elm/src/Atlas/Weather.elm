@@ -28,13 +28,13 @@ upper estimate.
 
 -}
 
-import Dict
-import Json.Decode as D
-import Json.Encode as E
 import Atlas.Day as Day exposing (Day, Month, Range)
 import Atlas.Sun exposing (Coordinates)
 import Atlas.Timeline exposing (Interval)
 import Atlas.Zone as Zone
+import Dict
+import Json.Decode as D
+import Json.Encode as E
 
 
 {-| One hour from `start` (epoch ms, UTC hour boundary).

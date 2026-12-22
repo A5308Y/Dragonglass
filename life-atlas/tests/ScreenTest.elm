@@ -1,10 +1,10 @@
 module ScreenTest exposing (suite)
 
+import Atlas.Screen as Screen exposing (Kind(..))
+import Atlas.Zone as Zone exposing (Zone)
 import Dict
 import Expect
 import Helpers exposing (day)
-import Atlas.Screen as Screen exposing (Kind(..))
-import Atlas.Zone as Zone exposing (Zone)
 import Test exposing (Test, describe, test)
 
 

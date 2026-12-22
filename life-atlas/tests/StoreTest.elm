@@ -1,11 +1,11 @@
 module StoreTest exposing (suite)
 
+import Atlas.Day as Day
+import Atlas.Store as Store exposing (Collection(..))
 import Expect
 import Helpers exposing (day, month)
 import Json.Decode as D
 import Json.Encode as E
-import Atlas.Day as Day
-import Atlas.Store as Store exposing (Collection(..))
 import Test exposing (Test, describe, test)
 
 

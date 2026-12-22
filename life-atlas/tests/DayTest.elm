@@ -1,9 +1,9 @@
 module DayTest exposing (suite)
 
-import Expect
-import Helpers exposing (day)
 import Atlas.Day as Day
 import Atlas.Sync as Sync
+import Expect
+import Helpers exposing (day)
 import Test exposing (Test, describe, test)
 
 

@@ -35,10 +35,10 @@ Merging is commutative and idempotent, so no common base copy is needed.
 
 -}
 
+import Atlas.Day as Day exposing (Day)
 import Dict
 import Json.Decode as D
 import Json.Encode as E
-import Atlas.Day as Day exposing (Day)
 import Set
 
 

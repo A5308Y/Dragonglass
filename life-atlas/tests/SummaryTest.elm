@@ -1,8 +1,8 @@
 module SummaryTest exposing (suite)
 
+import Atlas.Summary as Summary exposing (DayData)
 import Expect
 import Json.Encode as E
-import Atlas.Summary as Summary exposing (DayData)
 import Test exposing (Test, describe, test)
 
 

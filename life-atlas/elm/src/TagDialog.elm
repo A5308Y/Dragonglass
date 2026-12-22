@@ -4,6 +4,9 @@ port module TagDialog exposing (main)
 the host saves the tags and sends the updated list back.
 -}
 
+import Atlas.Day as Day exposing (Day)
+import Atlas.TagSuggestions as TagSuggestions exposing (Suggestion)
+import Atlas.Tags as Tags exposing (Clock, Tag)
 import Browser
 import Browser.Dom as Dom
 import Html exposing (Html, button, datalist, div, form, input, option, text)
@@ -11,8 +14,6 @@ import Html.Attributes exposing (attribute, class, classList, id, list, placehol
 import Html.Events exposing (onClick, onInput, onSubmit)
 import Json.Decode as D
 import Json.Encode as E
-import Atlas.Day as Day exposing (Day)
-import Atlas.Tags as Tags exposing (Clock, Tag)
 import Task
 
 
@@ -57,6 +58,7 @@ type Msg
     | Clear
     | CheckIn
     | Edit Tag
+    | Use Suggestion
     | Delete String
     | FromHost D.Value
     | NoOp
@@ -169,6 +171,12 @@ update msg model =
 
         Edit tag ->
             ( startEditing tag model, focusType )
+
+        -- Fills the form rather than saving: the usual time may not be this day's.
+        Use suggestion ->
+            ( { model | tagType = suggestion.tagType, time = Tags.spanInput suggestion.span, problem = Nothing }
+            , Task.attempt (\_ -> NoOp) (Dom.focus "atlas-tag-time")
+            )
 
         Delete tagId ->
             ( if model.editing == Just tagId then
@@ -289,10 +297,11 @@ view model =
                     []
                 , datalist [ id "atlas-tag-types" ] (List.map (\t -> option [ value t ] []) (Tags.types model.tags))
                 ]
+            , suggestions model
             , field "Day" Nothing [ input [ type_ "date", value (Day.toString model.day), onInput SetDay ] [] ]
             , field "Time"
                 (Just (timeHint model))
-                [ input [ type_ "text", placeholder "now, 19:00, 19-22, empty = all day", value model.time, onInput SetTime ] [] ]
+                [ input [ id "atlas-tag-time", type_ "text", placeholder "now, 19:00, 19-22, empty = all day", value model.time, onInput SetTime ] [] ]
             , field "Note" Nothing [ input [ type_ "text", placeholder "optional", value model.note, onInput SetNote ] [] ]
             , div [ class "setting-item" ]
                 [ div [ class "setting-item-info" ] []
@@ -339,6 +348,30 @@ field name description control =
             ]
         , div [ class "setting-item-control" ] control
         ]
+
+
+{-| Tags this day probably had, from earlier ones; a tap fills tag and time.
+Hidden while a tag is being edited.
+-}
+suggestions : Model -> Html Msg
+suggestions model =
+    case ( model.editing, TagSuggestions.suggest model.checkInTag model.day model.tags ) of
+        ( Nothing, (_ :: _) as suggested ) ->
+            div [ class "atlas-tag-suggestions" ]
+                (Html.span [ class "setting-item-description" ] [ text "Maybe:" ]
+                    :: List.map
+                        (\s ->
+                            button [ type_ "button", class "atlas-tag-suggestion", onClick (Use s) ]
+                                [ Html.span [ class ("atlas-tag-swatch atlas-tag-color-" ++ String.fromInt (Tags.colorSlot s.tagType)) ] []
+                                , text s.tagType
+                                , Html.span [ class "atlas-tag-suggestion-why" ] [ text (Tags.formatSpan s.span ++ " · " ++ s.reason) ]
+                                ]
+                        )
+                        suggested
+                )
+
+        _ ->
+            text ""
 
 
 timeHint : Model -> String

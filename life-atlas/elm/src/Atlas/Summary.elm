@@ -23,16 +23,16 @@ describe the night before D, while activity and tags describe D itself.
 
 -}
 
-import Calories.Meals as Meals
-import Dict exposing (Dict)
-import Json.Decode as D
-import Json.Encode as E
 import Atlas.Day as Day exposing (Day)
 import Atlas.Location exposing (Exposure)
 import Atlas.Screen as Screen
 import Atlas.Store as Store exposing (Collection(..), MonthFile, Record)
 import Atlas.Tags as Tags
 import Atlas.Zone as Zone
+import Calories.Meals as Meals
+import Dict exposing (Dict)
+import Json.Decode as D
+import Json.Encode as E
 
 
 type alias DayData =

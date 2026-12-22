@@ -18,8 +18,8 @@ including DST changes, so conversions are right for any day in it.
 
 -}
 
-import Json.Decode as D
 import Atlas.Day as Day exposing (Day)
+import Json.Decode as D
 
 
 {-| Eras sorted by start: from `start` (epoch ms) on, local time is UTC plus

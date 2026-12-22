@@ -11,8 +11,8 @@ module Atlas.Timeline exposing
     , hourRows
     , hourTicks
     , hypnogram
-    , nearest
     , lanes
+    , nearest
     , placeTags
     , runs
     , selectionToDraft
@@ -30,11 +30,11 @@ Epoch ms exceed 32 bits, so nothing here uses `//` on them.
 -}
 
 import Array
-import Json.Decode as D
 import Atlas.Day as Day exposing (Day)
 import Atlas.Store exposing (Record)
 import Atlas.Tags as Tags exposing (Tag)
 import Atlas.Zone as Zone exposing (Zone)
+import Json.Decode as D
 
 
 type alias Interval =

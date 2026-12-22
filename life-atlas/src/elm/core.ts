@@ -39,7 +39,14 @@ export interface TagDraft {
   note: string;
 }
 
-export type TagEdit = { save: TagDraft } | { remove: string };
+/** A tag worth recording for a day, from Atlas.TagSuggestions; `time` is for reading, e.g. "19:00–22:00". */
+export interface TagSuggestion {
+  type: string;
+  time: string;
+  reason: string;
+}
+
+export type TagEdit ={ save: TagDraft } | { remove: string };
 
 /** The calorie log as Calories.Log encodes it; only the Elm side looks inside. */
 export interface CalorieLogJson {
@@ -158,6 +165,10 @@ export interface CoreApi {
   editTags: {
     payload: { disk: string | null; local: TagJson[]; edit: TagEdit; now: number; newId: string };
     result: TagsResult;
+  };
+  suggestTags: {
+    payload: { day: string; tags: TagJson[]; checkInTag: string };
+    result: TagSuggestion[];
   };
   loadCalories: {
     payload: { disk: string; local: CalorieLogJson };

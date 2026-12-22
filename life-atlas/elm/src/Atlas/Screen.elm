@@ -31,11 +31,11 @@ until then; locking or closing the lid ends a session right away.
 
 -}
 
-import Dict exposing (Dict)
-import Json.Decode as D
 import Atlas.Day as Day exposing (Day)
 import Atlas.Timeline exposing (Interval)
 import Atlas.Zone as Zone exposing (Zone)
+import Dict exposing (Dict)
+import Json.Decode as D
 
 
 type Kind

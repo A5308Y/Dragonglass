@@ -24,14 +24,14 @@ Each line is `<ISO 8601 time> arrive home` or `<ISO 8601 time> leave home`.
 
 -}
 
-import Dict exposing (Dict)
-import Json.Decode as D
 import Atlas.Day as Day exposing (Day)
 import Atlas.Numbers exposing (median)
 import Atlas.Sun as Sun exposing (Coordinates)
 import Atlas.Timeline exposing (Interval)
 import Atlas.Weather as Weather
 import Atlas.Zone as Zone exposing (Zone)
+import Dict exposing (Dict)
+import Json.Decode as D
 
 
 type Kind

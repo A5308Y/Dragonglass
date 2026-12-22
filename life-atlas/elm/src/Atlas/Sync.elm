@@ -3,9 +3,9 @@ module Atlas.Sync exposing (Request, encodeRequest, plan, syncWindow)
 {-| What to fetch on an import run.
 -}
 
-import Json.Encode as E
 import Atlas.Day as Day exposing (Day, Range)
 import Atlas.Store as Store exposing (Collection(..))
+import Json.Encode as E
 
 
 {-| One API call (before pagination).

@@ -271,10 +271,26 @@ export default class LifeAtlasPlugin extends Plugin {
 
     s.lastReminderDay = today;
     void this.saveSettings();
+    void this.remind(now, yesterday);
+  }
+
+  /** The reminder itself, naming the tags yesterday probably had (see Atlas.TagSuggestions). */
+  private async remind(now: Date, yesterday: string): Promise<void> {
     const weekday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).toLocaleDateString(undefined, {
       weekday: "long",
     });
-    const message = `Nothing tagged for yesterday (${weekday}) yet.`;
+    let maybe = "";
+    try {
+      const suggestions = await this.core.call("suggestTags", {
+        day: yesterday,
+        tags: this.tags.all(),
+        checkInTag: this.settings.checkInTag,
+      });
+      if (suggestions.length) maybe = ` Maybe: ${suggestions.slice(0, 3).map((x) => x.type).join(", ")}?`;
+    } catch (e) {
+      console.error("Life Atlas: could not suggest tags", e);
+    }
+    const message = `Nothing tagged for yesterday (${weekday}) yet.${maybe}`;
     const notice = new Notice(`${message} Click here to add tags.`, 0);
     const open = () => {
       notice.hide();

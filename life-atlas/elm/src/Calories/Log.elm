@@ -28,11 +28,11 @@ field; clearing one stores an empty value rather than removing the record.
 
 -}
 
+import Atlas.Day as Day exposing (Day)
+import Atlas.Tags as Tags
 import Dict exposing (Dict)
 import Json.Decode as D
 import Json.Encode as E
-import Atlas.Day as Day exposing (Day)
-import Atlas.Tags as Tags
 import Set
 
 

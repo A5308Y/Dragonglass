@@ -1,9 +1,9 @@
 module TagsTest exposing (suite)
 
-import Expect
-import Helpers exposing (day)
 import Atlas.Day as Day
 import Atlas.Tags as Tags exposing (Span, Tag)
+import Expect
+import Helpers exposing (day)
 import Test exposing (Test, describe, test)
 
 

@@ -21,10 +21,10 @@ day are read from them.
 
 -}
 
+import Atlas.Day as Day exposing (Day, Month, Range)
 import Dict
 import Json.Decode as D
 import Json.Encode as E
-import Atlas.Day as Day exposing (Day, Month, Range)
 
 
 type Collection

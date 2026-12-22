@@ -1,9 +1,9 @@
 module CaloriesLogTest exposing (suite)
 
+import Atlas.Tags as Tags
 import Calories.Log as Log exposing (Log)
 import Expect
 import Helpers exposing (day)
-import Atlas.Tags as Tags
 import Test exposing (Test, describe, test)
 
 

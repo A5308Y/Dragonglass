@@ -1,13 +1,13 @@
 module MealsTest exposing (suite)
 
+import Atlas.Day as Day exposing (Day)
+import Atlas.Tags as Tags
 import Calories.Catalog as Catalog
 import Calories.Log as Log
 import Calories.Meals as Meals exposing (Input, Size(..))
 import Dict
 import Expect
 import Helpers exposing (day)
-import Atlas.Day as Day exposing (Day)
-import Atlas.Tags as Tags
 import Test exposing (Test, describe, test)
 
 

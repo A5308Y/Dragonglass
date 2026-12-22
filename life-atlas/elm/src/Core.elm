@@ -8,12 +8,6 @@ network; every decision about the data is made here.
 
 -}
 
-import Calories.Catalog as Catalog
-import Calories.Log as Log
-import Calories.Meals as Meals
-import Dict
-import Json.Decode as D
-import Json.Encode as E
 import Atlas.Activity as Activity
 import Atlas.Calendar as Calendar
 import Atlas.CheckIns as CheckIns
@@ -26,10 +20,17 @@ import Atlas.Store as Store
 import Atlas.Summary as Summary
 import Atlas.Sun as Sun
 import Atlas.Sync as Sync
+import Atlas.TagSuggestions as TagSuggestions
 import Atlas.Tags as Tags
 import Atlas.Weather as Weather
 import Atlas.Weekday as Weekday
 import Atlas.Zone as Zone
+import Calories.Catalog as Catalog
+import Calories.Log as Log
+import Calories.Meals as Meals
+import Dict
+import Json.Decode as D
+import Json.Encode as E
 
 
 port requests : (D.Value -> msg) -> Sub msg
@@ -95,6 +96,9 @@ handler op =
 
         "editTags" ->
             Just editTags
+
+        "suggestTags" ->
+            Just suggestTags
 
         "dailyNoteChanges" ->
             Just dailyNoteChanges
@@ -647,6 +651,16 @@ editTags =
         (D.field "edit" editDecoder)
         (D.field "now" D.int)
         (D.field "newId" D.string)
+
+
+{-| Tags worth recording for a day, for the daily reminder.
+-}
+suggestTags : D.Decoder (Result String E.Value)
+suggestTags =
+    D.map3 (\day tags checkInTag -> Ok (E.list TagSuggestions.encode (TagSuggestions.suggest checkInTag day tags)))
+        (D.field "day" Day.decoder)
+        (D.field "tags" (D.list Tags.decoder))
+        (D.field "checkInTag" D.string)
 
 
 type Edit

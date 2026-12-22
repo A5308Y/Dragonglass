@@ -1,10 +1,10 @@
 module WeatherTest exposing (suite)
 
+import Atlas.Weather as Weather exposing (Hour)
+import Atlas.Zone as Zone
 import Expect
 import Helpers exposing (day, month)
 import Json.Encode as E
-import Atlas.Weather as Weather exposing (Hour)
-import Atlas.Zone as Zone
 import Test exposing (Test, describe, test)
 
 

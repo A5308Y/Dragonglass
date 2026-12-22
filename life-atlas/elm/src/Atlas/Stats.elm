@@ -18,10 +18,10 @@ after the activity), and also with D+2 to catch effects that show up later.
 
 -}
 
-import Dict exposing (Dict)
 import Atlas.Day as Day exposing (Day, Range)
 import Atlas.Summary as Summary exposing (Metric, NightMetrics)
 import Atlas.Tags as Tags exposing (Tag)
+import Dict exposing (Dict)
 import Set exposing (Set)
 
 

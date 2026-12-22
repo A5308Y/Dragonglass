@@ -27,13 +27,13 @@ Minutes are counted from the day's midnight and run up to 28:00.
 
 -}
 
+import Atlas.Day as Day exposing (Day)
+import Atlas.Numbers exposing (median)
+import Atlas.Tags as Tags
 import Calories.Catalog as Catalog exposing (Catalog)
 import Calories.Log as Log exposing (Log)
 import Dict exposing (Dict)
 import Json.Decode as D
-import Atlas.Day as Day exposing (Day)
-import Atlas.Numbers exposing (median)
-import Atlas.Tags as Tags
 
 
 {-| The log, indexed once: by the 4:00-to-4:00 day for timing, and the calorie

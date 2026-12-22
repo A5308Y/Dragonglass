@@ -1,13 +1,13 @@
 module ActivityTest exposing (suite)
 
-import Dict
-import Expect
-import Helpers exposing (day)
-import Json.Encode as E
 import Atlas.Activity as Activity exposing (Level(..))
 import Atlas.Day as Day
 import Atlas.Numbers as Numbers
 import Atlas.Zone as Zone
+import Dict
+import Expect
+import Helpers exposing (day)
+import Json.Encode as E
 import Test exposing (Test, describe, test)
 
 

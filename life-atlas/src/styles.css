@@ -664,6 +664,25 @@
   vertical-align: baseline;
 }
 
+/* Tags the day probably had (Atlas.TagSuggestions); a tap fills tag and time. */
+.atlas-tag-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0 0 12px;
+}
+.atlas-tag-suggestion {
+  height: auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+.atlas-tag-suggestion-why {
+  margin-left: 6px;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
 .atlas-activity { fill: var(--atlas-activity-1); opacity: 1; }
 .atlas-activity-low { fill: var(--atlas-activity-2); }
 .atlas-activity-medium { fill: var(--atlas-activity-3); }

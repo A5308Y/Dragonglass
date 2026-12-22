@@ -5,8 +5,8 @@ position). Accurate to a minute or two, which is plenty for "was it light
 outside".
 -}
 
-import Json.Decode as D
 import Atlas.Day as Day exposing (Day)
+import Json.Decode as D
 
 
 type alias Coordinates =

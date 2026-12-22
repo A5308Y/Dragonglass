@@ -11,12 +11,12 @@ record's `timestamp`.
 
 -}
 
-import Dict exposing (Dict)
-import Json.Decode as D
 import Atlas.Day as Day exposing (Day)
 import Atlas.Numbers exposing (median)
 import Atlas.Store exposing (Record)
 import Atlas.Zone as Zone
+import Dict exposing (Dict)
+import Json.Decode as D
 
 
 type Level
