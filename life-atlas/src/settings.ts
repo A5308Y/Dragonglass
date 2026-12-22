@@ -113,7 +113,7 @@ export class LifeAtlasSettingTab extends PluginSettingTab {
       .setDesc("From your app in the Oura developer portal. Stored in Obsidian's secret storage.")
       .addComponent((el) =>
         new SecretComponent(this.app, el).setValue(settings.clientIdSecret).onChange(async (value) => {
-          settings.clientIdSecret = value;
+          settings.clientIdSecret = value ?? "";
           await this.plugin.saveSettings();
         }),
       );
@@ -122,7 +122,7 @@ export class LifeAtlasSettingTab extends PluginSettingTab {
       .setDesc("Stored in Obsidian's secret storage.")
       .addComponent((el) =>
         new SecretComponent(this.app, el).setValue(settings.clientSecretSecret).onChange(async (value) => {
-          settings.clientSecretSecret = value;
+          settings.clientSecretSecret = value ?? "";
           await this.plugin.saveSettings();
         }),
       );
@@ -381,7 +381,7 @@ export class LifeAtlasSettingTab extends PluginSettingTab {
       )
       .addComponent((el) =>
         new SecretComponent(this.app, el).setValue(settings.calendarSecretName).onChange(async (value) => {
-          settings.calendarSecretName = value;
+          settings.calendarSecretName = value ?? "";
           await this.plugin.saveSettings();
         }),
       );
