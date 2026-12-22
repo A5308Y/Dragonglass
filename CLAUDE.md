@@ -370,7 +370,8 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - `npm run build` compiles Elm, writes `styles.css`, type-checks and bundles `main.js`.
 - `npm run deploy` builds and copies the plugin into `Test Vault/` and the vaults in
   `.dragonglass-vaults.json`; `npm run deploy:vaults` only copies the existing `main.js`,
-  `manifest.json` and `styles.css`.
+  `manifest.json` and `styles.css`. `npm run deploy:reload` also reloads the plugin in those
+  vaults, through Obsidian's command line tool.
 - `npm test` compiles Elm (for its generated types), type-checks the TypeScript and runs the vitest suite.
   `npm run typecheck` does only the type check; vitest itself never checks types.
 
