@@ -1595,7 +1595,7 @@ viewProjectCardContent model project =
         (\action ->
             div [ class "dg-project-next" ]
                 [ span [ attribute "aria-hidden" "true" ] [ text "→" ]
-                , span [] [ Ui.srOnly "Next Action: ", text (plainTitle action.title) ]
+                , span [] [ Ui.srOnly "Next Action: ", text (Ui.plainTitle action.title) ]
                 ]
         )
     , blockedBy meta.blockers
@@ -2029,7 +2029,7 @@ viewSubprojectRow model project =
                     div [ class "dg-project-tags" ] (List.map viewTag project.tags)
                 ]
             , Ui.maybeView (nextAction open)
-                (\action -> div [ class "dg-subproject-row-next" ] [ text ("Next: " ++ plainTitle action.title) ])
+                (\action -> div [ class "dg-subproject-row-next" ] [ text ("Next: " ++ Ui.plainTitle action.title) ])
             , if onlyWaiting model project then
                 div [] [ waitingOnlyBadge ]
 
@@ -3560,26 +3560,6 @@ nextAction actions =
         |> List.sortBy (\action -> ( Maybe.withDefault "9999" action.due, action.created, action.title ))
         |> Data.focusFirst
         |> List.head
-
-
-{-| A title as its links read, for a place that is itself a button.
--}
-plainTitle : String -> String
-plainTitle title =
-    Links.segments title
-        |> List.map
-            (\segment ->
-                case segment of
-                    Links.Plain plain ->
-                        plain
-
-                    Links.Web link ->
-                        link.label
-
-                    Links.Note link ->
-                        link.label
-            )
-        |> String.concat
 
 
 waitingOnlyBadge : Html msg

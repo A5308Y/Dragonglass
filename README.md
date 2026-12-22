@@ -129,7 +129,18 @@ A link to `obsidian://dragonglass?view=<name>` opens a Dragonglass view, from an
 
 A ribbon icon carries a dot while its view has something to do: the Inbox while it holds Items, the Action Board for overdue Actions, Waiting Actions due for follow-up and Calendar Actions from earlier days that were never ticked off (today's are in the board's Today strip instead), Projects while an active Project has an issue, the Project Review while this week's review is due and unfinished, and RSS Feeds while there are unread Items. The dots follow every change to the vault or the feeds and are rechecked hourly for a new day. On the Action Board the same dot marks where the ribbon dot points: each card that needs attention, a count in each column header, and a header summary such as "3 need attention · 1 not in this view" when filters or hidden columns leave some out. The summary is a button: pressed, the board shows only the Actions that need attention, whatever the view filters or hides, and pressed again (or choosing another saved view) returns to the view.
 
-Choosing an Action without a Project in **What to do next?** opens the Action board with that Action's card above the columns (**Picked in What to do next?**), whatever the view filters or hides. It stays there until it is finished or dismissed with ×, and the view itself doesn't change. An Action with a Project opens its Project page.
+## What to do next?
+
+The view suggests one thing to do, large, with a few alternatives below. An Action is done right there: **Start** (or a tap on a row) makes it the large card, links in its title open, and **✓ Done** marks it done, with Undo, and shows the next suggestion. **✓ Done already** finishes one without starting it. An Action started there is still on the card when the view is opened again within four hours.
+
+**Open Project** on a started Action opens its Project page. An Action without a Project has **Show on the board** instead, which opens the Action board with its card above the columns (**Picked in What to do next?**), whatever the view filters or hides. It stays there until it is finished or dismissed with ×, and the view itself doesn't change.
+
+The sentence on top says what the suggestions are based on, for example "I have until 14:00 and normal energy, in focused mode". Each word can be changed:
+
+- **Time** ends at the next event on your calendar, if that is sooner than the time you would have otherwise. Actions with a longer estimate are left out. Picking a time by hand overrides the calendar. All-day events don't count.
+- **Mode** is one of the modes your Next Actions have. Actions with that mode come first and those with another mode later; Actions without one stay where they are. The word is only there once an Action has a mode. **Restless** in the full check-in also favors Actions with the mode "restless".
+
+Calendar Actions are suggested from 15 minutes before their start, all day when they have no time, and afterwards until they are ticked off. Events from Google Calendar are read through the [calendar bridge](integrations/google-calendar/README.md) while Google Calendar sync is on; **Calendars** in the view's settings lists which ones (your main calendar by default, empty for none). ChatGPT, if you use it there, is told when the next event starts, never what it is.
 
 ## Board behavior
 
@@ -213,7 +224,7 @@ Importing needs the desktop app: Obsidian on mobile cannot open an IMAP connecti
 While processing, an Item that links a GitHub pull request (`github.com/owner/repo/pull/123`, as GitHub's notification emails do) offers **+ Review repo#123** next to **Delete & Next**. It makes a Next Action "Review [repo#123: title](link)" without a Project, titled from the email subject without GitHub's decoration, with the context set in the Email settings (**Context for pull request reviews**, "Laptop" by default), and deletes the Item with Undo. GitHub sends an email for every review request, comment and push; when an open Action already links the pull request, no second one is made and only the email goes. Undo brings the Item back but leaves a review Action it made.
 ## Google Calendar
 
-Google Calendar integration is an optional one-way mirror for Calendar Actions and scheduled Project activations. It uses a user-owned Apps Script bridge and a dedicated calendar, so Dragonglass never stores a Google OAuth refresh token. Configure the bridge using [the setup guide](integrations/google-calendar/README.md), then enter its deployment URL and shared secret in plugin settings.
+Google Calendar integration is an optional one-way mirror for Calendar Actions and scheduled Project activations. **What to do next?** also reads your events through it, to know how much time you have; they are kept in memory and never written to the vault. It uses a user-owned Apps Script bridge and a dedicated calendar, so Dragonglass never stores a Google OAuth refresh token. Configure the bridge using [the setup guide](integrations/google-calendar/README.md), then enter its deployment URL and shared secret in plugin settings.
 
 Each valid Calendar Action becomes a busy calendar event containing its title, Project breadcrumb, Context, and an Obsidian deep link. A Project activation becomes an all-day event with its Project breadcrumb and deep link. Every managed event carries an alarm, replacing the calendar's default reminders: one hour before the start for an Action with a time of day, and 09:00 the preceding day for an all-day event.
 

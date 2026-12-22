@@ -25,7 +25,7 @@ describe("Reading the model's ranking", () => {
       slice: { minutes: 90, line: "Work on B, then walk." },
       wildcard: { title: "Call a friend", reason: "You sound lonely." },
     }) + "\n```";
-    expect(parseRanking(reply, ruled, answers)).toEqual({
+    expect(parseRanking(reply, ruled, 60)).toEqual({
       picks: [{ id: "actions:b", reason: "Due soon." }, { id: "body:walk", reason: "Move a bit." }],
       slice: { minutes: 60, line: "Work on B, then walk." },
       wildcard: { title: "Call a friend", reason: "You sound lonely." },
@@ -33,15 +33,15 @@ describe("Reading the model's ranking", () => {
   });
 
   it("is no answer when nothing in it is usable", () => {
-    expect(parseRanking("I can't help with that.", ruled, answers)).toBeNull();
-    expect(parseRanking(JSON.stringify({ picks: [{ id: "c42" }] }), ruled, answers)).toBeNull();
+    expect(parseRanking("I can't help with that.", ruled, 60)).toBeNull();
+    expect(parseRanking(JSON.stringify({ picks: [{ id: "c42" }] }), ruled, 60)).toBeNull();
   });
 
   it("takes one wildcard at most, and none without a title", () => {
-    const one = parseRanking(JSON.stringify({ picks: [{ id: "c1" }], wildcard: [{ title: "Stretch" }, { title: "Nap" }] }), ruled, answers);
+    const one = parseRanking(JSON.stringify({ picks: [{ id: "c1" }], wildcard: [{ title: "Stretch" }, { title: "Nap" }] }), ruled, 60);
     expect(one?.wildcard).toEqual({ title: "Stretch", reason: "" });
-    expect(parseRanking(JSON.stringify({ picks: [{ id: "c1" }], wildcard: { title: " " } }), ruled, answers)?.wildcard).toBeNull();
-    expect(parseRanking(JSON.stringify({ picks: [{ id: "c1" }], slice: null }), ruled, answers)?.slice).toBeNull();
+    expect(parseRanking(JSON.stringify({ picks: [{ id: "c1" }], wildcard: { title: " " } }), ruled, 60)?.wildcard).toBeNull();
+    expect(parseRanking(JSON.stringify({ picks: [{ id: "c1" }], slice: null }), ruled, 60)?.slice).toBeNull();
   });
 });
 
@@ -52,7 +52,9 @@ describe("What the model reads", () => {
       answers: { ...answers, hungry: true, note: "Headache\nsince noon" },
       health: { readiness: 71, sleepMinutes: 412, lastMeal: "07:30" },
       recent: [{ at: new Date(2026, 11, 8, 9, 0).toISOString(), energy: 4, mood: 3, chosen: "Write the draft", dismissed: ["Take a walk outside"] }],
-      candidates: [candidate("actions:a", { minutes: 30, energy: "high", project: "Garden", context: "Desk", facts: ["due today"] })],
+      minutes: 60,
+      until: "",
+      candidates: [candidate("actions:a", { minutes: 30, energy: "high", project: "Garden", context: "Desk", mode: "focused", facts: ["due today"] })],
     });
     expect(text).toContain("Now: Tuesday, 14:05");
     expect(text).toContain("- hungry");
@@ -60,17 +62,23 @@ describe("What the model reads", () => {
     expect(text).toContain("- readiness 71");
     expect(text).toContain("- slept 6 h 52 min");
     expect(text).toContain("chose “Write the draft”; set aside “Take a walk outside”");
-    expect(text).toContain("- c1 [Action] Title of actions:a (30 min; high energy; project: Garden; context: Desk; due today)");
+    expect(text).toContain("- c1 [Action] Title of actions:a (30 min; high energy; project: Garden; context: Desk; mode: focused; due today)");
+  });
+
+  it("says when the next calendar event ends the time, and the mode they are in", () => {
+    const text = rankingInput({ now: new Date(), answers: { ...answers, mode: "restless" }, minutes: 40, until: "14:45", health: null, recent: [], candidates: [] });
+    expect(text).toContain("- time available: about 40 minutes, until their next calendar event at 14:45");
+    expect(text).toContain("- mode they are in: restless");
   });
 
   it("says what kept them away, only when they said", () => {
-    const away = rankingInput({ now: new Date(), answers: { ...answers, away: ["options", "leisure"] }, health: null, recent: [], candidates: [] });
+    const away = rankingInput({ now: new Date(), answers: { ...answers, away: ["options", "leisure"] }, health: null, recent: [], candidates: [], minutes: 60, until: "" });
     expect(away).toContain("- what kept them away from their list: “Too many options”, “I needed time off”");
-    expect(rankingInput({ now: new Date(), answers, health: null, recent: [], candidates: [] })).not.toContain("kept them away");
+    expect(rankingInput({ now: new Date(), answers, health: null, recent: [], candidates: [], minutes: 60, until: "" })).not.toContain("kept them away");
   });
 
   it("leaves health out when it isn't to be sent", () => {
-    const text = rankingInput({ now: new Date(), answers, health: null, recent: [], candidates: [] });
+    const text = rankingInput({ now: new Date(), answers, health: null, recent: [], candidates: [], minutes: 60, until: "" });
     expect(text).not.toContain("Health");
   });
 

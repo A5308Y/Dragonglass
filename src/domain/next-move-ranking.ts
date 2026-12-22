@@ -9,7 +9,7 @@
  */
 
 import { jsonObject, tidy, withoutThinking } from "./brainstorm-partner";
-import { AVAILABLE_MINUTES, AWAY_REASON_TEXT, type CheckIn, type CheckInAnswers, type DayHealth } from "./check-in";
+import { AWAY_REASON_TEXT, type CheckIn, type CheckInAnswers, type DayHealth } from "./check-in";
 import { TOP_COUNT, capacityLevel, type Candidate } from "./next-move";
 
 export interface RankingPick {
@@ -39,6 +39,9 @@ export const RANKING_INSTRUCTIONS = [
   "and candidates gathered by rules, each with an id. Pick up to 5 candidates, best first. The first is your recommendation.",
   "Weigh their state honestly: low energy or high tiredness favours light, short things or rest; high energy favours the",
   "hardest important work; stress favours something small and finishable or a reset; restlessness favours moving.",
+  "If they name the mode they are in (their inner state, such as focused or creative), prefer actions marked with that mode.",
+  "The time available already ends at their next calendar event, if one is named: pick what can be finished before it.",
+  "Actions that are on the calendar now or about to start come before other work.",
   "Body needs come first when they are real: hungry means food before work, thirsty means a drink.",
   "Deadlines (overdue, due today) and Actions in focus matter during working hours. Evenings and weekends lean to rest,",
   "reading, podcasts and games unless something is due. Don't pick more than two body suggestions.",
@@ -64,6 +67,10 @@ export function promptKeys(candidates: readonly Candidate[]): Map<string, Candid
 export interface RankingRequest {
   now: Date;
   answers: CheckInAnswers;
+  /** The minutes there are. */
+  minutes: number;
+  /** When the next commitment starts, if that is what ends the time. Never what it is: it may be someone else's business. */
+  until: string;
   health: DayHealth | null;
   recent: readonly RecentCheckIn[];
   candidates: readonly Candidate[];
@@ -82,7 +89,10 @@ export function rankingInput(request: RankingRequest): string {
     `- mood ${answers.mood} (1 low, 5 good)`,
     `- stress ${answers.stress} (1 calm, 5 very tense)`,
     `- overall capacity: ${capacityLevel(answers)}`,
-    `- time available: ${answers.available === "open" ? "open-ended" : `about ${AVAILABLE_MINUTES[answers.available]} minutes`}`,
+    `- time available: ${request.until
+      ? `about ${request.minutes} minutes, until their next calendar event at ${request.until}`
+      : answers.available === "open" ? "open-ended" : `about ${request.minutes} minutes`}`,
+    ...(answers.mode ? [`- mode they are in: ${clipLine(answers.mode, 100)}`] : []),
     ...(answers.hungry ? ["- hungry"] : []),
     ...(answers.thirsty ? ["- thirsty"] : []),
     ...(answers.restless ? ["- restless"] : []),
@@ -104,7 +114,7 @@ export function rankingInput(request: RankingRequest): string {
  * are kept, the slice is clamped to the time available, and there is at most one wildcard.
  * `null` when nothing usable came back, so the rules' order stays.
  */
-export function parseRanking(text: string, candidates: readonly Candidate[], answers: CheckInAnswers): Ranking | null {
+export function parseRanking(text: string, candidates: readonly Candidate[], available: number): Ranking | null {
   const parsed = jsonObject(withoutThinking(text));
   if (!parsed) return null;
   const keys = promptKeys(candidates);
@@ -121,7 +131,7 @@ export function parseRanking(text: string, candidates: readonly Candidate[], ans
     if (picks.length === TOP_COUNT) break;
   }
   if (!picks.length) return null;
-  return { picks, slice: parseSlice(parsed.slice, answers), wildcard: parseWildcard(parsed.wildcard) };
+  return { picks, slice: parseSlice(parsed.slice, available), wildcard: parseWildcard(parsed.wildcard) };
 }
 
 /** Recent check-ins as the model sees them: the last two weeks, at most ten. */
@@ -139,13 +149,13 @@ export function recentForRanking(entries: readonly CheckIn[], now: Date, exclude
     }));
 }
 
-function parseSlice(raw: unknown, answers: CheckInAnswers): Ranking["slice"] {
+function parseSlice(raw: unknown, available: number): Ranking["slice"] {
   if (!raw || typeof raw !== "object") return null;
   const entry = raw as Record<string, unknown>;
   const minutes = Math.round(Number(entry.minutes));
   const line = typeof entry.line === "string" ? tidy(entry.line) : "";
   if (!Number.isFinite(minutes) || minutes <= 0 || !line) return null;
-  return { minutes: Math.min(minutes, AVAILABLE_MINUTES[answers.available]), line };
+  return { minutes: Math.min(minutes, available), line };
 }
 
 function parseWildcard(raw: unknown): Ranking["wildcard"] {
@@ -199,6 +209,7 @@ function candidateLine(key: string, candidate: Candidate): string {
     candidate.energy && candidate.energy !== "normal" ? `${candidate.energy} energy` : "",
     candidate.project ? `project: ${clipLine(candidate.project, 120)}` : "",
     candidate.context ? `context: ${candidate.context}` : "",
+    candidate.mode ? `mode: ${candidate.mode}` : "",
     ...candidate.facts,
   ].filter(Boolean);
   return `- ${key} [${candidate.label}] ${clipLine(candidate.title, 200)}${details.length ? ` (${details.join("; ")})` : ""}`;

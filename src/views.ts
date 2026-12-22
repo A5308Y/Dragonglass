@@ -10,6 +10,7 @@ import { ElmSomedayReviewHost } from "./adapter/elm-someday-review";
 import { ElmSittingHost, type SittingSubject } from "./adapter/elm-sitting";
 import { ElmChecklistsHost } from "./adapter/elm-checklists";
 import { ElmChatHost, type ChatStart } from "./adapter/elm-chat";
+import type { CalendarReader } from "./calendar/calendar-reader";
 import { ElmNextMoveHost, type NextMoveHooks } from "./adapter/elm-next-move";
 import type { CheckInService } from "./check-ins/check-in-service";
 import type { ChecklistService } from "./checklists/checklist-service";
@@ -168,6 +169,7 @@ export class GtdNextMoveView extends GtdView<ElmNextMoveHost> {
       sitting: SittingService;
       checklists: ChecklistService;
       feeds: FeedService;
+      calendar: CalendarReader;
       hooks: NextMoveHooks;
     },
   ) {
@@ -177,8 +179,8 @@ export class GtdNextMoveView extends GtdView<ElmNextMoveHost> {
   getDisplayText(): string { return "What to do next?"; }
   getIcon(): string { return "compass"; }
   protected mount(node: HTMLElement): ElmNextMoveHost {
-    const { checkIns, plan, sitting, checklists, feeds, hooks } = this.deps;
-    return new ElmNextMoveHost(node, this.services, checkIns, plan, sitting, checklists, feeds, hooks);
+    const { checkIns, plan, sitting, checklists, feeds, calendar, hooks } = this.deps;
+    return new ElmNextMoveHost(node, this.services, checkIns, plan, sitting, checklists, feeds, calendar, hooks);
   }
 
   /** Opened again from a ribbon, command or link: an old quick look is gathered again. */

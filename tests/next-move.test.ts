@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TFile } from "obsidian";
-import { defaultAnswers, type CheckInAnswers } from "../src/domain/check-in";
+import { AVAILABLE_MINUTES, defaultAnswers, type CheckInAnswers } from "../src/domain/check-in";
 import {
   CALM_COUNT,
   TOP_COUNT,
@@ -9,10 +9,11 @@ import {
   capacityLevel,
   keepOrder,
   minutesWithoutBreak,
+  modesInUse,
   parseListNote,
   parseNextMoveSettings,
   ruleRank,
-  ruleSlice,
+  sliceMinutes,
   type Candidate,
   type NextMoveInput,
 } from "../src/domain/next-move";
@@ -35,6 +36,7 @@ function input(changes: Partial<NextMoveInput> = {}, answers: Partial<CheckInAns
     now: morning,
     today: "2026-12-08",
     answers: { ...defaultAnswers(), ...answers },
+    minutes: AVAILABLE_MINUTES[answers.available ?? "1h"],
     health: {},
     actions: [],
     projectsById: new Map([[project.id, project], [parked.id, parked]]),
@@ -47,6 +49,7 @@ function input(changes: Partial<NextMoveInput> = {}, answers: Partial<CheckInAns
     focusReset: null,
     lists: [],
     recentlyDismissed: new Set(),
+    startedActionId: "",
     ...changes,
   };
 }
@@ -97,6 +100,67 @@ describe("Action candidates", () => {
     const a = all.find((candidate) => candidate.id === "actions:a")!;
     const b = all.find((candidate) => candidate.id === "actions:b")!;
     expect(a.score).toBeLessThan(b.score);
+  });
+});
+
+describe("The mode an Action fits", () => {
+  const actions = [action("plain"), action("deep", { mode: "Focused" }), action("fidget", { mode: "restless" })];
+  const order = (answers: Partial<CheckInAnswers>, list = actions) =>
+    ids(ruleRank(candidates(input({ actions: list }, answers))).filter((candidate) => candidate.bucket === "actions"));
+
+  it("brings Actions of the mode one is in to the front, and those of another behind the ones without", () => {
+    expect(order({ mode: "focused" })).toEqual(["actions:deep", "actions:plain", "actions:fidget"]);
+    expect(candidates(input({ actions })).find((candidate) => candidate.id === "actions:deep")).toMatchObject({ mode: "Focused" });
+  });
+
+  it("takes Restless in the check-in as the mode of that name, without pushing others back", () => {
+    expect(order({ restless: true })[0]).toBe("actions:fidget");
+    const deep = (answers: Partial<CheckInAnswers>) => candidates(input({ actions }, answers)).find((candidate) => candidate.id === "actions:deep")!.score;
+    expect(deep({ restless: true })).toBe(deep({}));
+  });
+
+  it("doesn't hide what is overdue and has no mode", () => {
+    expect(order({ mode: "focused" }, [...actions, action("late", { due: "2026-12-01" })])[0]).toBe("actions:late");
+  });
+
+  it("offers the modes the Next Actions of current work have, the most used first", () => {
+    const list = [
+      action("a", { mode: "restless" }), action("b", { mode: "focused" }), action("c", { mode: "Focused" }),
+      action("d", { mode: "creative", status: "done" }), action("e", { mode: "social", projectId: "q" }), action("f"),
+    ];
+    expect(modesInUse(list, input().projectsById)).toEqual(["focused", "restless"]);
+  });
+});
+
+describe("The calendar", () => {
+  const scheduled = (id: string, start: string, minutes?: number) =>
+    action(id, { status: "scheduled", scheduledStart: start, ...(minutes ? { durationMinutes: minutes } : {}) });
+  const at = (hours: number, minutes: number) => new Date(2026, 11, 8, hours, minutes).toISOString();
+  const offered = (...actions: Action[]) => candidates(input({ actions })).filter((candidate) => candidate.bucket === "actions");
+
+  it("offers Calendar Actions once their time has come, not before", () => {
+    const list = offered(scheduled("now", at(9, 30), 60), scheduled("soon", at(10, 10), 30), scheduled("later", at(12, 0), 30));
+    expect(list.map((candidate) => [candidate.ref, candidate.facts[0], candidate.fixed])).toEqual([["now", "now, until 10:30", true], ["soon", "starts at 10:10", true]]);
+  });
+
+  it("offers today's without a time, and those that went by without a tick", () => {
+    const list = offered(scheduled("day", "2026-12-08"), scheduled("tomorrow", "2026-12-09"), scheduled("missed", at(8, 0), 30), scheduled("old", "2026-12-04"));
+    expect(list.map((candidate) => [candidate.ref, candidate.facts[0]])).toEqual([
+      ["day", "on the calendar today"], ["missed", "was planned for 08:00"], ["old", "was planned for 04.12.2026"],
+    ]);
+  });
+
+  it("puts one that starts now before overdue work", () => {
+    const ranked = ruleRank(candidates(input({ actions: [action("late", { due: "2026-12-01" }), scheduled("now", at(10, 5), 30)] })));
+    expect(ranked[0]!.id).toBe("actions:now");
+  });
+
+  it("leaves out what doesn't fit before the next commitment, but not the Action being done", () => {
+    const actions = [action("hour", { estimate: 60 }), action("quick", { estimate: 15 })];
+    const refs = (startedActionId: string) =>
+      candidates(input({ actions, minutes: 40, startedActionId })).filter((candidate) => candidate.bucket === "actions").map((candidate) => candidate.ref);
+    expect(refs("")).toEqual(["quick"]);
+    expect(refs("hour").sort()).toEqual(["hour", "quick"]);
   });
 });
 
@@ -168,8 +232,11 @@ describe("The rules' order", () => {
   });
 
   it("gives the first suggestion its time, within the time there is", () => {
-    const first = candidates(input({ actions: [action("a", { estimate: 30 })] }))[0];
-    expect(ruleSlice(first, { ...defaultAnswers(), available: "15m" })).toEqual({ minutes: 15, line: "The next 15 minutes: Action a." });
+    expect(sliceMinutes({ minutes: 30 }, defaultAnswers(), 15)).toBe(15);
+    expect(sliceMinutes({}, defaultAnswers(), 60)).toBe(50);
+    expect(sliceMinutes({}, defaultAnswers(), 3)).toBe(3);
+    // A Calendar Action takes as long as it takes.
+    expect(sliceMinutes({ minutes: 45, fixed: true }, defaultAnswers(), 5)).toBe(45);
   });
 });
 
@@ -237,7 +304,9 @@ describe("Focus without a break", () => {
 
 describe("Settings", () => {
   it("fall back to the defaults and keep the health switch on unless switched off", () => {
-    expect(parseNextMoveSettings(undefined)).toMatchObject({ checkInPath: "GTD/check-ins.json", listsDirectory: "GTD/Lists", sendHealth: true });
+    expect(parseNextMoveSettings(undefined)).toMatchObject({ checkInPath: "GTD/check-ins.json", listsDirectory: "GTD/Lists", sendHealth: true, calendarIds: ["primary"] });
+    expect(parseNextMoveSettings({ calendarIds: [] }).calendarIds).toEqual([]);
+    expect(parseNextMoveSettings({ calendarIds: [" work@example.com ", "primary", "primary"] }).calendarIds).toEqual(["work@example.com", "primary"]);
     expect(parseNextMoveSettings({ listsDirectory: "/Lists/", sendHealth: false })).toMatchObject({ listsDirectory: "Lists", sendHealth: false });
   });
 });

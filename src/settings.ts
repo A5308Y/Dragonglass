@@ -12,7 +12,7 @@ import {
   type HolidayRegion,
 } from "./domain/work-balance";
 import { codeRepositoryLabel, type CodeRepository } from "./domain/delegation";
-import { DEFAULT_NEXT_MOVE } from "./domain/next-move";
+import { DEFAULT_NEXT_MOVE, parseCalendarIds } from "./domain/next-move";
 import { START_VIEW_KEY, startView } from "./domain/view-links";
 import { projectBreadcrumbs } from "./domain/project-hierarchy";
 import type { MiteChoice } from "./sitting/mite-sync";
@@ -633,7 +633,7 @@ export class GtdSettingTab extends PluginSettingTab {
       text: "A short check-in (energy, tiredness, mood, stress, time, hungry / thirsty / restless), then suggestions for the "
         + "next move: Actions, processing, a Sitting, checklists, a walk, food or a break, the reading list, and the lists "
         + "below. The view opens on a quick look (energy and time only, from the last check-in) ordered by rules; the "
-        + "full check-in is one click away. When you're signed in with ChatGPT (Chat, above), it picks too, using the "
+        + "full check-in is one click away. The time you have ends at the next thing on your calendar. When you're signed in with ChatGPT (Chat, above), it picks too, using the "
         + "ChatGPT plan's allowance: after a full check-in by itself, on a quick look when asked. ChatGPT's picks need "
         + "the desktop app; the rest works on the phone too.",
     });
@@ -663,6 +663,20 @@ export class GtdSettingTab extends PluginSettingTab {
         settings.model = value.trim();
         await this.plugin.saveSettings(false);
       }));
+
+    new Setting(sectionEl)
+      .setName("Calendars")
+      .setDesc("Google calendars whose next event ends the time you have, one calendar ID per line: primary is your main one, "
+        + "others are under Google Calendar's Settings and sharing → Integrate calendar. They are read through the bridge "
+        + "set up under Google Calendar, above, and only while that is on. Empty reads none; Calendar Actions always count. "
+        + "Events stay on this device and are never sent to ChatGPT, only the time the next one starts.")
+      .addTextArea((text) => {
+        text.inputEl.rows = 3;
+        text.setPlaceholder("primary").setValue(settings.calendarIds.join("\n")).onChange(async (value) => {
+          settings.calendarIds = parseCalendarIds(value);
+          await this.plugin.saveSettings(false);
+        });
+      });
 
     new Setting(sectionEl)
       .setName("Send health values")

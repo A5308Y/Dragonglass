@@ -41,6 +41,8 @@ export interface CheckInAnswers {
   hungry: boolean;
   thirsty: boolean;
   restless: boolean;
+  /** The Action mode that fits the moment (focused, creative…), one of those in use; empty for any. */
+  mode: string;
   /** Anything else, in the person's words. */
   note: string;
   /** What kept the person away from the system before this check-in (`AWAY_REASONS`), if anything; optional. */
@@ -149,6 +151,8 @@ export interface CheckIn extends CheckInAnswers {
   rankedBy: "model" | "rules";
   chosen: CheckInChoice | null;
   dismissed: CheckInPick[];
+  /** Actions finished from the suggestions, oldest first; choosing the next thing replaces `chosen`, not these. */
+  finished: CheckInChoice[];
   /** ISO timestamp of the last change; of two devices' copies the later one wins. */
   updatedAt: string;
   deleted: boolean;
@@ -165,7 +169,7 @@ export function emptyCheckInStore(): CheckInStore {
 }
 
 export function defaultAnswers(): CheckInAnswers {
-  return { energy: 3, tiredness: 3, mood: 3, stress: 3, available: "1h", hungry: false, thirsty: false, restless: false, note: "", away: [] };
+  return { energy: 3, tiredness: 3, mood: 3, stress: 3, available: "1h", hungry: false, thirsty: false, restless: false, mode: "", note: "", away: [] };
 }
 
 /** A new check-in from the survey, or from a quick look (`quick`). */
@@ -180,6 +184,7 @@ export function newCheckIn(id: string, answers: CheckInAnswers, health: DayHealt
     rankedBy: "rules",
     chosen: null,
     dismissed: [],
+    finished: [],
     updatedAt: at,
     deleted: false,
   };
@@ -224,6 +229,36 @@ export function dismissInCheckIn(store: CheckInStore, id: string, pick: CheckInP
     entry.dismissed.some((other) => samePick(other, pick)) ? entry : { ...entry, dismissed: [...entry.dismissed, pick] });
 }
 
+/** Records an Action finished from the suggestions; once per Action. */
+export function finishInCheckIn(store: CheckInStore, id: string, pick: CheckInPick, now: Date): CheckInStore {
+  return updateCheckIn(store, id, now, (entry) =>
+    entry.finished.some((other) => samePick(other, pick)) ? entry : { ...entry, finished: [...entry.finished, { ...pick, at: now.toISOString() }] });
+}
+
+/** Takes a finished Action back out (Undo). */
+export function unfinishInCheckIn(store: CheckInStore, id: string, pick: CheckInPick, now: Date): CheckInStore {
+  return updateCheckIn(store, id, now, (entry) => ({ ...entry, finished: entry.finished.filter((other) => !samePick(other, pick)) }));
+}
+
+/** How long an Action started here is still the one on screen when the view opens again. */
+export const STARTED_HOURS = 4;
+
+/** Buckets whose suggestions are Actions, which are started and finished in the view itself. */
+export const ACTION_BUCKETS: ReadonlySet<string> = new Set(["actions", "reading"]);
+
+/**
+ * The last check-in, if an Action started from it a while ago is still to do: the view goes on with
+ * it, so the Action can be ticked off after the app was closed meanwhile.
+ */
+export function startedCheckIn(store: CheckInStore, now: Date, isOpen: (actionId: string) => boolean): CheckIn | undefined {
+  const latest = latestCheckIn(store);
+  const chosen = latest?.chosen;
+  if (!latest || !chosen || !ACTION_BUCKETS.has(chosen.bucket)) return undefined;
+  const age = now.getTime() - Date.parse(chosen.at);
+  if (age < 0 || age >= STARTED_HOURS * 3_600_000) return undefined;
+  return latest.dismissed.some((pick) => samePick(pick, chosen)) || !isOpen(chosen.ref) ? undefined : latest;
+}
+
 export function setRankedBy(store: CheckInStore, id: string, rankedBy: CheckIn["rankedBy"], now: Date): CheckInStore {
   return updateCheckIn(store, id, now, (entry) => ({ ...entry, rankedBy }));
 }
@@ -261,11 +296,11 @@ function parseCheckIn(raw: unknown): CheckIn[] {
     hungry: raw.hungry === true,
     thirsty: raw.thirsty === true,
     restless: raw.restless === true,
+    mode: text(raw.mode),
     note: text(raw.note),
     away: Array.isArray(raw.away) ? raw.away as AwayReason[] : [],
   });
   const updatedAt = Number.isNaN(Date.parse(text(raw.updatedAt))) ? at : text(raw.updatedAt);
-  const chosen = parsePick(raw.chosen);
   return [{
     ...answers,
     id,
@@ -273,10 +308,9 @@ function parseCheckIn(raw: unknown): CheckIn[] {
     health: cleanHealth(isRecord(raw.health) ? raw.health as DayHealth : {}),
     ...(raw.quick === true ? { quick: true as const } : {}),
     rankedBy: raw.rankedBy === "model" ? "model" : "rules",
-    chosen: chosen && !Number.isNaN(Date.parse(text((raw.chosen as Record<string, unknown>).at)))
-      ? { ...chosen, at: text((raw.chosen as Record<string, unknown>).at) }
-      : null,
+    chosen: parseChoice(raw.chosen),
     dismissed: Array.isArray(raw.dismissed) ? raw.dismissed.flatMap((pick) => parsePick(pick) ?? []) : [],
+    finished: Array.isArray(raw.finished) ? raw.finished.flatMap((pick) => parseChoice(pick) ?? []) : [],
     updatedAt,
     deleted: raw.deleted === true,
   }];
@@ -285,6 +319,12 @@ function parseCheckIn(raw: unknown): CheckIn[] {
 function parsePick(raw: unknown): CheckInPick | null {
   if (!isRecord(raw) || !text(raw.bucket) || !text(raw.title)) return null;
   return { bucket: text(raw.bucket), ref: text(raw.ref), title: text(raw.title) };
+}
+
+function parseChoice(raw: unknown): CheckInChoice | null {
+  const pick = parsePick(raw);
+  const at = isRecord(raw) ? text(raw.at) : "";
+  return pick && !Number.isNaN(Date.parse(at)) ? { ...pick, at } : null;
 }
 
 /** Answers within their ranges: a scale off the end is clamped, a missing one is the middle. */
@@ -298,6 +338,7 @@ export function cleanAnswers(answers: CheckInAnswers): CheckInAnswers {
     hungry: answers.hungry === true,
     thirsty: answers.thirsty === true,
     restless: answers.restless === true,
+    mode: typeof answers.mode === "string" ? answers.mode.trim().slice(0, 100) : "",
     note: typeof answers.note === "string" ? answers.note.trim().slice(0, 2_000) : "",
     // Known reasons only, once each, in their fixed order; older check-ins have none.
     away: Array.isArray(answers.away) ? AWAY_REASONS.filter((reason) => answers.away.includes(reason)) : [],

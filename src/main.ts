@@ -1,5 +1,6 @@
 import { Notice, Plugin, TFile, WorkspaceLeaf } from "obsidian";
 import { ErrorBar, configureKit } from "obsidian-elm-kit";
+import { CalendarReader } from "./calendar/calendar-reader";
 import { GoogleCalendarSync, type CalendarSyncStatus, type CalendarSyncResult } from "./calendar/calendar-sync";
 import { FeedService, type FeedFetchResult, type FeedSyncStatus } from "./feeds/feed-service";
 import { MailService, type MailImportResult, type MailSyncStatus } from "./mail/mail-service";
@@ -74,6 +75,7 @@ export default class DragonglassGtdPlugin extends Plugin {
   private index!: GtdIndex;
   private repository!: GtdRepository;
   private calendarSync!: GoogleCalendarSync;
+  private calendarReader!: CalendarReader;
   private feeds!: FeedService;
   private ribbonAttention!: RibbonAttention;
   private feedCheckTimer: number | null = null;
@@ -121,6 +123,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       new Notice(`“${actionTitle}” is still to do, so ${quotedTitles(projects)} ${projects.length === 1 ? "is" : "are"} Active again.`);
     };
     this.calendarSync = new GoogleCalendarSync(this.app, this.index, () => this.calendarSecret.settings());
+    this.calendarReader = new CalendarReader(() => this.calendarSecret.settings(), () => this.settings.nextMove.calendarIds);
     this.feeds = new FeedService(this.app, () => this.settings.feeds);
     this.mail = new MailService(
       this.app,
@@ -207,6 +210,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       sitting: this.sitting,
       checklists: this.checklists,
       feeds: this.feeds,
+      calendar: this.calendarReader,
       hooks: {
         processInbox: () => void this.processInbox(),
         openFeeds: () => void this.activateView(FEEDS_VIEW_TYPE),
@@ -242,6 +246,8 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.registerCommands();
 
     this.app.workspace.onLayoutReady(() => void this.initializeIndex());
+    // Read ahead, so "What to do next?" usually opens knowing the next event.
+    this.app.workspace.onLayoutReady(() => void this.calendarReader.refresh());
     // Sessions finished while offline, or on a device without the mite key, go out once the vault has settled.
     this.app.workspace.onLayoutReady(() => {
       const timer = window.setTimeout(() => void this.sendToMite(false), 30_000);

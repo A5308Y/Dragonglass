@@ -7,10 +7,12 @@
  * reorder them (`next-move-ranking.ts`). Everything here is pure: the host gathers the input.
  */
 
-import { AVAILABLE_MINUTES, type CheckInAnswers, type DayHealth } from "./check-in";
+import { type CheckInAnswers, type DayHealth } from "./check-in";
 import { actionNeedsAttention } from "./attention";
+import { clock } from "./commitments";
+import { actionSchedule } from "./schedule";
 import type { Action, Project } from "./types";
-import { addLocalDays } from "../utils/date";
+import { addLocalDays, displayDate, localDate } from "../utils/date";
 
 /** The longest estimate, in minutes, that makes a Next Action a quick win; `quickWinMinutes` in `ActionBoard.elm`. */
 export const QUICK_WIN_MINUTES = 15;
@@ -25,6 +27,11 @@ export const READING_LIMIT = 5;
 export const TOP_COUNT = 5;
 /** The most suggestions among the first from one bucket, so the top isn't all one kind. */
 const BUCKET_SHARE = 3;
+/** A Calendar Action is suggested from this long before its start. */
+export const CALENDAR_LEAD_MINUTES = 15;
+/** What the mode the person is in adds to an Action that has it, and takes from one that has another. */
+const MODE_FITS = 25;
+const MODE_DIFFERS = 15;
 /** A gap this long between Sittings counts as a break. */
 const BREAK_GAP_MINUTES = 15;
 
@@ -42,6 +49,8 @@ export interface NextMoveSettings {
   dailyNoteFolder: string;
   /** Their file name as a date format (`YYYY-MM-DD`); empty uses the core Daily notes settings. */
   dailyNoteFormat: string;
+  /** Google calendars whose events limit the time there is, read through the calendar bridge; empty reads none. */
+  calendarIds: string[];
 }
 
 export const DEFAULT_NEXT_MOVE: NextMoveSettings = {
@@ -51,6 +60,7 @@ export const DEFAULT_NEXT_MOVE: NextMoveSettings = {
   sendHealth: true,
   dailyNoteFolder: "",
   dailyNoteFormat: "",
+  calendarIds: ["primary"],
 };
 
 export function parseNextMoveSettings(value: unknown): NextMoveSettings {
@@ -64,7 +74,13 @@ export function parseNextMoveSettings(value: unknown): NextMoveSettings {
     sendHealth: saved.sendHealth !== false,
     dailyNoteFolder: path("dailyNoteFolder"),
     dailyNoteFormat: typeof saved.dailyNoteFormat === "string" ? saved.dailyNoteFormat.trim() : "",
+    calendarIds: Array.isArray(saved.calendarIds) ? parseCalendarIds(saved.calendarIds.join("\n")) : [...DEFAULT_NEXT_MOVE.calendarIds],
   };
+}
+
+/** Calendar IDs as typed in the settings, one per line. */
+export function parseCalendarIds(text: string): string[] {
+  return [...new Set(text.split("\n").map((line) => line.trim()).filter(Boolean))];
 }
 
 export type CandidateAct =
@@ -97,7 +113,10 @@ export interface Candidate {
   /** The Project breadcrumb of an Action. */
   project?: string;
   context?: string;
+  mode?: string;
   focus?: boolean;
+  /** A Calendar Action at its time: it takes as long as it takes, whatever else is coming up. */
+  fixed?: boolean;
   act: CandidateAct;
   /** The rules' estimate of how well it fits now; higher is better. */
   score: number;
@@ -131,6 +150,8 @@ export interface NextMoveInput {
   now: Date;
   today: string;
   answers: CheckInAnswers;
+  /** The minutes there are, already shortened by the calendar (`freeTime`). */
+  minutes: number;
   health: DayHealth;
   actions: readonly Action[];
   projectsById: ReadonlyMap<string, Project>;
@@ -145,6 +166,8 @@ export interface NextMoveInput {
   lists: readonly ListNote[];
   /** Candidate ids set aside in the last few hours, which sink. */
   recentlyDismissed: ReadonlySet<string>;
+  /** The Action chosen last in this check-in, or empty: it stays while it is open, though it may no longer fit the time left. */
+  startedActionId: string;
 }
 
 /** How much the person has in them now: energy, less for tiredness, 1 to 5. */
@@ -160,6 +183,7 @@ export function capacityLevel(answers: Pick<CheckInAnswers, "energy" | "tirednes
 /** Every candidate for the next move, each with its score. */
 export function candidates(input: NextMoveInput): Candidate[] {
   const all = [
+    ...calendarCandidates(input),
     ...actionCandidates(input),
     ...processCandidates(input),
     ...sittingCandidates(input),
@@ -217,6 +241,19 @@ export function keepOrder(shown: readonly Candidate[], fresh: readonly Candidate
   return merged;
 }
 
+/** The modes the Next Actions of current work have, the most used first, for saying which one fits now. */
+export function modesInUse(actions: readonly Action[], projectsById: ReadonlyMap<string, Project>): string[] {
+  const counts = new Map<string, { name: string; count: number }>();
+  for (const action of actions) {
+    const name = action.mode?.trim();
+    if (!name || action.status !== "next" || !belongsToCurrentWork(action, projectsById)) continue;
+    const entry = counts.get(name.toLowerCase());
+    if (entry) entry.count += 1;
+    else counts.set(name.toLowerCase(), { name, count: 1 });
+  }
+  return [...counts.values()].sort((left, right) => right.count - left.count || left.name.localeCompare(right.name)).map((entry) => entry.name);
+}
+
 /** What makes two gatherings' candidates the same suggestion. */
 export function sameKey(candidate: Pick<Candidate, "id" | "bucket" | "title">): string {
   return candidate.bucket === "list" ? `${candidate.id}\n${candidate.title}` : candidate.id;
@@ -258,13 +295,12 @@ export function calmRank(ruled: readonly Candidate[], focusReset: { path: string
   return picked;
 }
 
-/** The rules' time slice: how long to give the first suggestion, and a line saying so. */
-export function ruleSlice(first: Candidate | undefined, answers: CheckInAnswers): { minutes: number; line: string } {
-  const available = AVAILABLE_MINUTES[answers.available];
+/** How many minutes to give a suggestion: its own, or what the energy is good for, within the time there is. */
+export function sliceMinutes(candidate: Pick<Candidate, "minutes" | "fixed">, answers: CheckInAnswers, available: number): number {
+  if (candidate.fixed && candidate.minutes) return candidate.minutes;
   const level = capacityLevel(answers);
-  const wanted = first?.minutes ?? (level === "high" ? 90 : level === "low" ? 25 : 50);
-  const minutes = Math.max(5, Math.min(available, wanted));
-  return { minutes, line: first ? `The next ${minutes} minutes: ${first.title}.` : `Take ${minutes} minutes for whatever fits.` };
+  const wanted = candidate.minutes ?? (level === "high" ? 90 : level === "low" ? 25 : 50);
+  return Math.max(Math.min(5, available), Math.min(available, wanted));
 }
 
 /** A quick win as the Action Board has it (`isQuickWin`): light, or short and not heavy. */
@@ -280,15 +316,83 @@ export function belongsToCurrentWork(action: Action, projectsById: ReadonlyMap<s
   return projectsById.get(action.projectId)?.status === "active";
 }
 
+/**
+ * How an Action's mode fits: the mode the person says they are in, or "restless" from the check-in.
+ * An Action without a mode stays where it is, since a missing detail says nothing about it.
+ */
+function modeScore(action: Action, answers: CheckInAnswers): number {
+  const has = action.mode?.trim().toLowerCase();
+  if (!has) return 0;
+  const wanted = answers.mode.trim().toLowerCase();
+  if (wanted) return has === wanted ? MODE_FITS : -MODE_DIFFERS;
+  return answers.restless && has === "restless" ? MODE_FITS : 0;
+}
+
+/**
+ * Calendar Actions whose time has come: under way or about to start, today's without a time of day,
+ * and those whose time went by without a tick. They were decided on already, so neither energy nor
+ * the time there is leaves them out. The board's Today strip shows the same ones.
+ */
+function calendarCandidates(input: NextMoveInput): Candidate[] {
+  const { now, today } = input;
+  return input.actions.flatMap((action): Candidate[] => {
+    if (action.status !== "scheduled") return [];
+    const schedule = actionSchedule(action.scheduledStart, action.durationMinutes);
+    if (!schedule) return [];
+    let fact: string;
+    let fixed = false;
+    if (schedule.kind === "all-day") {
+      if (schedule.date > today) return [];
+      fact = schedule.date === today ? "on the calendar today" : `was planned for ${displayDate(schedule.date)}`;
+    } else {
+      const start = new Date(schedule.start);
+      const end = new Date(start.getTime() + schedule.durationMinutes * 60_000);
+      if (start.getTime() - now.getTime() > CALENDAR_LEAD_MINUTES * 60_000) return [];
+      fixed = end > now;
+      const day = localDate(start);
+      fact = !fixed
+        ? `was planned for ${day === today ? clock(start) : displayDate(day)}`
+        : start > now ? `starts at ${clock(start)}` : `now, until ${clock(end)}`;
+    }
+    return [{
+      ...actionCandidate(input, action),
+      ...(schedule.kind === "timed" ? { minutes: schedule.durationMinutes } : {}),
+      facts: [fact, ...(action.focus ? ["in focus"] : [])],
+      ...(fixed ? { fixed: true } : {}),
+      score: fixed ? 85 : 75,
+    }];
+  });
+}
+
+/** What every Action's suggestion shows, before its facts and score. */
+function actionCandidate(input: NextMoveInput, action: Action): Omit<Candidate, "facts" | "score"> {
+  const project = action.projectId ? input.breadcrumbs.get(action.projectId) : undefined;
+  return {
+    id: `actions:${action.id}`,
+    bucket: "actions",
+    label: "Action",
+    ref: action.id,
+    title: action.title,
+    ...(action.estimate ? { minutes: action.estimate } : {}),
+    energy: action.energy === "low" || action.energy === "high" ? action.energy : "normal",
+    ...(project ? { project } : {}),
+    ...(action.context ? { context: action.context } : {}),
+    ...(action.mode ? { mode: action.mode } : {}),
+    ...(action.focus ? { focus: true } : {}),
+    act: { kind: "open-action", actionId: action.id },
+  };
+}
+
 function actionCandidates(input: NextMoveInput): Candidate[] {
   const { answers, today } = input;
   const level = capacityLevel(answers);
-  const available = AVAILABLE_MINUTES[answers.available];
+  const available = input.minutes;
   const soon = addLocalDays(today, 3);
+  const started = (action: Action) => action.id === input.startedActionId;
   return input.actions
     .filter((action) => action.status === "next" && belongsToCurrentWork(action, input.projectsById) && action.context !== input.readingContext)
-    .filter((action) => !(level === "low" && action.energy === "high"))
-    .filter((action) => action.estimate === undefined || action.estimate <= available)
+    .filter((action) => started(action) || !(level === "low" && action.energy === "high"))
+    .filter((action) => started(action) || action.estimate === undefined || action.estimate <= available)
     .map((action) => {
       const facts: string[] = [];
       let score = 50;
@@ -313,33 +417,19 @@ function actionCandidates(input: NextMoveInput): Candidate[] {
       }
       if ((action.energy === "high" && level === "high") || (action.energy === "low" && level === "low")) score += 10;
       if (action.energy === "high" && level === "normal") score -= 5;
+      score += modeScore(action, answers);
       // The board's own order breaks ties: lower priority first.
       score -= Math.min(5, (action.priority ?? 1_000) / 1_000);
-      const project = action.projectId ? input.breadcrumbs.get(action.projectId) : undefined;
-      return {
-        id: `actions:${action.id}`,
-        bucket: "actions",
-        label: "Action",
-        ref: action.id,
-        title: action.title,
-        ...(action.estimate ? { minutes: action.estimate } : {}),
-        energy: action.energy === "low" || action.energy === "high" ? action.energy : "normal",
-        facts,
-        ...(project ? { project } : {}),
-        ...(action.context ? { context: action.context } : {}),
-        ...(action.focus ? { focus: true } : {}),
-        act: { kind: "open-action", actionId: action.id },
-        score,
-      } satisfies Candidate;
+      return { ...actionCandidate(input, action), facts, score } satisfies Candidate;
     })
     .sort((left, right) => right.score - left.score)
-    .slice(0, ACTION_LIMIT);
+    .filter((candidate, index) => index < ACTION_LIMIT || candidate.ref === input.startedActionId);
 }
 
 function processCandidates(input: NextMoveInput): Candidate[] {
   const { answers } = input;
   const level = capacityLevel(answers);
-  const available = AVAILABLE_MINUTES[answers.available];
+  const available = input.minutes;
   const result: Candidate[] = [];
   if (input.inbox.count > 0) {
     const facts = [`${input.inbox.count} Item${input.inbox.count === 1 ? "" : "s"}`];
@@ -393,7 +483,7 @@ function sittingCandidates(input: NextMoveInput): Candidate[] {
       score: 90,
     }];
   }
-  const available = AVAILABLE_MINUTES[answers.available];
+  const available = input.minutes;
   if (available < 25) return [];
   const level = capacityLevel(answers);
   const minutes = available >= 120 && level === "high" ? 90 : available >= 60 && level !== "low" ? 50 : 25;
@@ -460,7 +550,7 @@ function checklistCandidates(input: NextMoveInput): Candidate[] {
 function bodyCandidates(input: NextMoveInput): Candidate[] {
   const { answers, health, now, sitting } = input;
   const hour = now.getHours() + now.getMinutes() / 60;
-  const available = AVAILABLE_MINUTES[answers.available];
+  const available = input.minutes;
   const level = capacityLevel(answers);
   const result: Candidate[] = [];
   const body = (ref: string, title: string, score: number, facts: string[], minutes: number): Candidate => ({
@@ -526,12 +616,12 @@ function bodyCandidates(input: NextMoveInput): Candidate[] {
 function readingCandidates(input: NextMoveInput): Candidate[] {
   const { answers } = input;
   const level = capacityLevel(answers);
-  const available = AVAILABLE_MINUTES[answers.available];
+  const available = input.minutes;
   return input.actions
     .filter((action) => action.status === "next" && action.context === input.readingContext && belongsToCurrentWork(action, input.projectsById))
-    .filter((action) => action.estimate === undefined || action.estimate <= available)
+    .filter((action) => action.id === input.startedActionId || action.estimate === undefined || action.estimate <= available)
     .sort((left, right) => (right.focus ? 1 : 0) - (left.focus ? 1 : 0) || right.created.localeCompare(left.created) || right.id.localeCompare(left.id))
-    .slice(0, READING_LIMIT)
+    .filter((action, index) => index < READING_LIMIT || action.id === input.startedActionId)
     .map((action) => ({
       id: `reading:${action.id}`,
       bucket: "reading",
@@ -542,16 +632,17 @@ function readingCandidates(input: NextMoveInput): Candidate[] {
       energy: "low",
       facts: action.focus ? ["in focus"] : [],
       context: input.readingContext,
+      ...(action.mode ? { mode: action.mode } : {}),
       ...(action.focus ? { focus: true } : {}),
       act: { kind: "open-action", actionId: action.id },
-      score: 25 + (level === "low" ? 10 : 0) + (available >= 30 ? 5 : 0) + (action.focus ? 10 : 0),
+      score: 25 + (level === "low" ? 10 : 0) + (available >= 30 ? 5 : 0) + (action.focus ? 10 : 0) + modeScore(action, answers),
     } satisfies Candidate));
 }
 
 function listCandidates(input: NextMoveInput): Candidate[] {
   const { answers, now } = input;
   const level = capacityLevel(answers);
-  const available = AVAILABLE_MINUTES[answers.available];
+  const available = input.minutes;
   const hour = now.getHours();
   const weekend = now.getDay() === 0 || now.getDay() === 6;
   const workHours = !weekend && hour >= 9 && hour < 17;

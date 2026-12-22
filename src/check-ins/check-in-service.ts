@@ -9,10 +9,12 @@ import {
   dismissInCheckIn,
   emptyCheckInStore,
   findCheckIn,
+  finishInCheckIn,
   mergeCheckInStores,
   newCheckIn,
   parseCheckInStore,
   setRankedBy,
+  unfinishInCheckIn,
   type CheckIn,
   type CheckInAnswers,
   type CheckInPick,
@@ -88,6 +90,14 @@ export class CheckInService {
 
   async dismiss(id: string, pick: CheckInPick): Promise<void> {
     await this.update(dismissInCheckIn(this.store, id, pick, new Date()));
+  }
+
+  async finish(id: string, pick: CheckInPick): Promise<void> {
+    await this.update(finishInCheckIn(this.store, id, pick, new Date()));
+  }
+
+  async unfinish(id: string, pick: CheckInPick): Promise<void> {
+    await this.update(unfinishInCheckIn(this.store, id, pick, new Date()));
   }
 
   async rankedBy(id: string, rankedBy: CheckIn["rankedBy"]): Promise<void> {

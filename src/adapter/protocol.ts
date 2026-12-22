@@ -15,7 +15,8 @@ import { SITTING_OUTCOMES, type SittingOutcome, type SittingStore } from "../dom
 import { isSavedView } from "../domain/saved-views";
 import { isChatEffort, type ChatEffort } from "../domain/chat";
 import type { TodayLine } from "../domain/already-today";
-import { AVAILABLE_TIMES, AWAY_REASONS, SCALE_MAX, type AvailableTime, type CheckInAnswers } from "../domain/check-in";
+import { AWAY_REASONS, SCALE_MAX, type CheckInAnswers } from "../domain/check-in";
+import { TIME_CHOICES, type TimeChoice } from "../domain/commitments";
 import type { Celebration, Progress } from "../domain/progress";
 import { ITEM_KINDS, type ProcessingRequest } from "../domain/processing-partner";
 import {
@@ -803,14 +804,18 @@ export type ElmNonMenuCommand =
   /** Picks a Project, then moves the chat into its support folder with the Project attached. */
   | { type: "move-chat-to-project"; path: string }
   /** "What to do next?" (`src/adapter/elm-next-move.ts`): files the survey and gathers suggestions. */
-  | { type: "check-in"; answers: CheckInAnswers }
-  /** Gathers the quick look again for an energy level and time; recorded only once something is taken or set aside. */
-  | { type: "quick-look"; energy: "low" | "normal" | "high"; available: AvailableTime }
+  | { type: "check-in"; answers: ElmCheckInAnswers }
+  /** Gathers the quick look again for an energy level, time and mode; recorded only once something is taken or set aside. */
+  | { type: "quick-look"; energy: "low" | "normal" | "high"; available: TimeChoice; mode: string }
   /** "Too much": a few small things instead of the rules' column (`calmRank`), or back to it. */
   | { type: "calm"; on: boolean }
-  /** Records the suggestion as chosen (`wildcard` for the model's own one) and opens what it points at. */
+  /** Records the suggestion as chosen (`wildcard` for the model's own one) and opens what it points at; an Action stays in the view. */
   | { type: "take-suggestion"; checkInId: string; id: string }
   | { type: "dismiss-suggestion"; checkInId: string; id: string }
+  /** Marks a suggested Action done, with Undo. */
+  | { type: "finish-suggestion"; checkInId: string; id: string }
+  /** Opens a suggested Action where it lives: its Project page, the board, or Brainstorm. */
+  | { type: "open-suggestion"; id: string }
   /** Gathers the suggestions again for the same check-in and asks the model once more. */
   | { type: "rank-again" }
   /** Back to the survey. */
@@ -967,7 +972,7 @@ export const SURFACE_COMMANDS = {
     "move-chat-to-project",
     "open-file",
   ],
-  nextMove: ["check-in", "quick-look", "calm", "take-suggestion", "dismiss-suggestion", "rank-again", "new-check-in", "back-to-suggestions", "open-fill-in", "dismiss-fill-in"],
+  nextMove: ["check-in", "quick-look", "calm", "take-suggestion", "dismiss-suggestion", "finish-suggestion", "open-suggestion", "open-link", "open-note-link", "rank-again", "new-check-in", "back-to-suggestions", "open-fill-in", "dismiss-fill-in"],
   modals: [
     "save-new-action", "save-action", "schedule-action", "convert-action-to-subproject", "save-new-project", "save-project",
     "trash-project", "add-project-tags", "set-projects-parent", "set-project-blockers", "parse-import-list",
@@ -1219,12 +1224,15 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
     case "check-in":
       return isCheckInAnswers(value.answers);
     case "quick-look":
-      return isOneOf(["low", "normal", "high"] as const, value.energy) && isOneOf(AVAILABLE_TIMES, value.available);
+      return isOneOf(["low", "normal", "high"] as const, value.energy) && isOneOf(TIME_CHOICES, value.available) && typeof value.mode === "string";
     case "calm":
       return typeof value.on === "boolean";
     case "take-suggestion":
     case "dismiss-suggestion":
+    case "finish-suggestion":
       return typeof value.checkInId === "string" && typeof value.id === "string";
+    case "open-suggestion":
+      return typeof value.id === "string";
     case "rank-again":
     case "new-check-in":
     case "back-to-suggestions":
@@ -1446,17 +1454,18 @@ function isInboxInput(value: unknown): value is ElmInboxProcessingInput {
     && isOptionalBoolean(value.fileOriginal);
 }
 
-function isCheckInAnswers(value: unknown): value is CheckInAnswers {
+function isCheckInAnswers(value: unknown): value is ElmCheckInAnswers {
   const scale = (entry: unknown) => Number.isInteger(entry) && Number(entry) >= 1 && Number(entry) <= SCALE_MAX;
   return isRecord(value)
     && scale(value.energy)
     && scale(value.tiredness)
     && scale(value.mood)
     && scale(value.stress)
-    && isOneOf(AVAILABLE_TIMES, value.available)
+    && isOneOf(TIME_CHOICES, value.available)
     && typeof value.hungry === "boolean"
     && typeof value.thirsty === "boolean"
     && typeof value.restless === "boolean"
+    && typeof value.mode === "string"
     && typeof value.note === "string"
     && Array.isArray(value.away) && value.away.every((reason) => isOneOf(AWAY_REASONS, reason));
 }
@@ -1650,6 +1659,9 @@ export type ElmChatEvent =
   | { type: "chat-stream"; path: string; text: string }
   | ElmCommandResultEvent;
 
+/** A check-in's answers as the view has them: the time can also be `next`, until the next commitment. */
+export type ElmCheckInAnswers = Omit<CheckInAnswers, "available"> & { available: TimeChoice };
+
 /** One suggestion as "What to do next?" shows it; built from a `Candidate`. */
 export interface ElmSuggestionDto {
   id: string;
@@ -1658,11 +1670,18 @@ export interface ElmSuggestionDto {
   title: string;
   /** 0 when there is no estimate. */
   minutes: number;
+  /** How long to give it now, within the time there is. */
+  slice: number;
   energy: string;
   facts: string[];
   project: string;
   context: string;
+  mode: string;
   focus: boolean;
+  /** Where an Action opens from here; empty for anything that is not an Action, which can't be finished here either. */
+  place: "" | "project" | "board" | "brainstorm";
+  /** An Action's note, which the note links in its title start from; or empty. */
+  path: string;
   /** An Action's Project cover as a resource URL, or empty. */
   cover: string;
 }
@@ -1672,10 +1691,20 @@ export interface ElmNextMoveDto {
   /** "Already today": what was done today, one line per kind (`already-today.ts`); empty on an empty day. */
   today: TodayLine[];
   /** The last check-in, when it is recent enough to offer again ("Same as before"). */
-  recent: { answers: CheckInAnswers; minutesAgo: number } | null;
+  recent: { answers: ElmCheckInAnswers; minutesAgo: number } | null;
   /** Whether the ChatGPT plan can rank on this device. */
   planReady: boolean;
   session: ElmNextMoveSessionDto | null;
+  calendar: {
+    /** The commitment under way, with its end as `HH:MM`. */
+    now: { title: string; until: string } | null;
+    /** The next one, if it is near enough to limit the time, with its start as `HH:MM`. */
+    next: { title: string; at: string } | null;
+    /** Why Google Calendar couldn't be read, or empty. */
+    problem: string;
+  };
+  /** The modes to choose from: those the open Actions have, the most used first. */
+  modes: string[];
   /** The details offered to fill in today (`fillInFor`), or `null`. */
   fillIn: FillIn | null;
 }
@@ -1689,7 +1718,7 @@ export interface ElmNextMoveSessionDto {
   calm: boolean;
   /** The quick look's energy level, as the rules read the answers. */
   level: "low" | "normal" | "high";
-  answers: CheckInAnswers;
+  answers: ElmCheckInAnswers;
   /** The health values read for it, as lines ("Readiness 82"). */
   health: string[];
   /**
@@ -1698,8 +1727,6 @@ export interface ElmNextMoveSessionDto {
    */
   ranking: "asking" | "model" | "none";
   rankingNote: string;
-  /** The rules' time slice, for the rules' column. */
-  ruleSlice: { minutes: number; line: string };
   /** The model's picks (ids among `suggestions`), its slice and its own idea. */
   picks: { id: string; reason: string }[];
   modelSlice: { minutes: number; line: string } | null;
