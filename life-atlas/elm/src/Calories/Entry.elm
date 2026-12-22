@@ -9,6 +9,7 @@ module Calories.Entry exposing
     , validEnteredAtMinute
     , validate
     , view
+    , viewDayNav
     , viewedDate
     )
 
@@ -23,6 +24,7 @@ import Html exposing (Html)
 import Html.Attributes as Attr
 import Html.Events as Events
 import Json.Decode as Decode
+import Kit.Ui as Ui
 
 
 gramsInputId : String
@@ -245,8 +247,7 @@ viewOwnerApp model =
                         [ viewActive model day, viewWeight model day ]
                 in
                 Html.div []
-                    [ viewDayNav model date
-                    , viewCalorieStatus model day
+                    [ viewCalorieStatus model day
                     , Html.div
                         [ Attr.class "day-inputs" ]
                         dailyInputs
@@ -268,76 +269,78 @@ viewOwnerApp model =
         ]
 
 
-viewDayNav : Model -> Date -> Html Msg
-viewDayNav model date =
-    Html.nav [ Attr.class "day-nav" ]
-        [ Html.button
-            [ Attr.type_ "button"
-            , Attr.class "day-nav__arrow"
-            , Attr.attribute "aria-label" "Previous day"
-            , Events.onClick (DayShifted -1)
-            ]
-            [ Html.text "<" ]
-        , Html.div [ Attr.class "day-nav__label" ]
-            [ Html.strong [] [ Html.text (entryDateLabel model date) ]
+{-| The shown day with its arrows, which sits in the view's bar.
+-}
+viewDayNav : Model -> List (Html Msg)
+viewDayNav model =
+    case viewedDate model of
+        Nothing ->
+            []
+
+        Just date ->
+            [ Html.button
+                [ Attr.type_ "button", Attr.class "atlas-step atlas-day-back", Events.onClick (DayShifted -1) ]
+                (Ui.iconLabel "‹" "Previous day")
+            , viewDayLabel model date
+            , Html.button
+                [ Attr.type_ "button"
+                , Attr.class "atlas-step"
+                , Attr.disabled (model.dayOffset >= 0)
+                , Events.onClick (DayShifted 1)
+                ]
+                (Ui.iconLabel "›" "Next day")
 
             -- The arrows are a day at a time, which is a long way back from a
             -- fortnight ago.
             , if model.dayOffset < 0 then
-                Html.button
-                    [ Attr.type_ "button"
-                    , Attr.class "link day-nav__today"
-                    , Events.onClick TodayViewed
-                    ]
-                    [ Html.text "Back to today" ]
+                Html.button [ Attr.type_ "button", Events.onClick TodayViewed ] [ Html.text "Today" ]
 
               else
                 Html.text ""
             ]
-        , Html.button
-            [ Attr.type_ "button"
-            , Attr.class "day-nav__arrow"
-            , Attr.attribute "aria-label" "Next day"
-            , Attr.disabled (model.dayOffset >= 0)
-            , Events.onClick (DayShifted 1)
-            ]
-            [ Html.text ">" ]
-        ]
 
 
-entryDateLabel : Model -> Date -> String
-entryDateLabel model date =
+{-| "Today · Tue, 22.12."; a phone's bar only has room for "Today" or "21.12."
+(styles.css hides the rest). The year is there when it isn't this one.
+-}
+viewDayLabel : Model -> Date -> Html Msg
+viewDayLabel model date =
     let
         relative =
             if model.dayOffset == 0 then
-                "Today · "
+                "Today"
 
             else if model.dayOffset == -1 then
-                "Yesterday · "
+                "Yesterday"
 
             else
                 ""
 
-        dateYear =
+        year =
             (CalendarDate.toParts date).year
 
-        year =
-            case model.today of
-                Just today ->
-                    if (CalendarDate.toParts today).year == dateYear then
+        thisYear =
+            Maybe.map (CalendarDate.toParts >> .year) model.today == Just year
+
+        dayMonth =
+            formatDayMonth date
+                ++ (if thisYear then
                         ""
 
                     else
-                        " " ++ String.fromInt dateYear
-
-                Nothing ->
-                    " " ++ String.fromInt dateYear
+                        String.fromInt year
+                   )
     in
-    relative
-        ++ weekdayShortName (CalendarDate.weekday date)
-        ++ ", "
-        ++ formatShortDayMonth date
-        ++ year
+    Html.strong [ Attr.classList [ ( "atlas-day", True ), ( "is-today", model.dayOffset == 0 ) ] ]
+        [ Html.span [ Attr.class "atlas-day-relative" ] [ Html.text relative ]
+        , if relative == "" then
+            Html.text ""
+
+          else
+            Html.span [ Attr.class "atlas-day-separator" ] [ Html.text " · " ]
+        , Html.span [ Attr.class "atlas-day-weekday" ] [ Html.text (weekdayShortName (CalendarDate.weekday date) ++ ", ") ]
+        , Html.span [ Attr.class "atlas-day-date" ] [ Html.text dayMonth ]
+        ]
 
 
 viewForm : Model -> Maybe Day -> Html Msg
@@ -393,16 +396,8 @@ viewForm model _ =
             ]
         , Html.button
             [ Attr.type_ "submit"
-            , Attr.class "entry-form__submit"
+            , Attr.class "entry-form__submit mod-cta"
             , Attr.disabled (preview == Nothing)
-            , Attr.attribute "aria-label"
-                (case preview of
-                    Just kcal ->
-                        "Add " ++ formatKcal kcal ++ " kilocalories"
-
-                    Nothing ->
-                        "Add entry"
-                )
             ]
             [ Html.text submitLabel ]
         , viewGramsOperators
@@ -414,9 +409,10 @@ viewGramsOperators =
     Html.div
         [ Attr.class "grams-operators"
         , Attr.attribute "role" "group"
-        , Attr.attribute "aria-label" "Arithmetic operators for the amount"
+        , Attr.attribute "aria-labelledby" "calorie-operators-name"
         ]
-        [ viewGramsOperator "+" "Plus"
+        [ Html.span [ Attr.id "calorie-operators-name", Attr.class "atlas-sr-only" ] [ Html.text "Arithmetic operators for the amount" ]
+        , viewGramsOperator "+" "Plus"
         , viewGramsOperator "−" "Minus"
         , viewGramsOperator "×" "Times"
         ]
@@ -427,14 +423,13 @@ viewGramsOperator operator label =
     Html.button
         [ Attr.type_ "button"
         , Attr.class "grams-operators__button"
-        , Attr.attribute "aria-label" label
 
         -- A pointer tap must not dismiss the phone keyboard before the click
         -- appends its operator. Keyboard activation still uses the click.
         , Events.preventDefaultOn "mousedown" (Decode.succeed ( NoOp, True ))
         , Events.onClick (GramsOperatorInserted operator)
         ]
-        [ Html.text operator ]
+        (Ui.iconLabel operator label)
 
 
 {-| The budget is the day's primary status, so it sits above every entry path
@@ -475,13 +470,10 @@ viewCalorieStatus _ day =
                         formatKcal remaining ++ " kcal left"
 
                     else
-                        formatKcal -remaining ++ " kcal over target"
-
-                remainingAmount =
-                    formatKcal (abs remaining) ++ " kcal"
+                        formatKcal -remaining ++ " kcal over"
 
                 calculation =
-                    "(" ++ formatKcal eaten ++ " − " ++ String.fromInt activeCalories ++ ")"
+                    formatKcal eaten ++ " eaten − " ++ String.fromInt activeCalories ++ " active"
 
                 caret =
                     if remaining >= 0 then
@@ -490,9 +482,8 @@ viewCalorieStatus _ day =
                     else
                         "▼"
             in
-            Html.div
-                [ Attr.class "calorie-status"
-                , Attr.attribute "aria-label"
+            Html.div [ Attr.class "calorie-status" ]
+                [ Ui.srOnly
                     ("Net: "
                         ++ formatKcal total
                         ++ " kilocalories from "
@@ -504,32 +495,14 @@ viewCalorieStatus _ day =
                         ++ ", range "
                         ++ band.name
                     )
-                ]
-                [ Html.strong [ Attr.class "calorie-status__remaining" ]
-                    [ Html.span
-                        [ Attr.class ("calorie-status__caret " ++ band.modifier)
-                        , Attr.attribute "aria-hidden" "true"
-                        ]
-                        [ Html.text caret ]
-                    , Html.text remainingAmount
+                , Html.strong [ Attr.class "calorie-status__remaining", Attr.attribute "aria-hidden" "true" ]
+                    [ Html.span [ Attr.class ("calorie-status__caret " ++ band.modifier) ] [ Html.text caret ]
+                    , Html.text remainingText
                     ]
-                , Html.div [ Attr.class "calorie-status__details" ]
-                    [ Html.span
-                        [ Attr.class ("calorie-status__total " ++ band.modifier)
-                        , Attr.title ("Calorie range: " ++ band.name)
-                        ]
+                , Html.div [ Attr.class "calorie-status__details", Attr.attribute "aria-hidden" "true" ]
+                    [ Html.span [ Attr.class ("calorie-status__total " ++ band.modifier) ]
                         [ Html.text (formatKcal total ++ " kcal") ]
-                    , Html.span
-                        [ Attr.class "calorie-status__calculation"
-                        , Attr.title "Intake minus active calories"
-                        , Attr.attribute "aria-label"
-                            (formatKcal eaten
-                                ++ " kilocalories eaten minus "
-                                ++ String.fromInt activeCalories
-                                ++ " active kilocalories"
-                            )
-                        ]
-                        [ Html.text calculation ]
+                    , Html.span [ Attr.class "calorie-status__calculation" ] [ Html.text calculation ]
                     ]
                 ]
 
@@ -615,20 +588,6 @@ viewActiveInput model day =
                     , ( "daily-form__submit--saving", model.activeSaving )
                     ]
                 , Attr.disabled (not savable)
-                , Attr.title
-                    (if model.activeSaving then
-                        "Saving active calories"
-
-                     else
-                        "Save active calories"
-                    )
-                , Attr.attribute "aria-label"
-                    (if model.activeSaving then
-                        "Saving active calories"
-
-                     else
-                        "Save active calories"
-                    )
                 ]
                 [ Html.text
                     (if model.activeSaving then
@@ -637,6 +596,7 @@ viewActiveInput model day =
                      else
                         "Save"
                     )
+                , Ui.srOnly " active calories"
                 ]
             ]
         , savingStatus "active calories" model.activeSaving
@@ -703,20 +663,6 @@ viewWeight model day =
                     , ( "daily-form__submit--saving", model.weightSaving )
                     ]
                 , Attr.disabled (not savable)
-                , Attr.title
-                    (if model.weightSaving then
-                        "Saving weight"
-
-                     else
-                        "Save weight"
-                    )
-                , Attr.attribute "aria-label"
-                    (if model.weightSaving then
-                        "Saving weight"
-
-                     else
-                        "Save weight"
-                    )
                 ]
                 [ Html.text
                     (if model.weightSaving then
@@ -725,6 +671,7 @@ viewWeight model day =
                      else
                         "Save"
                     )
+                , Ui.srOnly " weight"
                 ]
             ]
         , savingStatus "weight" model.weightSaving
@@ -735,7 +682,7 @@ savingStatus : String -> Bool -> Html Msg
 savingStatus label saving =
     if saving then
         Html.span
-            [ Attr.class "visually-hidden", Attr.attribute "role" "status" ]
+            [ Attr.class "atlas-sr-only", Attr.attribute "role" "status" ]
             [ Html.text ("Saving " ++ label ++ "…") ]
 
     else
@@ -855,14 +802,6 @@ viewPresetPicker model =
             [ Attr.type_ "submit"
             , Attr.class "entry-form__submit preset-picker__submit"
             , Attr.disabled (selected == Nothing)
-            , Attr.attribute "aria-label"
-                (case preview of
-                    Just kcal ->
-                        "Add preset, " ++ formatKcal kcal ++ " kilocalories"
-
-                    Nothing ->
-                        "Add preset"
-                )
             ]
             [ Html.text submitLabel ]
         ]
@@ -875,11 +814,11 @@ viewPresetMultiplier multiplier =
         , Html.div [ Attr.class "preset-multiplier__control" ]
             [ Html.button
                 [ Attr.type_ "button"
+                , Ui.flat
                 , Attr.disabled (multiplier <= 1)
-                , Attr.attribute "aria-label" "Decrease quantity"
                 , Events.onClick (PresetMultiplierChanged -1)
                 ]
-                [ Html.text "−" ]
+                (Ui.iconLabel "−" "Decrease quantity")
             , Html.span
                 [ Attr.class "preset-multiplier__value"
                 , Attr.attribute "aria-live" "polite"
@@ -887,11 +826,11 @@ viewPresetMultiplier multiplier =
                 [ Html.text (String.fromInt multiplier ++ "×") ]
             , Html.button
                 [ Attr.type_ "button"
+                , Ui.flat
                 , Attr.disabled (multiplier >= 20)
-                , Attr.attribute "aria-label" "Increase quantity"
                 , Events.onClick (PresetMultiplierChanged 1)
                 ]
-                [ Html.text "+" ]
+                (Ui.iconLabel "+" "Increase quantity")
             ]
         ]
 
@@ -908,11 +847,13 @@ viewPresetSuggestion model highlighted multiplier index preset =
              else
                 "false"
             )
-        , Attr.title (String.join ", " (List.map itemLabel preset.items))
         , Events.preventDefaultOn "mousedown"
             (Decode.succeed ( PresetSuggestionPicked preset.name, True ))
         ]
-        [ Html.span [ Attr.class "suggestion__name" ] [ Html.text preset.name ]
+        [ Html.span [ Attr.class "suggestion__name" ]
+            [ Html.text preset.name
+            , Html.span [ Attr.class "suggestion__items" ] [ Html.text (String.join ", " (List.map itemLabel preset.items)) ]
+            ]
         , Html.span [ Attr.class "suggestion__kcal" ]
             [ Html.text (presetKcalText model multiplier preset) ]
         ]
@@ -940,7 +881,6 @@ viewFavorite model preset =
         [ Html.button
             [ Attr.type_ "button"
             , Attr.class "preset"
-            , Attr.title (String.join ", " (List.map itemLabel preset.items))
             , Events.onClick (PresetPicked preset.name 1)
             ]
             [ Html.span [] [ Html.text preset.name ]
@@ -1158,42 +1098,29 @@ viewEntry entry =
     in
     Html.li [ Attr.class "entry" ]
         [ viewEntryTimestamp entry
-        , Html.span
-            [ Attr.class "entry__food"
-            , Attr.title entry.food
-            ]
-            [ Html.text entry.food ]
-        , Html.span
-            [ Attr.class "entry__grams"
-            , if String.isEmpty grams then
-                Attr.attribute "aria-hidden" "true"
+        , Html.span [ Attr.class "entry__food" ] [ Html.text entry.food ]
+        , Html.span [ Attr.class "entry__grams" ]
+            (if String.isEmpty grams then
+                []
 
-              else
-                Attr.attribute "aria-label" (grams ++ " grams")
-            ]
-            [ Html.text grams ]
-        , Html.span
-            [ Attr.class "entry__kcal"
-            , Attr.attribute "aria-label"
-                (case calories of
-                    Just value ->
-                        value ++ " kilocalories"
+             else
+                [ Html.text grams, Ui.srOnly " grams" ]
+            )
+        , Html.span [ Attr.class "entry__kcal" ]
+            (case calories of
+                Just value ->
+                    [ Html.text value, Ui.srOnly " kilocalories" ]
 
-                    Nothing ->
-                        "Calorie value unknown"
-                )
-            ]
-            [ Html.text
-                (Maybe.withDefault "—" calories)
-            ]
+                Nothing ->
+                    Ui.iconLabel "—" "Calorie value unknown"
+            )
         , Html.button
             [ Attr.type_ "button"
             , Attr.class "entry__delete"
-            , Attr.title "Delete entry"
-            , Attr.attribute "aria-label" ("Delete “" ++ entry.food ++ "”")
+            , Ui.flat
             , Events.onClick (EntryDeleteRequested entry.id)
             ]
-            [ Html.text "×" ]
+            (Ui.iconLabel "×" ("Delete “" ++ entry.food ++ "”"))
         ]
 
 
@@ -1205,9 +1132,8 @@ viewEntryTimestamp entry =
                 Html.node "time"
                     [ Attr.class "entry__time"
                     , Attr.attribute "datetime" (CalendarDate.toIso enteredOn)
-                    , Attr.title ("Logged on " ++ formatDate enteredOn)
                     ]
-                    [ Html.text (formatDayDotMonth enteredOn) ]
+                    [ Html.text (formatDayMonth enteredOn) ]
 
             else
                 viewEntryTime entry.enteredAtMinute
@@ -1223,7 +1149,6 @@ viewEntryTime enteredAtMinute =
             Html.node "time"
                 [ Attr.class "entry__time"
                 , Attr.attribute "datetime" time
-                , Attr.title ("Logged at " ++ time)
                 ]
                 [ Html.text time ]
 

@@ -4,7 +4,6 @@ module Atlas.Zone exposing
     , fromEras
     , fromLocal
     , isoToMillis
-    , monthName
     , parseTimestamp
     , toLocal
     , utc
@@ -201,46 +200,6 @@ weekdayName day =
 
         _ ->
             "Wed"
-
-
-monthName : Int -> String
-monthName m =
-    case m of
-        1 ->
-            "Jan"
-
-        2 ->
-            "Feb"
-
-        3 ->
-            "Mar"
-
-        4 ->
-            "Apr"
-
-        5 ->
-            "May"
-
-        6 ->
-            "Jun"
-
-        7 ->
-            "Jul"
-
-        8 ->
-            "Aug"
-
-        9 ->
-            "Sep"
-
-        10 ->
-            "Oct"
-
-        11 ->
-            "Nov"
-
-        _ ->
-            "Dec"
 
 
 {-| "2026-10-04T08:12:31+02:00", "2026-10-04 08:12 +0200", "2026-10-04T08:12Z",

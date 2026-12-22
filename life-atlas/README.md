@@ -49,8 +49,10 @@ Tags are saved to `Life Atlas/tags.json`. Every change is merged with what is on
 
 **Life Atlas: Open calorie log** (or the utensils icon in the ribbon) opens the calorie log, carried over from the Lamdera app (`calories`). It works on the phone as well as on the Mac.
 
+The bar at the top switches between **Log** and **Analysis**. Next to it are the day's arrows in the log, and **30 days / 6 months** in the analysis.
+
 - **Log:** search a food and enter grams, or pick a meal preset (with a quantity) or a favorite. The amount field does sums: `3×15+20`. For **Manueller Eintrag** the field holds calories, e.g. `150×2.38` for 150 g at 238 kcal per 100 g.
-- **Day:** what's left of the 1500 kcal target, what was eaten minus active calories, weight and a comment. The arrows go back through earlier days.
+- **Day:** what's left of the 1500 kcal target, what was eaten minus active calories, weight and a comment. **Save** appears once you have typed a weight or active calories. The arrows go back through earlier days, and **Today** comes back.
 - **Active calories:** Oura's `active_calories` from the imported daily activity. Where the vault has none for a day, you can enter them by hand.
 - **Analysis:** the last 30 days against the calorie bands, the weight trend and an estimate of your basal burn, or six months of weight against the goal.
 
@@ -81,7 +83,7 @@ What you log feeds the analysis:
 
 Where it shows up:
 
-- **Timeline:** a **Food** track with one bar per meal, as tall as its size. Caffeine and alcohol get a tick of their own colour. Pointing at or tapping a meal lists what was in it. Tiles show the day's calories, last meal and last caffeine, and the table has a **Food** column with kcal per hour.
+- **Timeline:** a **Food** track with one bar per meal, as tall as its size. Caffeine and alcohol get a tick of their own colour. The readout lists what was in the meal under the pointer (on a phone: where you tapped). Tiles show the day's calories, last meal and last caffeine, and the table has a **Food** column with kcal per hour.
 - **Daily notes:** `atlas_kcal`, `atlas_last_meal` and `atlas_last_caffeine` (see the table above).
 - **Sleep report:** six rows, analysed like tags:
   - **caffeine after 14:00**
@@ -125,11 +127,12 @@ Sleep values are for the night *before* the day, as in the Oura app. Activity an
 **Life Atlas: Open personal timeline** (or the pulse icon in the ribbon) shows one day. When the active note is a daily note, it opens at that note's day.
 
 - **Date:** click or tap it to pick any day.
-- **Tiles:** sleep score, readiness, HRV, lowest heart rate, total and deep sleep for the night before the day. On a phone they start folded into one line with the main numbers; tap it for the tiles, **Show less** folds them again (on the desktop too).
+- **Bar:** the date with its arrows, **Today**, the zoom and **Add tag**. On a phone **+** adds a tag, and **More** holds Today, the zoom and a line on the gestures.
+- **Tiles:** sleep score, readiness, HRV, lowest heart rate, total and deep sleep for the night before the day, and the day's own numbers. On a phone they start with the six main ones; **All numbers** shows the rest and **Fewer numbers** hides them again (on the desktop too).
 - **Chart:** from 18:00 the evening before until midnight. It has a tag track, the sleep stages (hypnogram) and the heart-rate line, all in local time, DST included.
 - **Activity:** Oura's movement data, separate from heart rate: one bar per 5 minutes, as tall as the MET (metabolic equivalent) above resting, up to 8 MET. The readout adds Oura's class (rest, inactive, low, medium, high); hours without the ring stay empty. The table has an **Avg MET** column.
 - **Scrolling:** the mouse wheel or trackpad moves the chart through time, across days; on a phone, swipe sideways. The header follows the day in the middle of the chart. The day buttons jump back to a day's own window.
-- **Zoom:** **Day / 12h / 6h** above the chart, ⌘- or Ctrl-scroll or a trackpad pinch on the desktop, a two-finger pinch on a phone. Zoomed in, the day buttons keep the time of day.
+- **Zoom:** **Day / 12h / 6h** in the bar (on a phone under **More**), ⌘- or Ctrl-scroll or a trackpad pinch on the desktop, a two-finger pinch on a phone. Zoomed in, the day buttons keep the time of day.
 - **Sync** and **Sleep report:** the arrows and moon icons in the view's header. Sync imports new data, like **Life Atlas: Import Oura data** (the arrows turn while it runs); the sleep report is regenerated and opens in a new tab.
 - **Tagging:** drag across the chart to tag a span, or click to tag a moment. On a phone, press and hold to tag a moment, hold and drag for a span. Click or tap a tag to edit it. Past days without any tag show a **No tags · add** marker in the Tags track.
 - **Calendar:** Google Calendar events in their own track, when turned on (see [Google Calendar](#google-calendar)).
@@ -138,7 +141,7 @@ Sleep values are for the night *before* the day, as in the Oura app. Activity an
 - **Folding tracks:** click or tap a track's name (Calendar, Place, Sky, Screen, Food, Check-in, Activity, the sleep stages, HR) to fold it to a thin dotted row, and again to bring it back. Folded tracks are left out of the readout as well. The timeline remembers them per device.
 - **Keys** (after clicking into the timeline): ← → move through time, `[` `]` previous and next day, `+` `−` zoom, `0` the whole day, `T` today, `N` add a tag.
 - **Table:** **Per hour** under the chart unfolds what the chart shows as numbers per hour, for the visible stretch. The hour under the crosshair is highlighted. On a phone it's a list, one line per hour with only what that hour has.
-- **Location log status:** what the log holds is in the unfolded tiles. Under the chart it only shows up when there's a problem: lines that weren't understood, or no home coordinates.
+- **Location log status:** what the log holds is in the line under the tiles when all numbers are shown. Under the chart it only shows up when there's a problem: lines that weren't understood, or no home coordinates.
 
 ## Check-ins
 
@@ -257,6 +260,8 @@ Needs Elm 0.19.2 and `elm-test` on the `PATH`.
 - `npm run dev`: watch build, recompiling Elm on change.
 - `npm run build`: optimized build into `main.js`, and `styles.css` from `src/styles.css`.
 - `npm run deploy`: build, then copy `main.js`, `manifest.json` and `styles.css` into `Test Vault/` (if present) and every vault listed in `.life-atlas-vaults.json` (`{ "vaults": ["/path/to/vault"] }`, gitignored). `npx obsidian-elm deploy --test-vault-only` skips the listed vaults.
+
+The views use the look they share with Dragonglass: the bar, buttons, fields and corners come from the kit's `css/base.css` and `Kit.Ui`. `src/styles.css` only holds what is Life Atlas's own, so change a shared control in the kit. There are no hover tooltips, and dates read 21.12.2026 (`Kit.Date`).
 
 The build (`obsidian-elm`, configured in `obsidian-elm.config.mjs`), the Elm core wrapper and the base styles come from [obsidian-elm-kit](../obsidian-elm-kit). The compiled Elm is `.generated/elm-runtime.js`; `src/elm/compiled.ts` gives its ports their message types.
 - `npm run test-vault`: builds `Test Vault/` (gitignored) with four weeks of made-up data and deploys the plugin there. Open it in Obsidian with **Open folder as vault**. It has no Oura account and no network access. A few effects are planted (alcohol, late coffee, morning walks) so the report has something to find. Re-running rebuilds the data; the plugin files stay.

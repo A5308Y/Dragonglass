@@ -28,10 +28,12 @@ import Browser.Events
 import Calories.Meals as Meals
 import Dict
 import Html exposing (Html, button, div, h4, input, span, text)
-import Html.Attributes exposing (attribute, class, style, title, type_, value)
+import Html.Attributes exposing (attribute, class, classList, style, type_, value)
 import Html.Events exposing (on, onClick, preventDefaultOn, stopPropagationOn)
 import Json.Decode as D
 import Json.Encode as E
+import Kit.Date
+import Kit.Ui as Ui
 import Process
 import Svg exposing (Svg)
 import Svg.Attributes as SA
@@ -179,6 +181,9 @@ type alias Model =
     -- The night and day tiles, or just a line with the main numbers.
     , tilesOpen : Bool
 
+    -- On a phone, More opens what the bar leaves out.
+    , controlsOpen : Bool
+
     -- The per-hour table, folded away until asked for.
     , tableOpen : Bool
 
@@ -253,6 +258,7 @@ type Msg
     | WheelZoom Float
     | ZoomTo (Maybe Int)
     | ToggleTiles
+    | ToggleControls
     | ToggleTable
     | ToggleTrack Track
     | Key Shortcut
@@ -364,6 +370,7 @@ init flags =
       , pendingDay = Nothing
       , touchDevice = touchDevice
       , tilesOpen = not touchDevice
+      , controlsOpen = False
       , tableOpen = False
       , hidden = []
       , touch = Nothing
@@ -633,6 +640,9 @@ update msg model =
 
         ToggleTiles ->
             ( { model | tilesOpen = not model.tilesOpen }, Cmd.none )
+
+        ToggleControls ->
+            ( { model | controlsOpen = not model.controlsOpen }, Cmd.none )
 
         ToggleTable ->
             ( { model | tableOpen = not model.tableOpen }, Cmd.none )
@@ -1527,52 +1537,43 @@ layoutFor model loaded =
 
 view : Model -> Html Msg
 view model =
-    -- Focusable, so the keys work once you click into the timeline.
-    div [ class "atlas-timeline", attribute "tabindex" "0", Html.Events.custom "keydown" keyDecoder ]
+    -- Focusable, so the keys work once you click into the timeline. The bar and the
+    -- body are always there: the host measures the body's width for the chart.
+    div
+        [ classList [ ( "atlas-view atlas-timeline", True ), ( "is-controls-open", model.controlsOpen ) ]
+        , attribute "tabindex" "0"
+        , Html.Events.custom "keydown" keyDecoder
+        ]
         (case model.loaded of
             Just loaded ->
-                [ header loaded
-                , problemLine model
-                , if model.tilesOpen then
-                    div []
-                        [ tiles loaded.night
-                        , dayTiles loaded
+                [ viewBar model loaded
+                , div [ class "atlas-body" ]
+                    [ problemLine model
+                    , numbers model loaded
+                    , allDay loaded
+                    , readout model (layoutFor model loaded) loaded
+                    , chart model loaded
 
-                        -- What the location log holds, with the location tiles it explains.
-                        , if loaded.locationStatus.problem then
-                            text ""
+                    -- A log that's there but not understood is worth a line on every day.
+                    , if loaded.locationStatus.problem then
+                        div [ class "atlas-chart-hint atlas-chart-problem" ] [ text loaded.locationStatus.text ]
 
-                          else
-                            div [ class "atlas-tiles-note" ] [ text loaded.locationStatus.text ]
-                        , button [ class "atlas-summary-less", onClick ToggleTiles ] [ text "Show less" ]
-                        ]
+                      else
+                        text ""
+                    , table model (layoutFor model loaded) loaded
+                    , if model.touchDevice then
+                        text ""
 
-                  else
-                    summary loaded
-                , allDay loaded
-                , chartBar model loaded
-                , chart model loaded
-                , div [ class "atlas-chart-hint" ]
-                    [ text
-                        (if model.touchDevice then
-                            "Swipe sideways to move through time, pinch to zoom, tap to see the values. Press and hold to tag a moment, hold and drag to tag a span. Tap a tag to edit it, a track's name to fold it."
-
-                         else
-                            "Scroll to move through time, ⌘- or Ctrl-scroll (or pinch) to zoom. Drag across the chart to tag a span, click to tag a moment, click a tag to edit it, a track's name to fold it. Keys: ← → move, [ ] day, + − 0 zoom, T today, N new tag."
-                        )
+                      else
+                        div [ class "atlas-chart-hint" ]
+                            [ text "Scroll to move through time, ⌘- or Ctrl-scroll (or pinch) to zoom. Drag across the chart to tag a span, click to tag a moment, click a tag to edit it, a track's name to fold it. Keys: ← → move, [ ] day, + − 0 zoom, T today, N new tag." ]
                     ]
-
-                -- A log that's there but not understood is worth a line on every day.
-                , if loaded.locationStatus.problem then
-                    div [ class "atlas-chart-hint atlas-chart-problem" ] [ text loaded.locationStatus.text ]
-
-                  else
-                    text ""
-                , table model (layoutFor model loaded) loaded
                 ]
 
             Nothing ->
-                [ problemLine model ]
+                [ div [] []
+                , div [ class "atlas-body" ] [ problemLine model ]
+                ]
         )
 
 
@@ -1586,22 +1587,35 @@ problemLine model =
             text ""
 
 
-{-| The day with its arrows, and the two everyday buttons. Sync and the sleep
-report are actions in the view's own header (src/ui/timelineView.ts).
+{-| The view's one bar: the day with its arrows, Today, the zoom and Add tag. On a
+phone Today, the zoom and how to use the chart are under More (styles.css). Sync and
+the sleep report are actions in the view's own header (src/ui/timelineView.ts).
 -}
-header : Loaded -> Html Msg
-header loaded =
-    -- Two groups, so on a narrow screen the buttons wrap below the date as a whole.
-    div [ class "atlas-timeline-header" ]
-        [ div [ class "atlas-timeline-date" ]
-            [ button [ class "clickable-icon", attribute "aria-label" "Previous day", onClick (Navigate (Day.add -1 loaded.day)) ] [ text "‹" ]
-            , datePicker loaded.day
-            , button [ class "clickable-icon", attribute "aria-label" "Next day", onClick (Navigate (Day.add 1 loaded.day)) ] [ text "›" ]
+viewBar : Model -> Loaded -> Html Msg
+viewBar model loaded =
+    div [ class "atlas-toolbar atlas-one-bar" ]
+        [ button [ class "atlas-step", onClick (Navigate (Day.add -1 loaded.day)) ] (Ui.iconLabel "‹" "Previous day")
+        , datePicker loaded.day
+        , button [ class "atlas-step", onClick (Navigate (Day.add 1 loaded.day)) ] (Ui.iconLabel "›" "Next day")
+        , button [ class "atlas-today", onClick Today ] [ text "Today" ]
+        , zoomControl model loaded
+        , button [ class "mod-cta atlas-bar-end", onClick AddTag ]
+            [ span [ class "atlas-add-sign", attribute "aria-hidden" "true" ] [ text "+" ]
+            , span [ class "atlas-add-words" ] [ text "Add tag" ]
             ]
-        , div [ class "atlas-timeline-actions" ]
-            [ button [ onClick Today ] [ text "Today" ]
-            , button [ class "mod-cta", onClick AddTag ] [ text "Add tag" ]
-            ]
+        , if model.touchDevice then
+            Ui.moreToggle { open = model.controlsOpen, active = 0 } ToggleControls
+
+          else
+            text ""
+        , if model.touchDevice then
+            div [ class "atlas-more-controls" ]
+                [ div [ class "atlas-shortcut-hint" ]
+                    [ text "Swipe sideways to move through time, pinch to zoom, tap to see the values. Press and hold to tag a moment, hold and drag to tag a span. Tap a tag to edit it, a track's name to fold it." ]
+                ]
+
+          else
+            text ""
         ]
 
 
@@ -1625,180 +1639,176 @@ datePicker day =
     in
     div [ class "atlas-date-picker" ]
         [ h4 [] [ text (longDate day) ]
-        , input
-            [ type_ "date"
-            , value (Day.toString day)
-            , attribute "aria-label" "Go to a day"
-            , title "Go to a day"
-            , on "change" picked
-            ]
-            []
-        ]
-
-
-{-| The night's and the day's main numbers in one line; tapping it shows the tiles.
--}
-summary : Loaded -> Html Msg
-summary loaded =
-    let
-        n =
-            loaded.night
-
-        minutes =
-            Maybe.map (toFloat >> Numbers.duration)
-
-        facts =
-            List.filterMap identity
-                [ Maybe.map (\v -> "Sleep " ++ String.fromInt v) n.sleepScore
-                , Maybe.map (\v -> "Readiness " ++ String.fromInt v) n.readiness
-                , Maybe.map (\v -> "HRV " ++ String.fromInt v ++ " ms") n.hrv
-                , minutes n.totalSleep |> Maybe.map (\v -> v ++ " asleep")
-                , loaded.location |> Maybe.andThen .exposure |> Maybe.map .outside |> minutes |> Maybe.map (\v -> v ++ " outside")
-                , loaded.screen |> Maybe.andThen (.stats >> .total) |> minutes |> Maybe.map (\v -> v ++ " screen")
-                , loaded.food |> Maybe.andThen (.stats >> .kcal) |> Maybe.map (\k -> String.fromInt (round k) ++ " kcal")
+        , Ui.labelled "Go to a day"
+            (input
+                [ type_ "date"
+                , value (Day.toString day)
+                , on "change" picked
                 ]
-    in
-    button [ class "atlas-summary", attribute "aria-expanded" "false", onClick ToggleTiles ]
-        [ span []
-            [ text
-                (if List.isEmpty facts then
-                    "No numbers for this day yet"
-
-                 else
-                    String.join " · " facts
-                )
-            ]
-        , span [ class "atlas-summary-more" ] [ text "More ▾" ]
+                []
+            )
         ]
+
+
+{-| The night's and the day's numbers in small boxes: the main ones, or all of them.
+What the day has no value for is left out; with all of them shown, the line below says
+why where it's known.
+-}
+numbers : Model -> Loaded -> Html Msg
+numbers model loaded =
+    let
+        shown =
+            (if model.tilesOpen then
+                nightNumbers loaded.night ++ dayNumbers loaded
+
+             else
+                mainNumbers loaded
+            )
+                |> List.filterMap (\( label, value ) -> Maybe.map (Tuple.pair label) value)
+
+        tile ( label, value ) =
+            div [ class "atlas-tile" ]
+                [ div [ class "atlas-tile-value" ] [ text value ]
+                , div [ class "atlas-tile-label" ] [ text label ]
+                ]
+
+        note =
+            "Night before and this day"
+                :: (if model.tilesOpen then
+                        incomplete loaded
+                            ++ (if loaded.locationStatus.problem then
+                                    []
+
+                                else
+                                    [ loaded.locationStatus.text ]
+                               )
+
+                    else
+                        []
+                   )
+    in
+    div [ class "atlas-numbers" ]
+        [ if List.isEmpty shown then
+            text ""
+
+          else
+            div [ class "atlas-tiles" ] (List.map tile shown)
+        , div [ class "atlas-tiles-foot" ]
+            [ span [ class "atlas-tiles-note" ]
+                [ text
+                    (if List.isEmpty shown then
+                        "No numbers for this day yet"
+
+                     else
+                        String.join " · " (List.filter ((/=) "") note)
+                    )
+                ]
+            , button
+                [ class "atlas-tiles-toggle"
+                , Ui.flat
+                , attribute "aria-expanded" (Ui.boolAttribute model.tilesOpen)
+                , onClick ToggleTiles
+                ]
+                [ text
+                    (if model.tilesOpen then
+                        "Fewer numbers ▴"
+
+                     else
+                        "All numbers ▾"
+                    )
+                ]
+            ]
+        ]
+
+
+minutesText : Maybe Int -> Maybe String
+minutesText =
+    Maybe.map (toFloat >> Numbers.duration)
+
+
+withUnit : String -> Maybe Int -> Maybe String
+withUnit unit =
+    Maybe.map (\v -> String.fromInt v ++ unit)
+
+
+mainNumbers : Loaded -> List ( String, Maybe String )
+mainNumbers loaded =
+    [ ( "Sleep score", withUnit "" loaded.night.sleepScore )
+    , ( "Readiness", withUnit "" loaded.night.readiness )
+    , ( "HRV", withUnit " ms" loaded.night.hrv )
+    , ( "Total sleep", minutesText loaded.night.totalSleep )
+    , ( "Outside", loaded.location |> Maybe.andThen .exposure |> Maybe.map .outside |> minutesText )
+    , ( "Mac screen", loaded.screen |> Maybe.andThen (.stats >> .total) |> minutesText )
+    , ( "Eaten", loaded.food |> Maybe.andThen (.stats >> .kcal) |> Maybe.map (\k -> String.fromInt (round k) ++ " kcal") )
+    ]
 
 
 longDate : Day -> String
 longDate day =
-    let
-        p =
-            Day.toParts day
-    in
-    Zone.weekdayName day ++ ", " ++ String.fromInt p.day ++ " " ++ Zone.monthName p.month ++ " " ++ String.fromInt p.year
+    Zone.weekdayName day ++ ", " ++ Kit.Date.display (Day.toString day)
 
 
-tiles : NightMetrics -> Html Msg
-tiles n =
-    let
-        tile label value unit =
-            durationTile label (Maybe.map (\v -> String.fromInt v ++ unit) value)
-
-        durationTile label value =
-            div [ class "atlas-tile" ]
-                [ div [ class "atlas-tile-label" ] [ text label ]
-                , div [ class "atlas-tile-value" ] [ text (Maybe.withDefault "–" value) ]
-                ]
-    in
-    div [ class "atlas-tiles" ]
-        [ tile "Sleep score" n.sleepScore ""
-        , tile "Readiness" n.readiness ""
-        , tile "HRV" n.hrv " ms"
-        , tile "Lowest HR" n.lowestHr " bpm"
-        , durationTile "Total sleep" (Maybe.map (toFloat >> Numbers.duration) n.totalSleep)
-        , durationTile "Deep sleep" (Maybe.map (toFloat >> Numbers.duration) n.deepSleep)
-        , div [ class "atlas-tiles-note" ] [ text "Night before this day" ]
-        ]
+nightNumbers : NightMetrics -> List ( String, Maybe String )
+nightNumbers n =
+    [ ( "Sleep score", withUnit "" n.sleepScore )
+    , ( "Readiness", withUnit "" n.readiness )
+    , ( "HRV", withUnit " ms" n.hrv )
+    , ( "Lowest HR", withUnit " bpm" n.lowestHr )
+    , ( "Total sleep", minutesText n.totalSleep )
+    , ( "Deep sleep", minutesText n.deepSleep )
+    ]
 
 
-{-| The day's time outside, when the location log is set up.
+{-| The day's time outside, when the location log is set up, its screen time and food.
 -}
-dayTiles : Loaded -> Html Msg
-dayTiles loaded =
+dayNumbers : Loaded -> List ( String, Maybe String )
+dayNumbers loaded =
     let
-        tile label value =
-            div [ class "atlas-tile" ]
-                [ div [ class "atlas-tile-label" ] [ text label ]
-                , div [ class "atlas-tile-value" ] [ text (Maybe.withDefault "–" value) ]
-                ]
+        clock =
+            Maybe.map (Tags.clockFromMinutes >> Tags.clockToString)
 
-        minutes =
-            Maybe.map (toFloat >> Numbers.duration)
-
-        locationTiles =
-            case loaded.location of
-                Just location ->
-                    let
-                        e =
-                            location.exposure
-                    in
-                    tile "Outside" (e |> Maybe.map .outside |> minutes)
-                        :: (if location.daylightKnown then
-                                [ tile "Daylight outside" (e |> Maybe.andThen .daylightOutside |> minutes)
-                                , tile "First daylight outside" (e |> Maybe.andThen .firstDaylightOutside |> Maybe.map (Tags.clockFromMinutes >> Tags.clockToString))
-                                , tile "Outdoor light" (e |> Maybe.andThen .outdoorLight |> Maybe.map (\l -> fixed 1 l ++ " klx·h"))
-                                ]
-
-                            else
-                                []
-                           )
-
-                Nothing ->
-                    []
-
-        foodTiles =
-            case loaded.food of
-                Just food ->
-                    let
-                        clock =
-                            Maybe.map (Tags.clockFromMinutes >> Tags.clockToString)
-                    in
-                    [ tile "Eaten" (food.stats.kcal |> Maybe.map (\k -> String.fromInt (round k) ++ " kcal"))
-                    , tile "Last meal" (clock food.stats.lastMeal)
-                    , tile "Last caffeine" (clock food.stats.lastCaffeine)
-                    ]
-
-                Nothing ->
-                    []
-
-        screenTiles =
-            case loaded.screen of
-                Just screen ->
-                    [ tile "Mac screen" (minutes screen.stats.total)
-                    , tile "Screen after 21:00" (minutes screen.stats.after21)
-                    , tile "Screen hour before bed" (minutes screen.stats.beforeBed)
-                    ]
-
-                Nothing ->
-                    []
-
-        incomplete =
-            List.filterMap identity
-                [ if loaded.location /= Nothing && Maybe.andThen .exposure loaded.location == Nothing then
-                    Just "location log incomplete"
-
-                  else
-                    Nothing
-                , if loaded.screen /= Nothing && Maybe.andThen (.stats >> .total) loaded.screen == Nothing then
-                    Just "screen log incomplete"
-
-                  else
-                    Nothing
-                , case loaded.food of
-                    Just food ->
-                        if food.stats.kcal /= Nothing && not food.stats.timed then
-                            Just "meal times unknown"
-
-                        else
-                            Nothing
-
-                    Nothing ->
-                        Nothing
-                ]
+        exposure =
+            loaded.location |> Maybe.andThen .exposure
     in
-    if List.isEmpty locationTiles && List.isEmpty screenTiles && List.isEmpty foodTiles then
-        text ""
+    [ ( "Outside", exposure |> Maybe.map .outside |> minutesText )
+    , ( "Daylight outside", exposure |> Maybe.andThen .daylightOutside |> minutesText )
+    , ( "First daylight", exposure |> Maybe.andThen .firstDaylightOutside |> clock )
+    , ( "Outdoor light", exposure |> Maybe.andThen .outdoorLight |> Maybe.map (\l -> fixed 1 l ++ " klx·h") )
+    , ( "Mac screen", loaded.screen |> Maybe.andThen (.stats >> .total) |> minutesText )
+    , ( "Screen after 21:00", loaded.screen |> Maybe.andThen (.stats >> .after21) |> minutesText )
+    , ( "Screen before bed", loaded.screen |> Maybe.andThen (.stats >> .beforeBed) |> minutesText )
+    , ( "Eaten", loaded.food |> Maybe.andThen (.stats >> .kcal) |> Maybe.map (\k -> String.fromInt (round k) ++ " kcal") )
+    , ( "Last meal", loaded.food |> Maybe.andThen (.stats >> .lastMeal) |> clock )
+    , ( "Last caffeine", loaded.food |> Maybe.andThen (.stats >> .lastCaffeine) |> clock )
+    ]
 
-    else
-        div [ class "atlas-tiles" ]
-            (locationTiles
-                ++ screenTiles
-                ++ foodTiles
-                ++ [ div [ class "atlas-tiles-note" ] [ text (String.join " · " ("This day" :: incomplete)) ] ]
-            )
+
+{-| Why some of the day's numbers are missing.
+-}
+incomplete : Loaded -> List String
+incomplete loaded =
+    List.filterMap identity
+        [ if loaded.location /= Nothing && Maybe.andThen .exposure loaded.location == Nothing then
+            Just "location log incomplete"
+
+          else
+            Nothing
+        , if loaded.screen /= Nothing && Maybe.andThen (.stats >> .total) loaded.screen == Nothing then
+            Just "screen log incomplete"
+
+          else
+            Nothing
+        , case loaded.food of
+            Just food ->
+                if food.stats.kcal /= Nothing && not food.stats.timed then
+                    Just "meal times unknown"
+
+                else
+                    Nothing
+
+            Nothing ->
+                Nothing
+        ]
 
 
 allDay : Loaded -> Html Msg
@@ -1850,7 +1860,6 @@ chart model loaded =
 
             -- A group, not an image: the track labels in it are buttons.
             , attribute "role" "group"
-            , attribute "aria-label" ("Sleep stages, heart rate and tags for " ++ Day.toString loaded.day)
             ]
             (grid layout loaded
                 ++ trackLabels layout
@@ -1880,8 +1889,8 @@ chart model loaded =
 {-| Above the chart: the values under the pointer, and the zoom switch. It
 stays at the top of the view while the chart scrolls under it.
 -}
-chartBar : Model -> Loaded -> Html Msg
-chartBar model loaded =
+zoomControl : Model -> Loaded -> Html Msg
+zoomControl model loaded =
     let
         length =
             visibleLength model loaded
@@ -1897,28 +1906,14 @@ chartBar model loaded =
                             model.length == Nothing
             in
             button
-                [ class
-                    (if active then
-                        "atlas-zoom-step is-active"
-
-                     else
-                        "atlas-zoom-step"
-                    )
-                , attribute "aria-pressed"
-                    (if active then
-                        "true"
-
-                     else
-                        "false"
-                    )
+                [ classList [ ( "is-on", active ) ]
+                , attribute "aria-pressed" (Ui.boolAttribute active)
                 , onClick (ZoomTo steplength)
                 ]
                 [ text label ]
     in
-    div [ class "atlas-chart-bar" ]
-        [ readout model (layoutFor model loaded) loaded
-        , div [ class "atlas-zoom", attribute "role" "group", attribute "aria-label" "Zoom" ] (List.map step zoomSteps)
-        ]
+    div [ class "atlas-segments atlas-zoom", attribute "role" "group", attribute "aria-labelledby" "atlas-zoom-name" ]
+        (span [ Html.Attributes.id "atlas-zoom-name", class "atlas-sr-only" ] [ text "Zoom" ] :: List.map step zoomSteps)
 
 
 {-| Vertical or horizontal scrolling, whichever is larger, in pixels. With
@@ -2020,7 +2015,6 @@ untaggedMark layout loaded day =
                 , style "left" (pixels (layout.x noon))
                 , style "top" "3px"
                 , style "height" (pixels (layout.laneHeight - 6))
-                , attribute "aria-label" ("Add tags for " ++ longDate day)
                 , onClick (AddTagFor day)
                 ]
                 [ text label ]
@@ -2433,15 +2427,6 @@ trackLabels layout =
                      else
                         "true"
                     )
-                , attribute "aria-label"
-                    ((if row.folded then
-                        "Show "
-
-                      else
-                        "Fold "
-                     )
-                        ++ trackName row.track
-                    )
                 , Svg.Events.onClick (ToggleTrack row.track)
                 , on "keydown"
                     (D.field "key" D.string
@@ -2455,17 +2440,7 @@ trackLabels layout =
                             )
                     )
                 ]
-                [ Svg.title []
-                    [ Svg.text
-                        (if row.folded then
-                            "Click to show"
-
-                         else
-                            "Click to fold"
-                        )
-                    ]
-                , Svg.text t
-                ]
+                [ Svg.text t ]
 
         -- Where each track's label sits, from its top.
         offset track =
@@ -2873,6 +2848,7 @@ tagMark layout placed =
                             "atlas-tag-label"
                         )
                     , style "left" (pixels (lx - x1))
+                    , attribute "aria-hidden" "true"
                     ]
                     [ text placed.tag.tagType ]
                 ]
@@ -2912,11 +2888,9 @@ tagMark layout placed =
         , style "left" (pixels x1)
         , style "top" (pixels top)
         , style "height" (pixels h)
-        , title description
-        , attribute "aria-label" description
         , onClick (EditTag placed.tag)
         ]
-        (mark :: labels)
+        (mark :: Ui.srOnly description :: labels)
 
 
 {-| The values at the crosshair, in a fixed strip rather than a box over the
@@ -2948,7 +2922,7 @@ readout model layout loaded =
                     Tags.clockToString (Tags.clockFromMinutes local.minutes)
 
                 row key value label =
-                    div [ class "atlas-readout-row", title label ]
+                    div [ class "atlas-readout-row" ]
                         [ span [ class ("atlas-key " ++ key) ] []
                         , span [ class "atlas-readout-value" ] [ text value ]
                         , span [ class "atlas-readout-label" ] [ text label ]

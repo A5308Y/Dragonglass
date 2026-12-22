@@ -1,17 +1,16 @@
 module Calories.Format exposing
     ( formatDate
-    , formatDayDotMonth
     , formatDayMonth
     , formatEntryGrams
     , formatKcal
     , formatNumber
-    , formatShortDayMonth
     , weekdayName
     , weekdayShortName
     )
 
 import Calories.CalendarDate as CalendarDate exposing (Date)
 import Calories.Types exposing (Entry)
+import Kit.Date
 
 
 
@@ -34,42 +33,21 @@ formatEntryGrams entry =
 
 formatDate : Date -> String
 formatDate date =
-    String.concat
-        [ weekdayName (CalendarDate.weekday date)
-        , ", "
-        , formatDayMonth date
-        , " "
-        , String.fromInt (CalendarDate.toParts date).year
-        ]
+    weekdayName (CalendarDate.weekday date) ++ ", " ++ Kit.Date.display (CalendarDate.toIso date)
 
 
+{-| Without the year, for days close to today: `21.12.`
+-}
 formatDayMonth : Date -> String
 formatDayMonth date =
     let
         parts =
             CalendarDate.toParts date
+
+        twoDigits =
+            String.fromInt >> String.padLeft 2 '0'
     in
-    String.fromInt parts.day ++ " " ++ monthName parts.month
-
-
-formatShortDayMonth : Date -> String
-formatShortDayMonth date =
-    let
-        parts =
-            CalendarDate.toParts date
-    in
-    String.fromInt parts.day ++ " " ++ shortMonthName parts.month
-
-
-{-| The compact form the axis ticks need, e.g. "15/7".
--}
-formatDayDotMonth : Date -> String
-formatDayDotMonth date =
-    let
-        parts =
-            CalendarDate.toParts date
-    in
-    String.fromInt parts.day ++ "/" ++ String.fromInt parts.month
+    twoDigits parts.day ++ "." ++ twoDigits parts.month ++ "."
 
 
 weekdayName : Int -> String
@@ -84,22 +62,6 @@ weekdayShortName : Int -> String
 weekdayShortName index =
     [ "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" ]
         |> List.drop index
-        |> List.head
-        |> Maybe.withDefault ""
-
-
-monthName : Int -> String
-monthName month =
-    [ "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" ]
-        |> List.drop (month - 1)
-        |> List.head
-        |> Maybe.withDefault ""
-
-
-shortMonthName : Int -> String
-shortMonthName month =
-    [ "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" ]
-        |> List.drop (month - 1)
         |> List.head
         |> Maybe.withDefault ""
 
