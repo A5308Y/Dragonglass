@@ -33,17 +33,14 @@ export const CHAT_VIEW_TYPE = "dragonglass-chat";
 export const NEXT_MOVE_VIEW_TYPE = "dragonglass-next-move";
 
 /**
- * A Dragonglass tab: one Elm surface (obsidian-elm-kit's `ElmItemView`), rendered
- * straight into `contentEl`, which the error bar sits before.
+ * A Dragonglass tab: one Elm surface (obsidian-elm-kit's `ElmItemView`), rendered into a
+ * child of `contentEl`. Elm takes over the node it is given, class and all, so rendering
+ * straight into `contentEl` lost its `view-content` class and with it the room the styles
+ * leave for Obsidian's title bar, navigation bar and status bar.
  */
 abstract class GtdView<S extends Surface> extends ElmItemView<S> {
   constructor(leaf: WorkspaceLeaf, protected readonly services: GtdServices, options: ElmItemViewOptions = {}) {
     super(leaf, options);
-  }
-
-  protected override elmNode(): HTMLElement {
-    this.contentEl.empty();
-    return this.contentEl;
   }
 }
 
