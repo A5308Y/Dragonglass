@@ -53,14 +53,14 @@ button [ class "dg-foo dg-flat-button", onClick ... ] [ ... ]
 ## Spacing and chips
 
 - Spacing comes in 4px steps (`--dg-space-1` … `--dg-space-5`), and small rounded labels share one chip shape
-  (`--dg-chip-radius`, `--dg-chip-padding`, `--dg-chip-font`, `--dg-chip-line`). Both are set on `body` in the
-  "ONE SCALE, ONE CHIP" block at the end of `src/styles.css`, with the chips that use them; new styles take
+  (`--dg-chip-radius`, `--dg-chip-padding`, `--dg-chip-font`, `--dg-chip-line`). Both are set on `body` by the
+  kit's `base.css`, and the chips that use them are in "ONE SCALE, ONE CHIP" in `src/styles.css`; new styles take
   these instead of their own numbers. Older rules still carry literal values; move them over when touching them.
 
 ## Buttons, fields and lists
 
-- The block "SHAPE, BUTTONS AND FIELDS" at the end of `src/styles.css` sets Obsidian's own variables on our views and
-  dialogs: a hairline on the page's background, and corners (`--dg-control-radius`) of 8px on the desktop and 10px on
+- "THE SHARED LOOK" in obsidian-elm-kit's `base.css` sets Obsidian's own variables on our views and dialogs (Life
+  Atlas uses it too, so change it there): a hairline on the page's background, and corners (`--dg-control-radius`) of 8px on the desktop and 10px on
   mobile, where Obsidian would make every control a pill. The user dislikes the pills; don't bring them back, and
   don't restyle single buttons. Filled accent (`mod-cta`) is the one main step on a screen, outlined everything else,
   `.dg-flat-button` minor steps. Pills are only for small labels (the chips above).
@@ -75,7 +75,8 @@ button [ class "dg-foo dg-flat-button", onClick ... ] [ ... ]
 - On a phone the Action board and the Projects boards are flat lists ("PHONE: FLAT LISTS" in `src/styles.css`): a
   heading, then rows from edge to edge with a hairline between them, 16px from the screen's edges. Don't put a card
   in a frame there; a panel is for something that stands alone, like the suggestion in What to do next?.
-- Every view has one bar ("ONE BAR PER VIEW" in `src/styles.css`): `.dg-toolbar.dg-one-bar` holds the search, More
+- Every view has one bar (the kit's `base.css`; what each view puts in it is in "ONE BAR PER VIEW" in
+  `src/styles.css`): `.dg-toolbar.dg-one-bar` holds the search, More
   (`Ui.moreToggle`, with `is-controls-open` on the view's root) and on the right the main step (`.dg-bar-end` starts
   that side, `.dg-bar-new` is the list's "new"). Everything used less often sits in `.dg-more-controls`, a second
   row under More; a new control belongs there unless it is used all the time. Obsidian names the view, so a title

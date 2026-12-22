@@ -8,7 +8,6 @@ module Gtd.Ui exposing
     , emptyStateWith
     , focusBadge
     , issuesView
-    , moreToggle
     , projectLines
     )
 
@@ -80,25 +79,6 @@ artClass art =
 
         Star ->
             "is-star"
-
-
-{-| Shows and hides what a view's one bar leaves out (`.is-controls-open` in `styles.css`).
-`active` counts the filters that are on behind it, so a hidden one is still told.
--}
-moreToggle : { open : Bool, active : Int } -> msg -> Html msg
-moreToggle { open, active } toggle =
-    Html.button
-        [ Html.Attributes.classList [ ( "dg-more-toggle", True ), ( "is-active", open ) ]
-        , attribute "aria-expanded" (Kit.Ui.boolAttribute open)
-        , Html.Events.onClick toggle
-        ]
-        [ text "More"
-        , if active > 0 then
-            span [ class "dg-more-count" ] [ text (" (" ++ String.fromInt active ++ ")") ]
-
-          else
-            text ""
-        ]
 
 
 {-| Files whose GTD metadata could not be read, and why. Collapsed to a count; opened,

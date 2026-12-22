@@ -140,30 +140,6 @@ body:not(.is-phone) .dg-settings .setting-item-control > input[type="text"]:only
   line-height: 1;
 }
 
-.dg-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px var(--dg-bar-inset, 12px);
-  overflow-x: auto;
-  border-bottom: 1px solid var(--background-modifier-border);
-  background: var(--background-secondary);
-}
-
-.dg-toolbar input[type="search"] {
-  width: min(260px, 30vw);
-  min-width: 150px;
-}
-.dg-toolbar-toggle {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-muted);
-  font-size: var(--font-ui-small);
-  white-space: nowrap;
-}
-.dg-toolbar-toggle input { width: 16px; height: 16px; margin: 0; }
 
 /* Flat buttons (`.dg-flat-button`), the shared button hover, Elm modals, the undo
    notice, hidden names, title links and the error bar are styled by
@@ -179,11 +155,6 @@ body:not(.is-phone) .dg-settings .setting-item-control > input[type="text"]:only
 .dg-panel button,
 .dg-panel select {
   min-height: 30px;
-}
-
-.dg-toolbar button.is-active {
-  color: var(--text-on-accent);
-  background: var(--interactive-accent);
 }
 
 .dg-panel {
@@ -214,9 +185,9 @@ body:not(.is-phone) .dg-settings .setting-item-control > input[type="text"]:only
 .dg-batch-count { color: var(--text-muted); font-size: var(--font-ui-small); white-space: nowrap; }
 .dg-batch-count strong { color: var(--text-normal); }
 .dg-batch-spacer { flex: 1 1 auto; }
-/* A delete or discard beside the main step: red words, not a red button. */
-:is(.dg-batch-delete, .dg-quiet-danger):not(:disabled) { color: var(--text-error); }
-:is(.dg-batch-delete, .dg-quiet-danger):not(:disabled):hover { background: color-mix(in srgb, var(--color-red) 12%, transparent) !important; }
+/* Red words, not a red button, like the kit's `.dg-quiet-danger`. */
+.dg-batch-delete:not(:disabled) { color: var(--text-error); }
+.dg-batch-delete:not(:disabled):hover { background: color-mix(in srgb, var(--color-red) 12%, transparent) !important; }
 .dg-batch-checkbox {
   width: 16px;
   height: 16px;
@@ -4191,19 +4162,8 @@ button.dg-chat-chip-title { display: inline-flex; align-items: center; gap: 4px;
 
 /* ONE SCALE, ONE CHIP
    Spacing comes in steps of 4px, and every small rounded label (status, focus, filters, attached notes, today's
-   Done, the progress ranges) shares one shape: a pill of the same height, padding and type size. New styles
-   should use these rather than their own numbers. Set on `body`, so modals outside a view have them too. */
-body {
-  --dg-space-1: 4px;
-  --dg-space-2: 8px;
-  --dg-space-3: 12px;
-  --dg-space-4: 16px;
-  --dg-space-5: 24px;
-  --dg-chip-radius: 999px;
-  --dg-chip-padding: 1px var(--dg-space-2);
-  --dg-chip-font: var(--font-ui-smaller);
-  --dg-chip-line: 1.6;
-}
+   Done, the progress ranges) shares one shape: a pill of the same height, padding and type size. The variables
+   (`--dg-space-*`, `--dg-chip-*`) are obsidian-elm-kit's; new styles should use them rather than their own numbers. */
 .dg-chip,
 .dg-status,
 .dg-focus-badge,
@@ -4483,29 +4443,7 @@ body.is-phone .dg-next-move-summary::-webkit-scrollbar { display: none; }
 }
 
 /* SHAPE, BUTTONS AND FIELDS
-   A control is a rounded rectangle with a hairline on the page's own background; the filled accent (`mod-cta`) is
-   the one main step, and pills are left to the small labels. The corners are 8px on the desktop and 10px on a
-   phone or tablet, where controls are taller. Obsidian's own rules read these variables, so setting them on our
-   views and dialogs is enough: don't restyle single buttons. Its own bars, menus and dialogs keep their shape. */
-body { --dg-control-radius: 8px; }
-body.is-mobile { --dg-control-radius: 10px; }
-:is(.dg-view, .dg-modal-shell, .dg-finished-modal, .dg-button-scope) {
-  --button-radius: var(--dg-control-radius);
-  --input-radius: var(--dg-control-radius);
-  --textarea-radius: var(--dg-control-radius);
-  --radius-m: var(--dg-control-radius);
-  --interactive-normal: var(--background-primary);
-  --dropdown-background: var(--background-primary);
-  --background-modifier-form-field: var(--background-primary);
-  --input-shadow: inset 0 0 0 1px var(--background-modifier-border-hover);
-  --input-shadow-hover: var(--input-shadow);
-}
-body :is(.dg-view, .dg-modal-shell, .dg-finished-modal, .dg-button-scope) button.mod-cta { box-shadow: none; }
-/* On mobile Obsidian makes them pills (a 44px radius) in light grey without an edge, which vanishes on our bars. */
-body.is-mobile :is(.dg-view, .dg-modal-shell, .dg-finished-modal, .dg-button-scope) {
-  --radius-xl: var(--radius-l);
-  --input-border-width: 1px;
-}
+   The shape of buttons and fields comes from obsidian-elm-kit's base.css; here is only what differs. */
 body.is-phone .dg-view > .dg-fab { border-radius: 14px; }
 /* With today's finished Actions along the foot of the board, the "+" sits above that line. */
 body.is-phone .dg-board-view:has(> .dg-done-today) > .dg-fab { bottom: calc(var(--dg-space-4) + 44px); }
@@ -4565,42 +4503,16 @@ body.is-mobile .dg-next-move-calm-toggle { min-height: var(--input-height); padd
    Obsidian names the view in its tab and above it, so our bar has no title (`.dg-view-title` is hidden) and holds
    only what is used all the time: search, More (`Ui.moreToggle`) and, on the right, the main step. More
    (`.is-controls-open` on the view) opens the rest, `.dg-more-controls`, on a second row. On a phone the bar keeps
-   the saved view or the search, and More; a list's "new" is the floating "+". */
+   the saved view or the search, and More; a list's "new" is the floating "+". The bar itself (`.dg-one-bar`,
+   `.dg-more-controls`) is obsidian-elm-kit's; here is what each view puts in it. */
 .dg-view-header > .dg-view-title,
 .dg-view-header:not(:has(> :not(.dg-view-title))) { display: none; }
 .dg-view-header > .dg-view-title + * { margin-left: auto; }
 /* Two titles say more than Obsidian's: the feeds' has the unread count, and processing is a step inside the Inbox. */
 body:not(.is-phone) :is(.dg-feeds-view, .dg-inbox-view.is-processing) > .dg-view-header > .dg-view-title { display: flex; }
 
-.dg-one-bar {
-  flex: 0 0 auto;
-  flex-wrap: wrap;
-  gap: var(--dg-space-2);
-  overflow: visible;
-  background: var(--background-primary);
-}
-.dg-one-bar > *,
-.dg-more-controls > * { flex: 0 0 auto; }
-.dg-one-bar > input[type="search"] { flex: 0 1 280px; width: auto; min-width: 150px; }
-.dg-one-bar > .dg-shortcut-hint { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
-.dg-one-bar > .dg-bar-end { margin-left: auto; }
-.dg-more-controls { display: none; }
-.is-controls-open > .dg-one-bar > .dg-more-controls {
-  --dg-bar-space: var(--dg-bar-inset, 12px);
-  display: flex;
-  flex: 0 0 calc(100% + 2 * var(--dg-bar-space));
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--dg-space-2);
-  margin: 0 calc(-1 * var(--dg-bar-space)) -8px;
-  padding: 8px var(--dg-bar-space);
-  border-top: 1px solid var(--background-modifier-border);
-  background: var(--background-secondary);
-}
-.dg-more-controls > .dg-shortcut-hint { flex: 1 0 100%; white-space: normal; }
 /* An open More is no filter that is on, so it isn't filled like one. The board's search and Filter are in sight here
    and speak for themselves; the count is for the phone. */
-body:not(.is-phone) .dg-one-bar > .dg-more-toggle.is-active { color: var(--text-normal); background: var(--background-modifier-active-hover); }
 body:not(.is-phone) .dg-board-view .dg-more-count,
 body:not(.is-phone) .dg-board-view .dg-summary-rest,
 body.is-phone .dg-board-view:not(.is-controls-open) .dg-summary-rest { display: none; }
@@ -4609,14 +4521,8 @@ body.is-phone .dg-board-view:not(.is-controls-open) .dg-summary-rest { display: 
 .dg-header-actions > .dg-more-toggle { display: none; }
 body.is-phone .dg-header-actions > .dg-more-toggle { display: inline-flex; flex: 0 0 auto; }
 
-body.is-phone :is(.dg-view-header, .dg-one-bar) { padding: var(--dg-space-2) var(--dg-space-4); }
-body.is-phone .dg-one-bar { background: var(--background-secondary); }
-body.is-phone .dg-one-bar > input[type="search"] { flex: 1 1 0; min-width: 8em; }
-/* Opened: the first line stays as it was, and the rest follows below it. */
-body.is-phone .is-controls-open > .dg-one-bar > * { order: 1; }
-body.is-phone .is-controls-open > .dg-one-bar > :is(.dg-more-toggle, .dg-view-picker) { order: 0; }
-body.is-phone .is-controls-open > .dg-one-bar > .dg-more-controls { order: 2; flex: 1 0 100%; margin: 0; padding: 0; border: 0; }
-body.is-phone .is-controls-open > .dg-one-bar > .dg-bar-end { margin-left: 0; }
+body.is-phone .dg-view-header { padding: var(--dg-space-2) var(--dg-space-4); }
+body.is-phone .is-controls-open > .dg-one-bar > .dg-view-picker { order: 0; }
 
 /* The board's bar: the saved view, the two switches as a mark and a number ("● 3", "★ 2") and More, on one line. The
    switches' words stay for a screen reader. */
