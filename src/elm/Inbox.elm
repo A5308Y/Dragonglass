@@ -1591,7 +1591,7 @@ view : Model -> Html Msg
 view model =
     div [ classList [ ( "dg-view dg-inbox-view", True ), ( "is-processing", model.processing ) ] ]
         [ header [ class "dg-view-header" ]
-            [ div []
+            [ div [ class "dg-view-title" ]
                 [ h2 []
                     [ text
                         (if model.processing then
@@ -1619,6 +1619,12 @@ view model =
 
           else
             listView model
+        , if model.processing then
+            text ""
+
+          else
+            -- Within the thumb's reach; shown only on a phone.
+            button [ class "mod-cta dg-fab", onClick (Send IgnoreReply Command.QuickCapture) ] (Ui.iconLabel "+" "Capture")
         ]
 
 
@@ -1670,6 +1676,8 @@ listView model =
     div [ class "dg-inbox-mail" ]
         [ div [ class "dg-toolbar dg-inbox-toolbar" ]
             [ input [ type_ "search", placeholder "Search Inbox", value model.search, onInput SearchChanged ] []
+            , -- The header's button on a phone, whose one bar is this one.
+              button [ class "dg-bar-process", Html.Attributes.disabled (List.isEmpty model.snapshot.inboxItems), onClick (StartProcessing Nothing) ] [ text "Process" ]
             , span [ class "dg-shortcut-hint" ]
                 [ text
                     ("↑↓ move · ⌫ delete · Enter process · O open · "

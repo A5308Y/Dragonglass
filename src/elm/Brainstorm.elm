@@ -1298,7 +1298,7 @@ view model =
     in
     div [ class "dg-view dg-brainstorm-view" ]
         [ header [ class "dg-view-header" ]
-            [ div []
+            [ div [ class "dg-view-title" ]
                 [ h2 [] [ text "Brainstorm" ]
                 , span [ class "dg-count" ]
                     [ text (String.fromInt (List.length available)) ]
