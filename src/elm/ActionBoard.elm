@@ -1209,18 +1209,13 @@ boardView model =
                     ]
                     (span [ class "dg-attention-dot", attribute "aria-hidden" "true" ] []
                         :: (if model.attentionOnly then
-                                summaryText
-                                    (if needing == 0 then
-                                        "Nothing needs attention now"
-
-                                     else
-                                        String.fromInt needing ++ " need" ++ verbEnding needing ++ " attention"
-                                    )
+                                summaryText needing
+                                    ("need" ++ verbEnding needing ++ " attention")
                                     " · Show all"
 
                             else
-                                summaryText
-                                    (String.fromInt needing ++ " need" ++ verbEnding needing ++ " attention")
+                                summaryText needing
+                                    ("need" ++ verbEnding needing ++ " attention")
                                     ((if needingShown < needing then
                                         " · " ++ String.fromInt (needing - needingShown) ++ " not in this view"
 
@@ -1245,13 +1240,8 @@ boardView model =
                     ]
                     (span [ attribute "aria-hidden" "true" ] [ text "★" ]
                         :: (if model.focusOnly then
-                                summaryText
-                                    (if inFocus == 0 then
-                                        "Nothing in focus"
-
-                                     else
-                                        String.fromInt inFocus ++ " in focus"
-                                    )
+                                summaryText inFocus
+                                    "in focus"
                                     ((if inFocusShown < inFocus then
                                         " · " ++ String.fromInt (inFocus - inFocusShown) ++ " not in this view"
 
@@ -1262,7 +1252,7 @@ boardView model =
                                     )
 
                             else
-                                summaryText (String.fromInt inFocus ++ " in focus") " · Show only them"
+                                summaryText inFocus "in focus" " · Show only them"
                            )
                     )
 
@@ -1365,12 +1355,16 @@ boardView model =
         )
 
 
-{-| A header switch's words: what it is about, then the rest (what is outside the view,
-what pressing does), which the bar leaves out to stay on one line.
+{-| A bar switch's text: how many, what it is about, then the rest (what is outside the view,
+what pressing does). The bar leaves out the rest, and on a phone it shows only the number
+beside the switch's mark, so that More fits on the same line.
 -}
-summaryText : String -> String -> List (Html Msg)
-summaryText about rest =
-    [ text about, span [ class "dg-summary-rest" ] [ text rest ] ]
+summaryText : Int -> String -> String -> List (Html Msg)
+summaryText count about rest =
+    [ text (String.fromInt count)
+    , span [ class "dg-summary-about" ] [ text (" " ++ about) ]
+    , span [ class "dg-summary-rest" ] [ text rest ]
+    ]
 
 
 {-| What got done today, kept in sight at the foot of the board: a Done card leaves its column,
