@@ -909,6 +909,7 @@ viewActionRow model action =
                     ++ Ui.maybeList action.energy Energy.badge
                     ++ Ui.maybeList action.estimate Estimate.badge
                     ++ Ui.maybeList action.due (\due -> span [] [ text ("Due " ++ Date.display due) ])
+                    ++ Ui.maybeList (Ui.openFor { suggest = True } action) (\age -> span [] [ text age ])
                 )
             ]
         , div [ class "dg-action-row-actions" ]

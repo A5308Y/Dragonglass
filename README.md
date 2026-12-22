@@ -129,6 +129,8 @@ A link to `obsidian://dragonglass?view=<name>` opens a Dragonglass view, from an
 
 A ribbon icon carries a dot while its view has something to do: the Inbox while it holds Items, the Action Board for overdue Actions, Waiting Actions due for follow-up and Calendar Actions from earlier days that were never ticked off (today's are in the board's Today strip instead), Projects while an active Project has an issue, the Project Review while this week's review is due and unfinished, and RSS Feeds while there are unread Items. The dots follow every change to the vault or the feeds and are rechecked hourly for a new day. On the Action Board the same dot marks where the ribbon dot points: each card that needs attention, a count in each column header, and a header summary such as "3 need attention · 1 not in this view" when filters or hidden columns leave some out. The summary is a button: pressed, the board shows only the Actions that need attention, whatever the view filters or hides, and pressed again (or choosing another saved view) returns to the view.
 
+A Next Action that has been open for four weeks or more says so on its card and in its row ("Open for 6 weeks"); the Project Review adds a suggestion, such as "maybe a smaller first step?". It is only a hint: it sets no dot and asks for nothing.
+
 ## What to do next?
 
 The view suggests one thing to do, large, with a few alternatives below. An Action is done right there: **Start** (or a tap on a row) makes it the large card, links in its title open, and **✓ Done** marks it done, with Undo, and shows the next suggestion. **✓ Done already** finishes one without starting it. An Action started there is still on the card when the view is opened again within four hours.
@@ -284,6 +286,7 @@ The last view uses `file.backlinks` and the convenience `project` wiki-link. Obs
 - Duplicate IDs and malformed GTD metadata are not silently mutated.
 - The in-memory index can always be rebuilt from Markdown files.
 - The plugin uses no external database, Electron API, telemetry, or custom synchronization.
+- The usage log (`GTD/Usage/`, one file per device and month) notes which Dragonglass view was open and for how long, and which note was created, changed or reviewed from it. It holds ids and times, no titles or text, and is never sent anywhere; Life Atlas's day report reads it. Settings → Usage log switches it off or moves it.
 - Network access is confined to the three optional integrations you configure yourself: the Google Calendar bridge, Feeds, and Email. All three are off by default, and none sends vault content anywhere a feed, your mail server, or your own Apps Script deployment does not already require.
 - Email import is the one feature that uses a Node API, because IMAP needs a TLS socket and Obsidian's own API offers no way to open one. It is reached for lazily and only on desktop, so mobile is unaffected rather than broken.
 

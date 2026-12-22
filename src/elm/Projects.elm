@@ -2912,6 +2912,7 @@ viewActionRow place action =
                         else
                             []
                        )
+                    ++ Ui.maybeList (Ui.openFor { suggest = False } action) (\age -> span [] [ text age ])
                 )
             ]
         , div [ class "dg-action-row-actions" ]

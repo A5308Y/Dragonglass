@@ -2108,6 +2108,7 @@ cardContent model action =
           else
             text ""
         , Ui.maybeView followUp (Ui.followUp model.snapshot.today)
+        , Ui.maybeView (Ui.openFor { suggest = False } action) (\age -> span [] [ text age ])
         ]
     ]
 

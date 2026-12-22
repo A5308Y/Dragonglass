@@ -731,3 +731,23 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - The Codex container holds the user's ChatGPT sign-in (`codexHome()`, mounted
   as `/codex`). The user accepted that risk; keep it out of settings and logs,
   and never mount the user's own `~/.codex`.
+
+## Usage log
+
+- `UsageLog` (`src/usage/usage-log.ts`, rules in `src/domain/usage-log.ts`) appends one JSON line per visit to a view and
+  per change to `GTD/Usage/<month> <device>.jsonl`; Life Atlas's day report reads these files, so change the format
+  there too. Each device writes only its own file, so there is nothing to merge: no `SyncedJsonFile`.
+- Ids and times only: never a title, a context or a text.
+- A visit ends when another view opens, the window is hidden or nothing was touched for five minutes (`VisitClock`).
+- Changes come from `GtdRepository.onChange`, not from index diffs, so notes edited by hand or synced from another
+  device aren't counted. A new method there that writes a note calls `this.changed(...)`, and one that runs without
+  anyone asking (an import, an agent, a schedule) passes `automatic`, which puts it down to no view.
+- A failing log is said once in the console and never in a notice.
+
+## The age of an Action
+
+- Next Actions open for four weeks or more say so ("Open for 6 weeks") on cards and in rows, and the Project Review
+  adds a suggestion (`src/domain/action-age.ts`; the host puts both in the snapshot). In "What to do next?" it is a
+  fact, without changing the score.
+- It is a hint and must stay one: no dot, no colour, no filter, no question to answer. Andy doesn't want anything
+  added that could hold up the Weekly Review.

@@ -369,7 +369,7 @@ export class MailService {
     const note = mailItemNote(message, account.label, mailLink, attachments);
     // A reply to a delegated Action links to it; what it says is for you to decide on.
     const about = delegatedActionFor(message.subject, this.repository.index?.getSnapshot().actions ?? []);
-    await this.repository.createIdentifiedInboxItem(mailItemTitle(message), about ? `${replyAboutLine(about)}\n${note}` : note, message.messageId);
+    await this.repository.createIdentifiedInboxItem(mailItemTitle(message), about ? `${replyAboutLine(about)}\n${note}` : note, message.messageId, { automatic: true });
   }
 
   private async openSession(account: MailAccount, password: string): Promise<ImapConnection> {

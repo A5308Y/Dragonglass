@@ -8,6 +8,7 @@ module Gtd.Ui exposing
     , emptyStateWith
     , focusBadge
     , issuesView
+    , openFor
     , plainTitle
     , projectLines
     )
@@ -20,7 +21,8 @@ module Gtd.Ui exposing
 
 -}
 
-import Gtd.Data exposing (Issue)
+import Gtd.ActionStatus as ActionStatus
+import Gtd.Data exposing (Action, Issue)
 import Kit.Date as Date
 import Kit.Links as Links
 import Html exposing (Html, div, h3, p, span, text)
@@ -206,6 +208,28 @@ dueDate overdue label =
 
     else
         span [] [ text label ]
+
+
+{-| How long an old Next Action has been open, with a suggestion where there is room for one. Only a
+hint: views show it like any other detail, without a symbol or a colour. An Action just ticked off
+no longer has it.
+-}
+openFor : { suggest : Bool } -> Action -> Maybe String
+openFor { suggest } action =
+    if action.status /= ActionStatus.Next then
+        Nothing
+
+    else
+        action.openFor
+            |> Maybe.map
+                (\age ->
+                    case ( suggest, action.ageSuggestion ) of
+                        ( True, Just suggestion ) ->
+                            "Open for " ++ age ++ ", " ++ suggestion
+
+                        _ ->
+                            "Open for " ++ age
+                )
 
 
 {-| An Action's context marked 📍, said in words to screen readers.
