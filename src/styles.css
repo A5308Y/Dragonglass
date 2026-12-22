@@ -4531,27 +4531,30 @@ body.is-phone .dg-next-move-summary::-webkit-scrollbar { display: none; }
   .dg-next-move-row { grid-template-columns: 1fr; }
 }
 
-/* MOBILE: SHAPE, BUTTONS AND FIELDS
-   On a phone or tablet Obsidian turns every button and field into a pill (a 44px radius) and draws them as light
-   grey without an edge, which vanishes on our light grey bars. Here a control is a 10px rounded rectangle with a
-   hairline on the page's own background, as on the desktop; the filled accent (`mod-cta`) stays the one main
-   step, and pills are left to the small labels. Obsidian's own rules read these variables, so setting them on
-   our views and dialogs is enough: don't restyle single buttons. Its bars, menus and dialogs keep their shape. */
-body { --dg-control-radius: 10px; }
-body.is-mobile :is(.dg-view, .dg-modal-shell, .dg-finished-modal, .dg-button-scope) {
+/* SHAPE, BUTTONS AND FIELDS
+   A control is a rounded rectangle with a hairline on the page's own background; the filled accent (`mod-cta`) is
+   the one main step, and pills are left to the small labels. The corners are 8px on the desktop and 10px on a
+   phone or tablet, where controls are taller. Obsidian's own rules read these variables, so setting them on our
+   views and dialogs is enough: don't restyle single buttons. Its own bars, menus and dialogs keep their shape. */
+body { --dg-control-radius: 8px; }
+body.is-mobile { --dg-control-radius: 10px; }
+:is(.dg-view, .dg-modal-shell, .dg-finished-modal, .dg-button-scope) {
   --button-radius: var(--dg-control-radius);
   --input-radius: var(--dg-control-radius);
   --textarea-radius: var(--dg-control-radius);
   --radius-m: var(--dg-control-radius);
-  --radius-xl: var(--radius-l);
   --interactive-normal: var(--background-primary);
   --dropdown-background: var(--background-primary);
   --background-modifier-form-field: var(--background-primary);
-  --input-border-width: 1px;
   --input-shadow: inset 0 0 0 1px var(--background-modifier-border-hover);
   --input-shadow-hover: var(--input-shadow);
 }
-body.is-mobile :is(.dg-view, .dg-modal-shell, .dg-finished-modal, .dg-button-scope) button.mod-cta { box-shadow: none; }
+body :is(.dg-view, .dg-modal-shell, .dg-finished-modal, .dg-button-scope) button.mod-cta { box-shadow: none; }
+/* On mobile Obsidian makes them pills (a 44px radius) in light grey without an edge, which vanishes on our bars. */
+body.is-mobile :is(.dg-view, .dg-modal-shell, .dg-finished-modal, .dg-button-scope) {
+  --radius-xl: var(--radius-l);
+  --input-border-width: 1px;
+}
 body.is-phone .dg-view > .dg-fab { border-radius: 14px; }
 body.is-phone .dg-board-view :is(.dg-attention-summary, .dg-focus-summary) { min-height: var(--input-height); }
 body.is-mobile .dg-next-move-calm-toggle { min-height: var(--input-height); padding-inline: var(--dg-space-3); border-radius: var(--dg-control-radius); }
