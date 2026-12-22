@@ -16,13 +16,14 @@ import { WeatherData } from "./weather";
 import { CalendarData } from "./calendar";
 import { OuraData } from "./ouraData";
 import { runSync } from "./sync";
+import { buildDayReport } from "./dayReport";
 import { createTagReport } from "./tagReport";
 import { TagStore } from "./tagStore";
 import { CALORIES_VIEW, CaloriesView } from "./ui/caloriesView";
 import { TagModal, type TagDialogOptions } from "./ui/tagModal";
 import { TIMELINE_VIEW, TimelineView } from "./ui/timelineView";
 import type { FoodInput } from "./elm/core";
-import { localDay } from "./vault";
+import { localDay, openReport } from "./vault";
 
 export default class LifeAtlasPlugin extends Plugin {
   override settings: LifeAtlasSettings = { ...DEFAULT_SETTINGS };
@@ -129,6 +130,16 @@ export default class LifeAtlasPlugin extends Plugin {
       id: "sleep-report",
       name: "Create sleep report",
       callback: () => void this.openTagReport(),
+    });
+    this.addCommand({
+      id: "day-report",
+      name: "Create day report",
+      callback: () => void this.openDayReport(),
+    });
+    this.addCommand({
+      id: "copy-day-report-numbers",
+      name: "Copy the day report's numbers",
+      callback: () => void this.copyDayReportNumbers(),
     });
     this.addCommand({
       id: "connect",
@@ -327,6 +338,28 @@ export default class LifeAtlasPlugin extends Plugin {
     } catch (e) {
       console.error("Life Atlas: sleep report failed", e);
       new Notice(`Could not create the sleep report: ${(e as Error).message}`, 10_000);
+    }
+  }
+
+  /** Regenerates the day report from Dragonglass's data and opens it. */
+  async openDayReport(newTab = false): Promise<void> {
+    await this.withDayReport(({ note }) => openReport(this.app, this.settings.dayReportFile || DEFAULT_SETTINGS.dayReportFile, note, newTab));
+  }
+
+  /** The report without titles, contexts or single days, for handing it to someone else. */
+  async copyDayReportNumbers(): Promise<void> {
+    await this.withDayReport(async ({ summary }) => {
+      await navigator.clipboard.writeText(summary);
+      new Notice("Copied the day report's numbers: totals and averages, with no titles, contexts, notes or single days.", 8_000);
+    });
+  }
+
+  private async withDayReport(use: (report: { note: string; summary: string }) => Promise<void>): Promise<void> {
+    try {
+      await use(await buildDayReport(this.app, this.core, this.settings, this.data));
+    } catch (e) {
+      console.error("Life Atlas: day report failed", e);
+      new Notice(`Could not create the day report: ${(e as Error).message}`, 10_000);
     }
   }
 

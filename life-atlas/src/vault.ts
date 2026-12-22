@@ -23,3 +23,16 @@ export function localDay(date: Date = new Date()): string {
   const d = String(date.getDate()).padStart(2, "0");
   return `${date.getFullYear()}-${m}-${d}`;
 }
+
+/** Writes a generated note over its last version and opens it, in the current tab or a new one. */
+export async function openReport(app: App, reportFile: string, markdown: string, newTab: boolean): Promise<void> {
+  const path = normalizePath(reportFile);
+  let file = app.vault.getFileByPath(path);
+  if (file) {
+    await app.vault.modify(file, markdown);
+  } else {
+    await ensureFolder(app, parentFolder(path));
+    file = await app.vault.create(path, markdown);
+  }
+  await app.workspace.getLeaf(newTab ? "tab" : false).openFile(file);
+}

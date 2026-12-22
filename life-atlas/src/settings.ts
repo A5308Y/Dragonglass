@@ -19,6 +19,9 @@ export interface LifeAtlasSettings {
   presetsFile: string;
   /** Dragonglass's check-ins (read only); empty turns them off. */
   checkInsFile: string;
+  /** Dragonglass's Sittings and usage log, for the day report (read only); empty turns them off. */
+  sittingsFile: string;
+  usageFolder: string;
   /** Marks a day as reviewed when nothing happened; no row of its own in the report. */
   checkInTag: string;
   tagReminder: boolean;
@@ -44,6 +47,7 @@ export interface LifeAtlasSettings {
   dailyNoteFolder: string;
   dailyNoteFormat: string;
   reportFile: string;
+  dayReportFile: string;
   excludedTags: string[];
   baselineTaggedOnly: boolean;
   minNights: number;
@@ -65,6 +69,8 @@ export const DEFAULT_SETTINGS: LifeAtlasSettings = {
   foodsFile: "Life Atlas/Foods.md",
   presetsFile: "Life Atlas/Presets.md",
   checkInsFile: "GTD/check-ins.json",
+  sittingsFile: "GTD/sittings.json",
+  usageFolder: "GTD/Usage",
   checkInTag: "nothing notable",
   tagReminder: true,
   yesterdayReminderTime: "09:00",
@@ -84,6 +90,7 @@ export const DEFAULT_SETTINGS: LifeAtlasSettings = {
   dailyNoteFolder: "",
   dailyNoteFormat: "",
   reportFile: "Life Atlas/Sleep report.md",
+  dayReportFile: "Life Atlas/Day report.md",
   excludedTags: [],
   baselineTaggedOnly: false,
   minNights: 8,
@@ -304,7 +311,7 @@ export class LifeAtlasSettingTab extends PluginSettingTab {
       .setName("Check-ins file")
       .setDesc(
         "Written by Dragonglass's \"What to do next?\": energy, tiredness, mood and stress at a moment. " +
-          "Life Atlas only reads it, for the timeline and the daily notes. Empty turns it off.",
+          "Life Atlas only reads it, for the timeline, the daily notes and the day report. Empty turns it off.",
       )
       .addText((text) =>
         text.setValue(settings.checkInsFile).onChange(async (value) => {
@@ -480,6 +487,21 @@ export class LifeAtlasSettingTab extends PluginSettingTab {
       settings.minNights = n;
       await this.plugin.saveSettings();
     });
+
+    new Setting(containerEl).setName("Day report").setHeading();
+    const pathSetting = (name: string, desc: string, key: "dayReportFile" | "sittingsFile" | "usageFolder") =>
+      new Setting(containerEl)
+        .setName(name)
+        .setDesc(desc)
+        .addText((text) =>
+          text.setValue(settings[key]).onChange(async (value) => {
+            settings[key] = value.trim().replace(/\/+$/, "");
+            await this.plugin.saveSettings();
+          }),
+        );
+    pathSetting("Day report note", "Overwritten each time the day report is created.", "dayReportFile");
+    pathSetting("Sittings file", "Written by Dragonglass. Empty leaves Sittings out.", "sittingsFile");
+    pathSetting("Usage log folder", "Where Dragonglass notes which views are used. Empty leaves the views out.", "usageFolder");
 
     new Setting(containerEl).setName("Daily notes").setHeading();
     new Setting(containerEl)

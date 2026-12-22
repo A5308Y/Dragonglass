@@ -12,6 +12,7 @@ import Atlas.Activity as Activity
 import Atlas.Calendar as Calendar
 import Atlas.CheckIns as CheckIns
 import Atlas.Day as Day
+import Atlas.DayReport as DayReport
 import Atlas.Location as Location
 import Atlas.Report as Report
 import Atlas.Screen as Screen
@@ -105,6 +106,9 @@ handler op =
 
         "tagReport" ->
             Just tagReport
+
+        "dayReport" ->
+            Just dayReport
 
         "mergeScreenLog" ->
             Just mergeScreenLog
@@ -430,6 +434,29 @@ tagReport =
             (D.field "screen" (D.nullable Screen.inputDecoder))
             (D.field "food" (D.nullable Meals.inputDecoder))
         )
+
+
+{-| The day report as a note, and its numbers alone to hand to someone else.
+-}
+dayReport : D.Decoder (Result String E.Value)
+dayReport =
+    D.map2
+        (\files input ->
+            files
+                |> Result.map
+                    (\parsed ->
+                        let
+                            nights =
+                                Summary.index parsed |> Dict.filter (\_ data -> Summary.hasData data) |> Dict.map (\_ data -> Summary.nightMetrics data)
+                        in
+                        E.object
+                            [ ( "note", E.string (DayReport.render nights input) )
+                            , ( "summary", E.string (DayReport.summary nights input) )
+                            ]
+                    )
+        )
+        (D.field "months" monthFiles)
+        DayReport.inputDecoder
 
 
 

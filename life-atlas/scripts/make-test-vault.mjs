@@ -366,6 +366,127 @@ const screenLog = await call("mergeScreenLog", {
   now: Date.now(),
 });
 write("Life Atlas/screen-mac.log", screenLog.text);
+
+// ---- Dragonglass: Actions, Sittings, check-ins and a usage log in its own formats, for the day
+// report. Planted: mornings get more done and reach more goals, poor nights cost both, estimated
+// and short Actions get done sooner, and "What to do next?" leads to something most often.
+const poorNight = (day) => (records.daily_sleep.find((s) => s.day === day)?.score ?? 78) < 78;
+const pick = (list) => list[Math.floor(random() * list.length)];
+const verbs = ["Call", "Write", "Fix", "Order", "Plan", "Read", "Sort", "Ask about"];
+const things = ["the bike", "the tax letter", "new glasses", "the garden fence", "the slides", "a dentist", "the attic", "the trip"];
+const GTD_DAYS = 90;
+const gtdDays = Array.from({ length: GTD_DAYS }, (_, i) => addDays(today, i - GTD_DAYS + 1));
+let gtdNumber = 1;
+const gtdId = () => `01TEST${String(gtdNumber++).padStart(20, "0")}`;
+const actionNotes = [];
+const openActions = [];
+for (const day of gtdDays) {
+  for (let i = 0; i < Math.round(between(1, 5)); i++) {
+    const estimate = pick([null, null, 15, 30, 60, 120]);
+    const note = {
+      id: gtdId(),
+      title: `${pick(verbs)} ${pick(things)} ${gtdNumber}`,
+      status: "next",
+      created: day,
+      completed: null,
+      context: pick(["Laptop", "Laptop", "Phone", "Errands", "Home"]),
+      mode: chance(0.5) ? pick(["focused", "light"]) : null,
+      energy: pick([null, null, "low", "high"]),
+      estimate,
+    };
+    actionNotes.push(note);
+    // Some are never got round to, mostly the big and the unclear ones.
+    if (chance(estimate === null ? 0.55 : estimate > 60 ? 0.4 : 0.85)) openActions.push(note);
+  }
+  if (day === today) continue;
+  const count = Math.max(0, Math.round(between(1, 5) - (poorNight(day) ? 1.5 : 0)));
+  for (let i = 0; i < count && openActions.length; i++) {
+    const note = openActions.splice(Math.floor(random() * Math.min(6, openActions.length)), 1)[0];
+    note.status = chance(0.08) ? "cancelled" : "done";
+    note.completed = at(day, chance(0.55) ? between(9, 12) : between(12, 22)).toISOString();
+  }
+}
+rmSync(guard(join(vault, "GTD")), { recursive: true, force: true });
+const property = ([key, value]) => `${key}: ${value === null ? "" : JSON.stringify(value)}`;
+for (const { estimate, ...note } of actionNotes) {
+  const properties = { type: "gtd-action", ...note, estimate_minutes: estimate };
+  write(`GTD/Actions/${note.title}.md`, `---\n${Object.entries(properties).map(property).join("\n")}\n---\n# ${note.title}\n`);
+}
+
+const sessions = [];
+const checkIns = [];
+const usageLines = {};
+const usage = (time, entry) => {
+  const stamp = `${dayString(time)} ${pad(time.getHours())}:${pad(time.getMinutes())}`;
+  (usageLines[stamp.slice(0, 7)] ??= []).push(JSON.stringify({ at: stamp, ...entry }));
+};
+const visit = (time, view, seconds, led) => {
+  const change = { kind: "change", entity: "action", id: pick(actionNotes).id, change: "status", from: "next", to: "done", view };
+  if (led) usage(new Date(time.getTime() + (seconds * 1000) / 2), change);
+  usage(time, { kind: "visit", view, seconds });
+};
+for (const day of gtdDays.slice(0, -1)) {
+  for (const hour of chance(0.7) ? [between(9, 11.5), between(13, 20)] : [between(9, 20)]) {
+    const start = at(day, hour);
+    const minutes = Math.round(between(15, 45) - (poorNight(day) ? 8 : 0));
+    sessions.unshift({
+      id: gtdId(),
+      projectId: "",
+      projectTitle: "Actions in focus",
+      projectPath: "",
+      inFocus: true,
+      intention: "",
+      focusActionIds: [],
+      completedActionIds: [],
+      plannedMinutes: 45,
+      startedAt: start.toISOString(),
+      endedAt: new Date(start.getTime() + minutes * 60000).toISOString(),
+      focusedSeconds: minutes * 60,
+      status: "completed",
+      outcome: chance(hour < 12 ? 0.75 : 0.45) ? "achieved" : pick(["partly", "missed"]),
+      reflection: "",
+      external: {},
+    });
+  }
+  if (chance(0.7)) {
+    const time = at(day, between(8.5, 20));
+    const low = poorNight(day) ? 1 : 0;
+    const scale = (value) => Math.min(5, Math.max(1, Math.round(value)));
+    const choice = (bucket) => ({ bucket, ref: "", title: "", at: new Date(time.getTime() + 40000).toISOString() });
+    const chosen = chance(0.7) ? choice(pick(["actions", "actions", "actions", "body", "sitting", "Games"])) : null;
+    checkIns.unshift({
+      id: gtdId(),
+      at: time.toISOString(),
+      energy: scale(between(2.5, 4.8) - low),
+      tiredness: scale(between(1.5, 3.5) + low),
+      mood: scale(between(2.5, 4.8) - low * 0.6),
+      stress: scale(between(1.5, 3.8)),
+      available: "1h",
+      hungry: false,
+      thirsty: false,
+      restless: false,
+      mode: "",
+      note: "",
+      away: chance(0.25) ? [pick(["options", "options", "energy", "unclear", "leisure"])] : [],
+      health: {},
+      ...(chance(0.3) ? { quick: true } : {}),
+      rankedBy: "rules",
+      chosen,
+      dismissed: chance(0.4) ? [{ bucket: pick(["actions", "body", "reading"]), ref: "", title: "" }] : [],
+      finished: chosen?.bucket === "actions" && chance(0.5) ? [chosen] : [],
+      updatedAt: time.toISOString(),
+      deleted: false,
+    });
+    visit(time, "next-move", Math.round(between(20, 120)), false);
+  }
+  for (const [view, share, led] of [["action-board", 0.9, 0.45], ["inbox", 0.6, 0.8], ["projects", 0.5, 0.2], ["project-review", 0.1, 0.9], ["feeds", 0.5, 0.1]]) {
+    if (chance(share)) visit(at(day, between(8, 21)), view, Math.round(between(20, 600)), chance(led));
+  }
+}
+write("GTD/sittings.json", JSON.stringify({ version: 1, active: null, sessions }, null, 2));
+write("GTD/check-ins.json", JSON.stringify({ schema: 1, entries: checkIns }, null, 2));
+for (const [month, lines] of Object.entries(usageLines)) write(`GTD/Usage/${month} desktop-test.jsonl`, `${lines.join("\n")}\n`);
+
 for (const day of days) write(`Daily/${day}.md`, `# ${day}\n`);
 
 write(".obsidian/community-plugins.json", JSON.stringify(["oura"], null, 2));

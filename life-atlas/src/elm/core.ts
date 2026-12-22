@@ -133,6 +133,32 @@ export interface CoreApi {
     };
     result: string;
   };
+  dayReport: {
+    payload: {
+      months: Record<string, string>;
+      today: string;
+      generated: string;
+      minDays: number;
+      zone: ZoneEras;
+      /** Properties as they are in the notes; an Action that doesn't read is skipped. */
+      actions: {
+        id: unknown;
+        path: string;
+        status: unknown;
+        created: unknown;
+        completed: unknown;
+        context: unknown;
+        mode: unknown;
+        energy: unknown;
+        estimate: unknown;
+      }[];
+      sittings: string;
+      checkIns: string;
+      usage: string[];
+    };
+    /** The note, and its numbers without titles, contexts or single days. */
+    result: { note: string; summary: string };
+  };
   mergeScreenLog: {
     payload: { existing: string | null; pmset: string; zone: { start: number; offset: number }[]; now: number };
     result: { text: string; changed: boolean };

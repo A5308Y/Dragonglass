@@ -1,6 +1,6 @@
 # Life Atlas for Obsidian (POC)
 
-Brings Oura Ring data, a calorie log, tags, daylight and Mac screen time together in the vault: a timeline, daily note properties and a sleep report. Oura data comes from the Oura Cloud API v2 and is stored as monthly JSON files.
+Brings Oura Ring data, a calorie log, tags, daylight and Mac screen time together in the vault: a timeline, daily note properties, a sleep report and a day report. Oura data comes from the Oura Cloud API v2 and is stored as monthly JSON files.
 
 Formerly called "Oura" (plugin id `oura`). On first start, Life Atlas takes over the old plugin's settings and changes paths in `Oura/` to `Life Atlas/`, so move that folder in the vault before you enable it. **Update daily notes** removes the old `oura_*` names of the properties that are now `atlas_*`.
 
@@ -245,6 +245,23 @@ Settings:
 - **Context tags** (e.g. `sick, travel`): days with these tags are left out of every other tag's comparison.
 - **Compare only with tagged days**: days without any tag are dropped from the comparison, so days you forgot to tag don't count as "nothing happened". Works best with the check-in tag on uneventful days.
 
+## Day report
+
+**Life Atlas: Create day report** writes `Life Atlas/Day report.md` from what Dragonglass keeps in the vault, set against the nights, and opens it. The list icon in the timeline's header does the same in a new tab.
+
+- **What stands out:** the few findings with enough data behind them.
+- **When things get done:** finished Actions, Sittings, reached goals and energy by time of day and by weekday.
+- **After a good or a poor night:** Actions done, focused time, energy, mood and stress on the day after a night in the poorer half of your nights against the better half, by sleep score and by time asleep. Compared as in the sleep report.
+- **Which Actions get done:** the share done within two weeks, by size, energy, context and mode, and the ten that have been open the longest.
+- **What gets picked in "What to do next?"**, and what kept you away from the system.
+- **Which views help:** visits, their length, and how many led to something. This needs Dragonglass's usage log.
+
+Quick looks count for what was picked, not for how you felt, since they carry the last answers over. Rows with fewer days or Actions than the sleep report's minimum number of days are marked ⚠︎.
+
+**Life Atlas: Copy the day report's numbers** copies a version to hand to someone else: totals and averages, with no titles, contexts, modes, notes or single days. Nothing is sent anywhere.
+
+The rules are in `elm/src/Atlas/DayReport.elm`; `Dragonglass.elm` beside it reads Dragonglass's files and has to follow their format.
+
 ## Development
 
 The plugin is Elm with a thin TypeScript host:
@@ -265,6 +282,6 @@ Needs Elm 0.19.2 and `elm-test` on the `PATH`.
 The views use the look they share with Dragonglass: the bar, buttons, fields and corners come from the kit's `css/base.css` and `Kit.Ui`. `src/styles.css` only holds what is Life Atlas's own, so change a shared control in the kit. There are no hover tooltips, and dates read 21.12.2026 (`Kit.Date`).
 
 The build (`obsidian-elm`, configured in `obsidian-elm.config.mjs`), the Elm core wrapper and the base styles come from [obsidian-elm-kit](../obsidian-elm-kit). The compiled Elm is `.generated/elm-runtime.js`; `src/elm/compiled.ts` gives its ports their message types.
-- `npm run test-vault`: builds `Test Vault/` (gitignored) with four weeks of made-up data and deploys the plugin there. Open it in Obsidian with **Open folder as vault**. It has no Oura account and no network access. A few effects are planted (alcohol, late coffee, morning walks) so the report has something to find. Re-running rebuilds the data; the plugin files stay.
+- `npm run test-vault`: builds `Test Vault/` (gitignored) with four weeks of made-up data and deploys the plugin there. Open it in Obsidian with **Open folder as vault**. It has no Oura account and no network access. A few effects are planted (alcohol, late coffee, morning walks) so the report has something to find. It also gets three months of Actions, Sittings, check-ins and a usage log as Dragonglass writes them, for the day report. Re-running rebuilds the data; the plugin files stay.
 - `npm test`: vitest for the TypeScript parts, then `elm-test`.
 - `npm run format`: `elm-format` on all Elm code.

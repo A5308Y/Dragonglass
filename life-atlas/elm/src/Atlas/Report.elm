@@ -1,4 +1,4 @@
-module Atlas.Report exposing (Meta, fixed, render)
+module Atlas.Report exposing (Meta, cell, difference, fixed, interval, render, withN)
 
 {-| Markdown for the tag correlation report.
 -}

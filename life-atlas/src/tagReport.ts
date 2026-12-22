@@ -1,11 +1,11 @@
-import { type App, moment, normalizePath } from "obsidian";
+import { type App, moment } from "obsidian";
 import type { Core, FoodInput } from "./elm/core";
 import { type LocationLog, startOfDay } from "./location";
 import type { OuraData } from "./ouraData";
 import type { ScreenLog } from "./screen";
 import type { LifeAtlasSettings } from "./settings";
 import type { TagStore } from "./tagStore";
-import { ensureFolder, localDay, parentFolder } from "./vault";
+import { localDay, openReport } from "./vault";
 
 /**
  * Has the core build the report from all stored data and tags, writes the note
@@ -40,13 +40,5 @@ export async function createTagReport(
     food,
   });
 
-  const path = normalizePath(settings.reportFile);
-  let file = app.vault.getFileByPath(path);
-  if (file) {
-    await app.vault.modify(file, markdown);
-  } else {
-    await ensureFolder(app, parentFolder(path));
-    file = await app.vault.create(path, markdown);
-  }
-  await app.workspace.getLeaf(newTab ? "tab" : false).openFile(file);
+  await openReport(app, settings.reportFile, markdown, newTab);
 }
