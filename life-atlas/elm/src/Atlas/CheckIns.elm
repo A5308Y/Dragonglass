@@ -5,13 +5,14 @@ module Atlas.CheckIns exposing
     , dayMeans
     , dayOf
     , inputDecoder
+    , moodRatings
     , parse
     , properties
     )
 
 {-| Check-ins from Dragonglass's "What to do next?" (`GTD/check-ins.json`): how
 someone felt at a moment, on 1–5 scales. Life Atlas only reads the file; Dragonglass
-writes it.
+writes it. Life Atlas's own mood check-ins (`Atlas.Moods`) come in beside them.
 
 The file follows the tags file's convention: `{ "schema": 1, "entries": [...] }`, each
 entry with an `updatedAt`, deleted ones kept as tombstones (`deleted: true`). Entries
@@ -22,6 +23,7 @@ Like meals, a check-in before 4:00 belongs to the evening before.
 -}
 
 import Atlas.Day as Day exposing (Day)
+import Atlas.Moods as Moods exposing (Mood)
 import Atlas.Zone as Zone exposing (Zone)
 import Json.Decode as D
 import Json.Encode as E
@@ -43,21 +45,27 @@ type alias CheckIn =
 
     -- The title of what was chosen next, if anything.
     , chosen : Maybe String
+
+    -- Only energy and time were asked, so the mood was carried over from the check-in before.
+    , quick : Bool
     }
 
 
 type alias Input =
     { checkIns : List CheckIn
+    , moods : List Mood
     , zone : Zone
     }
 
 
-{-| `{ text, zone }`: the file as it is, and the time zone's eras around the days asked about.
+{-| `{ text, moods, zone }`: Dragonglass's file as it is (empty without one), the mood check-ins,
+and the time zone's eras around the days asked about.
 -}
 inputDecoder : D.Decoder Input
 inputDecoder =
-    D.map2 (\text zone -> { checkIns = parse text, zone = zone })
+    D.map3 (\text moods zone -> { checkIns = parse text, moods = Moods.live moods, zone = zone })
         (D.field "text" D.string)
+        (D.field "moods" (D.list Moods.decoder))
         (D.field "zone" Zone.decoder)
 
 
@@ -105,6 +113,7 @@ checkInDecoder =
                             |> andMap (optional "restless" D.bool False)
                             |> andMap (optional "note" D.string "")
                             |> andMap (optional "chosen" (D.nullable (D.field "title" D.string)) Nothing)
+                            |> andMap (optional "quick" D.bool False)
 
                     Nothing ->
                         D.fail ("Not a time: " ++ at)
@@ -149,39 +158,71 @@ dayOf zone time =
         local.day
 
 
+{-| Every mood someone actually gave, from both sources, oldest first. A quick look's mood is
+left out: it only repeats the one before.
+-}
+moodRatings : List CheckIn -> List Mood -> List { time : Int, mood : Int }
+moodRatings checkIns moods =
+    List.map rating (List.filter (not << .quick) checkIns)
+        ++ List.map rating moods
+        |> List.sortBy .time
+
+
+rating : { a | time : Int, mood : Int } -> { time : Int, mood : Int }
+rating entry =
+    { time = entry.time, mood = entry.mood }
+
+
+{-| Only the mood is there on a day with mood check-ins alone.
+-}
 type alias DayMeans =
-    { count : Int
-    , energy : Float
-    , tiredness : Float
-    , mood : Float
-    , stress : Float
+    { energy : Maybe Float
+    , tiredness : Maybe Float
+    , mood : Maybe Float
+    , stress : Maybe Float
+
+    -- The words from the mood check-ins, each once.
+    , feelings : List String
     }
 
 
-{-| The day's averages, to one decimal; `Nothing` on a day without check-ins.
+{-| The day's averages, to one decimal; `Nothing` on a day without any check-in.
 -}
 dayMeans : Input -> Day -> Maybe DayMeans
 dayMeans input day =
     let
-        onDay =
-            List.filter (\c -> dayOf input.zone c.time == day) input.checkIns
+        onDay list =
+            List.filter (\c -> dayOf input.zone c.time == day) list
 
-        count =
-            List.length onDay
+        checkIns =
+            onDay input.checkIns
 
-        mean field =
-            toFloat (round (toFloat (List.sum (List.map field onDay)) / toFloat count * 10)) / 10
+        given =
+            onDay (moodRatings input.checkIns input.moods)
+
+        mean field list =
+            if List.isEmpty list then
+                Nothing
+
+            else
+                Just (toFloat (round (toFloat (List.sum (List.map field list)) / toFloat (List.length list) * 10)) / 10)
     in
-    if count == 0 then
+    if List.isEmpty checkIns && List.isEmpty given then
         Nothing
 
     else
         Just
-            { count = count
-            , energy = mean .energy
-            , tiredness = mean .tiredness
-            , mood = mean .mood
-            , stress = mean .stress
+            { energy = mean .energy checkIns
+            , tiredness = mean .tiredness checkIns
+            , mood =
+                -- A day of quick looks alone keeps the mood they carried over.
+                if List.isEmpty given then
+                    mean .mood checkIns
+
+                else
+                    mean .mood given
+            , stress = mean .stress checkIns
+            , feelings = onDay input.moods |> List.concatMap .feelings |> Moods.distinct
             }
 
 
@@ -191,10 +232,18 @@ properties : Maybe DayMeans -> List ( String, Maybe E.Value )
 properties means =
     let
         value field =
-            Maybe.map (field >> E.float) means
+            Maybe.andThen field means |> Maybe.map E.float
     in
     [ ( "atlas_energy", value .energy )
     , ( "atlas_tiredness", value .tiredness )
     , ( "atlas_mood", value .mood )
     , ( "atlas_stress", value .stress )
+    , ( "atlas_feelings"
+      , case Maybe.map .feelings means |> Maybe.withDefault [] of
+            [] ->
+                Nothing
+
+            words ->
+                Just (E.list E.string words)
+      )
     ]

@@ -483,6 +483,13 @@ for (const day of gtdDays.slice(0, -1)) {
     if (chance(share)) visit(at(day, between(8, 21)), view, Math.round(between(20, 600)), chance(led));
   }
 }
+// Mood check-ins made in Life Atlas itself, in the evening, lower after a poor night.
+const moods = days.filter(() => chance(0.6)).map((day) => {
+  const time = at(day, between(17, 22)).getTime();
+  const mood = Math.min(5, Math.max(1, Math.round(between(2.5, 5) - (poorNight(day) ? 1 : 0))));
+  return { id: `mood-${day}`, at: time, mood, feelings: chance(0.8) ? [pick(mood > 3 ? ["happy", "calm", "motivated"] : ["tired", "stressed", "sad"])] : [], note: chance(0.3) ? pick(["Long walk", "Good talk with a friend", "Headache"]) : "", updatedAt: time, deleted: false };
+}).filter((mood) => mood.at <= Date.now());
+write("Life Atlas/moods.json", JSON.stringify({ schema: 1, moods }, null, 2));
 write("GTD/sittings.json", JSON.stringify({ version: 1, active: null, sessions }, null, 2));
 write("GTD/check-ins.json", JSON.stringify({ schema: 1, entries: checkIns }, null, 2));
 for (const [month, lines] of Object.entries(usageLines)) write(`GTD/Usage/${month} desktop-test.jsonl`, `${lines.join("\n")}\n`);

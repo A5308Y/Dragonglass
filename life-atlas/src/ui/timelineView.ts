@@ -79,6 +79,7 @@ export class TimelineView extends ItemView {
 
     // Used now and then, so they sit in the view's header (on a phone, its menu)
     // instead of taking room above the chart.
+    this.addAction("smile", "Check in mood", () => this.plugin.openMoodDialog());
     this.addAction("moon", "Create the sleep report", () => void this.plugin.openTagReport(true));
     this.addAction("list-checks", "Create the day report", () => void this.plugin.openDayReport(true));
     this.syncAction = this.addAction("refresh-cw", "Sync Oura data", () => {

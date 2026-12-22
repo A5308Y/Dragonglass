@@ -18,8 +18,10 @@ import { OuraData } from "./ouraData";
 import { runSync } from "./sync";
 import { buildDayReport } from "./dayReport";
 import { createTagReport } from "./tagReport";
+import { MoodStore } from "./moodStore";
 import { TagStore } from "./tagStore";
 import { CALORIES_VIEW, CaloriesView } from "./ui/caloriesView";
+import { MoodModal } from "./ui/moodModal";
 import { TagModal, type TagDialogOptions } from "./ui/tagModal";
 import { TIMELINE_VIEW, TimelineView } from "./ui/timelineView";
 import type { FoodInput } from "./elm/core";
@@ -39,6 +41,7 @@ export default class LifeAtlasPlugin extends Plugin {
   screen!: ScreenLog;
   weather!: WeatherData;
   calendar!: CalendarData;
+  moods!: MoodStore;
   checkIns!: CheckInLog;
   private flow: AuthorizationFlow | null = null;
   private syncing = false;
@@ -59,7 +62,8 @@ export default class LifeAtlasPlugin extends Plugin {
     this.calendar = new CalendarData(this.app, this.core, () => this.settings);
     this.location = new LocationLog(this.app, () => this.settings, this.weather);
     this.screen = new ScreenLog(this.app, this.core, () => this.settings);
-    this.checkIns = new CheckInLog(this.app, () => this.settings);
+    this.moods = new MoodStore(this.app, this.core, () => this.settings.moodsFile);
+    this.checkIns = new CheckInLog(this.app, () => this.settings, this.moods);
     this.dailyNotes = new DailyNotes(
       this.app,
       this.core,
@@ -91,6 +95,7 @@ export default class LifeAtlasPlugin extends Plugin {
     this.addRibbonIcon("activity", "Open personal timeline", () => void this.openTimeline());
     this.registerView(CALORIES_VIEW, (leaf) => new CaloriesView(leaf, this));
     this.addRibbonIcon("utensils", "Open calorie log", () => void this.openCalories());
+    this.addRibbonIcon("smile", "Check in mood", () => this.openMoodDialog());
     this.registerObsidianProtocolHandler(PROTOCOL_ACTION, (params) => {
       if (this.flow) void this.flow.handle(params as Record<string, string>);
       else new Notice("No Oura sign-in in progress.");
@@ -105,6 +110,11 @@ export default class LifeAtlasPlugin extends Plugin {
       id: "add-tag",
       name: "Add tag",
       callback: () => this.openTagDialog(),
+    });
+    this.addCommand({
+      id: "check-in-mood",
+      name: "Check in mood",
+      callback: () => this.openMoodDialog(),
     });
     this.addCommand({
       id: "open-timeline",
@@ -160,16 +170,14 @@ export default class LifeAtlasPlugin extends Plugin {
         this.refreshTimelines();
         this.refreshCalorieViews("oura");
       } else if (this.weather.isWeatherFile(file) || this.calendar.isCalendarFile(file)) this.refreshTimelines();
+      else if (this.moods.isMoodFile(file)) void this.loadMoods().then(() => this.recentDaysChanged());
       else if (this.location.isLogFile(file) || this.screen.isLogFile(file) || this.checkIns.isLogFile(file)) {
-        // New events concern today, or yesterday right after midnight.
-        this.refreshTimelines();
-        const now = new Date();
-        const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-        void this.updateDailyNotes([localDay(yesterday), localDay(now)]);
+        this.recentDaysChanged();
       }
     };
     this.app.workspace.onLayoutReady(() => {
       void this.loadTags();
+      void this.loadMoods().then(() => this.refreshTimelines());
       void this.loadCalories();
       this.registerEvent(this.app.vault.on("create", onFileChange));
       this.registerEvent(this.app.vault.on("modify", onFileChange));
@@ -191,6 +199,23 @@ export default class LifeAtlasPlugin extends Plugin {
       console.error("Oura: could not read tags", e);
       new Notice(`Could not read ${this.settings.tagsFile}: ${(e as Error).message}`, 10_000);
     }
+  }
+
+  private async loadMoods(): Promise<void> {
+    try {
+      await this.moods.load();
+    } catch (e) {
+      console.error("Life Atlas: could not read the mood check-ins", e);
+      new Notice(`Could not read ${this.settings.moodsFile}: ${(e as Error).message}`, 10_000);
+    }
+  }
+
+  /** New events in a log concern today, or yesterday right after midnight. */
+  private recentDaysChanged(): void {
+    this.refreshTimelines();
+    const now = new Date();
+    const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+    void this.updateDailyNotes([localDay(yesterday), localDay(now)]);
   }
 
   private async loadCalories(): Promise<void> {
@@ -263,6 +288,10 @@ export default class LifeAtlasPlugin extends Plugin {
 
   openTagDialog(options: TagDialogOptions = {}): void {
     new TagModal(this.app, this.tags, this.settings.checkInTag, options).open();
+  }
+
+  openMoodDialog(): void {
+    new MoodModal(this.app, this.moods, this.settings.moodWords.split(",").map((word) => word.trim()).filter(Boolean)).open();
   }
 
   /**
@@ -356,7 +385,7 @@ export default class LifeAtlasPlugin extends Plugin {
 
   private async withDayReport(use: (report: { note: string; summary: string }) => Promise<void>): Promise<void> {
     try {
-      await use(await buildDayReport(this.app, this.core, this.settings, this.data));
+      await use(await buildDayReport(this.app, this.core, this.settings, this.data, this.moods.all()));
     } catch (e) {
       console.error("Life Atlas: day report failed", e);
       new Notice(`Could not create the day report: ${(e as Error).message}`, 10_000);

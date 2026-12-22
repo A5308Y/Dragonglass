@@ -14,12 +14,12 @@ import Test exposing (Test, describe, test)
 {-| The host's payload, in Berlin's winter (UTC+1), with today the 22nd of December 2026.
 -}
 type alias World =
-    { actions : List E.Value, sittings : List E.Value, checkIns : List E.Value, usage : List String }
+    { actions : List E.Value, sittings : List E.Value, checkIns : List E.Value, moods : List E.Value, usage : List String }
 
 
 nothing : World
 nothing =
-    { actions = [], sittings = [], checkIns = [], usage = [] }
+    { actions = [], sittings = [], checkIns = [], moods = [], usage = [] }
 
 
 payload : World -> E.Value
@@ -32,6 +32,7 @@ payload world =
         , ( "actions", E.list identity world.actions )
         , ( "sittings", store "sessions" world.sittings )
         , ( "checkIns", store "entries" world.checkIns )
+        , ( "moods", E.list identity world.moods )
         , ( "usage", E.list E.string world.usage )
         ]
 
@@ -75,6 +76,25 @@ checkIn at energy extra =
          ]
             ++ extra
         )
+
+
+{-| A mood check-in at 10:00 local time on a day of December 2026.
+-}
+moodOn : Int -> Int -> String -> E.Value
+moodOn dayOfMonth mood text =
+    let
+        time =
+            1796083200000 + ((dayOfMonth - 1) * 24 + 9) * 3600000
+    in
+    E.object
+        [ ( "id", E.string (String.fromInt time) )
+        , ( "at", E.int time )
+        , ( "mood", E.int mood )
+        , ( "feelings", E.list E.string [ "secret word" ] )
+        , ( "note", E.string text )
+        , ( "updatedAt", E.int time )
+        , ( "deleted", E.bool False )
+        ]
 
 
 pick : String -> String -> E.Value
@@ -213,6 +233,21 @@ suite =
                                 ]
                         }
                         |> has "| Energy (1–5) ⚠︎ | 2.0 (n=1) | 4.0 (n=1) | -2.0 |"
+            , test "takes moods from mood check-ins too, by night, time and weekday" <|
+                \_ ->
+                    note (nights [ ( "2026-12-20", 60 ), ( "2026-12-21", 80 ) ])
+                        { nothing
+                            | actions = [ action "A1" "done" "2026-12-14" (Just "2026-12-14T08:30:00.000Z") [] ]
+                            , checkIns = [ checkIn "2026-12-20T09:00:00.000Z" 2 [] ]
+                            , moods = [ moodOn 20 1 "", moodOn 21 5 "" ]
+                        }
+                        |> Expect.all
+                            [ has "| Mood (1–5) ⚠︎ | 2.0 (n=1) | 5.0 (n=1) | -3.0 |"
+                            , has "| 9:00–12:00 | 1 (100%) | 0 | – | 2.0 (n=1) | 3.0 (n=3) |"
+                            , has "| – | 5.0 (n=1) |"
+                            , has "| Secret word | 2 | 3.0 (n=2) |"
+                            , has "1 check-in, 2 mood check-ins and 2 nights"
+                            ]
             ]
         , describe "Actions"
             [ test "says how many of those old enough were done within two weeks" <|
@@ -301,6 +336,7 @@ not a line
                             , action "Secret title" "done" "2026-11-01" (Just "2026-11-02T10:00:00.000Z") []
                             ]
                         , checkIns = [ checkIn "2026-12-21T08:00:00.000Z" 3 [ ( "note", E.string "Secret note" ), ( "chosen", pick "Secret list" "2026-12-21T08:01:00.000Z" ) ] ]
+                        , moods = [ moodOn 21 4 "Secret mood note" ]
                     }
-                    |> Expect.all [ hasNot "Secret", hasNot "2026", has "| No estimate | 2 | 50% | 1 | 0 | 1 |", has "| From your lists | 1 | 0 |" ]
+                    |> Expect.all [ hasNot "Secret", hasNot "secret", hasNot "2026", has "| No estimate | 2 | 50% | 1 | 0 | 1 |", has "| From your lists | 1 | 0 |" ]
         ]

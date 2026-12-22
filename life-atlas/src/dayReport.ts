@@ -1,5 +1,5 @@
 import { type App, moment, normalizePath, TFile, TFolder } from "obsidian";
-import type { Core, CoreApi } from "./elm/core";
+import type { Core, CoreApi, MoodJson } from "./elm/core";
 import type { OuraData } from "./ouraData";
 import type { LifeAtlasSettings } from "./settings";
 import { localDay } from "./vault";
@@ -20,6 +20,7 @@ export async function buildDayReport(
   core: Core,
   settings: LifeAtlasSettings,
   data: OuraData,
+  moods: MoodJson[],
 ): Promise<CoreApi["dayReport"]["result"]> {
   const actions = dragonglassActions(app);
   const sittings = await readText(app, settings.sittingsFile);
@@ -37,6 +38,7 @@ export async function buildDayReport(
     actions,
     sittings,
     checkIns,
+    moods,
     usage,
   });
 }

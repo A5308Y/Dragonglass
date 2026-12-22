@@ -180,6 +180,63 @@ body.is-phone .atlas-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   width: auto;
 }
 
+/* The mood dialog: five equal buttons from low to good, a note, and today's check-ins like the day's tags. */
+.modal.atlas-mood-modal { width: min(440px, calc(100vw - 32px)); }
+.atlas-mood-scale {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--atlas-space-2);
+  margin-bottom: var(--atlas-space-3);
+}
+
+.atlas-mood-ends {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: space-between;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.atlas-mood-dialog button.atlas-mood-choice {
+  height: 44px;
+  font-size: var(--font-ui-medium);
+}
+
+.atlas-mood-dialog button.atlas-mood-choice.is-active {
+  background: var(--interactive-accent) !important;
+  color: var(--text-on-accent);
+  font-weight: var(--font-semibold);
+}
+
+.atlas-mood-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: var(--atlas-space-3);
+}
+
+/* Only read out; out of the flow, so the first pill starts at the edge. */
+#atlas-mood-pills-label { position: absolute; }
+
+/* Real pills, unlike the other buttons: they mark words that fit, not steps to take. */
+.atlas-mood-dialog button.atlas-mood-pill {
+  height: auto;
+  min-height: 30px;
+  padding: var(--atlas-space-1) 12px;
+  border-radius: 999px;
+  font-size: var(--font-ui-small);
+}
+
+body.is-phone .atlas-mood-dialog button.atlas-mood-pill { min-height: 38px; padding-inline: 14px; }
+
+.atlas-mood-dialog button.atlas-mood-pill.is-active {
+  background: var(--interactive-accent) !important;
+  color: var(--text-on-accent);
+}
+
+.atlas-mood-problem { margin-top: var(--atlas-space-2); color: var(--text-error); }
+.atlas-mood-dialog h6 { margin: var(--atlas-space-5) 0 var(--atlas-space-1); }
+
 /* Tags the day probably had (Atlas.TagSuggestions); a tap fills tag and time. */
 .atlas-tag-suggestions {
   display: flex;
@@ -761,6 +818,7 @@ body.is-phone .atlas-readout {
 .atlas-checkin-energy { fill: var(--atlas-checkin-energy); }
 .atlas-checkin-mood { fill: var(--atlas-checkin-mood); }
 .atlas-key-checkin { background: var(--atlas-checkin-energy); }
+.atlas-key-mood { background: var(--atlas-checkin-mood); }
 
 /* Calorie log ---------------------------------------------------------------
    Carried over from the Lamdera app (calories, Frontend/Styles.elm), scoped to

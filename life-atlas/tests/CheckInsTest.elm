@@ -1,6 +1,7 @@
 module CheckInsTest exposing (suite)
 
 import Atlas.CheckIns as CheckIns
+import Atlas.Moods exposing (Mood)
 import Atlas.Zone as Zone
 import Expect
 import Helpers exposing (day)
@@ -49,7 +50,18 @@ file entries =
 
 input : List E.Value -> CheckIns.Input
 input entries =
-    { checkIns = CheckIns.parse (file entries), zone = berlin }
+    { checkIns = CheckIns.parse (file entries), moods = [], zone = berlin }
+
+
+{-| A mood check-in on the 8th of December 2026, at an hour in UTC.
+-}
+moodAt : Int -> Int -> Mood
+moodAt hour mood =
+    let
+        time =
+            1796688000000 + hour * 3600000
+    in
+    { id = String.fromInt time, time = time, mood = mood, feelings = [ "calm" ], note = "", updatedAt = time, deleted = False }
 
 
 suite : Test
@@ -88,7 +100,30 @@ suite =
                         ]
                     )
                     (day "2026-12-08")
-                    |> Expect.equal (Just { count = 3, energy = 3, tiredness = 3, mood = 3.7, stress = 2 })
+                    |> Expect.equal (Just { energy = Just 3, tiredness = Just 3, mood = Just 3.7, stress = Just 2, feelings = [] })
+        , test "averages mood check-ins together with Dragonglass's moods" <|
+            \_ ->
+                let
+                    surveys =
+                        input [ entry "a" "2026-12-08T08:00:00.000Z" 4 3 [] ]
+                in
+                CheckIns.dayMeans { surveys | moods = [ moodAt 12 5, moodAt 18 4, moodAt 40 1 ] } (day "2026-12-08")
+                    |> Expect.equal (Just { energy = Just 4, tiredness = Just 3, mood = Just 4, stress = Just 2, feelings = [ "calm" ] })
+        , test "leaves out the mood a quick look carried over, unless the day has no other" <|
+            \_ ->
+                let
+                    quickLook =
+                        input [ entry "q" "2026-12-08T08:00:00.000Z" 4 3 [ ( "quick", E.bool True ) ] ]
+
+                    mood checkIns =
+                        CheckIns.dayMeans checkIns (day "2026-12-08") |> Maybe.andThen .mood
+                in
+                ( mood { quickLook | moods = [ moodAt 12 1 ] }, mood quickLook )
+                    |> Expect.equal ( Just 1, Just 3 )
+        , test "has only a mood on a day with mood check-ins alone" <|
+            \_ ->
+                CheckIns.dayMeans { checkIns = [], moods = [ moodAt 12 2 ], zone = berlin } (day "2026-12-08")
+                    |> Expect.equal (Just { energy = Nothing, tiredness = Nothing, mood = Just 2, stress = Nothing, feelings = [ "calm" ] })
         , test "gives the daily-note properties, and removes them on a day without check-ins" <|
             \_ ->
                 let
@@ -101,7 +136,7 @@ suite =
                 in
                 ( encoded "2026-12-08", encoded "2026-12-09" )
                     |> Expect.equal
-                        ( [ ( "atlas_energy", Just "4" ), ( "atlas_tiredness", Just "3" ), ( "atlas_mood", Just "3" ), ( "atlas_stress", Just "2" ) ]
-                        , [ ( "atlas_energy", Nothing ), ( "atlas_tiredness", Nothing ), ( "atlas_mood", Nothing ), ( "atlas_stress", Nothing ) ]
+                        ( [ ( "atlas_energy", Just "4" ), ( "atlas_tiredness", Just "3" ), ( "atlas_mood", Just "3" ), ( "atlas_stress", Just "2" ), ( "atlas_feelings", Nothing ) ]
+                        , [ ( "atlas_energy", Nothing ), ( "atlas_tiredness", Nothing ), ( "atlas_mood", Nothing ), ( "atlas_stress", Nothing ), ( "atlas_feelings", Nothing ) ]
                         )
         ]
