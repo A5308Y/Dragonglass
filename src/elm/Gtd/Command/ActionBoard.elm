@@ -5,6 +5,7 @@ module Gtd.Command.ActionBoard exposing (Command(..), MenuEntry(..), encode)
 
 import Gtd.ActionStatus exposing (ActionStatus)
 import Gtd.Command as Base
+import Gtd.Energy exposing (Energy)
 import Gtd.Id exposing (ActionId, ProjectId)
 import Gtd.Settings exposing (SavedView)
 import Json.Encode as Encode
@@ -28,6 +29,9 @@ type Command
     | LimitReadingList
     | SetFocusOnly Bool
     | SetQuickWins Bool
+    | FillInEnergy ActionId Energy
+    | FillInMode ActionId String
+    | FillInEstimate ActionId Int
     | TrashAction ActionId
     | DelegateActionByEmail ActionId
     | MoveActionToInbox ActionId
@@ -101,6 +105,15 @@ toBase command =
 
         SetQuickWins on ->
             Base.SetQuickWins on
+
+        FillInEnergy actionId energy ->
+            Base.FillInEnergy actionId energy
+
+        FillInMode actionId mode ->
+            Base.FillInMode actionId mode
+
+        FillInEstimate actionId minutes ->
+            Base.FillInEstimate actionId minutes
 
         TrashAction actionId ->
             Base.TrashAction actionId

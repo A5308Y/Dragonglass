@@ -217,6 +217,14 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - Quick wins draw the board's own card (`cardContent`), without dragging and card keys.
 - Quick wins (`isQuickWin` in `ActionBoard.elm`): Next Actions of current work, low energy, or normal
   energy with an estimate of at most `quickWinMinutes`. The switch is per device (`dragonglass-quick-wins`).
+- Missing details (`missing` in `ActionBoard.elm`, `viewMissingOutcomes` in `Projects.elm`, rules in
+  `src/domain/missing-details.ts`, tested in `tests/missing-details.test.ts`; `Gtd/Detail.elm` copies them: change both
+  together) stand in place of the board and never touch its saved view, filters, search or switches, so "Back to my
+  view" has nothing to restore. Don't turn them into ordinary filters: a link that changes the user's view is what
+  they objected to before.
+- Energy "Normal" is stored as `medium`, so that choosing it differs from never having chosen. `medium` and not
+  `normal`, because a device with an older version calls `normal` invalid. Filters, columns, Quick wins and the
+  suggestions treat both the same (`energyKey`), and cards show no mark for either.
 - On a phone the board shows no Quick Capture or Quick wins (CSS on `body.is-phone`, and the host never opens a
   phone on Quick wins), and on no mobile device, tablets included, the streak and "Done, day by day"
   (`body.is-mobile`). Above the cards is one row: saved view, the attention and focus switches as a mark and a
@@ -562,6 +570,9 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   never a line about what didn't happen. Processed Inbox Items aren't counted: nothing records them.
 - An Action's `completed` is when it ended, Done or Cancelled (`updateAction`); progress and the Project story read
   it only on Done Actions.
+- "Fill in details" (`fillInFor`) is one quiet card below the suggestions, never one of them: one detail a day in turn,
+  from `FILL_IN_AT_LEAST` gaps, gone for the day per device (`dragonglass-fill-in`) once opened or dismissed, and hidden
+  in "Too much?". It opens the board's missing-details list.
 - "Too much?" (`calmRank`, `CALM_COUNT`) replaces the rules' suggestions with three small things: Focus Reset first
   (even when the check-in didn't call for it), one for the body, the lightest of the rest. ChatGPT's picks and "All
   options" hide meanwhile; pressing again ("Show all") brings the rules' order back unchanged.

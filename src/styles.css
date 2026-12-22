@@ -3343,6 +3343,19 @@ button.dg-card-skip {
 .dg-quick-win-list { display: flex; flex-direction: column; gap: 6px; max-width: 720px; margin: 0; padding: 0; list-style: none; }
 /* Its rows are the board's cards (`cardContent`), only not dragged. */
 
+/* MISSING DETAILS
+   In place of a board: what lacks one detail, as one column of the board's own cards, each with that detail's
+   choices below it. On a phone the bar shows all it has, as there is no More to open: the phone's rules for the two
+   boards' bars leave `.is-missing-details` out. */
+.dg-view.is-missing-details > .dg-one-bar { flex-wrap: wrap; overflow: visible; }
+.dg-missing-choices { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dg-space-2); }
+.dg-missing-label { color: var(--text-muted); font-size: var(--font-ui-small); }
+body.is-phone .dg-missing-label { display: none; }
+.dg-view.is-missing-details .dg-board > .dg-column { flex: 1 1 auto; width: auto; min-width: 0; max-width: 720px; }
+.dg-fill-in { display: flex; flex-wrap: wrap; gap: var(--dg-space-2); margin-top: var(--dg-space-2); }
+.dg-fill-in-choice { height: auto; padding: var(--dg-space-1) var(--dg-space-3); font-size: var(--font-ui-small); }
+body.is-mobile .dg-fill-in-choice { min-height: 40px; }
+
 /* A dot on a ribbon icon whose view has something to do (see `src/domain/attention.ts`). */
 .dg-ribbon-attention { position: relative; }
 .dg-ribbon-attention::after {
@@ -4469,6 +4482,20 @@ body.is-phone .dg-next-move-summary::-webkit-scrollbar { display: none; }
 .dg-next-move-option-end { flex: none; color: var(--text-faint); font-size: var(--font-ui-small); }
 .dg-next-move-option.is-chosen .dg-next-move-option-end { color: var(--color-green); font-weight: var(--font-semibold); }
 
+/* An offer beside the suggestions, not one of them: smaller and flatter than the hero, with no accent. */
+.dg-fill-in-card {
+  display: flex;
+  align-items: center;
+  gap: var(--dg-space-3);
+  padding: var(--dg-space-3) var(--dg-space-4);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+}
+.dg-fill-in-card-text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; font-size: var(--font-ui-small); }
+.dg-fill-in-card-text > span { color: var(--text-muted); }
+.dg-fill-in-card > button { flex: none; }
+body.is-phone .dg-fill-in-dismiss { min-width: 44px; min-height: 36px; }
+
 .dg-next-move-all { display: flex; flex-direction: column; gap: var(--dg-space-2); }
 .dg-next-move-all-toggle { align-self: flex-start; padding: 0; color: var(--text-muted); }
 .dg-next-move-group h3 { margin: var(--dg-space-2) 0 var(--dg-space-1); font-size: var(--font-ui-small); color: var(--text-muted); }
@@ -4564,19 +4591,19 @@ body.is-phone .is-controls-open > .dg-one-bar > .dg-view-picker { order: 0; }
 /* The board's bar: the saved view, the two switches as a mark and a number ("● 3", "★ 2") and More, on one line. The
    switches' words stay for a screen reader. */
 body.is-phone .dg-board-view:not(.is-controls-open) .dg-summary-about { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-body.is-phone .dg-board-view:not(.is-controls-open) > .dg-one-bar > :is(.dg-attention-summary, .dg-focus-summary) { position: relative; min-width: 44px; justify-content: center; }
-body.is-phone .dg-board-view:not(.is-controls-open) > .dg-one-bar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-body.is-phone .dg-board-view:not(.is-controls-open) > .dg-one-bar > :not(.dg-view-picker, .dg-attention-summary, .dg-focus-summary, .dg-more-toggle),
+body.is-phone .dg-board-view:not(.is-controls-open, .is-missing-details) > .dg-one-bar > :is(.dg-attention-summary, .dg-focus-summary) { position: relative; min-width: 44px; justify-content: center; }
+body.is-phone .dg-board-view:not(.is-controls-open, .is-missing-details) > .dg-one-bar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+body.is-phone .dg-board-view:not(.is-controls-open, .is-missing-details) > .dg-one-bar > :not(.dg-view-picker, .dg-attention-summary, .dg-focus-summary, .dg-more-toggle),
 body.is-phone .dg-board-view:not(.is-controls-open) .dg-view-picker > button { display: none; }
-body.is-phone .dg-board-view:not(.is-controls-open) > .dg-one-bar > .dg-more-toggle { order: 1; margin-left: auto; }
-body.is-phone .dg-board-view:not(.is-controls-open) > .dg-one-bar > .dg-view-picker { flex: 0 1 auto; min-width: 6em; max-width: 45%; }
+body.is-phone .dg-board-view:not(.is-controls-open, .is-missing-details) > .dg-one-bar > .dg-more-toggle { order: 1; margin-left: auto; }
+body.is-phone .dg-board-view:not(.is-controls-open, .is-missing-details) > .dg-one-bar > .dg-view-picker { flex: 0 1 auto; min-width: 6em; max-width: 45%; }
 body.is-phone .dg-board-view.is-controls-open > .dg-one-bar > .dg-view-picker { flex: 1 1 0; }
 body.is-phone .dg-view-picker select { flex: 1 1 auto; min-width: 0; }
 
 /* Projects: the search and More. Opened, the search still takes the first line with More. */
 body.is-phone .dg-projects-view { position: relative; }
 /* Select stays while Projects are being picked, as the way out of it. */
-body.is-phone .dg-projects-view:not(.is-controls-open) > .dg-one-bar > :not(input[type="search"], .dg-more-toggle, .is-active) { display: none; }
+body.is-phone .dg-projects-view:not(.is-controls-open, .is-missing-details) > .dg-one-bar > :not(input[type="search"], .dg-more-toggle, .is-active) { display: none; }
 body.is-phone .dg-projects-view.is-controls-open > .dg-one-bar > input[type="search"] { order: 0; flex: 1 1 60%; }
 body.is-phone .dg-projects-view .dg-project-board { padding-bottom: calc(var(--safe-area-inset-bottom, 0px) + 80px); }
 

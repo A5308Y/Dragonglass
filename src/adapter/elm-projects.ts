@@ -71,6 +71,12 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
     this.send({ type: "show-issues" });
   }
 
+  /** Lists the Active Projects without a Desired outcome in place of the board, until closed there. */
+  showMissingOutcomes(): void {
+    this.onProjectChange(null);
+    this.send({ type: "show-missing-outcomes" });
+  }
+
   setSelection(projectId: string | null): void {
     this.onProjectChange(projectId);
     this.send({ type: "show-project", projectId });
@@ -106,6 +112,7 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
         actionIssue: projectActionIssue(project, snapshot.projects, snapshot.actions),
         blockers: activeProjectBlockers(project, snapshot.projectsById).map((blocker) => blocker.title),
         created: project.created,
+        missingOutcome: this.services.repository.lacksDesiredOutcome(project),
       };
     });
   }

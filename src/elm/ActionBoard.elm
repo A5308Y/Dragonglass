@@ -7,6 +7,7 @@ import Gtd.ActionStatus as ActionStatus exposing (ActionStatus)
 import Gtd.Agenda as Agenda
 import Gtd.Command.ActionBoard as Command exposing (Command, MenuEntry(..))
 import Gtd.Data as Data exposing (Action, Project, Snapshot)
+import Gtd.Detail as Detail exposing (Detail)
 import Gtd.Energy as Energy exposing (Energy)
 import Gtd.Estimate as Estimate
 import Gtd.Hierarchy as Hierarchy
@@ -175,6 +176,10 @@ type alias Model =
     -- The Action taken in "What to do next?", shown above the columns whatever the view leaves out.
     , pinned : Maybe ActionId
 
+    -- Lists the Next Actions lacking this detail instead of the board. The view, its filters and
+    -- the switches above are left as they are, so closing the list is all it takes to go back.
+    , missing : Maybe Detail
+
     -- What got done day by day, from the host; the grid is open, and a day picked in it.
     , progress : Maybe Progress
     , progressOpen : Bool
@@ -222,6 +227,7 @@ type Msg
     | ToggleQuickWins
     | PickQuickContext (Maybe (Maybe String))
     | Unpin
+    | ShowMissing (Maybe Detail)
     | ToggleProgress
     | ToggleDoneToday
     | ShowProgressYear Bool
@@ -329,6 +335,7 @@ initialModel snapshot active configuration =
     , quickWins = False
     , quickContext = Nothing
     , pinned = Nothing
+    , missing = Nothing
     , progress = Nothing
     , progressOpen = False
     , doneTodayOpen = False
@@ -397,6 +404,9 @@ update msg model =
 
         Unpin ->
             ( { model | pinned = Nothing }, Cmd.none )
+
+        ShowMissing detail ->
+            ( { model | missing = detail }, Cmd.none )
 
         ToggleDoneToday ->
             ( { model | doneTodayOpen = not model.doneTodayOpen }, Cmd.none )
@@ -1010,6 +1020,7 @@ type HostEvent
     | ProgressEvent Progress
     | CelebrateEvent Celebration
     | PinActionEvent ActionId
+    | ShowMissingEvent Detail
     | Replied Host.Outcome
 
 
@@ -1031,7 +1042,10 @@ receiveHost value model =
             ( { model | progress = Just progress }, Cmd.none )
 
         Ok (PinActionEvent actionId) ->
-            ( { model | pinned = Just actionId }, Cmd.none )
+            ( { model | pinned = Just actionId, missing = Nothing }, Cmd.none )
+
+        Ok (ShowMissingEvent detail) ->
+            ( { model | missing = Just detail }, Cmd.none )
 
         Ok (CelebrateEvent celebration) ->
             let
@@ -1155,8 +1169,18 @@ view model =
         Just error ->
             div [ class "dg-view dg-board-view" ]
                 [ div [ class "dg-panel dg-error" ] [ text ("Elm adapter error: " ++ error) ]
-                , boardView model
+                , boardOrMissing model
                 ]
+
+        Nothing ->
+            boardOrMissing model
+
+
+boardOrMissing : Model -> Html Msg
+boardOrMissing model =
+    case model.missing of
+        Just detail ->
+            missingView model detail
 
         Nothing ->
             boardView model
@@ -1299,6 +1323,7 @@ boardView model =
                     ++ [ div [ class "dg-more-controls" ]
                             (layoutControls model
                                 ++ quickWinsToggle
+                                :: button [ onClick (ShowMissing (Just (firstMissing model))) ] [ text "Missing details" ]
                                 :: occasional
                                 ++ [ span [ class "dg-shortcut-hint" ] [ text "On a selected card: ↑↓ move · N Next · W Waiting · C Calendar · D Done · X Cancel · F Focus · E or Enter edit" ] ]
                             )
@@ -2422,7 +2447,7 @@ isQuickWin model action =
                 Just Energy.High ->
                     False
 
-                Nothing ->
+                _ ->
                     short
     in
     action.status == ActionStatus.Next && belongsToActiveProject model action && light
@@ -2531,6 +2556,120 @@ nonEmpty value =
 
     else
         Just value
+
+
+
+-- MISSING DETAILS
+
+
+{-| Next Actions of current work lacking a detail, whatever the view filters. The reading list
+doesn't count. `actionLacks` in `src/domain/missing-details.ts` counts by the same rule for
+"What to do next?": change both together.
+-}
+missingActions : Model -> Detail -> List Action
+missingActions model detail =
+    model.snapshot.actions
+        |> List.map (effectiveAction model)
+        |> List.filter
+            (\action ->
+                action.status == ActionStatus.Next
+                    && belongsToActiveProject model action
+                    && not (isReading model action)
+                    && Detail.isMissing detail action
+            )
+        |> List.sortWith comparePriority
+        |> Data.focusFirst
+
+
+{-| Where the list opens from the board: the first detail something lacks.
+-}
+firstMissing : Model -> Detail
+firstMissing model =
+    Detail.all
+        |> List.filter (not << List.isEmpty << missingActions model)
+        |> List.head
+        |> Maybe.withDefault Detail.Energy
+
+
+{-| In place of the board: the Actions lacking one detail, each with that detail's choices, so a
+handful is filled in with a tap each. A filled-in one leaves the list.
+-}
+missingView : Model -> Detail -> Html Msg
+missingView model detail =
+    let
+        actions =
+            missingActions model detail
+
+        chip option =
+            button
+                [ classList [ ( "is-active", option == detail ) ]
+                , attribute "aria-pressed" (Ui.boolAttribute (option == detail))
+                , onClick (ShowMissing (Just option))
+                ]
+                [ text (Detail.label option ++ " · " ++ String.fromInt (List.length (missingActions model option))) ]
+    in
+    div [ class "dg-view dg-board-view is-missing-details" ]
+        [ div [ class "dg-toolbar dg-one-bar" ]
+            [ button [ onClick (ShowMissing Nothing) ] [ text "← Back to my view" ]
+            , div [ class "dg-missing-choices", attribute "role" "group", attribute "aria-labelledby" "dg-missing-label" ]
+                (span [ id "dg-missing-label", class "dg-missing-label" ] [ text "Missing:" ] :: List.map chip Detail.all)
+            ]
+        , div [ class "dg-board is-single-column" ]
+            [ section [ class "dg-column", attribute "aria-labelledby" "dg-missing-heading" ]
+                [ header [ class "dg-column-header" ]
+                    [ span [ id "dg-missing-heading" ]
+                        [ text (Ui.plural (List.length actions) "Next Action" ++ " without " ++ Detail.without detail) ]
+                    ]
+                , if List.isEmpty actions then
+                    Ui.emptyState Ui.Calm "Nothing left to fill in" ("Every Next Action has " ++ Detail.without detail ++ ".")
+
+                  else
+                    div [ class "dg-card-list", attribute "role" "list" ] (List.map (missingItem model detail) actions)
+                ]
+            ]
+        , celebrationView model
+        ]
+
+
+missingItem : Model -> Detail -> Action -> Html Msg
+missingItem model detail action =
+    let
+        labelId =
+            "dg-fill-in-" ++ action.id
+
+        choice label command =
+            button [ class "dg-fill-in-choice", onClick (Send IgnoreReply command) ] [ text label ]
+
+        options =
+            case detail of
+                Detail.Energy ->
+                    List.map (\energy -> choice (Energy.withSymbol energy) (Command.FillInEnergy action.id energy)) Energy.all
+
+                Detail.Estimate ->
+                    List.map (\minutes -> choice (Estimate.withSymbol minutes) (Command.FillInEstimate action.id minutes)) Estimate.all
+
+                Detail.Mode ->
+                    -- Modes are free text: the ones used most, and the dialog for any other.
+                    List.map (\mode -> choice (Mode.label mode) (Command.FillInMode action.id mode)) (commonModes model)
+                        ++ [ choice "Another mode…" (Command.EditActionModal action.id) ]
+    in
+    article [ classList (cardClasses model action), attribute "role" "listitem" ]
+        (cardContent model action
+            ++ [ div [ class "dg-fill-in", attribute "role" "group", attribute "aria-labelledby" labelId ]
+                    (span [ id labelId, class "dg-sr-only" ] [ text (Detail.label detail ++ " for " ++ action.title) ] :: options)
+               ]
+        )
+
+
+commonModes : Model -> List String
+commonModes model =
+    let
+        uses mode =
+            model.snapshot.actions |> List.filter (\action -> action.mode == Just mode) |> List.length
+    in
+    Data.modes model.snapshot.actions
+        |> List.sortBy (negate << uses)
+        |> List.take 6
 
 
 
@@ -2828,7 +2967,7 @@ groupKeyOf groupBy action =
             ModeGroup action.mode
 
         GroupByEnergy ->
-            EnergyGroup action.energy
+            EnergyGroup (Energy.unlessNormal action.energy)
 
         GroupByEstimate ->
             EstimateGroup action.estimate
@@ -2888,7 +3027,7 @@ groupLabel model key =
             "Normal energy"
 
         EnergyGroup (Just energy) ->
-            Energy.symbol energy ++ " " ++ Energy.label energy
+            Energy.withSymbol energy
 
         EstimateGroup Nothing ->
             "No estimate"
@@ -2997,7 +3136,7 @@ matchesFilter model action filter =
             applyOperator operator (List.member (Maybe.withDefault "" action.mode) values)
 
         ByEnergy operator values ->
-            applyOperator operator (List.member (Maybe.map Energy.key action.energy |> Maybe.withDefault "") values)
+            applyOperator operator (List.member (Energy.unlessNormal action.energy |> Maybe.map Energy.key |> Maybe.withDefault "") values)
 
         ByEstimate operator values ->
             applyOperator operator (List.member (Maybe.map Estimate.key action.estimate |> Maybe.withDefault "") values)
@@ -3224,7 +3363,7 @@ filterValues model =
             ( "", "No mode" ) :: (Data.modes model.snapshot.actions |> List.map (\item -> ( item, item )))
 
         FieldEnergy ->
-            ( "", "Normal energy" ) :: List.map (\energy -> ( Energy.key energy, Energy.symbol energy ++ " " ++ Energy.label energy )) Energy.all
+            ( "", "Normal energy" ) :: List.map (\energy -> ( Energy.key energy, Energy.withSymbol energy )) [ Energy.Low, Energy.High ]
 
         FieldEstimate ->
             List.map (\minutes -> ( Estimate.key minutes, Estimate.withSymbol minutes )) Estimate.all ++ [ ( "", "No estimate" ) ]
@@ -3759,6 +3898,9 @@ hostEventDecoder =
 
                     "pin-action" ->
                         Decode.map PinActionEvent (Decode.field "actionId" Decode.string)
+
+                    "show-missing" ->
+                        Decode.map ShowMissingEvent (Decode.field "detail" Detail.decoder)
 
                     "command-result" ->
                         Decode.map Replied Host.outcomeDecoder

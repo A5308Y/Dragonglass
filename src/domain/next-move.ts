@@ -275,7 +275,7 @@ export function isQuickWin(action: Action, projectsById: ReadonlyMap<string, Pro
 }
 
 /** Without a Project, or in an Active one: what the board counts as current work. */
-function belongsToCurrentWork(action: Action, projectsById: ReadonlyMap<string, Project>): boolean {
+export function belongsToCurrentWork(action: Action, projectsById: ReadonlyMap<string, Project>): boolean {
   if (!action.projectId) return true;
   return projectsById.get(action.projectId)?.status === "active";
 }
@@ -323,7 +323,7 @@ function actionCandidates(input: NextMoveInput): Candidate[] {
         ref: action.id,
         title: action.title,
         ...(action.estimate ? { minutes: action.estimate } : {}),
-        energy: action.energy ?? "normal",
+        energy: action.energy === "low" || action.energy === "high" ? action.energy : "normal",
         facts,
         ...(project ? { project } : {}),
         ...(action.context ? { context: action.context } : {}),

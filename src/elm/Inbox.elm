@@ -2375,11 +2375,11 @@ energySelect : Maybe Energy -> Html Msg
 energySelect current =
     Ui.labelled "Energy"
         (select [ tabindex 0, onInput (Energy.fromKey >> EnergyChanged) ]
-            (option [ value "", selected (current == Nothing) ] [ text "Normal" ]
+            (option [ value "", selected (current == Nothing) ] [ text "Not set" ]
                 :: List.map
                     (\energy ->
                         option [ value (Energy.key energy), selected (current == Just energy) ]
-                            [ text (Energy.symbol energy ++ " " ++ Energy.label energy) ]
+                            [ text (Energy.withSymbol energy) ]
                     )
                     Energy.all
             )

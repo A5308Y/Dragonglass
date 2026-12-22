@@ -30,7 +30,7 @@ import { linkedFileEntry, normalizeScheduledStart } from "../domain/validation";
 import { isAllDaySchedule } from "../domain/schedule";
 import { plainTitle } from "../domain/text";
 import { displayDate, localDate, parseDateOnly } from "../utils/date";
-import { diaryEntryMarkdown, noteBody, parseDiaryEntries, prependMarkdownSectionLine, readMarkdownSection, replaceNoteBody, setMarkdownSection, setMarkdownSectionBefore, type DiaryEntry } from "../utils/markdown";
+import { diaryEntryMarkdown, noteBody, parseDiaryEntries, prependMarkdownSectionLine, readMarkdownSection, cachedSectionHasText, replaceNoteBody, setMarkdownSection, setMarkdownSectionBefore, type DiaryEntry } from "../utils/markdown";
 import { baseName, generatedFolderNames, normalizeVaultPath, parentPath, safeName } from "../utils/path";
 import { createUlid } from "../utils/ulid";
 import { GtdIndex } from "./gtd-index";
@@ -697,6 +697,16 @@ export class GtdRepository {
   async readDesiredOutcome(project: Project): Promise<string> {
     const content = await this.app.vault.cachedRead(project.file);
     return readMarkdownSection(content, "Desired outcome");
+  }
+
+  /**
+   * Whether an Active Project's note has no Desired outcome, from Obsidian's cache rather than the
+   * file, since the boards ask about every Project on every change. A note not read yet lacks nothing.
+   */
+  lacksDesiredOutcome(project: Project): boolean {
+    if (project.status !== "active") return false;
+    const cache = this.app.metadataCache.getFileCache(project.file);
+    return cache !== null && !cachedSectionHasText(cache, "Desired outcome");
   }
 
   async setDesiredOutcome(projectId: string, desiredOutcome: string): Promise<void> {

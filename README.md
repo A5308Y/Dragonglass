@@ -83,7 +83,7 @@ completed:
 
 `project_id` is authoritative. The `project` link is only a human- and Bases-friendly convenience.
 
-`energy` is optional: `low` or `high` marks an Action that needs unusually little or much energy, and leaving it empty means normal energy. A `medium` left from earlier versions reads as normal; any other value makes the Action invalid metadata. Action cards and rows show 🪫 for low and ⚡ for high. It can be set in the Action editor and while processing an Inbox Item, and the board filters and groups by it: low, normal, high.
+`energy` is optional: `low`, `medium` (shown as Normal) or `high`; a hand-written `normal` reads as `medium`, and any other value makes the Action invalid metadata. An Action without one is treated as normal everywhere, but counts as missing its energy level (see **Missing details**). Action cards and rows show 🪫 for low and ⚡ for high. It can be set in the Action editor and while processing an Inbox Item, and the board filters and groups by it: low, normal, high.
 
 Calendar Actions (status `scheduled`) are for what must happen on a particular day or at a particular time. They use `scheduled_start` as an absolute RFC3339 timestamp and `duration_minutes` as a positive whole number. `due` remains a deadline rather than a calendar time. Moving an Action to Calendar asks for these values when they are missing.
 
@@ -154,6 +154,14 @@ A line at the foot of the board counts the Actions done today by context, for ex
 Ticking an Action off on the board (a card, the Today strip, the card menu or a quick win) shows a moment at the bottom of the board: a check and how many are done today. The last open Action of a Project, or one done on its planned day or by its due date, gets a bigger check that says so. Now and then the moment also shows an image from the Brainstorm inspiration folder, or something finished about a month ago. **Sound when an Action is done** (off by default) adds a soft chime. Undo works as before, from the notice.
 
 **Quick wins** in the header swaps the columns for one list: Next Actions of current work that need low energy (🪫), or, at normal energy, are estimated at 15 minutes or less. High-energy Actions never count. The list ignores the saved view's filters, puts Actions in focus first and then the shortest, and can be narrowed to one context. Each has a large ✓ to finish it in one tap. The switch is kept per device, so a phone can open on the list.
+
+### Missing details
+
+**Missing details**, under **More** on the Action board, lists the Next Actions of current work without an energy level, a mode or an estimate, one of the three at a time. Each card has the choices below it, so one tap fills the gap in, with Undo. Actions on the reading list don't count. **Missing outcomes**, under **More** on the Projects board, does the same for Active Projects and sub-projects without a Desired outcome; **Write outcome** opens the Project page with the field ready to type in.
+
+Both lists show everything that lacks the detail, whatever the board's own view filters or hides, and **← Back to my view** returns to that view as it was.
+
+**What to do next?** offers one of these lists in a small **Fill in details** card, for example "12 Actions have no energy level". It names one detail a day, only when at least three are missing, and is gone for the day on that device once opened or dismissed with ×.
 
 ## Feeds
 

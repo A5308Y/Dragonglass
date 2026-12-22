@@ -25,6 +25,22 @@ export function readMarkdownSection(content: string, heading: string, level = 2)
   return match?.[1]?.trim() ?? "";
 }
 
+/** The parts of Obsidian's `CachedMetadata` that say where a note's headings and blocks are. */
+export interface CachedBlocks {
+  headings?: { heading: string; level: number; position: { start: { offset: number } } }[];
+  sections?: { position: { start: { offset: number } } }[];
+}
+
+/** Whether `readMarkdownSection` would find any text, told from Obsidian's cache without reading the note. */
+export function cachedSectionHasText(cache: CachedBlocks, heading: string, level = 2): boolean {
+  const headings = cache.headings ?? [];
+  const index = headings.findIndex((candidate) => candidate.level === level && candidate.heading === heading);
+  if (index < 0) return false;
+  const start = headings[index]!.position.start.offset;
+  const end = headings.slice(index + 1).find((candidate) => candidate.level <= level)?.position.start.offset ?? Infinity;
+  return (cache.sections ?? []).some((section) => section.position.start.offset > start && section.position.start.offset < end);
+}
+
 export function setMarkdownSection(content: string, heading: string, value: string, level = 2): string {
   const marker = "#".repeat(level);
   const escaped = escapeRegExp(heading);

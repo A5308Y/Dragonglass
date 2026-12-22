@@ -63,6 +63,9 @@ type Command
     | LimitReadingList
     | SetFocusOnly Bool
     | SetQuickWins Bool
+    | FillInEnergy ActionId Energy
+    | FillInMode ActionId String
+    | FillInEstimate ActionId Int
     | TrashAction ActionId
     | DelegateActionByEmail ActionId
     | MoveActionToInbox ActionId
@@ -159,6 +162,8 @@ type Command
     | RankAgain
     | NewCheckIn
     | BackToSuggestions
+    | OpenFillIn
+    | DismissFillIn
       -- Review
     | LoadReviewProject ProjectId
     | CreateReviewAction { title : String, projectId : ProjectId, context : String, mode : String }
@@ -444,6 +449,15 @@ encode command =
 
         SetQuickWins on ->
             object "set-quick-wins" [ ( "on", Encode.bool on ) ]
+
+        FillInEnergy actionId energy ->
+            object "fill-in-detail" [ ( "actionId", Encode.string actionId ), ( "energy", Encode.string (Energy.key energy) ) ]
+
+        FillInMode actionId mode ->
+            object "fill-in-detail" [ ( "actionId", Encode.string actionId ), ( "mode", Encode.string mode ) ]
+
+        FillInEstimate actionId minutes ->
+            object "fill-in-detail" [ ( "actionId", Encode.string actionId ), ( "estimate", Encode.int minutes ) ]
 
         TrashAction actionId ->
             object "trash-action" [ ( "actionId", Encode.string actionId ) ]
@@ -841,6 +855,12 @@ encode command =
 
         BackToSuggestions ->
             object "back-to-suggestions" []
+
+        OpenFillIn ->
+            object "open-fill-in" []
+
+        DismissFillIn ->
+            object "dismiss-fill-in" []
 
         LoadReviewProject projectId ->
             object "load-review-project" [ ( "projectId", Encode.string projectId ) ]

@@ -13,7 +13,9 @@ import { ElmModal } from "./elm-modals";
 import { localDate } from "../utils/date";
 import { assertNever } from "./elm-host";
 import { celebration, progress, type Progress } from "../domain/progress";
-import type { Action } from "../domain/types";
+import { estimateLabel } from "../domain/estimate";
+import type { ActionDetail } from "../domain/missing-details";
+import type { Action, Energy } from "../domain/types";
 import type { SittingService } from "../sitting/sitting-service";
 import { DoneChime } from "../ui/done-chime";
 import { isVaultImage } from "../ui/image-input";
@@ -32,6 +34,9 @@ const FOCUS_ONLY_KEY = "dragonglass-focus-only";
 
 /** Whether this device's board shows its Quick wins list instead of the columns. */
 const QUICK_WINS_KEY = "dragonglass-quick-wins";
+
+/** As `Gtd.Energy` names the levels. */
+const ENERGY_NAMES: Record<Energy, string> = { low: "Low", medium: "Normal", high: "High" };
 
 export class ElmActionBoardHost extends ElmSurface<ElmActionBoardEvent> {
   private readonly chime = new DoneChime();
@@ -63,6 +68,11 @@ export class ElmActionBoardHost extends ElmSurface<ElmActionBoardEvent> {
   /** Shows an Action above the columns, whatever the view filters or hides. */
   pin(actionId: string): void {
     this.send({ type: "pin-action", actionId });
+  }
+
+  /** Lists the Next Actions lacking a detail in place of the board, until closed there. */
+  showMissing(detail: ActionDetail): void {
+    this.send({ type: "show-missing", detail });
   }
 
   private snapshot(): ElmSnapshotDto {
@@ -200,6 +210,24 @@ export class ElmActionBoardHost extends ElmSurface<ElmActionBoardEvent> {
           ...(command.focus !== undefined ? { focus: command.focus } : {}),
         });
         return;
+      case "fill-in-detail": {
+        const action = this.services.repository.index.getSnapshot().actionsById.get(command.actionId);
+        if (!action) throw new Error("This Action is missing or has a duplicate ID.");
+        const { energy, mode, estimate } = command;
+        await this.services.repository.updateAction(action.id, {
+          ...(energy !== undefined ? { energy } : {}),
+          ...(mode !== undefined ? { mode } : {}),
+          ...(estimate !== undefined ? { estimate } : {}),
+        });
+        // It leaves the list at once, so a mistap has to be taken back from here.
+        const filled = energy !== undefined ? `${ENERGY_NAMES[energy]} energy` : estimate !== undefined ? estimateLabel(estimate) : mode;
+        showUndoNotice(`${filled}: “${action.title}”.`, () => this.services.repository.updateAction(action.id, {
+          ...(energy !== undefined ? { energy: action.energy ?? "" } : {}),
+          ...(mode !== undefined ? { mode: action.mode ?? "" } : {}),
+          ...(estimate !== undefined ? { estimate: action.estimate ?? null } : {}),
+        }));
+        return;
+      }
       case "set-focus-only":
         this.services.app.saveLocalStorage(FOCUS_ONLY_KEY, command.on);
         return;

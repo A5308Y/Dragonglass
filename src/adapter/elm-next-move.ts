@@ -33,6 +33,7 @@ import {
   type NextMoveInput,
   type SittingFacts,
 } from "../domain/next-move";
+import { actionLacks, fillInFor, type ActionDetail, type FillIn, type MissingDetail } from "../domain/missing-details";
 import { recentForRanking, type Ranking } from "../domain/next-move-ranking";
 import { unreadItems } from "../domain/feed";
 import { focusedSeconds } from "../domain/sitting";
@@ -56,12 +57,17 @@ const DISMISSED_HOURS = 3;
 /** How long changes elsewhere settle before the suggestions are gathered again, so typing in a note doesn't regather on every key. */
 const REGATHER_DELAY_MS = 400;
 
+/** The day "Fill in details" was last opened or set aside on this device; it is offered at most once a day. */
+const FILL_IN_KEY = "dragonglass-fill-in";
+
 /** What the host opens for a suggestion, beyond the shared services. */
 export interface NextMoveHooks {
   processInbox: () => void;
   openFeeds: () => void;
   /** Opens the Action board with this Action above the columns, whatever its view leaves out. */
   openActionBoard: (actionId: string) => void;
+  /** Opens the board that lists what lacks this detail. */
+  openMissing: (detail: MissingDetail) => void;
 }
 
 /** One check-in's suggestions while the view shows them. */
@@ -235,7 +241,24 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
           dismissed: (checkIn?.dismissed ?? []).map((pick) => `${pick.bucket}:${pick.ref}`),
         }
         : null,
+      fillIn: this.fillIn(),
     };
+  }
+
+  private fillIn(): FillIn | null {
+    const today = localDate();
+    if (this.services.app.loadLocalStorage(FILL_IN_KEY) === today) return null;
+    const { actions, projects, projectsById } = this.services.repository.index.getSnapshot();
+    const { readingContext } = this.services.getSettings().feeds;
+    const lacking = (detail: ActionDetail) => actions.filter((action) => actionLacks(action, detail, projectsById, readingContext)).length;
+    const outcome = projects.filter((project) => this.services.repository.lacksDesiredOutcome(project)).length;
+    return fillInFor({ energy: lacking("energy"), mode: lacking("mode"), estimate: lacking("estimate"), outcome }, today);
+  }
+
+  /** The card is done for today, opened or not. */
+  private closeFillIn(): void {
+    this.services.app.saveLocalStorage(FILL_IN_KEY, localDate());
+    this.refresh();
   }
 
   /** An Action's Project cover (or the default image), drawn faintly behind it when it is the first suggestion. */
@@ -294,6 +317,14 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
         else await this.startQuick();
         this.previous = null;
         return this.refresh();
+      case "open-fill-in": {
+        const fillIn = this.fillIn();
+        this.closeFillIn();
+        if (fillIn) this.hooks.openMissing(fillIn.detail);
+        return;
+      }
+      case "dismiss-fill-in":
+        return this.closeFillIn();
       case "take-suggestion":
         return this.take(await this.recorded(command.checkInId), command.id);
       case "dismiss-suggestion": {
