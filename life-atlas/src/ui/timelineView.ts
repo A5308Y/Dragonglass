@@ -69,14 +69,12 @@ export class TimelineView extends ItemView {
     this.register(() => elm.ports.timelineOut.unsubscribe(fromElm));
     elm.ports.timelineIn.send({ hidden: this.hidden });
 
-    // Elm replaces the node with its root (.atlas-timeline); the chart gets that root's
-    // inner width, so it doesn't run past the padding (on a phone, off the screen).
-    const observer = new ResizeObserver(() => {
-      const root = this.contentEl.firstElementChild;
-      const width = root instanceof HTMLElement ? contentWidth(root) : contentWidth(this.contentEl);
-      elm.ports.timelineIn.send({ width });
-    });
-    observer.observe(this.contentEl);
+    // Elm replaces the node with its root (.atlas-timeline). The chart gets the inner width of
+    // the part that scrolls (.atlas-body), so it doesn't run past the padding (on a phone, off
+    // the screen) or under a scrollbar. Elm keeps that element, whatever it shows in it.
+    const body = this.contentEl.querySelector<HTMLElement>(".atlas-body") ?? this.contentEl;
+    const observer = new ResizeObserver(() => elm.ports.timelineIn.send({ width: contentWidth(body) }));
+    observer.observe(body);
     this.register(() => observer.disconnect());
 
     // Used now and then, so they sit in the view's header (on a phone, its menu)

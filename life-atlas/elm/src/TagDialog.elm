@@ -10,10 +10,12 @@ import Atlas.Tags as Tags exposing (Clock, Tag)
 import Browser
 import Browser.Dom as Dom
 import Html exposing (Html, button, datalist, div, form, input, option, text)
-import Html.Attributes exposing (attribute, class, classList, id, list, placeholder, type_, value)
+import Html.Attributes exposing (class, classList, id, list, placeholder, type_, value)
 import Html.Events exposing (onClick, onInput, onSubmit)
 import Json.Decode as D
 import Json.Encode as E
+import Kit.Date
+import Kit.Ui as Ui
 import Task
 
 
@@ -303,29 +305,24 @@ view model =
                 (Just (timeHint model))
                 [ input [ id "atlas-tag-time", type_ "text", placeholder "now, 19:00, 19-22, empty = all day", value model.time, onInput SetTime ] [] ]
             , field "Note" Nothing [ input [ type_ "text", placeholder "optional", value model.note, onInput SetNote ] [] ]
-            , div [ class "setting-item" ]
-                [ div [ class "setting-item-info" ] []
-                , div [ class "setting-item-control" ]
-                    [ if List.any (\t -> t.tagType == model.checkInTag) (Tags.onDay model.day model.tags) then
-                        text ""
+            , div [ class "atlas-modal-actions" ]
+                [ if List.any (\t -> t.tagType == model.checkInTag) (Tags.onDay model.day model.tags) then
+                    text ""
 
-                      else
-                        button
-                            [ type_ "button"
-                            , onClick CheckIn
-                            , attribute "aria-label" ("Mark " ++ Day.toString model.day ++ " as reviewed: " ++ model.checkInTag)
-                            ]
-                            [ text (capitalize model.checkInTag) ]
-                    , button [ type_ "button", onClick Clear ] [ text "Clear" ]
-                    , button [ type_ "submit", class "mod-cta", Html.Attributes.disabled model.saving ]
-                        [ text
-                            (if model.editing == Nothing then
-                                "Add tag"
-
-                             else
-                                "Save tag"
-                            )
+                  else
+                    button [ type_ "button", onClick CheckIn ]
+                        [ text (capitalize model.checkInTag)
+                        , Ui.srOnly (", mark " ++ Kit.Date.display (Day.toString model.day) ++ " as reviewed")
                         ]
+                , button [ type_ "button", onClick Clear ] [ text "Clear" ]
+                , button [ type_ "submit", class "mod-cta", Html.Attributes.disabled model.saving ]
+                    [ text
+                        (if model.editing == Nothing then
+                            "Add tag"
+
+                         else
+                            "Save tag"
+                        )
                     ]
                 ]
             ]
@@ -413,8 +410,8 @@ tagRow model tag =
                 ]
             ]
         , div [ class "setting-item-control" ]
-            [ button [ type_ "button", onClick (Edit tag), attribute "aria-label" ("Edit " ++ tag.tagType) ] [ text "Edit" ]
-            , button [ type_ "button", class "mod-warning", onClick (Delete tag.id), attribute "aria-label" ("Delete " ++ tag.tagType) ] [ text "Delete" ]
+            [ button [ type_ "button", onClick (Edit tag) ] [ text "Edit", Ui.srOnly (" " ++ tag.tagType) ]
+            , button [ type_ "button", class "atlas-quiet-danger", onClick (Delete tag.id) ] [ text "Delete", Ui.srOnly (" " ++ tag.tagType) ]
             ]
         ]
 

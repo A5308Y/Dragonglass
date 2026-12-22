@@ -38,7 +38,6 @@ import Calories.Entry as Entry
         )
 import Calories.Log as Log
 import Calories.Measurements as Measurements
-import Calories.Svg as Svg
 import Calories.Types exposing (..)
 import Dict
 import Html exposing (Html)
@@ -865,38 +864,45 @@ focus id =
 
 view : Model -> Html Msg
 view model =
-    Html.div
-        [ Attr.classList
-            [ ( "atlas-calories", True )
-            , ( "app", True )
-            , ( "app--authenticated", True )
-            , ( "app--entry", model.page == EntryPage )
+    Html.div [ Attr.class "atlas-view atlas-calories" ]
+        [ Html.div [ Attr.class "atlas-toolbar atlas-one-bar" ]
+            (viewNavigation model.page
+                :: (case model.page of
+                        EntryPage ->
+                            Entry.viewDayNav model
+
+                        AnalysisPage ->
+                            [ Analysis.viewRange model ]
+                   )
+            )
+        , Html.div [ Attr.class "atlas-body" ]
+            [ Html.div [ Attr.class "atlas-calories__page" ]
+                [ case model.error of
+                    Just message ->
+                        Html.p [ Attr.class "atlas-calories__error", Attr.attribute "role" "alert" ] [ Html.text message ]
+
+                    Nothing ->
+                        Html.text ""
+                , viewProblems model
+                , case model.page of
+                    EntryPage ->
+                        Entry.view model
+
+                    AnalysisPage ->
+                        Analysis.view model
+                ]
             ]
-        ]
-        [ viewNavigation model.page
-        , case model.error of
-            Just message ->
-                Html.p [ Attr.class "atlas-calories__error", Attr.attribute "role" "alert" ] [ Html.text message ]
-
-            Nothing ->
-                Html.text ""
-        , viewProblems model
-        , case model.page of
-            EntryPage ->
-                Entry.view model
-
-            AnalysisPage ->
-                Analysis.view model
         ]
 
 
 viewNavigation : Page -> Html Msg
 viewNavigation currentPage =
     Html.nav
-        [ Attr.class "app-nav"
-        , Attr.attribute "aria-label" "Calorie log"
+        [ Attr.class "atlas-segments"
+        , Attr.attribute "aria-labelledby" "calorie-pages-name"
         ]
-        [ viewNavigationLink currentPage EntryPage "Log"
+        [ Html.span [ Attr.id "calorie-pages-name", Attr.class "atlas-sr-only" ] [ Html.text "Calorie log" ]
+        , viewNavigationLink currentPage EntryPage "Log"
         , viewNavigationLink currentPage AnalysisPage "Analysis"
         ]
 
@@ -909,10 +915,7 @@ viewNavigationLink currentPage targetPage label =
     in
     Html.button
         ([ Attr.type_ "button"
-         , Attr.classList
-            [ ( "app-nav__link", True )
-            , ( "app-nav__link--selected", selected )
-            ]
+         , Attr.classList [ ( "is-on", selected ) ]
          , Events.onClick (PageSelected targetPage)
          ]
             ++ (if selected then
@@ -922,32 +925,7 @@ viewNavigationLink currentPage targetPage label =
                     []
                )
         )
-        [ viewNavigationIcon targetPage
-        , Html.span [] [ Html.text label ]
-        ]
-
-
-viewNavigationIcon : Page -> Html Msg
-viewNavigationIcon page =
-    let
-        icon content =
-            Svg.node "svg"
-                [ Attr.attribute "class" "app-nav__icon"
-                , Attr.attribute "viewBox" "0 0 24 24"
-                , Attr.attribute "aria-hidden" "true"
-                , Attr.attribute "focusable" "false"
-                ]
-                content
-
-        path drawing =
-            Svg.node "path" [ Attr.attribute "d" drawing ] []
-    in
-    case page of
-        EntryPage ->
-            icon [ path "M12 5v14M5 12h14" ]
-
-        AnalysisPage ->
-            icon [ path "M4 19V5M4 19h16M7 15l4-4 3 2 5-6" ]
+        [ Html.text label ]
 
 
 {-| What couldn't be read from the foods and presets notes, and logged foods

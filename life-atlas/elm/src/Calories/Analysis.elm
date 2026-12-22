@@ -1,4 +1,4 @@
-module Calories.Analysis exposing (goalHistoryDays, historyDays, summaryHistoryDays, view)
+module Calories.Analysis exposing (goalHistoryDays, historyDays, summaryHistoryDays, view, viewRange)
 
 import Calories.CalendarDate as CalendarDate exposing (Date)
 import Calories.DateMap as DateMap
@@ -10,14 +10,13 @@ import Calories.Types exposing (..)
 import Html exposing (Html)
 import Html.Attributes as Attr
 import Html.Events as Events
+import Kit.Ui as Ui
 
 
 view : Model -> Html Msg
 view model =
     Html.div [ Attr.class "analysis" ]
-        [ Html.h2 [] [ Html.text "Analysis" ]
-        , viewHistory model
-        ]
+        [ viewHistory model ]
 
 
 
@@ -721,7 +720,6 @@ viewHistory model =
             Html.section [ Attr.class "chart" ]
                 [ viewGoalSummary summaryDays
                 , viewBasalEstimate days
-                , viewAnalysisRange model
                 , case model.analysisRange of
                     RecentThirtyDays ->
                         viewRecentHistory model days
@@ -847,14 +845,17 @@ goalStatusText value =
             formatNumber distance ++ " kg below goal range"
 
 
-viewAnalysisRange : Model -> Html Msg
-viewAnalysisRange model =
+{-| The period, which sits in the view's bar.
+-}
+viewRange : Model -> Html Msg
+viewRange model =
     Html.div
-        [ Attr.class "analysis-range"
+        [ Attr.class "atlas-segments atlas-bar-end"
         , Attr.attribute "role" "group"
-        , Attr.attribute "aria-label" "Analysis period"
+        , Attr.attribute "aria-labelledby" "analysis-range-name"
         ]
-        [ viewAnalysisRangeButton model.analysisRange RecentThirtyDays "30 days"
+        [ Html.span [ Attr.id "analysis-range-name", Attr.class "atlas-sr-only" ] [ Html.text "Analysis period" ]
+        , viewAnalysisRangeButton model.analysisRange RecentThirtyDays "30 days"
         , viewAnalysisRangeButton model.analysisRange SixMonthWeight "6 months"
         ]
 
@@ -867,10 +868,7 @@ viewAnalysisRangeButton selected target label =
     in
     Html.button
         [ Attr.type_ "button"
-        , Attr.classList
-            [ ( "analysis-range__button", True )
-            , ( "analysis-range__button--selected", active )
-            ]
+        , Attr.classList [ ( "is-on", active ) ]
         , Attr.attribute "aria-pressed"
             (if active then
                 "true"
@@ -1189,7 +1187,7 @@ viewColumn model top ticks day =
         [ Html.button
             [ Attr.type_ "button"
             , Attr.class "chart__hit"
-            , Attr.attribute "aria-label" (columnLabel day)
+            , Ui.flat
             , Attr.attribute "aria-current"
                 (if selected then
                     "date"
@@ -1205,7 +1203,8 @@ viewColumn model top ticks day =
             , Events.onFocus (DayHovered (Just day.offset))
             , Events.onBlur (DayHovered Nothing)
             ]
-            [ case calorieKcal day.calories of
+            [ Ui.srOnly (columnLabel day)
+            , case calorieKcal day.calories of
                 Just kcal ->
                     let
                         positiveKcal =
@@ -1267,7 +1266,7 @@ to read at any width the app is used at.
 viewTickX : Bool -> DayTotal -> Html Msg
 viewTickX ticks day =
     if ticks && modBy 7 day.offset == 0 then
-        Html.span [ Attr.class "chart__tick-x" ] [ Html.text (formatDayDotMonth day.date) ]
+        Html.span [ Attr.class "chart__tick-x" ] [ Html.text (formatDayMonth day.date) ]
 
     else
         Html.text ""
@@ -1398,7 +1397,6 @@ viewWeightWeek model count low high index week =
             case week.average of
                 Just _ ->
                     [ Attr.attribute "tabindex" "0"
-                    , Attr.attribute "aria-label" (weightWeekLabel week)
                     , Events.onMouseEnter (DayHovered (Just week.endOffset))
                     , Events.onFocus (DayHovered (Just week.endOffset))
                     , Events.onBlur (DayHovered Nothing)
@@ -1417,6 +1415,12 @@ viewWeightWeek model count low high index week =
             ++ interactiveAttributes
         )
         [ case week.average of
+            Just _ ->
+                Ui.srOnly (weightWeekLabel week)
+
+            Nothing ->
+                Html.text ""
+        , case week.average of
             Just kg ->
                 Html.span
                     [ Attr.class "weight__dot weight__dot--week"
@@ -1432,9 +1436,9 @@ viewWeightWeek model count low high index week =
 
 viewWeightWeekTick : Int -> Int -> WeightWeek -> Html Msg
 viewWeightWeekTick count index week =
-    if modBy 4 (count - 1 - index) == 0 then
+    if modBy 5 (count - 1 - index) == 0 then
         Html.span [ Attr.class "chart__tick-x" ]
-            [ Html.text (formatShortDayMonth week.finish) ]
+            [ Html.text (formatDayMonth week.finish) ]
 
     else
         Html.text ""
@@ -1442,9 +1446,9 @@ viewWeightWeekTick count index week =
 
 weightWeekLabel : WeightWeek -> String
 weightWeekLabel week =
-    formatShortDayMonth week.start
+    formatDayMonth week.start
         ++ "–"
-        ++ formatShortDayMonth week.finish
+        ++ formatDayMonth week.finish
         ++ ": "
         ++ (case week.average of
                 Just value ->
@@ -1521,7 +1525,7 @@ viewWeightColumn model low high day =
         [ Html.button
             [ Attr.type_ "button"
             , Attr.class "chart__hit"
-            , Attr.attribute "aria-label" (columnLabel day)
+            , Ui.flat
             , Attr.attribute "aria-current"
                 (if selected then
                     "date"
@@ -1534,7 +1538,8 @@ viewWeightColumn model low high day =
             , Events.onFocus (DayHovered (Just day.offset))
             , Events.onBlur (DayHovered Nothing)
             ]
-            [ case day.weight of
+            [ Ui.srOnly (columnLabel day)
+            , case day.weight of
                 Just kg ->
                     Html.span
                         [ Attr.class "weight__dot"
