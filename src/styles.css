@@ -3629,6 +3629,16 @@ body.is-phone .dg-brainstorm-start-screen {
   .dg-today-project { order: 1; flex-basis: 100%; max-width: none; }
   .dg-today-menu { height: 32px; }
 }
+/* The Action taken in "What to do next?": its card above the columns, no wider than reads well. */
+.dg-pinned {
+  flex: 0 0 auto;
+  padding: var(--dg-space-2) var(--dg-bar-inset, 12px);
+  border-bottom: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+}
+.dg-pinned-head { display: flex; align-items: center; justify-content: space-between; max-width: 640px; }
+.dg-pinned > .dg-card { max-width: 640px; border-left: 3px solid var(--interactive-accent); }
+body.is-phone .dg-pinned-dismiss { min-width: 44px; min-height: 36px; }
 /* On a phone the strip stays above the scrolling list, so a busy day scrolls within it. */
 body.is-phone .dg-today-list { max-height: 35vh; overflow-y: auto; }
 

@@ -60,7 +60,8 @@ const REGATHER_DELAY_MS = 400;
 export interface NextMoveHooks {
   processInbox: () => void;
   openFeeds: () => void;
-  openActionBoard: () => void;
+  /** Opens the Action board with this Action above the columns, whatever its view leaves out. */
+  openActionBoard: (actionId: string) => void;
 }
 
 /** One check-in's suggestions while the view shows them. */
@@ -532,11 +533,11 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
           return this.services.openFile(action.file);
         }
         // Dragonglass's own views, not the note: the Project page lists the Action among the tree's open ones;
-        // one without a Project (a reading-list item) is on the board.
+        // one without a Project (a reading-list item) is pinned on the board.
         if (action.projectId && this.services.repository.index.getSnapshot().projectsById.has(action.projectId)) {
           return this.services.showProjectDetail(action.projectId);
         }
-        return this.hooks.openActionBoard();
+        return this.hooks.openActionBoard(action.id);
       }
       case "sitting":
         return this.services.openSitting(act.projectId || undefined);

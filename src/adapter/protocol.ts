@@ -1517,6 +1517,7 @@ export type ElmActionBoardEvent =
   | { type: "snapshot"; snapshot: ElmSnapshotDto }
   | { type: "progress"; progress: Progress }
   | { type: "celebrate"; celebration: Celebration }
+  | { type: "pin-action"; actionId: string }
   | ElmClosedEvent
   | ElmCommandResultEvent;
 export type ElmProjectsEvent =

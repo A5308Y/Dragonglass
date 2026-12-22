@@ -226,11 +226,24 @@ export class GtdInboxView extends GtdView<ElmInboxHost> {
 }
 
 export class ActionBoardView extends GtdView<ElmActionBoardHost> {
+  private pendingPin: string | null = null;
+
   constructor(leaf: WorkspaceLeaf, services: GtdServices, private readonly sitting: SittingService) { super(leaf, services); }
   getViewType(): string { return BOARD_VIEW_TYPE; }
   getDisplayText(): string { return "Actions"; }
   getIcon(): string { return "list-checks"; }
-  protected mount(node: HTMLElement): ElmActionBoardHost { return new ElmActionBoardHost(node, this.services, this.sitting); }
+
+  /** Shows an Action above the columns, whatever the view filters or hides. */
+  pin(actionId: string): void {
+    if (this.surface) this.surface.pin(actionId);
+    else this.pendingPin = actionId;
+  }
+
+  protected mount(node: HTMLElement): ElmActionBoardHost {
+    const host = new ElmActionBoardHost(node, this.services, this.sitting, this.pendingPin);
+    this.pendingPin = null;
+    return host;
+  }
 }
 
 export class GtdProjectsView extends GtdView<ElmProjectsHost> {

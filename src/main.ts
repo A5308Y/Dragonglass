@@ -209,7 +209,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       hooks: {
         processInbox: () => void this.processInbox(),
         openFeeds: () => void this.activateView(FEEDS_VIEW_TYPE),
-        openActionBoard: () => void this.activateView(BOARD_VIEW_TYPE),
+        openActionBoard: (actionId) => void this.showOnBoard(actionId),
       },
     }));
     // Uncaught errors from Dragonglass's code show above its views, not only in the console.
@@ -974,6 +974,11 @@ export default class DragonglassGtdPlugin extends Plugin {
     await this.app.workspace.revealLeaf(leaf);
     if (type === FEEDS_VIEW_TYPE) await this.markFeedsViewed();
     return leaf;
+  }
+
+  private async showOnBoard(actionId: string): Promise<void> {
+    const leaf = await this.activateView(BOARD_VIEW_TYPE);
+    if (leaf.view instanceof ActionBoardView) leaf.view.pin(actionId);
   }
 
   private async processInbox(itemId?: string): Promise<void> {
