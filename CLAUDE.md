@@ -65,6 +65,9 @@ button [ class "dg-foo dg-flat-button", onClick ... ] [ ... ]
   back, and don't restyle single buttons. Filled accent (`mod-cta`) is the one main step on a screen, outlined
   everything else, `.dg-flat-button` minor steps. Pills are only for small labels (the chips above).
 - A dialog built without Elm needs `dg-button-scope` on its content to get this.
+- On a phone the Action board and the Projects boards are flat lists ("PHONE: FLAT LISTS" in `src/styles.css`): a
+  heading, then rows from edge to edge with a hairline between them, 16px from the screen's edges. Don't put a card
+  in a frame there; a panel is for something that stands alone, like the suggestion in What to do next?.
 
 ## No tooltips; accessible names as hidden text
 
