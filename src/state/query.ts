@@ -9,13 +9,18 @@ export interface ActionGroup {
   actions: Action[];
 }
 
+/** Normal energy is one group and one filter value, whether it was chosen (`medium`) or left out. */
+function energyKey(action: Action): string {
+  return action.energy === "medium" ? "" : action.energy ?? "";
+}
+
 function valueFor(action: Action, field: "status" | "project" | "context" | "mode" | "energy" | "estimate"): string {
   if (field === "status") return action.status;
   if (field === "project") return action.projectId ?? "";
   if (field === "context") return action.context ?? "";
   if (field === "mode") return action.mode ?? "";
   if (field === "estimate") return action.estimate ? String(action.estimate) : "";
-  return action.energy ?? "";
+  return energyKey(action);
 }
 
 /**
@@ -109,7 +114,7 @@ function groupKey(action: Action, groupBy: GroupBy): string {
   if (groupBy === "context") return action.context ?? "";
   if (groupBy === "mode") return action.mode ?? "";
   if (groupBy === "estimate") return action.estimate ? String(action.estimate) : "";
-  return action.energy ?? "";
+  return energyKey(action);
 }
 
 function groupLabel(key: string, groupBy: GroupBy, projectsById: ReadonlyMap<string, Project>): string {

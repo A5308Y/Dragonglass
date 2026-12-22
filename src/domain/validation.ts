@@ -75,14 +75,11 @@ function optionalNumber(frontmatter: Frontmatter, key: string): number | undefin
   return value;
 }
 
-/**
- * `low` or `high`, in any casing. `medium` was a level once and is now the normal
- * default, so it reads as no level; anything else is invalid metadata.
- */
-function energyLevel(value: string): Energy | undefined {
-  const level = value.trim().toLocaleLowerCase();
-  if (level === "medium") return undefined;
-  if (!isEnergy(level)) throw new Error("Invalid 'energy': use low or high, or leave it empty");
+/** `low`, `medium` (normal) or `high`, in any casing, with `normal` read as `medium`; anything else is invalid metadata. */
+function energyLevel(value: string): Energy {
+  const typed = value.trim().toLocaleLowerCase();
+  const level = typed === "normal" ? "medium" : typed;
+  if (!isEnergy(level)) throw new Error("Invalid 'energy': use low, medium or high, or leave it empty");
   return level;
 }
 

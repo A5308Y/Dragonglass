@@ -31,8 +31,13 @@ export const DEFAULT_PROJECT_BOARD_COLUMNS = [
   "completed",
 ] as const satisfies readonly (typeof PROJECT_STATUSES)[number][];
 
-/** How much energy an Action takes when it is out of the ordinary; no level means normal. */
-export const ENERGY_LEVELS = ["low", "high"] as const;
+/**
+ * How much energy an Action takes. `medium` is shown as "Normal": it says someone decided so, where
+ * no level says nobody has yet (`missing-details.ts`). Everything but that list treats the two alike.
+ * It is stored as `medium`, which older versions of the plugin read too; `normal` would make the
+ * Action invalid on a device not updated yet.
+ */
+export const ENERGY_LEVELS = ["low", "medium", "high"] as const;
 
 /** The steps an Action's time estimate takes, in minutes; see `estimate.ts`. */
 export const ESTIMATE_MINUTES = [5, 15, 30, 60, 120] as const;

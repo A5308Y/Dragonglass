@@ -34,7 +34,8 @@ import { addLocalDays, localDate, localDateTime } from "../utils/date";
 import type { WorkBalanceReport } from "../sitting/mite-sync";
 import { feedItemAge } from "../domain/feed-triage";
 import { isAllDaySchedule } from "../domain/schedule";
-import { ACTION_STATUSES, BOARD_PROJECT_STATUSES, ENERGY_LEVELS, SITTING_SOUNDS, PROJECT_STATUSES, type Energy, type SittingSound } from "../domain/types";
+import { ACTION_STATUSES, BOARD_PROJECT_STATUSES, ENERGY_LEVELS, SITTING_SOUNDS, PROJECT_STATUSES, type Energy, type Estimate, type SittingSound } from "../domain/types";
+import type { ActionDetail, FillIn } from "../domain/missing-details";
 import type { ProjectReviewHealth } from "../domain/project-review";
 import type {
   Action,
@@ -82,6 +83,8 @@ export interface ElmProjectMetaDto {
   blockers: string[];
   /** The day the Project was created. */
   created: string;
+  /** An Active Project whose note has no Desired outcome. */
+  missingOutcome: boolean;
 }
 
 export interface ElmProjectSupportFileDto extends ElmFileDto {
@@ -707,6 +710,8 @@ export type ElmNonMenuCommand =
   | { type: "set-action-status"; actionId: string; status: Action["status"] }
   | { type: "set-action-priorities"; actionIds: string[] }
   | { type: "update-action"; actionId: string; projectId?: string; context?: string; mode?: string; focus?: boolean }
+  /** One detail an Action lacked, chosen in the board's list of those (`missing-details.ts`); taken back with Undo. */
+  | { type: "fill-in-detail"; actionId: string; energy?: Energy; mode?: string; estimate?: Estimate }
   | { type: "clear-focus" }
   /** Cancels the reading list's Next Actions past the newest five, after asking. */
   | { type: "limit-reading-list" }
@@ -810,6 +815,9 @@ export type ElmNonMenuCommand =
   | { type: "rank-again" }
   /** Back to the survey. */
   | { type: "new-check-in" }
+  /** Opens the list "Fill in details" names, or sets the card aside; either way it is gone for the day. */
+  | { type: "open-fill-in" }
+  | { type: "dismiss-fill-in" }
   | { type: "back-to-suggestions" }
   | { type: "load-review-project"; projectId: string }
   | { type: "create-review-action"; title: string; projectId: string; context: string; mode?: string }
@@ -900,7 +908,7 @@ export const SURFACE_COMMANDS = {
   actionBoard: [
     "create-action", "quick-capture", "open-inbox", "show-project", "edit-action", "set-action-status", "update-action",
     "set-action-priorities", "trash-action", "delegate-action", "move-action-to-inbox", "set-active-saved-view", "upsert-saved-view", "delete-saved-view", "prompt",
-    "clear-focus", "limit-reading-list", "set-focus-only", "set-quick-wins",
+    "clear-focus", "limit-reading-list", "set-focus-only", "set-quick-wins", "fill-in-detail",
     "show-menu", "open-file", "open-link", "open-note-link",
   ],
   projects: [
@@ -959,7 +967,7 @@ export const SURFACE_COMMANDS = {
     "move-chat-to-project",
     "open-file",
   ],
-  nextMove: ["check-in", "quick-look", "calm", "take-suggestion", "dismiss-suggestion", "rank-again", "new-check-in", "back-to-suggestions"],
+  nextMove: ["check-in", "quick-look", "calm", "take-suggestion", "dismiss-suggestion", "rank-again", "new-check-in", "back-to-suggestions", "open-fill-in", "dismiss-fill-in"],
   modals: [
     "save-new-action", "save-action", "schedule-action", "convert-action-to-subproject", "save-new-project", "save-project",
     "trash-project", "add-project-tags", "set-projects-parent", "set-project-blockers", "parse-import-list",
@@ -1220,6 +1228,8 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
     case "rank-again":
     case "new-check-in":
     case "back-to-suggestions":
+    case "open-fill-in":
+    case "dismiss-fill-in":
       return true;
     case "show-project":
       return typeof value.projectId === "string";
@@ -1333,6 +1343,12 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
         && (value.context === undefined || typeof value.context === "string")
         && (value.mode === undefined || typeof value.mode === "string")
         && isOptionalBoolean(value.focus);
+    case "fill-in-detail":
+      return typeof value.actionId === "string"
+        && [value.energy, value.mode, value.estimate].filter((detail) => detail !== undefined).length === 1
+        && (value.energy === undefined || isOneOf(ENERGY_LEVELS, value.energy))
+        && (value.mode === undefined || (typeof value.mode === "string" && value.mode.trim() !== ""))
+        && (value.estimate === undefined || isEstimate(value.estimate));
     case "clear-focus":
     case "limit-reading-list":
       return true;
@@ -1520,6 +1536,8 @@ export type ElmActionBoardEvent =
   | { type: "progress"; progress: Progress }
   | { type: "celebrate"; celebration: Celebration }
   | { type: "pin-action"; actionId: string }
+  /** Lists the Next Actions lacking this detail in place of the board; its view stays as it was. */
+  | { type: "show-missing"; detail: ActionDetail }
   | ElmClosedEvent
   | ElmCommandResultEvent;
 export type ElmProjectsEvent =
@@ -1529,6 +1547,8 @@ export type ElmProjectsEvent =
   | { type: "agent"; agent: ElmAgentDto }
   | { type: "show-project"; projectId: string | null }
   | { type: "show-issues" }
+  /** Lists the Active Projects without a Desired outcome in place of the board. */
+  | { type: "show-missing-outcomes" }
   | ElmCommandResultEvent;
 export type ElmInboxEvent =
   | ElmClosedEvent
@@ -1656,6 +1676,8 @@ export interface ElmNextMoveDto {
   /** Whether the ChatGPT plan can rank on this device. */
   planReady: boolean;
   session: ElmNextMoveSessionDto | null;
+  /** The details offered to fill in today (`fillInFor`), or `null`. */
+  fillIn: FillIn | null;
 }
 
 export interface ElmNextMoveSessionDto {

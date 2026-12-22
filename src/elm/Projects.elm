@@ -46,6 +46,9 @@ type alias ProjectMeta =
     , actionIssue : Maybe String
     , blockers : List String
     , created : String
+
+    -- An Active Project whose note has no Desired outcome.
+    , missingOutcome : Bool
     }
 
 
@@ -111,6 +114,9 @@ type alias Model =
     , detail : Maybe ProjectDetail
     , search : String
     , issuesOnly : Bool
+
+    -- Lists the Projects without a Desired outcome instead of the board, whose own filters stay as they are.
+    , outcomesOnly : Bool
     , showSubprojects : Bool
     , showImages : Bool
     , columnsBy : ProjectColumnsBy
@@ -197,6 +203,8 @@ type Msg
     = GotHost Decode.Value
     | SearchChanged String
     | ToggleIssues Bool
+    | ShowMissingOutcomes Bool
+    | WriteOutcome ProjectId
     | ToggleColumns
     | ToggleColumn ProjectStatus
     | ToggleControls
@@ -276,6 +284,7 @@ init flags =
                     , detail = Nothing
                     , search = ""
                     , issuesOnly = False
+                    , outcomesOnly = False
                     , showSubprojects = False
                     , showImages = decoded.snapshot.settings.showProjectBoardImages
                     , columnsBy = decoded.snapshot.settings.projectBoardColumnsBy
@@ -338,6 +347,13 @@ update msg model =
 
         ToggleIssues enabled ->
             ( { model | issuesOnly = enabled }, Cmd.none )
+
+        ShowMissingOutcomes shown ->
+            ( { model | outcomesOnly = shown }, Cmd.none )
+
+        WriteOutcome projectId ->
+            -- The Project's page with its outcome open to write; "← Projects" there comes back to the list.
+            selectProject projectId model |> Tuple.mapFirst (\next -> { next | outcomeEditing = True, outcomeDraft = "" })
 
         ToggleColumns ->
             ( { model | columnsOpen = not model.columnsOpen }, Cmd.none )
@@ -866,6 +882,7 @@ type HostEvent
     | ProjectDetailEvent ProjectDetail
     | ShowProjectEvent (Maybe ProjectId)
     | ShowIssuesEvent
+    | ShowMissingOutcomesEvent
     | AgentEvent AgentState
     | Replied Host.Outcome
 
@@ -914,13 +931,27 @@ receiveHost value model =
 
         Ok (ProjectDetailEvent detail) ->
             if model.selectedProjectId == Just detail.projectId then
-                ( { model | detail = Just detail, outcomeDraft = detail.desiredOutcome }, Cmd.none )
+                ( { model
+                    | detail = Just detail
+                    , outcomeDraft =
+                        -- The detail comes again with every change to the vault, which must not undo what is being written.
+                        if model.outcomeEditing && model.detail /= Nothing then
+                            model.outcomeDraft
+
+                        else
+                            detail.desiredOutcome
+                  }
+                , Cmd.none
+                )
 
             else
                 ( model, Cmd.none )
 
         Ok ShowIssuesEvent ->
-            ( { model | selectedProjectId = Nothing, detail = Nothing, issuesOnly = True }, Cmd.none )
+            ( { model | selectedProjectId = Nothing, detail = Nothing, issuesOnly = True, outcomesOnly = False }, Cmd.none )
+
+        Ok ShowMissingOutcomesEvent ->
+            ( { model | selectedProjectId = Nothing, detail = Nothing, controlsOpen = False, outcomeEditing = False, outcomesOnly = True }, Cmd.none )
 
         Ok (ShowProjectEvent maybeId) ->
             case maybeId of
@@ -1040,7 +1071,51 @@ viewBody model =
             viewDetail model project
 
         Nothing ->
-            viewBoard model
+            if model.outcomesOnly then
+                viewMissingOutcomes model
+
+            else
+                viewBoard model
+
+
+{-| In place of the board: every Active Project, sub-projects too, whose note has no Desired outcome.
+-}
+viewMissingOutcomes : Model -> Html Msg
+viewMissingOutcomes model =
+    let
+        projects =
+            model.snapshot.projects
+                |> List.filter (\project -> (projectMeta project.id model).missingOutcome)
+                |> List.sortBy (\project -> String.toLower (projectMeta project.id model).breadcrumb)
+
+        -- The board's card, but neither dragged nor selected here.
+        card project =
+            article [ class "dg-card dg-project-card", attribute "role" "listitem" ]
+                (viewProjectCardContent { model | selecting = False } project
+                    ++ [ div [ class "dg-fill-in" ]
+                            [ button [ class "dg-fill-in-choice", onClick (WriteOutcome project.id) ]
+                                (Ui.srOnly (project.title ++ ": ") :: [ text "Write outcome" ])
+                            ]
+                       ]
+                )
+    in
+    div [ class "dg-view dg-projects-view is-missing-details" ]
+        [ div [ class "dg-toolbar dg-one-bar" ]
+            [ button [ onClick (ShowMissingOutcomes False) ] [ text "← Back to my view" ] ]
+        , div [ class "dg-board dg-project-board is-single-column" ]
+            [ section [ class "dg-column dg-project-column", attribute "aria-labelledby" "dg-missing-heading" ]
+                [ header [ class "dg-column-header" ]
+                    [ span [ id "dg-missing-heading" ]
+                        [ text (Ui.plural (List.length projects) "Active Project" ++ " without a desired outcome") ]
+                    ]
+                , if List.isEmpty projects then
+                    Ui.emptyState Ui.Calm "Nothing left to fill in" "Every Active Project says what will be true when it is complete."
+
+                  else
+                    div [ class "dg-card-list", attribute "role" "list" ] (List.map card projects)
+                ]
+            ]
+        ]
 
 
 viewBoard : Model -> Html Msg
@@ -1071,6 +1146,7 @@ viewBoard model =
             , div [ class "dg-more-controls" ]
                 [ label [ class "dg-toolbar-toggle" ]
                     [ input [ type_ "checkbox", checked model.issuesOnly, onCheck ToggleIssues ] [], span [] [ text "Issues only" ] ]
+                , button [ onClick (ShowMissingOutcomes True) ] [ text "Missing outcomes" ]
                 , Ui.labelled "Columns"
                     (select [ tabindex 0, onInput (\raw -> SetColumnsBy (if raw == "area" then ColumnsByArea else ColumnsByStatus)) ]
                         [ option [ value "status", selected (model.columnsBy == ColumnsByStatus) ] [ text "Columns: Status" ]
@@ -1415,6 +1491,39 @@ viewCardSection model heading projects =
 
 viewProjectCard : Model -> Project -> Html Msg
 viewProjectCard model project =
+    article
+        ([ classList
+            [ ( "dg-card dg-project-card", True )
+            , ( "is-selectable", model.selecting )
+            , ( "is-selected", Set.member project.id model.selectedIds )
+            , ( "is-drop-before", model.subprojectDropTarget == Just { status = project.status, beforeId = Just project.id } )
+            ]
+         , attribute "data-project-card" project.id
+         , draggable (Ui.boolAttribute (not model.selecting))
+         , on "dragstart" (Decode.succeed (DragStarted project.id))
+         , on "dragend" (Decode.succeed DragEnded)
+         , onClick
+            (if model.selecting then
+                ToggleSelected project.id
+
+             else
+                NoOp
+            )
+         ]
+            ++ (case model.columnsBy of
+                    ColumnsByStatus ->
+                        rankDropAttributes model project
+
+                    -- In area columns a drop changes the area, not the order.
+                    ColumnsByArea ->
+                        []
+               )
+        )
+        (viewProjectCardContent model project)
+
+
+viewProjectCardContent : Model -> Project -> List (Html Msg)
+viewProjectCardContent model project =
     let
         meta =
             projectMeta project.id model
@@ -1441,100 +1550,72 @@ viewProjectCard model project =
         selected =
             Set.member project.id model.selectedIds
     in
-    article
-        ([ classList
-            [ ( "dg-card dg-project-card", True )
-            , ( "is-selectable", model.selecting )
-            , ( "is-selected", selected )
-            , ( "is-drop-before", model.subprojectDropTarget == Just { status = project.status, beforeId = Just project.id } )
+    [ if model.showImages && not (String.isEmpty meta.imageUrl) then
+        div [ class "dg-project-card-image" ] [ img [ src meta.imageUrl, alt "" ] [] ]
+
+      else
+        text ""
+    , div [ class "dg-card-title-row" ]
+        [ if model.selecting then
+            input [ class "dg-batch-checkbox", type_ "checkbox", checked selected ] []
+
+          else
+            text ""
+        , button
+            [ class "dg-card-title dg-flat-button"
+
+            , onClick
+                (if model.selecting then
+                    NoOp
+
+                 else
+                    SelectProject project.id
+                )
             ]
-         , attribute "data-project-card" project.id
-         , draggable (Ui.boolAttribute (not model.selecting))
-         , on "dragstart" (Decode.succeed (DragStarted project.id))
-         , on "dragend" (Decode.succeed DragEnded)
-         , onClick
-            (if model.selecting then
-                ToggleSelected project.id
-
-             else
-                NoOp
-            )
-         ]
-            ++ (case model.columnsBy of
-                    ColumnsByStatus ->
-                        rankDropAttributes model project
-
-                    -- In area columns a drop changes the area, not the order.
-                    ColumnsByArea ->
-                        []
-               )
-        )
-        [ if model.showImages && not (String.isEmpty meta.imageUrl) then
-            div [ class "dg-project-card-image" ] [ img [ src meta.imageUrl, alt "" ] [] ]
-
-          else
-            text ""
-        , div [ class "dg-card-title-row" ]
-            [ if model.selecting then
-                input [ class "dg-batch-checkbox", type_ "checkbox", checked selected ] []
-
-              else
-                text ""
-            , button
-                [ class "dg-card-title dg-flat-button"
-
-                , onClick
-                    (if model.selecting then
-                        NoOp
-
-                     else
-                        SelectProject project.id
-                    )
-                ]
-                [ text project.title ]
-            , button
-                [ class "dg-icon-button dg-flat-button"
-                , Ui.onPointer (\x y -> Send IgnoreReply (projectMenu x y model project))
-                ]
-                (Ui.iconLabel "•••" ("Actions for " ++ project.title))
+            [ text project.title ]
+        , button
+            [ class "dg-icon-button dg-flat-button"
+            , Ui.onPointer (\x y -> Send IgnoreReply (projectMenu x y model project))
             ]
-        , if meta.breadcrumb /= project.title then
-            div [ class "dg-project-lineage" ] [ text meta.breadcrumb ]
-
-          else
-            text ""
-        , -- The area already heads the column or section the card sits in.
-          if model.columnsBy == ColumnsByArea || model.sections == SectionsByArea then
-            text ""
-
-          else
-            Ui.maybeView (Hierarchy.area model.snapshot.projects project) (\area -> div [ class "dg-project-area" ] [ text area ])
-        , div [ class "dg-project-tags" ] (List.map viewTag project.tags)
-        , Ui.maybeView (nextAction openActions)
-            (\action ->
-                div [ class "dg-project-next" ]
-                    [ span [ attribute "aria-hidden" "true" ] [ text "→" ]
-                    , span [] [ Ui.srOnly "Next Action: ", text (plainTitle action.title) ]
-                    ]
-            )
-        , blockedBy meta.blockers
-        , if onlyWaiting model project then
-            div [] [ waitingOnlyBadge ]
-
-          else
-            text ""
-        , if List.isEmpty facts then
-            text ""
-
-          else
-            div [ class "dg-project-facts" ] [ text (String.join " · " facts) ]
-        , if project.status == ProjectStatus.Someday then
-            Ui.maybeView project.activateAt (\date -> div [ class "dg-project-reviewed" ] [ text ("Activates " ++ Date.display date) ])
-
-          else
-            text ""
-        , Ui.maybeView meta.actionIssue (\issue -> div [ class "dg-project-health" ] [ text issue ])
+            (Ui.iconLabel "•••" ("Actions for " ++ project.title))
         ]
+    , if meta.breadcrumb /= project.title then
+        div [ class "dg-project-lineage" ] [ text meta.breadcrumb ]
+
+      else
+        text ""
+    , -- The area already heads the column or section the card sits in.
+      if model.columnsBy == ColumnsByArea || model.sections == SectionsByArea then
+        text ""
+
+      else
+        Ui.maybeView (Hierarchy.area model.snapshot.projects project) (\area -> div [ class "dg-project-area" ] [ text area ])
+    , div [ class "dg-project-tags" ] (List.map viewTag project.tags)
+    , Ui.maybeView (nextAction openActions)
+        (\action ->
+            div [ class "dg-project-next" ]
+                [ span [ attribute "aria-hidden" "true" ] [ text "→" ]
+                , span [] [ Ui.srOnly "Next Action: ", text (plainTitle action.title) ]
+                ]
+        )
+    , blockedBy meta.blockers
+    , if onlyWaiting model project then
+        div [] [ waitingOnlyBadge ]
+
+      else
+        text ""
+    , if List.isEmpty facts then
+        text ""
+
+      else
+        div [ class "dg-project-facts" ] [ text (String.join " · " facts) ]
+    , if project.status == ProjectStatus.Someday then
+        Ui.maybeView project.activateAt (\date -> div [ class "dg-project-reviewed" ] [ text ("Activates " ++ Date.display date) ])
+
+      else
+        text ""
+    , Ui.maybeView meta.actionIssue (\issue -> div [ class "dg-project-health" ] [ text issue ])
+    ]
 
 
 {-| A top-level card accepts another top-level Project dropped before it, which
@@ -3523,6 +3604,7 @@ projectMeta projectId model =
             , actionIssue = Nothing
             , blockers = []
             , created = ""
+            , missingOutcome = False
             }
 
 
@@ -3643,6 +3725,7 @@ projectMetaDecoder =
         (Decode.field "actionIssue" (Decode.maybe Decode.string))
         (Decode.field "blockers" (Decode.list Decode.string))
         (Decode.oneOf [ Decode.field "created" Decode.string, Decode.succeed "" ])
+        |> andMap (Decode.oneOf [ Decode.field "missingOutcome" Decode.bool, Decode.succeed False ])
 
 
 diaryDecoder : Decoder DiaryEntry
@@ -3688,6 +3771,9 @@ hostEventDecoder =
                     "show-issues" ->
                         Decode.succeed ShowIssuesEvent
 
+                    "show-missing-outcomes" ->
+                        Decode.succeed ShowMissingOutcomesEvent
+
                     "agent" ->
                         Decode.map AgentEvent (Decode.field "agent" agentDecoder)
 
@@ -3709,6 +3795,7 @@ emptyModel message =
     , detail = Nothing
     , search = ""
     , issuesOnly = False
+    , outcomesOnly = False
     , showSubprojects = False
     , showImages = False
     , columnsBy = ColumnsByStatus

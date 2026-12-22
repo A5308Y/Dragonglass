@@ -15,6 +15,7 @@ import type { CheckInService } from "./check-ins/check-in-service";
 import type { ChecklistService } from "./checklists/checklist-service";
 import type { ChatService } from "./chat/chat-service";
 import type { ChatGptPlan } from "./ai/chatgpt-plan";
+import type { ActionDetail } from "./domain/missing-details";
 import type { SittingService } from "./sitting/sitting-service";
 import type { MiteSync } from "./sitting/mite-sync";
 import type { FeedService } from "./feeds/feed-service";
@@ -239,6 +240,12 @@ export class ActionBoardView extends GtdView<ElmActionBoardHost> {
     else this.pendingPin = actionId;
   }
 
+  /** Lists the Next Actions lacking a detail, whatever the view filters or hides. */
+  showMissing(detail: ActionDetail): void {
+    if (!this.surface) this.refresh();
+    this.surface?.showMissing(detail);
+  }
+
   protected mount(node: HTMLElement): ElmActionBoardHost {
     const host = new ElmActionBoardHost(node, this.services, this.sitting, this.pendingPin);
     this.pendingPin = null;
@@ -275,6 +282,13 @@ export class GtdProjectsView extends GtdView<ElmProjectsHost> {
     this.projectId = null;
     if (!this.surface) this.refresh();
     this.surface?.showIssues();
+  }
+
+  /** The Active Projects without a Desired outcome, whatever the board filters or hides. */
+  showMissingOutcomes(): void {
+    this.projectId = null;
+    if (!this.surface) this.refresh();
+    this.surface?.showMissingOutcomes();
   }
 
   protected mount(node: HTMLElement): ElmProjectsHost {

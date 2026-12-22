@@ -96,7 +96,14 @@ type alias State =
     , recent : Maybe { answers : CheckInAnswers, minutesAgo : Int }
     , planReady : Bool
     , session : Maybe Session
+
+    -- What many Actions or Projects lack, on the days there is something worth filling in.
+    , fillIn : Maybe FillIn
     }
+
+
+type alias FillIn =
+    { detail : String, count : Int }
 
 
 {-| How many suggestions are shown first; `TOP_COUNT` in `src/domain/next-move.ts`.
@@ -183,7 +190,7 @@ init flags =
 
 emptyState : State
 emptyState =
-    { today = [], recent = Nothing, planReady = False, session = Nothing }
+    { today = [], recent = Nothing, planReady = False, session = Nothing, fillIn = Nothing }
 
 
 defaultAnswers : CheckInAnswers
@@ -574,6 +581,11 @@ suggestionsView model session =
 
             first :: others ->
                 heroCard session first others
+        , if session.calm then
+            text ""
+
+          else
+            Ui.maybeView model.state.fillIn fillInCard
         , if List.isEmpty top || session.calm || not (showsModelColumn model session) then
             text ""
 
@@ -823,6 +835,35 @@ optionRow session reason suggestion =
                     )
                 ]
             ]
+        ]
+
+
+{-| Details left out make the suggestions worse, so now and then one kind is offered here to fill
+in: at most once a day, and gone for the day once opened or set aside. It is above ChatGPT's
+picks, so that their arrival doesn't move it.
+-}
+fillInCard : FillIn -> Html Msg
+fillInCard fillIn =
+    section [ class "dg-fill-in-card", attribute "aria-labelledby" "dg-fill-in-title" ]
+        [ div [ class "dg-fill-in-card-text" ]
+            [ strong [ id "dg-fill-in-title" ] [ text "Fill in details" ]
+            , span []
+                [ text
+                    (case fillIn.detail of
+                        "outcome" ->
+                            Ui.plural fillIn.count "Project" ++ " have no desired outcome."
+
+                        "energy" ->
+                            Ui.plural fillIn.count "Action" ++ " have no energy level."
+
+                        detail ->
+                            Ui.plural fillIn.count "Action" ++ " have no " ++ detail ++ "."
+                    )
+                ]
+            ]
+        , button [ onClick (Send Command.OpenFillIn) ] [ text "Fill in a few" ]
+        , button [ class "dg-icon-button dg-flat-button dg-fill-in-dismiss", onClick (Send Command.DismissFillIn) ]
+            (Ui.iconLabel "×" "Not today")
         ]
 
 
@@ -1212,7 +1253,7 @@ minutesAgoText minutes =
 
 stateDecoder : Decoder State
 stateDecoder =
-    Decode.map4 State
+    Decode.map5 State
         (Decode.field "today"
             (Decode.list
                 (Decode.map3 TodayLine
@@ -1232,6 +1273,14 @@ stateDecoder =
         )
         (Decode.field "planReady" Decode.bool)
         (Decode.field "session" (Decode.nullable sessionDecoder))
+        (Decode.field "fillIn"
+            (Decode.nullable
+                (Decode.map2 FillIn
+                    (Decode.field "detail" Decode.string)
+                    (Decode.field "count" Decode.int)
+                )
+            )
+        )
 
 
 answersDecoder : Decoder CheckInAnswers

@@ -1953,7 +1953,7 @@ energyRow current =
         [ statusSelect "Energy"
             (Nothing :: List.map Just Energy.all)
             (Maybe.map Energy.key >> Maybe.withDefault "")
-            (Maybe.map (\energy -> Energy.symbol energy ++ " " ++ Energy.label energy) >> Maybe.withDefault "Normal")
+            (Maybe.map Energy.withSymbol >> Maybe.withDefault "Not set")
             EnergyChanged
             current
         ]

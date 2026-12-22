@@ -125,11 +125,12 @@ describe("query model", () => {
     expect(notUnderRoot.map((action) => action.id)).toEqual(["A-other", "A-none"]);
   });
 
-  it("accepts only the low and high energy levels, in any casing, reading medium as normal", () => {
+  it("accepts only the energy levels, in any casing, with normal as another word for medium", () => {
     const withEnergy = (energy: unknown) => parseAction({ id: "A-energy", title: "Tidy desk", status: "next", created: "2026-09-19", energy }, file("Energy.md"));
     expect(withEnergy("low").energy).toBe("low");
     expect(withEnergy(" High ").energy).toBe("high");
-    expect(withEnergy("medium").energy).toBeUndefined();
+    expect(withEnergy("medium").energy).toBe("medium");
+    expect(withEnergy("Normal").energy).toBe("medium");
     expect(parseAction({ id: "A-none", title: "Tidy desk", status: "next", created: "2026-09-19" }, file("None.md")).energy).toBeUndefined();
     expect(() => withEnergy("exhausted")).toThrow("Invalid 'energy'");
   });

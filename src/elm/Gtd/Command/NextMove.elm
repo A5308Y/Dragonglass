@@ -16,6 +16,8 @@ type Command
     | RankAgain
     | NewCheckIn
     | BackToSuggestions
+    | OpenFillIn
+    | DismissFillIn
 
 
 encode : Command -> Encode.Value
@@ -45,4 +47,10 @@ encode command =
 
             BackToSuggestions ->
                 Base.BackToSuggestions
+
+            OpenFillIn ->
+                Base.OpenFillIn
+
+            DismissFillIn ->
+                Base.DismissFillIn
         )

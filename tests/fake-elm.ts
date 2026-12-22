@@ -22,6 +22,7 @@ export class FakeNode {
   }
   appendChild(child: FakeNode): FakeNode { child.parentNode = this; this.childNodes.push(child); return child; }
   replaceChild(child: FakeNode, old: FakeNode): FakeNode { child.parentNode = this; this.childNodes = this.childNodes.map((node) => node === old ? child : node); return old; }
+  removeChild(child: FakeNode): FakeNode { child.parentNode = null; this.childNodes = this.childNodes.filter((node) => node !== child); return child; }
   /** How Elm changes a text node. */
   get length(): number { return this.text.length; }
   replaceData(start: number, count: number, text: string): void { this.text = this.text.slice(0, start) + text + this.text.slice(start + count); }

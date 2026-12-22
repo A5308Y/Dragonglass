@@ -6,6 +6,7 @@ import { MailService, type MailImportResult, type MailSyncStatus } from "./mail/
 import { isActionStatus, isProjectStatus } from "./domain/validation";
 import { projectsDueForActivation } from "./domain/project-activation";
 import { ancestorsToActivate } from "./domain/project-tree";
+import type { MissingDetail } from "./domain/missing-details";
 import { isBrainstormTopic } from "./domain/brainstorm-topics";
 import { attention, feedsDue, latestFeedCheck, nextFeedCheck, parseFeedCheckTimes } from "./domain/attention";
 import { weeklyReviewFinished } from "./domain/weekly-review";
@@ -210,6 +211,7 @@ export default class DragonglassGtdPlugin extends Plugin {
         processInbox: () => void this.processInbox(),
         openFeeds: () => void this.activateView(FEEDS_VIEW_TYPE),
         openActionBoard: (actionId) => void this.showOnBoard(actionId),
+        openMissing: (detail) => void this.showMissing(detail),
       },
     }));
     // Uncaught errors from Dragonglass's code show above its views, not only in the console.
@@ -979,6 +981,14 @@ export default class DragonglassGtdPlugin extends Plugin {
   private async showOnBoard(actionId: string): Promise<void> {
     const leaf = await this.activateView(BOARD_VIEW_TYPE);
     if (leaf.view instanceof ActionBoardView) leaf.view.pin(actionId);
+  }
+
+  /** The board that lists what lacks a detail; its own view is back once the list is closed. */
+  private async showMissing(detail: MissingDetail): Promise<void> {
+    const leaf = await this.activateView(detail === "outcome" ? PROJECTS_VIEW_TYPE : BOARD_VIEW_TYPE);
+    if (detail === "outcome") {
+      if (leaf.view instanceof GtdProjectsView) leaf.view.showMissingOutcomes();
+    } else if (leaf.view instanceof ActionBoardView) leaf.view.showMissing(detail);
   }
 
   private async processInbox(itemId?: string): Promise<void> {
