@@ -2428,13 +2428,13 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   .dg-feed-discard { min-height: 38px; }
   .dg-feed-row { flex-direction: column; }
   /* Up to six buttons (Open, Comments, Keep, + Read, + Read comments, Discard): three
-     to a row, so none is squeezed below its label. */
-  .dg-feed-row-actions { width: 100%; flex-wrap: wrap; gap: 4px; }
+     to a row. The longest gets the room its label and padding need from the other two. */
+  .dg-feed-row-actions { width: 100%; flex-wrap: wrap; gap: var(--dg-space-2); }
   .dg-feed-row-actions button {
-    min-width: 0;
-    flex: 1 1 30%;
+    min-width: max-content;
+    flex: 1 1 27%;
     min-height: 40px;
-    padding-inline: 6px;
+    padding-inline: var(--dg-space-3);
     font-size: var(--font-ui-smaller);
     white-space: nowrap;
   }
@@ -2561,6 +2561,12 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   color: var(--text-error);
   font-size: var(--font-ui-smaller);
   white-space: nowrap;
+}
+/* A failed fetch gets a line of its own there: beside Discard it pushed the feed's title out of sight. */
+@media (max-width: 600px) {
+  .dg-feed-section-header:has(.dg-feed-error) { flex-wrap: wrap; }
+  .dg-feed-section-header:has(.dg-feed-error) .dg-feed-section-controls { display: contents; }
+  .dg-feed-section-header .dg-feed-error { order: 1; flex: 1 0 100%; }
 }
 
 .dg-feed-row {
@@ -4564,13 +4570,15 @@ body.is-phone .is-controls-open > .dg-one-bar > :is(.dg-more-toggle, .dg-view-pi
 body.is-phone .is-controls-open > .dg-one-bar > .dg-more-controls { order: 2; flex: 1 0 100%; margin: 0; padding: 0; border: 0; }
 body.is-phone .is-controls-open > .dg-one-bar > .dg-bar-end { margin-left: 0; }
 
-/* The board's bar: the saved view, the two switches in their short form ("● 3 need attention", "★ 2 in focus") and
-   More, on one line that scrolls sideways if they don't fit. */
+/* The board's bar: the saved view, the two switches as a mark and a number ("● 3", "★ 2") and More, on one line. The
+   switches' words stay for a screen reader. */
+body.is-phone .dg-board-view:not(.is-controls-open) .dg-summary-about { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+body.is-phone .dg-board-view:not(.is-controls-open) > .dg-one-bar > :is(.dg-attention-summary, .dg-focus-summary) { position: relative; min-width: 44px; justify-content: center; }
 body.is-phone .dg-board-view:not(.is-controls-open) > .dg-one-bar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 body.is-phone .dg-board-view:not(.is-controls-open) > .dg-one-bar > :not(.dg-view-picker, .dg-attention-summary, .dg-focus-summary, .dg-more-toggle),
 body.is-phone .dg-board-view:not(.is-controls-open) .dg-view-picker > button { display: none; }
 body.is-phone .dg-board-view:not(.is-controls-open) > .dg-one-bar > .dg-more-toggle { order: 1; margin-left: auto; }
-body.is-phone .dg-board-view:not(.is-controls-open) > .dg-one-bar > .dg-view-picker { flex: 0 1 auto; min-width: 7em; max-width: 45%; }
+body.is-phone .dg-board-view:not(.is-controls-open) > .dg-one-bar > .dg-view-picker { flex: 0 1 auto; min-width: 6em; max-width: 45%; }
 body.is-phone .dg-board-view.is-controls-open > .dg-one-bar > .dg-view-picker { flex: 1 1 0; }
 body.is-phone .dg-view-picker select { flex: 1 1 auto; min-width: 0; }
 

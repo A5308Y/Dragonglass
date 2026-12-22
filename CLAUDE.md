@@ -210,9 +210,9 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   energy with an estimate of at most `quickWinMinutes`. The switch is per device (`dragonglass-quick-wins`).
 - On a phone the board shows no Quick Capture or Quick wins (CSS on `body.is-phone`, and the host never opens a
   phone on Quick wins), and on no mobile device, tablets included, the streak and "Done, day by day"
-  (`body.is-mobile`). Above the cards is one row: saved view, the attention and focus switches in their short form
-  (`summaryText`'s rest is hidden, as on the desktop) and More. New Action is a round "+" (`.dg-fab`) in the corner.
-  The user found the header taking a third of the screen.
+  (`body.is-mobile`). Above the cards is one row: saved view, the attention and focus switches as a mark and a
+  number (`summaryText`; their words show with More open and on the desktop) and More, which must stay in
+  sight. New Action is a round "+" (`.dg-fab`) in the corner. The user found the header taking a third of the screen.
 - On the desktop that row also has search, Filter, Quick Capture and New Action. Under More: columns, sections, sort,
   Quick wins, the day's progress, Clear focus, Open Inbox and the card keys. Closing More closes the progress panel.
   Quick wins has a bar of its own without More.
