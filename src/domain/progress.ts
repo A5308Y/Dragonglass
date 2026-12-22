@@ -47,10 +47,13 @@ export interface FinishedToday {
   id: string;
   title: string;
   path: string;
+  /** The board sums the day up by context; null when the Action has none. */
+  context: string | null;
 }
 
 export interface DoneAction {
   status: string;
+  context?: string;
   completed?: string;
   id?: string;
   title?: string;
@@ -132,7 +135,7 @@ function finishedOn(actions: readonly DoneAction[], day: string): FinishedToday[
   return actions
     .filter((action) => action.status === "done" && action.completed && localDayOf(action.completed) === day)
     .sort((left, right) => (right.completed ?? "").localeCompare(left.completed ?? ""))
-    .map((action) => ({ id: action.id ?? "", title: plainTitle(action.title ?? ""), path: action.file?.path ?? "" }));
+    .map((action) => ({ id: action.id ?? "", title: plainTitle(action.title ?? ""), path: action.file?.path ?? "", context: action.context?.trim() || null }));
 }
 
 // CELEBRATIONS

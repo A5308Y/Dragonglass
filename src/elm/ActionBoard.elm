@@ -25,7 +25,7 @@ import Gtd.Settings as Settings
         , VisibleColumns(..)
         )
 import Gtd.Ui as Ui
-import Html exposing (Html, article, button, div, h2, header, img, input, label, li, option, p, section, select, span, strong, text, ul)
+import Html exposing (Html, article, button, div, h2, h3, header, img, input, label, li, option, p, section, select, span, strong, text, ul)
 import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, draggable, id, placeholder, selected, src, tabindex, title, type_, value)
 import Html.Events exposing (custom, on, onCheck, onClick, onInput)
 import Json.Decode as Decode exposing (Decoder)
@@ -131,8 +131,12 @@ type alias Progress =
     , streak : { days : Int, restDaysLeft : Int }
 
     -- Finished today, latest first: they leave the columns, so the board keeps them in sight below.
-    , doneToday : List { id : ActionId, title : String, path : String }
+    , doneToday : List FinishedToday
     }
+
+
+type alias FinishedToday =
+    { id : ActionId, title : String, path : String, context : Maybe String }
 
 
 type alias Celebration =
@@ -179,6 +183,9 @@ type alias Model =
     -- The grid shows the whole year rather than the last weeks.
     , progressYear : Bool
 
+    -- The foot's "Done today" lists its titles.
+    , doneTodayOpen : Bool
+
     -- The moment after an Action is ticked off, until it times out or is dismissed. The
     -- number tells a timer for an earlier one from the timer for this one.
     , celebration : Maybe Celebration
@@ -216,6 +223,7 @@ type Msg
     | PickQuickContext (Maybe (Maybe String))
     | Unpin
     | ToggleProgress
+    | ToggleDoneToday
     | ShowProgressYear Bool
     | PickDay String
     | DismissCelebration
@@ -323,6 +331,7 @@ initialModel snapshot active configuration =
     , pinned = Nothing
     , progress = Nothing
     , progressOpen = False
+    , doneTodayOpen = False
     , progressYear = False
     , pickedDay = Nothing
     , celebration = Nothing
@@ -388,6 +397,9 @@ update msg model =
 
         Unpin ->
             ( { model | pinned = Nothing }, Cmd.none )
+
+        ToggleDoneToday ->
+            ( { model | doneTodayOpen = not model.doneTodayOpen }, Cmd.none )
 
         ToggleProgress ->
             ( { model | progressOpen = not model.progressOpen, pickedDay = Nothing }, Cmd.none )
@@ -1368,7 +1380,7 @@ boardView model =
                         )
                     ]
                )
-            ++ [ Ui.maybeView model.progress doneTodayView
+            ++ [ Ui.maybeView model.progress (doneTodayView model)
                , celebrationView model
 
                -- New Action within the thumb's reach; shown only on a phone, whose bar has no room for New Action.
@@ -1391,30 +1403,109 @@ summaryText count about rest =
 
 
 {-| What got done today, kept in sight at the foot of the board: a Done card leaves its column,
-so by the evening the day's work would otherwise be invisible. Each opens its note.
+so by the evening the day's work would otherwise be invisible. One line counts it by context, as
+titles are too long to say anything there; pressed, it lists them in full, and each opens its note.
 -}
-doneTodayView : Progress -> Html Msg
-doneTodayView progress =
+doneTodayView : Model -> Progress -> Html Msg
+doneTodayView model progress =
+    let
+        groups =
+            doneByContext progress.doneToday
+
+        label context =
+            context |> Maybe.map Ui.contextLabel |> Maybe.withDefault [ text "No context" ]
+    in
     if List.isEmpty progress.doneToday then
         text ""
 
     else
-        section [ class "dg-done-today", attribute "aria-labelledby" "dg-done-today-heading" ]
-            [ h2 [ id "dg-done-today-heading", class "dg-done-today-heading" ]
-                [ text ("✓ Done today · " ++ String.fromInt (List.length progress.doneToday)) ]
-            , ul [ class "dg-done-today-list" ]
-                (List.map
-                    (\action ->
-                        li []
-                            [ button [ class "dg-done-today-chip", Ui.flat, onClick (Send IgnoreReply (Command.OpenFile action.path)) ]
-                                [ span [ class "dg-done-today-check", attribute "aria-hidden" "true" ] [ text "✓" ]
-                                , text action.title
-                                ]
-                            ]
+        section [ classList [ ( "dg-done-today", True ), ( "is-open", model.doneTodayOpen ) ], attribute "aria-labelledby" "dg-done-today-heading" ]
+            [ if model.doneTodayOpen then
+                div [ id "dg-done-today-list", class "dg-done-today-list" ]
+                    [ div [ class "dg-done-today-columns" ]
+                        (List.map
+                            (\( context, actions ) ->
+                                div [ class "dg-done-today-group" ]
+                                    [ h3 [] (label context)
+                                    , ul [] (List.map doneTodayItem actions)
+                                    ]
+                            )
+                            groups
+                        )
+                    ]
+
+              else
+                text ""
+            , button
+                [ class "dg-done-today-bar"
+                , Ui.flat
+                , attribute "aria-expanded" (Ui.boolAttribute model.doneTodayOpen)
+                , attribute "aria-controls" "dg-done-today-list"
+                , onClick ToggleDoneToday
+                ]
+                [ span [ id "dg-done-today-heading", class "dg-done-today-heading" ]
+                    [ text ("✓ Done today · " ++ String.fromInt (List.length progress.doneToday)) ]
+                , span [ class "dg-done-today-counts" ]
+                    (List.map
+                        (\( context, actions ) ->
+                            span [ class "dg-chip" ]
+                                (label context ++ [ span [ class "dg-done-today-count" ] [ text (" " ++ String.fromInt (List.length actions)) ] ])
+                        )
+                        groups
                     )
-                    progress.doneToday
-                )
+                , span [ class "dg-done-today-toggle", attribute "aria-hidden" "true" ]
+                    [ text
+                        (if model.doneTodayOpen then
+                            "▾"
+
+                         else
+                            "▸"
+                        )
+                    ]
+                ]
             ]
+
+
+doneTodayItem : FinishedToday -> Html Msg
+doneTodayItem action =
+    li []
+        [ button [ class "dg-done-today-title", Ui.flat, onClick (Send IgnoreReply (Command.OpenFile action.path)) ]
+            [ span [ class "dg-done-today-check", attribute "aria-hidden" "true" ] [ text "✓" ]
+            , span [] [ text action.title ]
+            ]
+        ]
+
+
+{-| By context, the one with the most done first and those without a context last.
+-}
+doneByContext : List FinishedToday -> List ( Maybe String, List FinishedToday )
+doneByContext actions =
+    let
+        contexts =
+            List.foldr
+                (\action found ->
+                    if List.member action.context found then
+                        found
+
+                    else
+                        action.context :: found
+                )
+                []
+                actions
+    in
+    contexts
+        |> List.map (\context -> ( context, List.filter (\action -> action.context == context) actions ))
+        |> List.sortBy
+            (\( context, done ) ->
+                ( if context == Nothing then
+                    1
+
+                  else
+                    0
+                , negate (List.length done)
+                , Maybe.withDefault "" context
+                )
+            )
 
 
 {-| The bar's start: the saved-view picker, search, Filter and More. Everything used less
@@ -3738,10 +3829,11 @@ progressDecoder =
         )
         (Decode.field "doneToday"
             (Decode.list
-                (Decode.map3 (\id title path -> { id = id, title = title, path = path })
+                (Decode.map4 FinishedToday
                     (Decode.field "id" Decode.string)
                     (Decode.field "title" Decode.string)
                     (Decode.field "path" Decode.string)
+                    (Decode.field "context" (Decode.nullable Decode.string))
                 )
             )
         )
