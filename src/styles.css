@@ -3560,7 +3560,7 @@ body.is-phone .dg-view-picker select { flex: 1 1 auto; min-width: 0; }
    to spare, see below). With More open the header's New Action is back and the view
    scrolls as a whole, so the button would scroll away with it: it is hidden then. */
 .dg-fab { display: none; }
-body.is-phone .dg-board-view:not(.is-controls-open) .dg-fab {
+body.is-phone .dg-view:not(.is-controls-open) > .dg-fab {
   position: absolute;
   right: var(--dg-space-4);
   bottom: var(--dg-space-4);
@@ -4552,7 +4552,7 @@ body.is-mobile :is(.dg-view, .dg-modal-shell, .dg-finished-modal, .dg-button-sco
   --input-shadow-hover: var(--input-shadow);
 }
 body.is-mobile :is(.dg-view, .dg-modal-shell, .dg-finished-modal, .dg-button-scope) button.mod-cta { box-shadow: none; }
-body.is-phone .dg-board-view .dg-fab { border-radius: 14px; }
+body.is-phone .dg-view > .dg-fab { border-radius: 14px; }
 body.is-phone .dg-board-view :is(.dg-attention-summary, .dg-focus-summary) { min-height: var(--input-height); }
 body.is-mobile .dg-next-move-calm-toggle { min-height: var(--input-height); padding-inline: var(--dg-space-3); border-radius: var(--dg-control-radius); }
 
@@ -4604,3 +4604,58 @@ body.is-mobile .dg-next-move-calm-toggle { min-height: var(--input-height); padd
   body.is-phone .dg-board-view .dg-column button.dg-project-link { position: relative; overflow: visible; }
   body.is-phone .dg-board-view .dg-column button.dg-project-link::after { content: ""; position: absolute; inset: -4px 0 -23px; }
 }
+
+/* PHONE: ONE BAR PER VIEW
+   Obsidian's own bar names the view, so ours holds only what is used all the time: the search or the way back, the
+   main step and More (`Ui.moreToggle`). More (`.is-controls-open`) brings back the rest of the header and the toolbar
+   below the bar, which itself stays where it was. A list's "new" is the floating "+". Elsewhere More, "+" and the
+   Inbox bar's Process are hidden. The Action board does the same with its own names (`dg-board-controls-toggle`). */
+.dg-header-actions > .dg-more-toggle,
+.dg-toolbar > .dg-more-toggle,
+.dg-toolbar > .dg-bar-process { display: none; }
+body.is-phone :is(.dg-header-actions, .dg-toolbar) > :is(.dg-more-toggle, .dg-bar-process) { display: inline-flex; flex: 0 0 auto; }
+body.is-phone .dg-view-header > .dg-view-title,
+body.is-phone .dg-view-header:not(:has(> :not(.dg-view-title))) { display: none; }
+body.is-phone :is(.dg-view-header, .dg-view > .dg-toolbar, .dg-inbox-toolbar) { padding: var(--dg-space-2) var(--dg-space-4); }
+body.is-phone .dg-toolbar input[type="search"] { flex: 1 1 0; width: auto; min-width: 8em; }
+
+/* Projects: the search and More. Opened, the rest of the toolbar and then the header's buttons follow. */
+body.is-phone .dg-projects-view { position: relative; }
+body.is-phone .dg-projects-view > * { order: 2; }
+body.is-phone .dg-projects-view > .dg-project-toolbar { order: 0; }
+body.is-phone .dg-projects-view > .dg-view-header { order: 1; border-bottom: 1px solid var(--background-modifier-border); background: var(--background-secondary); }
+body.is-phone .dg-projects-view.is-controls-open > .dg-project-toolbar { border-bottom: 0; }
+body.is-phone .dg-projects-view .dg-header-actions { justify-content: flex-start; }
+body.is-phone .dg-projects-view:not(.is-controls-open) > .dg-view-header,
+/* Select stays while Projects are being picked, as the way out of it. */
+body.is-phone .dg-projects-view:not(.is-controls-open) > .dg-project-toolbar > :not(input[type="search"], .dg-more-toggle, .is-active) { display: none; }
+/* The search takes the first line with More, and the other controls start below. */
+body.is-phone .dg-projects-view.is-controls-open > .dg-project-toolbar > input[type="search"] { flex: 1 1 60%; }
+body.is-phone .dg-projects-view .dg-project-board { padding-bottom: calc(var(--safe-area-inset-bottom, 0px) + 80px); }
+
+/* The Inbox: the search and Process, with Capture as the "+". */
+body.is-phone .dg-inbox-view { position: relative; }
+body.is-phone .dg-inbox-toolbar { flex: 0 0 auto; overflow: visible; }
+body.is-phone .dg-inbox-view:not(.is-processing) > .dg-view-header { display: none; }
+body.is-phone .dg-inbox-view.is-processing .dg-header-actions { justify-content: space-between; }
+
+/* A Project's page: the way back, Start Sitting and More; the title with its status below. Opened, the other
+   buttons come between the two. The header's boxes give way, so all of it lines up in one wrapping row. */
+body.is-phone .dg-project-detail > .dg-view-header { flex-wrap: wrap; align-items: center; gap: var(--dg-space-2); }
+body.is-phone .dg-project-detail > .dg-view-header > :is(.dg-detail-heading, .dg-header-actions) { display: contents; }
+body.is-phone .dg-project-detail .dg-header-actions > button { order: 2; }
+body.is-phone .dg-project-detail .dg-header-actions > :is(.dg-bar-main, .dg-more-toggle) { order: 0; }
+body.is-phone .dg-project-detail .dg-header-actions > .dg-bar-main { margin-left: auto; }
+body.is-phone .dg-project-detail:not(.is-controls-open) .dg-header-actions > button:not(.dg-bar-main, .dg-more-toggle) { display: none; }
+/* A sub-project's way back is its parent, one step up; "← Projects" is under More then. */
+body.is-phone .dg-project-detail .dg-parent-back { max-width: 130px; }
+body.is-phone .dg-project-detail .dg-parent-back + button { order: 2; }
+body.is-phone .dg-project-detail:not(.is-controls-open) .dg-parent-back + button { display: none; }
+body.is-phone .dg-project-detail.is-controls-open > .dg-view-header::before { content: ""; order: 1; flex: 0 0 100%; height: 0; margin-top: calc(-1 * var(--dg-space-2)); }
+body.is-phone .dg-project-detail .dg-detail-heading > :not(button) { order: 4; }
+body.is-phone .dg-project-detail .dg-detail-heading > h2 { order: 3; flex: 1 0 100%; white-space: normal; overflow-wrap: anywhere; }
+
+/* The review's bar is its two clocks, as one line of text. */
+body.is-phone .dg-review-header { min-height: 0; }
+body.is-phone .dg-review-header > .dg-review-title { display: none !important; }
+body.is-phone .dg-review-timers > div { display: flex; align-items: baseline; gap: var(--dg-space-2); min-width: 0; padding: 0; border: 0; background: transparent; }

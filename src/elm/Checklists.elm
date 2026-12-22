@@ -194,7 +194,7 @@ view : Model -> Html Msg
 view model =
     div [ class "dg-view dg-checklists-view" ]
         [ header [ class "dg-view-header" ]
-            [ div [] [ h2 [] [ text "Checklists" ] ] ]
+            [ div [ class "dg-view-title" ] [ h2 [] [ text "Checklists" ] ] ]
         , Ui.maybeView model.error (\message -> div [ class "dg-panel dg-error" ] [ text message ])
         , div [ class "dg-checklists-body" ]
             [ case model.state.run of

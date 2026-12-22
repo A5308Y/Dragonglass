@@ -117,6 +117,8 @@ type alias Model =
     , visibleColumns : List ProjectStatus
     , columnsOpen : Bool
     , selecting : Bool
+    -- A phone's More: whether the controls its one bar leaves out are shown.
+    , controlsOpen : Bool
     , selectedIds : Set ProjectId
     , showCompleted : Bool
     -- The Someday/Maybe, Completed and Cancelled sub-project columns opened, by status key.
@@ -193,6 +195,7 @@ type Msg
     | ToggleIssues Bool
     | ToggleColumns
     | ToggleColumn ProjectStatus
+    | ToggleControls
     | ToggleSelecting
     | ToggleSelected ProjectId
     | SelectAll
@@ -279,6 +282,7 @@ init flags =
                             columns
                     , columnsOpen = False
                     , selecting = False
+                    , controlsOpen = False
                     , selectedIds = Set.empty
                     , showCompleted = False
                     , openSecondary = Set.empty
@@ -345,8 +349,12 @@ update msg model =
             else
                 savePreferences { model | visibleColumns = next }
 
+        ToggleControls ->
+            ( { model | controlsOpen = not model.controlsOpen, columnsOpen = False }, Cmd.none )
+
         ToggleSelecting ->
-            ( { model | selecting = not model.selecting, selectedIds = Set.empty }, Cmd.none )
+            -- On a phone picking Projects needs the room More takes; Select itself stays in the bar meanwhile.
+            ( { model | selecting = not model.selecting, selectedIds = Set.empty, controlsOpen = False }, Cmd.none )
 
         ToggleSelected projectId ->
             ( { model | selectedIds = toggleSet projectId model.selectedIds }, Cmd.none )
@@ -409,7 +417,7 @@ update msg model =
         BackToBoard ->
             send IgnoreReply
                 (Command.SetProjectSelection Nothing)
-                { model | selectedProjectId = Nothing, detail = Nothing, outcomeEditing = False, support = Support.init }
+                { model | selectedProjectId = Nothing, detail = Nothing, controlsOpen = False, outcomeEditing = False, support = Support.init }
 
         ToggleCompleted ->
             ( { model | showCompleted = not model.showCompleted }, Cmd.none )
@@ -758,6 +766,7 @@ selectProject projectId model =
         next =
             { model
                 | selectedProjectId = Just projectId
+                , controlsOpen = False
                 , detail = Nothing
                 , showCompleted = False
                 , openSecondary = Set.empty
@@ -1023,9 +1032,9 @@ viewBody model =
 
 viewBoard : Model -> Html Msg
 viewBoard model =
-    div [ class "dg-view dg-projects-view" ]
+    div [ classList [ ( "dg-view dg-projects-view", True ), ( "is-controls-open", model.controlsOpen ) ] ]
         [ header [ class "dg-view-header" ]
-            [ div []
+            [ div [ class "dg-view-title" ]
                 [ h2 [] [ text "Projects" ]
                 , span
                     [ class "dg-count"
@@ -1043,6 +1052,16 @@ viewBoard model =
         , Ui.issuesView (\path -> Send IgnoreReply (Command.OpenFile path)) model.snapshot.issues
         , div [ class "dg-toolbar dg-project-toolbar" ]
             [ input [ type_ "search", placeholder "Search Projects", value model.search, onInput SearchChanged ] []
+            , Ui.moreToggle
+                { open = model.controlsOpen
+                , active =
+                    if model.issuesOnly then
+                        1
+
+                    else
+                        0
+                }
+                ToggleControls
             , label [ class "dg-toolbar-toggle" ]
                 [ input [ type_ "checkbox", checked model.issuesOnly, onCheck ToggleIssues ] [], span [] [ text "Issues only" ] ]
             , Ui.labelled "Columns"
@@ -1128,6 +1147,9 @@ viewBoard model =
                 ColumnsByArea ->
                     viewAreaColumns model
             )
+        , -- Within the thumb's reach; shown only on a phone, where the header's button sits under More.
+          button [ class "mod-cta dg-fab", onClick (Send IgnoreReply (Command.NewProjectModal Nothing ProjectStatus.Active)) ]
+            (Ui.iconLabel "+" "New Project")
         ]
 
 
@@ -1542,7 +1564,7 @@ viewDetail model project =
         completedActions =
             List.filter (\action -> action.status == ActionStatus.Done) (projectActions model project)
     in
-    div [ class "dg-view dg-project-detail" ]
+    div [ classList [ ( "dg-view dg-project-detail", True ), ( "is-controls-open", model.controlsOpen ) ] ]
         [ header [ class "dg-view-header" ]
             [ div [ class "dg-detail-heading" ]
                 [ Ui.maybeView parent (\item -> button [ class "dg-parent-back", onClick (SelectProject item.id) ] [ span [ class "dg-parent-back-label" ] [ text ("← " ++ item.title) ] ])
@@ -1559,9 +1581,10 @@ viewDetail model project =
             , div [ class "dg-header-actions" ]
                 [ button [ onClick (Send IgnoreReply (Command.PlanProject project.id)) ] [ text "Plan…" ]
                 , button [ onClick (Send IgnoreReply (Command.ChatAboutProject project.id)) ] [ text "Chat…" ]
-                , button [ onClick (Send IgnoreReply (Command.OpenSitting project.id)) ] [ text "Start Sitting" ]
+                , button [ class "dg-bar-main", onClick (Send IgnoreReply (Command.OpenSitting project.id)) ] [ text "Start Sitting" ]
                 , button [ onClick (Send IgnoreReply (Command.OpenFile project.file.path)) ] [ text "Open note" ]
                 , button [ onClick (Send IgnoreReply (Command.EditProjectModal project.id)) ] [ text "Edit" ]
+                , Ui.moreToggle { open = model.controlsOpen, active = 0 } ToggleControls
                 ]
             ]
         , Ui.maybeView meta.actionIssue
@@ -3100,6 +3123,7 @@ emptyModel message =
     , visibleColumns = ProjectStatus.defaultColumns
     , columnsOpen = False
     , selecting = False
+    , controlsOpen = False
     , selectedIds = Set.empty
     , showCompleted = False
     , openSecondary = Set.empty

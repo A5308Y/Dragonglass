@@ -377,7 +377,7 @@ view model =
     in
     div [ class "dg-view dg-feeds-view" ]
         [ header [ class "dg-view-header" ]
-            [ div []
+            [ div [ class "dg-view-title" ]
                 [ h2 [] [ text "RSS Feeds" ]
                 , span
                     [ class "dg-count"

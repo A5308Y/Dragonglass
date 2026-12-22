@@ -280,7 +280,7 @@ view model =
     in
     div [ class "dg-view dg-someday-review" ]
         [ header [ class "dg-view-header" ]
-            [ div [] [ h2 [] [ text "Someday/Maybe Review" ], span [ class "dg-count" ] [ text (String.fromInt (List.length pending)) ] ]
+            [ div [ class "dg-view-title" ] [ h2 [] [ text "Someday/Maybe Review" ], span [ class "dg-count" ] [ text (String.fromInt (List.length pending)) ] ]
             ]
         , Ui.maybeView model.error (\message -> div [ class "dg-panel dg-error" ] [ text message ])
         , if List.isEmpty pending then

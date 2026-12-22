@@ -1194,7 +1194,7 @@ view : Model -> Html Msg
 view model =
     div [ class "dg-view dg-sitting-view" ]
         [ header [ class "dg-view-header" ]
-            [ div [] [ h2 [] [ text "Sitting" ] ] ]
+            [ div [ class "dg-view-title" ] [ h2 [] [ text "Sitting" ] ] ]
         , Ui.maybeView model.error (\message -> div [ class "dg-panel dg-error" ] [ text message ])
         , div [ id bodyId, class "dg-sitting-body" ]
             [ case model.state.active of

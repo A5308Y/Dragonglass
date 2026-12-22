@@ -68,6 +68,10 @@ button [ class "dg-foo dg-flat-button", onClick ... ] [ ... ]
 - On a phone the Action board and the Projects boards are flat lists ("PHONE: FLAT LISTS" in `src/styles.css`): a
   heading, then rows from edge to edge with a hairline between them, 16px from the screen's edges. Don't put a card
   in a frame there; a panel is for something that stands alone, like the suggestion in What to do next?.
+- On a phone every view has one bar ("PHONE: ONE BAR PER VIEW" in `src/styles.css`): the search or the way back,
+  the main step and More (`Ui.moreToggle`, with `is-controls-open` on the view's root), and a list's "new" as the
+  floating `.dg-fab`. Obsidian's bar names the view, so its title goes in a `.dg-view-title`, hidden there. A new
+  header button belongs under More unless it is used all the time.
 
 ## No tooltips; accessible names as hidden text
 

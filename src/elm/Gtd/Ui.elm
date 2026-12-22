@@ -8,6 +8,7 @@ module Gtd.Ui exposing
     , emptyStateWith
     , focusBadge
     , issuesView
+    , moreToggle
     , projectLines
     )
 
@@ -79,6 +80,28 @@ artClass art =
 
         Star ->
             "is-star"
+
+
+{-| The end of a phone's one bar: shows and hides what the bar leaves out, everything in
+the header and toolbar that isn't its search or its main step (`.is-controls-open` in
+`styles.css`). `active` counts the filters that are on, so a hidden one is still told.
+Drawn on a phone only.
+-}
+moreToggle : { open : Bool, active : Int } -> msg -> Html msg
+moreToggle { open, active } toggle =
+    Html.button
+        [ Html.Attributes.classList [ ( "dg-more-toggle", True ), ( "is-active", open ) ]
+        , attribute "aria-expanded" (Kit.Ui.boolAttribute open)
+        , Html.Events.onClick toggle
+        ]
+        [ text
+            (if active > 0 then
+                "More (" ++ String.fromInt active ++ ")"
+
+             else
+                "More"
+            )
+        ]
 
 
 {-| Files whose GTD metadata could not be read, and why. Collapsed to a count; opened,
