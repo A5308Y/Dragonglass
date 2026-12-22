@@ -24,7 +24,7 @@ class ProjectFinishedModal extends Modal {
 
   onOpen(): void {
     const { story } = this;
-    this.modalEl.addClass("dg-finished-modal");
+    this.modalEl.addClass("dg-finished-modal", "dg-button-scope");
     const content = this.contentEl;
     if (this.image) content.createDiv({ cls: "dg-finished-cover" }).createEl("img", { attr: { src: this.image, alt: "" } });
     const body = content.createDiv({ cls: "dg-finished-body" });
