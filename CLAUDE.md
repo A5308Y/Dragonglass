@@ -202,11 +202,11 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - The board's foot counts today's Done Actions by context ("✓ Done today", `doneToday` in the progress event), since a
   Done card leaves its column. Pressed, it lists their full titles by context, each opening its note. Don't put titles
   on the line itself: they are long, and the user got only snippets.
-- A Project's cover (`projectImageUrl` in `src/ui/image-input.ts`: its image or the default) is the Project page's
-  banner over both tabs, faint behind the running Sitting, and the thumbnail of its chat chip.
+- A Project's cover (`projectImageUrl` in `src/ui/image-input.ts`: its image or the default) stands beside the title on
+  the Project page (on a phone it is a banner over both tabs), faint behind the running Sitting, and the thumbnail of its chat chip.
 - Motion only where something finishes, and never when the system asks for reduced motion: a Done card fades out,
   nothing more (the user disliked an edge, lift and shrink) (`startFinishing` / `finishDelay` in `ActionBoard.elm`, `dg-card-settle` in the styles; keep the two lengths equal)
-  before it moves, and the Project page's ring (`progressRing`, share of the tree's Actions done, count beside it)
+  before it moves, and the Project page's bar (`progressBar`, on a phone `progressRing`: share of the tree's Actions done, count beside it)
   eases to its new value.
 - The board's "Done, day by day" grid is sent a year (`PROGRESS_WEEKS`), shows the last 12 weeks (`recentWeeks`) and
   switches to the whole year, with month names above the columns and the year's totals. Empty days look like any
@@ -292,9 +292,11 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - It looks the same in every Action list: an open Action in focus gets `dg-in-focus` on its card or row
   (accent wash, hatched left edge) and `Ui.focusBadge` as a filled "★" pill on the title line, not in
   the details. Keep the stripes on the edge, never behind text, and keep accent on a card for focus alone.
-- A Project page's "Open Actions" lists the open Actions of the whole tree, the Project and its Active
-  sub-projects (`treeOpenActions`, as for a Sitting), for picking what to focus on: one list, in focus
-  first, each row from a sub-project naming it (Child, then Grandchild indented). Completed Actions stay the Project's own.
+- A Project page's "Actions" lists the open Actions of the whole tree, the Project and its Active
+  sub-projects (`treeOpenActions`, as for a Sitting), for picking what to focus on: each row from a sub-project names it
+  (Child, then Grandchild indented). They are grouped by status, Next, Waiting, Calendar; in each, those in focus come first, then
+  those that need attention (`Data.needsAttention`). On a phone it is one list, "Open Actions", in focus first.
+  Completed Actions stay the Project's own.
 - An Action's details, wherever it is drawn: its Project below the title (`Ui.projectLines`: 📁 the top-level
   Project, each sub-project on its own line, indented and marked ↳), then one line with 📍 context, schedule,
   mode, ★ and the rest. Contexts are marked 📍 everywhere (`Ui.contextLabel`), never @.
@@ -438,6 +440,17 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - Brainstorming an Action in a Project shows and saves the Purpose too.
 - The five minutes start with the first thing written or "Start five minutes", never by themselves: the view
   also opens on its own after a restart. The inspiration image is a low strip, so the fields stay in view.
+
+## The Project page
+
+- `viewPageDetail` in `Projects.elm` draws it everywhere but on a phone, which has its own (`viewPhoneDetail`, chosen by
+  the `isPhone` flag); rows, ideas, diary entries and agent runs are shared. "A PROJECT'S PAGE" in `src/styles.css` has the styles.
+- The order is what the user works with: Actions must be on the first screen. The title, outcome, purpose and cover share one
+  low header, then two columns: Actions, ideas and sub-projects, and beside them the diary and the first of the support
+  material (`Support.summary`). Below 960px of pane the second column goes under the first.
+- Its lists are one outlined box each (`.dg-list`) with hairlines and a band per status. No cards or grey panels in them.
+- Plan…, Chat… and both imports are under More.
+- A stuck sub-project says so on its own row, with "Add Action"; the strip on top is for an issue no row shows.
 
 ## Project trees
 

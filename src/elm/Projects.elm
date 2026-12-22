@@ -45,6 +45,7 @@ type alias ProjectMeta =
     , imageUrl : String
     , actionIssue : Maybe String
     , blockers : List String
+    , created : String
     }
 
 
@@ -117,7 +118,7 @@ type alias Model =
     , visibleColumns : List ProjectStatus
     , columnsOpen : Bool
     , selecting : Bool
-    -- A phone's More: whether the controls its one bar leaves out are shown.
+    -- More: whether the controls a view's one bar leaves out are shown.
     , controlsOpen : Bool
     , selectedIds : Set ProjectId
     , showCompleted : Bool
@@ -126,6 +127,8 @@ type alias Model =
     , detailTab : DetailTab
     , expandedColumns : List ProjectStatus
     , tagFilters : Set String
+    -- Whether the sub-projects' tags are offered as a filter; they stay while one is on.
+    , tagsOpen : Bool
     , outcomeEditing : Bool
     , outcomeDraft : String
     , diaryDraft : String
@@ -138,6 +141,7 @@ type alias Model =
     , requests : Requests Pending
     , error : Maybe String
     , isMac : Bool
+    , isPhone : Bool
     }
 
 
@@ -213,6 +217,7 @@ type Msg
     | SelectTab DetailTab
     | ToggleColumnExpanded ProjectStatus
     | ToggleTag String
+    | ToggleTagsOpen
     | ClearTags
     | BeginOutcome
     | CancelOutcome
@@ -250,6 +255,7 @@ type alias Flags =
     , projectMeta : List ProjectMeta
     , initialProjectId : Maybe ProjectId
     , isMac : Bool
+    , isPhone : Bool
     }
 
 
@@ -289,6 +295,7 @@ init flags =
                     , detailTab = OverviewTab
                     , expandedColumns = []
                     , tagFilters = Set.empty
+                    , tagsOpen = False
                     , outcomeEditing = False
                     , outcomeDraft = ""
                     , diaryDraft = ""
@@ -301,6 +308,7 @@ init flags =
                     , requests = Host.noRequests
                     , error = Nothing
                     , isMac = decoded.isMac
+                    , isPhone = decoded.isPhone
                     }
             in
             case decoded.initialProjectId of
@@ -463,6 +471,10 @@ update msg model =
               }
             , Cmd.none
             )
+
+        ToggleTagsOpen ->
+            -- Closing takes the filter off, so nothing stays hidden without saying so.
+            ( { model | tagsOpen = not model.tagsOpen, tagFilters = Set.empty }, Cmd.none )
 
         ToggleTag tag ->
             ( { model | tagFilters = toggleSet tag model.tagFilters }, Cmd.none )
@@ -773,6 +785,7 @@ selectProject projectId model =
                 , detailTab = OverviewTab
                 , showAllDiary = False
                 , tagFilters = Set.empty
+                , tagsOpen = False
                 , outcomeEditing = False
                 , support = Support.init
             }
@@ -1551,6 +1564,484 @@ viewTag tag =
 
 viewDetail : Model -> Project -> Html Msg
 viewDetail model project =
+    if model.isPhone then
+        viewPhoneDetail model project
+
+    else
+        viewPageDetail model project
+
+
+{-| A Project everywhere but on a phone: one bar, then what the Project is for beside its cover,
+the work on the left, and its diary and material on the right (below the work in a narrow pane).
+-}
+viewPageDetail : Model -> Project -> Html Msg
+viewPageDetail model project =
+    let
+        parent =
+            project.parentProjectId |> Maybe.andThen (\parentId -> Data.findProject parentId model.snapshot.projects)
+
+        bar =
+            div [ class "dg-toolbar dg-one-bar dg-project-bar" ]
+                [ Ui.maybeView parent (\item -> button [ class "dg-parent-back", onClick (SelectProject item.id) ] [ span [ class "dg-parent-back-label" ] [ text ("← " ++ item.title) ] ])
+                , button [ onClick BackToBoard ] [ text "← Projects" ]
+                , viewDetailTabs model
+                    Nothing
+                    (case Maybe.map (\detail -> Support.count detail.material) model.detail of
+                        Just 0 ->
+                            Nothing
+
+                        count ->
+                            count
+                    )
+                , button [ class "dg-bar-end", onClick (Send IgnoreReply (Command.OpenFile project.file.path)) ] [ text "Open note" ]
+                , button [ onClick (Send IgnoreReply (Command.EditProjectModal project.id)) ] [ text "Edit" ]
+                , Ui.moreToggle { open = model.controlsOpen, active = 0 } ToggleControls
+                , button [ onClick (Send IgnoreReply (Command.OpenSitting project.id)) ] [ text "Start Sitting" ]
+                , button [ class "mod-cta", onClick (Send IgnoreReply (Command.NewActionModal (Just project.id))) ] [ text "New Action" ]
+                , div [ class "dg-more-controls" ]
+                    [ button [ onClick (Send IgnoreReply (Command.PlanProject project.id)) ] [ text "Plan…" ]
+                    , button [ onClick (Send IgnoreReply (Command.ChatAboutProject project.id)) ] [ text "Chat…" ]
+                    , button [ onClick (Send IgnoreReply (Command.ImportActionsModal project.id)) ] [ text "Import Actions…" ]
+                    , button [ onClick (Send IgnoreReply (Command.ImportSubprojectsModal project.id)) ] [ text "Import sub-projects…" ]
+                    ]
+                ]
+
+        -- A stuck sub-project says so on its own row, so only what no row shows is said on top.
+        toldBelow =
+            List.any (\child -> (projectMeta child.id model).actionIssue /= Nothing) (activeChildren model project)
+    in
+    div [ classList [ ( "dg-view dg-project-detail dg-project-page", True ), ( "is-controls-open", model.controlsOpen ) ] ]
+        [ bar
+        , if toldBelow then
+            text ""
+
+          else
+            Ui.maybeView (projectMeta project.id model).actionIssue
+                (\issue -> div [ class "dg-warning" ] [ text ("Action issue: " ++ issue) ])
+        , case model.detailTab of
+            -- A tag of its own per tab, so each starts at its top (see `viewPhoneDetail`).
+            OverviewTab ->
+                main_ [ class "dg-project-detail-content", attribute "role" "tabpanel" ]
+                    [ viewHero model project
+                    , div [ class "dg-project-columns" ]
+                        [ div [ class "dg-project-work" ]
+                            [ viewActionGroups model project
+                            , viewPlanIdeas model project
+                            , viewSubprojectList model project
+                            , viewAgent model project
+                            ]
+                        , div [ class "dg-project-aside" ]
+                            [ viewAsideDiary model
+                            , viewAsideSupport model
+                            ]
+                        ]
+                    ]
+
+            SupportTab ->
+                section [ class "dg-project-detail-content", attribute "role" "tabpanel" ]
+                    (case model.detail of
+                        Just detail ->
+                            List.map (Html.map SupportMsg) (Support.view project.supportPath detail.material model.support)
+
+                        Nothing ->
+                            []
+                    )
+        ]
+
+
+{-| What the Project is for: its title, desired outcome and purpose, how far it has come, and its cover.
+-}
+viewHero : Model -> Project -> Html Msg
+viewHero model project =
+    let
+        meta =
+            projectMeta project.id model
+
+        outcome =
+            Maybe.map .desiredOutcome model.detail |> Maybe.withDefault ""
+
+        purpose =
+            Maybe.map .purpose model.detail |> Maybe.withDefault ""
+
+        fact words =
+            span [] [ text words ]
+    in
+    header [ class "dg-project-hero" ]
+        [ div [ class "dg-project-hero-text" ]
+            [ div [ class "dg-project-hero-title" ]
+                [ h2 [] [ text project.title ]
+                , span [ class ("dg-status dg-status-" ++ ProjectStatus.key project.status) ] [ text (ProjectStatus.label project.status) ]
+                , if onlyWaiting model project then
+                    waitingOnlyBadge
+
+                  else
+                    text ""
+                ]
+            , if model.detail == Nothing then
+                span [ class "dg-muted" ] [ text "Loading…" ]
+
+              else if model.outcomeEditing then
+                outcomeEditor model
+
+              else if String.isEmpty outcome then
+                p [ class "dg-project-hero-empty" ] [ text "No desired outcome yet. What will be true when this Project is complete?" ]
+
+              else
+                div [ class "dg-project-hero-outcome" ] [ Ui.srOnly "Desired outcome: ", markdownView outcome project.file.path ]
+            , if String.isEmpty purpose then
+                text ""
+
+              else
+                div [ class "dg-project-hero-purpose" ] [ span [] [ text "Why:" ], markdownView purpose project.file.path ]
+            , div [ class "dg-project-hero-facts" ]
+                ([ progressBar (treeProgress model project) " Actions done"
+                 , Ui.maybeView (Hierarchy.area model.snapshot.projects project) fact
+                 , if String.isEmpty meta.created then
+                    text ""
+
+                   else
+                    fact ("Started " ++ Date.display meta.created)
+                 , Ui.maybeView project.reviewed (\date -> fact ("Reviewed " ++ Date.display date))
+                 ]
+                    ++ (if model.outcomeEditing || model.detail == Nothing then
+                            []
+
+                        else
+                            [ button [ class "dg-quiet-button dg-flat-button", onClick BeginOutcome ]
+                                [ text
+                                    (if String.isEmpty outcome then
+                                        "Write outcome"
+
+                                     else
+                                        "Edit outcome"
+                                    )
+                                ]
+                            ]
+                       )
+                )
+            ]
+        , if String.isEmpty meta.imageUrl then
+            text ""
+
+          else
+            div [ class "dg-project-cover" ] [ img [ src meta.imageUrl, alt ("Main image for " ++ project.title) ] [] ]
+        ]
+
+
+{-| A section's title with its count, and what can be done there on the right.
+-}
+sectionHeading : String -> Int -> List (Html Msg) -> Html Msg
+sectionHeading label count actions =
+    div [ class "dg-detail-section-heading" ]
+        [ h3 [ class "dg-detail-eyebrow" ] [ text label ]
+        , if count == 0 then
+            text ""
+
+          else
+            span [ class "dg-detail-count" ] [ text (String.fromInt count) ]
+        , div [ class "dg-detail-section-actions" ] actions
+        ]
+
+
+{-| The heading of one status inside a list: its name, its count and how many of it need attention.
+-}
+bandHeading : String -> { count : Int, attention : Int } -> List (Html Msg) -> Html Msg
+bandHeading label { count, attention } actions =
+    div [ class "dg-list-band" ]
+        ([ h3 [] [ text label ]
+         , span [ class "dg-detail-count" ] [ text (String.fromInt count) ]
+         , if attention == 0 then
+            text ""
+
+           else
+            span [ class "dg-column-attention" ]
+                [ span [ class "dg-attention-dot", attribute "aria-hidden" "true" ] []
+                , text (String.fromInt attention)
+                , Ui.srOnly " need attention"
+                ]
+         ]
+            ++ actions
+        )
+
+
+{-| The tree's open Actions by status: what can be done, what is waited for, what has its day.
+In each, those in focus come first, then those that need attention.
+-}
+viewActionGroups : Model -> Project -> Html Msg
+viewActionGroups model project =
+    let
+        today =
+            model.snapshot.today
+
+        tree =
+            treeOpenActions model project
+
+        completed =
+            List.filter (\action -> action.status == ActionStatus.Done) (projectActions model project)
+
+        place =
+            { today = today, place = "open", projectName = subprojectPath model project, showStatus = False }
+
+        group status =
+            let
+                ( urgent, others ) =
+                    tree
+                        |> List.filter (\action -> action.status == status)
+                        |> List.partition (Data.needsAttention today)
+
+                actions =
+                    Data.focusFirst (urgent ++ others)
+            in
+            if List.isEmpty actions then
+                []
+
+            else
+                bandHeading (ActionStatus.label status) { count = List.length actions, attention = List.length urgent } []
+                    :: List.map (viewActionRow place) actions
+    in
+    section [ class "dg-detail-section dg-project-actions-panel" ]
+        [ sectionHeading "Actions" (List.length tree) []
+        , div [ class "dg-list" ]
+            ((if List.isEmpty tree then
+                [ div [ class "dg-list-empty" ] [ text "No open Actions." ] ]
+
+              else
+                List.concatMap group [ ActionStatus.Next, ActionStatus.Waiting, ActionStatus.Scheduled ]
+             )
+                ++ (if List.isEmpty completed then
+                        []
+
+                    else
+                        div [ class "dg-list-foot" ]
+                            [ footToggle "Completed" (List.length completed) model.showCompleted ToggleCompleted ]
+                            :: (if model.showCompleted then
+                                    List.map (viewActionRow { place | place = "done", projectName = always Nothing }) completed
+
+                                else
+                                    []
+                               )
+                   )
+            )
+        ]
+
+
+{-| What a list holds besides what it shows, folded into its last line.
+-}
+footToggle : String -> Int -> Bool -> Msg -> Html Msg
+footToggle label count open toggle =
+    button [ class "dg-list-toggle dg-flat-button", attribute "aria-expanded" (Ui.boolAttribute open), onClick toggle ]
+        [ text (disclosure open ++ " " ++ label ++ " " ++ String.fromInt count) ]
+
+
+{-| The sub-projects as one list, a part per status. Rows can be dragged within a status and between them.
+-}
+viewSubprojectList : Model -> Project -> Html Msg
+viewSubprojectList model project =
+    let
+        children =
+            List.filter (\child -> child.parentProjectId == Just project.id) model.snapshot.projects
+                |> List.sortWith Hierarchy.compareByOrder
+
+        tags =
+            children |> List.concatMap .tags |> Ui.uniqueSorted
+
+        visible =
+            List.filter (\child -> Set.toList model.tagFilters |> List.all (\tag -> List.member tag child.tags)) children
+
+        withStatus status =
+            List.filter (\child -> child.status == status) visible
+
+        folded =
+            List.filter (\status -> not (List.isEmpty (withStatus status))) secondaryStatuses
+
+        isOpen status =
+            Set.member (ProjectStatus.key status) model.openSecondary
+
+        newSubproject status label name =
+            button [ class "dg-quiet-button dg-flat-button", onClick (Send IgnoreReply (Command.NewProjectModal (Just project.id) status)) ]
+                (Ui.iconLabel label name)
+    in
+    section [ class "dg-detail-section dg-subprojects-panel" ]
+        [ sectionHeading "Sub-projects"
+            (List.length visible)
+            [ if List.isEmpty tags then
+                text ""
+
+              else
+                button [ class "dg-quiet-button dg-flat-button", attribute "aria-expanded" (Ui.boolAttribute model.tagsOpen), onClick ToggleTagsOpen ]
+                    [ text "Filter by tag" ]
+            , newSubproject ProjectStatus.Active "+ New sub-project" "New sub-project"
+            ]
+        , if model.tagsOpen && not (List.isEmpty tags) then
+            tagToolbar model tags
+
+          else
+            text ""
+        , if List.isEmpty children then
+            p [ class "dg-list-none" ] [ text "None. Split the Project when a part of it needs its own outcome." ]
+
+          else
+            div [ class "dg-list" ]
+                (viewSubprojectBand model ProjectStatus.Active (withStatus ProjectStatus.Active) []
+                    :: viewSubprojectBand model
+                        ProjectStatus.Backlog
+                        (withStatus ProjectStatus.Backlog)
+                        [ newSubproject ProjectStatus.Backlog "+ New" "New Backlog sub-project" ]
+                    :: (if List.isEmpty folded then
+                            []
+
+                        else
+                            div [ class "dg-list-foot" ]
+                                (List.map
+                                    (\status -> footToggle (ProjectStatus.label status) (List.length (withStatus status)) (isOpen status) (ToggleSecondary status))
+                                    folded
+                                )
+                                :: List.map (\status -> viewSubprojectBand model status (withStatus status) []) (List.filter isOpen folded)
+                       )
+                )
+        ]
+
+
+viewSubprojectBand : Model -> ProjectStatus -> List Project -> List (Html Msg) -> Html Msg
+viewSubprojectBand model status projects actions =
+    let
+        attention =
+            List.length (List.filter (\child -> (projectMeta child.id model).actionIssue /= Nothing) projects)
+    in
+    div
+        [ class "dg-subproject-band"
+        , attribute "data-subproject-column" (ProjectStatus.key status)
+        , Ui.preventDefaultOn "dragover" (DragOverSubproject status Nothing)
+        , on "drop" (Decode.succeed (DropSubproject status Nothing))
+        ]
+        (bandHeading (ProjectStatus.label status) { count = List.length projects, attention = attention } actions
+            :: List.map (viewSubprojectRow model) projects
+            ++ (if model.subprojectDropTarget == Just { status = status, beforeId = Nothing } then
+                    [ div [ class "dg-subproject-drop-line", attribute "aria-hidden" "true" ] [] ]
+
+                else
+                    []
+               )
+        )
+
+
+{-| A sub-project as a row: what comes next in it, what it waits for or that it is stuck, and how far it is.
+-}
+viewSubprojectRow : Model -> Project -> Html Msg
+viewSubprojectRow model project =
+    let
+        meta =
+            projectMeta project.id model
+
+        open =
+            treeOpenActions model project
+    in
+    article (class "dg-subproject-row" :: subprojectAttributes model project)
+        [ subprojectCheckbox project
+        , div [ class "dg-subproject-row-main" ]
+            [ div [ class "dg-subproject-row-title" ]
+                [ button [ class "dg-subproject-title dg-flat-button", onClick (SelectProject project.id) ] [ text project.title ]
+                , if List.isEmpty project.tags then
+                    text ""
+
+                  else
+                    div [ class "dg-project-tags" ] (List.map viewTag project.tags)
+                ]
+            , Ui.maybeView (nextAction open)
+                (\action -> div [ class "dg-subproject-row-next" ] [ text ("Next: " ++ plainTitle action.title) ])
+            , if onlyWaiting model project then
+                div [] [ waitingOnlyBadge ]
+
+              else
+                text ""
+            , blockedBy meta.blockers
+            , Ui.maybeView meta.actionIssue (\issue -> div [ class "dg-subproject-row-issue" ] [ text issue ])
+            ]
+        , if meta.actionIssue /= Nothing && List.isEmpty open then
+            button [ class "dg-subproject-row-add", onClick (Send IgnoreReply (Command.NewActionModal (Just project.id))) ]
+                (Ui.iconLabel "Add Action" ("Add an Action to " ++ project.title))
+
+          else
+            progressBar (treeProgress model project) ""
+        , subprojectMenuButton model project
+        ]
+
+
+{-| The diary beside the work: a line to write in, which grows once written in, and the latest entries.
+-}
+viewAsideDiary : Model -> Html Msg
+viewAsideDiary model =
+    let
+        blank =
+            String.isEmpty (String.trim model.diaryDraft)
+    in
+    section [ class "dg-detail-section dg-project-diary-panel" ]
+        [ sectionHeading "Diary" (Maybe.map (.diary >> List.length) model.detail |> Maybe.withDefault 0) []
+        , div [ class "dg-diary-add" ]
+            [ Ui.labelled "New diary entry"
+                (textarea
+                    [ value model.diaryDraft
+                    , rows
+                        (if String.isEmpty model.diaryDraft then
+                            1
+
+                         else
+                            4
+                        )
+                    , placeholder "Observation or decision…"
+                    , onInput DiaryChanged
+                    , Ui.onModEnter AddDiaryEntry
+                    ]
+                    []
+                )
+            , if blank then
+                text ""
+
+              else
+                button [ onClick AddDiaryEntry ] [ text ("Add entry (" ++ saveChord model ++ ")") ]
+            ]
+        , diaryEntries model 2
+        ]
+
+
+{-| The first of the support material, each a click away; the tab has all of it and the ways to add more.
+-}
+viewAsideSupport : Model -> Html Msg
+viewAsideSupport model =
+    let
+        count =
+            Maybe.map (.material >> Support.count) model.detail |> Maybe.withDefault 0
+    in
+    section [ class "dg-detail-section dg-project-support-summary" ]
+        [ sectionHeading "Support material"
+            count
+            [ button [ class "dg-quiet-button dg-flat-button", onClick (SelectTab SupportTab) ]
+                [ text
+                    (if count == 0 then
+                        "Add…"
+
+                     else
+                        "Show all"
+                    )
+                ]
+            ]
+        , case model.detail of
+            Nothing ->
+                span [ class "dg-muted" ] [ text "Loading…" ]
+
+            Just detail ->
+                if count == 0 then
+                    p [ class "dg-list-none" ] [ text "Notes, files and links for this Project show up here." ]
+
+                else
+                    div [] (List.map (Html.map SupportMsg) (Support.summary 8 detail.material))
+        ]
+
+
+{-| A Project on a phone: one column under a header, the diary and files on a tab of their own.
+-}
+viewPhoneDetail : Model -> Project -> Html Msg
+viewPhoneDetail model project =
     let
         meta =
             projectMeta project.id model
@@ -1598,7 +2089,9 @@ viewDetail model project =
             ]
         , Ui.maybeView meta.actionIssue
             (\issue -> div [ class "dg-warning" ] [ text ("Action issue: " ++ issue) ])
-        , viewDetailTabs model project (treeOpenActions model project)
+        , viewDetailTabs model
+            (Just (List.length (treeOpenActions model project)))
+            (Maybe.map (\detail -> List.length detail.diary + Support.count detail.material) model.detail)
         , -- A tag of its own per tab: Elm then draws the other tab as a new element, which starts at
           -- its top, instead of reusing one scrolled to wherever this tab was.
           (case model.detailTab of
@@ -1893,16 +2386,9 @@ usd amount =
     "$" ++ String.fromInt (cents // 100) ++ "." ++ String.padLeft 2 '0' (String.fromInt (modBy 100 cents))
 
 
-viewDetailTabs : Model -> Project -> List Action -> Html Msg
-viewDetailTabs model project openActions =
+viewDetailTabs : Model -> Maybe Int -> Maybe Int -> Html Msg
+viewDetailTabs model openCount supportCount =
     let
-        supportCount =
-            Maybe.map
-                (\detail ->
-                    List.length detail.diary + Support.count detail.material
-                )
-                model.detail
-
         tab target label count =
             button
                 [ classList [ ( "dg-detail-tab dg-flat-button", True ), ( "is-active", model.detailTab == target ) ]
@@ -1915,7 +2401,7 @@ viewDetailTabs model project openActions =
                 )
     in
     div [ class "dg-detail-tabs", attribute "role" "tablist" ]
-        [ tab OverviewTab "Overview" (Just (List.length openActions))
+        [ tab OverviewTab "Overview" openCount
         , tab SupportTab "Support material" supportCount
         ]
 
@@ -1965,27 +2451,32 @@ viewOutcome model project =
             span [ class "dg-muted" ] [ text "Loading…" ]
 
           else if model.outcomeEditing then
-            div [ class "dg-outcome-edit" ]
-                [ textarea
-                    [ class "dg-outcome-input"
-                    , value model.outcomeDraft
-                    , rows 5
-                    , placeholder ("What will be true when this Project is complete? (" ++ saveChord model ++ " to save)")
-                    , onInput OutcomeChanged
-                    , Ui.onModEnter SaveOutcome
-                    ]
-                    []
-                , div [ class "dg-outcome-edit-actions" ]
-                    [ button [ onClick CancelOutcome ] [ text "Cancel" ]
-                    , button [ class "mod-cta", onClick SaveOutcome ] [ text "Save outcome" ]
-                    ]
-                ]
+            outcomeEditor model
 
           else if String.isEmpty outcome then
             div [ class "dg-detail-empty" ] [ text "No desired outcome written yet. “Plan…” walks through purpose, outcome and ideas." ]
 
           else
             markdownView outcome project.file.path
+        ]
+
+
+outcomeEditor : Model -> Html Msg
+outcomeEditor model =
+    div [ class "dg-outcome-edit" ]
+        [ textarea
+            [ class "dg-outcome-input"
+            , value model.outcomeDraft
+            , rows 5
+            , placeholder ("What will be true when this Project is complete? (" ++ saveChord model ++ " to save)")
+            , onInput OutcomeChanged
+            , Ui.onModEnter SaveOutcome
+            ]
+            []
+        , div [ class "dg-outcome-edit-actions" ]
+            [ button [ onClick CancelOutcome ] [ text "Cancel" ]
+            , button [ class "mod-cta", onClick SaveOutcome ] [ text "Save outcome" ]
+            ]
         ]
 
 
@@ -2052,7 +2543,7 @@ viewActionsSection model project completedActions =
             model.snapshot.today
 
         inTree =
-            { today = today, place = "open", projectName = subprojectPath model project }
+            { today = today, place = "open", projectName = subprojectPath model project, showStatus = True }
     in
     div []
         [ section [ class "dg-detail-section dg-project-actions-panel" ]
@@ -2076,7 +2567,7 @@ viewActionsSection model project completedActions =
                     , span [ class "dg-detail-count" ] [ text (String.fromInt (List.length completedActions)) ]
                     ]
                 , if model.showCompleted then
-                    viewActionRows { today = today, place = "done", projectName = always Nothing } "No Actions." completedActions
+                    viewActionRows { today = today, place = "done", projectName = always Nothing, showStatus = True } "No Actions." completedActions
 
                   else
                     text ""
@@ -2150,20 +2641,8 @@ colour alone. Cancelled Actions don't count either way. Hidden while the tree ha
 progressRing : Model -> Project -> Html Msg
 progressRing model project =
     let
-        ids =
-            activeTreeIds model project
-
-        inTree action =
-            Maybe.map (\projectId -> Set.member projectId ids) action.projectId |> Maybe.withDefault False
-
-        counted =
-            List.filter (\action -> inTree action && action.status /= ActionStatus.Cancelled) model.snapshot.actions
-
-        done =
-            List.length (List.filter (\action -> action.status == ActionStatus.Done) counted)
-
-        total =
-            List.length counted
+        { done, total } =
+            treeProgress model project
     in
     if total == 0 then
         text ""
@@ -2178,6 +2657,40 @@ progressRing model project =
                 []
             , span [ class "dg-progress-ring-label" ] [ text (String.fromInt done ++ " of " ++ String.fromInt total ++ " Actions done") ]
             ]
+
+
+{-| The same share as a bar, for the wide page and its sub-projects' rows.
+-}
+progressBar : { done : Int, total : Int } -> String -> Html msg
+progressBar { done, total } words =
+    if total == 0 then
+        text ""
+
+    else
+        span [ class "dg-progress-bar-wrap" ]
+            [ span [ class "dg-progress-bar", Ui.cssVariable "--dg-progress" (String.fromInt (done * 100 // total) ++ "%"), attribute "aria-hidden" "true" ] []
+            , span [ class "dg-progress-bar-label" ] [ text (String.fromInt done ++ " of " ++ String.fromInt total ++ words) ]
+            ]
+
+
+{-| How many of the tree's Actions are done, of all but the cancelled ones.
+-}
+treeProgress : Model -> Project -> { done : Int, total : Int }
+treeProgress model project =
+    let
+        ids =
+            activeTreeIds model project
+
+        counted =
+            List.filter
+                (\action ->
+                    action.status
+                        /= ActionStatus.Cancelled
+                        && (Maybe.map (\projectId -> Set.member projectId ids) action.projectId |> Maybe.withDefault False)
+                )
+                model.snapshot.actions
+    in
+    { done = List.length (List.filter (\action -> action.status == ActionStatus.Done) counted), total = List.length counted }
 
 
 activeTreeIds : Model -> Project -> Set ProjectId
@@ -2203,6 +2716,9 @@ type alias RowPlace =
     { today : String
     , place : String
     , projectName : Action -> Maybe (List String)
+
+    -- Off where a heading above the rows already names their status.
+    , showStatus : Bool
     }
 
 
@@ -2294,7 +2810,7 @@ viewActionRow place action =
                 ]
             , Ui.maybeView (place.projectName action) (\titles -> span [ class "dg-action-row-project" ] (Ui.projectLines titles))
             , div [ class "dg-action-row-meta" ]
-                ((if action.status == ActionStatus.Next then
+                ((if action.status == ActionStatus.Next || not place.showStatus then
                     []
 
                   else
@@ -2415,21 +2931,7 @@ viewSubprojects model project =
             text ""
 
           else
-            div [ class "dg-subproject-toolbar" ]
-                (span [] [ text "Filter by tag" ]
-                    :: List.map
-                        (\tag ->
-                            button [ classList [ ( "is-active", Set.member tag model.tagFilters ) ], onClick (ToggleTag tag) ]
-                                [ text ("#" ++ tag) ]
-                        )
-                        tags
-                    ++ (if Set.isEmpty model.tagFilters then
-                            []
-
-                        else
-                            [ button [ onClick ClearTags ] [ text "Clear" ] ]
-                       )
-                )
+            tagToolbar model tags
         , div [ class "dg-subproject-columns dg-subproject-columns-primary" ]
             (List.map (viewSubprojectColumn model project primary) [ ProjectStatus.Active, ProjectStatus.Backlog ])
         , let
@@ -2464,6 +2966,25 @@ viewSubprojects model project =
                 secondaryStatuses
             )
         ]
+
+
+tagToolbar : Model -> List String -> Html Msg
+tagToolbar model tags =
+    div [ class "dg-subproject-toolbar" ]
+        (span [] [ text "Filter by tag" ]
+            :: List.map
+                (\tag ->
+                    button [ classList [ ( "is-active", Set.member tag model.tagFilters ) ], onClick (ToggleTag tag) ]
+                        [ text ("#" ++ tag) ]
+                )
+                tags
+            ++ (if Set.isEmpty model.tagFilters then
+                    []
+
+                else
+                    [ button [ onClick ClearTags ] [ text "Clear" ] ]
+               )
+        )
 
 
 secondaryStatuses : List ProjectStatus
@@ -2517,61 +3038,19 @@ viewSubprojectCard model project =
     let
         meta =
             projectMeta project.id model
-
-        blockers =
-            meta.blockers
     in
-    article
-        [ classList
-            [ ( "dg-subproject-card", True )
-            , ( "is-blocked", not (List.isEmpty blockers) )
-            , ( "has-issue", meta.actionIssue /= Nothing )
-            , ( "is-drop-before", model.subprojectDropTarget == Just { status = project.status, beforeId = Just project.id } )
-            ]
-        , draggable "true"
-        , on "dragstart" (Decode.succeed (DragStarted project.id))
-        , on "dragend" (Decode.succeed DragEnded)
-        , Html.Events.custom "dragover"
-            (Decode.succeed
-                { message = DragOverSubproject project.status (Just project.id)
-                , stopPropagation = True
-                , preventDefault = True
-                }
-            )
-        , Html.Events.custom "drop"
-            (Decode.succeed { message = DropSubproject project.status (Just project.id), stopPropagation = True, preventDefault = True })
-        ]
+    article (subprojectAttributes model project)
         [ div [ class "dg-subproject-card-heading" ]
-            [ Ui.labelled
-                ((if project.status == ProjectStatus.Completed then
-                    "Reopen "
-
-                  else
-                    "Mark completed: "
-                 )
-                    ++ project.title
-                )
-                (input
-                    [ type_ "checkbox"
-                    , class "dg-subproject-done"
-                    , checked (project.status == ProjectStatus.Completed)
-                    , onCheck (ToggleSubprojectDone project.id)
-                    ]
-                    []
-                )
+            [ subprojectCheckbox project
             , button [ class "dg-subproject-title dg-flat-button", onClick (SelectProject project.id) ] [ text project.title ]
-            , button
-                [ class "dg-icon-button dg-flat-button"
-                , Ui.onPointer (\x y -> Send IgnoreReply (subprojectMenu x y model project))
-                ]
-                (Ui.iconLabel "•••" ("Actions for " ++ project.title))
+            , subprojectMenuButton model project
             ]
         , if List.isEmpty project.tags then
             text ""
 
           else
             div [ class "dg-project-tags" ] (List.map viewTag project.tags)
-        , blockedBy blockers
+        , blockedBy meta.blockers
         , Ui.maybeView meta.actionIssue (\issue -> div [ class "dg-project-health" ] [ text issue ])
         , if onlyWaiting model project then
             div [] [ waitingOnlyBadge ]
@@ -2579,6 +3058,65 @@ viewSubprojectCard model project =
           else
             text ""
         ]
+
+
+{-| What makes a sub-project's card or row draggable, and a place to drop another before.
+-}
+subprojectAttributes : Model -> Project -> List (Html.Attribute Msg)
+subprojectAttributes model project =
+    let
+        meta =
+            projectMeta project.id model
+    in
+    [ classList
+        [ ( "dg-subproject-card", True )
+        , ( "is-blocked", not (List.isEmpty meta.blockers) )
+        , ( "has-issue", meta.actionIssue /= Nothing )
+        , ( "is-drop-before", model.subprojectDropTarget == Just { status = project.status, beforeId = Just project.id } )
+        ]
+    , draggable "true"
+    , on "dragstart" (Decode.succeed (DragStarted project.id))
+    , on "dragend" (Decode.succeed DragEnded)
+    , Html.Events.custom "dragover"
+        (Decode.succeed
+            { message = DragOverSubproject project.status (Just project.id)
+            , stopPropagation = True
+            , preventDefault = True
+            }
+        )
+    , Html.Events.custom "drop"
+        (Decode.succeed { message = DropSubproject project.status (Just project.id), stopPropagation = True, preventDefault = True })
+    ]
+
+
+subprojectCheckbox : Project -> Html Msg
+subprojectCheckbox project =
+    Ui.labelled
+        ((if project.status == ProjectStatus.Completed then
+            "Reopen "
+
+          else
+            "Mark completed: "
+         )
+            ++ project.title
+        )
+        (input
+            [ type_ "checkbox"
+            , class "dg-subproject-done"
+            , checked (project.status == ProjectStatus.Completed)
+            , onCheck (ToggleSubprojectDone project.id)
+            ]
+            []
+        )
+
+
+subprojectMenuButton : Model -> Project -> Html Msg
+subprojectMenuButton model project =
+    button
+        [ class "dg-icon-button dg-flat-button"
+        , Ui.onPointer (\x y -> Send IgnoreReply (subprojectMenu x y model project))
+        ]
+        (Ui.iconLabel "•••" ("Actions for " ++ project.title))
 
 
 viewDiary : Model -> Html Msg
@@ -2603,7 +3141,18 @@ viewDiary model =
                 []
             , button [ class "mod-cta", disabled (String.isEmpty (String.trim model.diaryDraft)), onClick AddDiaryEntry ] [ text "Add entry" ]
             ]
-        , div [ class "dg-diary-list" ]
+        , diaryEntries model diaryPreview
+        ]
+
+
+diaryEntries : Model -> Int -> Html Msg
+diaryEntries model preview =
+    let
+        entries =
+            Maybe.map .diary model.detail |> Maybe.withDefault []
+    in
+    div []
+        [ div [ class "dg-diary-list" ]
             (if model.detail == Nothing then
                 [ span [ class "dg-muted" ] [ text "Loading…" ] ]
 
@@ -2616,14 +3165,14 @@ viewDiary model =
                         entries
 
                      else
-                        List.take diaryPreview entries
+                        List.take preview entries
                     )
             )
-        , if List.length entries > diaryPreview then
+        , if List.length entries > preview then
             button [ class "dg-disclosure dg-diary-more dg-flat-button", onClick ToggleAllDiary ]
                 [ text
                     (if model.showAllDiary then
-                        "Show latest " ++ String.fromInt diaryPreview
+                        "Show latest " ++ String.fromInt preview
 
                      else
                         "Show all " ++ String.fromInt (List.length entries) ++ " entries"
@@ -2974,6 +3523,7 @@ projectMeta projectId model =
             , imageUrl = ""
             , actionIssue = Nothing
             , blockers = []
+            , created = ""
             }
 
 
@@ -3010,11 +3560,12 @@ itemAt index items =
 
 flagsDecoder : Decoder Flags
 flagsDecoder =
-    Decode.map4 Flags
+    Decode.map5 Flags
         (Decode.field "snapshot" Data.snapshotDecoder)
         (Decode.field "projectMeta" (Decode.list projectMetaDecoder))
         (Decode.field "initialProjectId" (Decode.maybe Decode.string))
         (Decode.field "isMac" Decode.bool)
+        (Decode.oneOf [ Decode.field "isPhone" Decode.bool, Decode.succeed False ])
 
 
 agentDecoder : Decoder AgentState
@@ -3084,7 +3635,7 @@ andMap =
 
 projectMetaDecoder : Decoder ProjectMeta
 projectMetaDecoder =
-    Decode.map7 ProjectMeta
+    Decode.map8 ProjectMeta
         (Decode.field "id" Decode.string)
         (Decode.field "breadcrumb" Decode.string)
         (Decode.field "activeSubprojects" Decode.int)
@@ -3092,6 +3643,7 @@ projectMetaDecoder =
         (Decode.field "imageUrl" Decode.string)
         (Decode.field "actionIssue" (Decode.maybe Decode.string))
         (Decode.field "blockers" (Decode.list Decode.string))
+        (Decode.oneOf [ Decode.field "created" Decode.string, Decode.succeed "" ])
 
 
 diaryDecoder : Decoder DiaryEntry
@@ -3172,6 +3724,7 @@ emptyModel message =
     , detailTab = OverviewTab
     , expandedColumns = []
     , tagFilters = Set.empty
+    , tagsOpen = False
     , outcomeEditing = False
     , outcomeDraft = ""
     , diaryDraft = ""
@@ -3184,4 +3737,5 @@ emptyModel message =
     , requests = Host.noRequests
     , error = Just message
     , isMac = False
+    , isPhone = False
     }

@@ -14,6 +14,7 @@ module Gtd.Support exposing
     , isEmpty
     , materialDecoder
     , noteCreated
+    , summary
     , update
     , view
     )
@@ -272,6 +273,90 @@ view supportPath material state =
     , viewLinkedFiles material
     , viewExternalLinks material state
     ]
+
+
+{-| The first pieces of material as plain links, web pages first, for a place beside the work;
+adding, reading and unlinking stay in `view`.
+-}
+summary : Int -> Material -> List (Html Msg)
+summary limit material =
+    let
+        row request icon label hint =
+            button [ class "dg-support-summary-row dg-flat-button", onClick (Ask request) ]
+                [ span [ class "dg-support-summary-icon", attribute "aria-hidden" "true" ] [ text icon ]
+                , span [ class "dg-support-summary-label" ] [ text label ]
+                , span [ class "dg-support-summary-hint" ] [ text hint ]
+                ]
+
+        page link =
+            row (OpenUrl link.url)
+                "↗"
+                link.title
+                (if link.title == link.url then
+                    ""
+
+                 else
+                    shortHost link.url
+                )
+
+        linked file =
+            row (OpenFile file.path) "↪" (fileName file.label) "linked"
+
+        own file =
+            case ( file.chat, file.kind ) of
+                ( True, _ ) ->
+                    row (OpenChat file.path) "▤" (fileName file.label) "chat"
+
+                ( _, Note ) ->
+                    row (OpenFile file.path) "▤" (fileName file.label) "note"
+
+                ( _, Image ) ->
+                    row (OpenFile file.path) "▢" (fileName file.label) "image"
+
+                ( _, Attachment ) ->
+                    row (OpenFile file.path) "▢" (fileName file.label) (extension file.label)
+    in
+    (List.map page material.externalLinks
+        ++ List.map linked (List.filter (\file -> file.path /= "") material.linkedFiles)
+        ++ List.map own material.files
+    )
+        |> List.take limit
+
+
+{-| A page's host without the `www.` nobody reads.
+-}
+shortHost : String -> String
+shortHost url =
+    if String.startsWith "www." (host url) then
+        String.dropLeft 4 (host url)
+
+    else
+        host url
+
+
+{-| A path's last part, a note's without its `.md`.
+-}
+fileName : String -> String
+fileName path =
+    let
+        name =
+            path |> String.split "/" |> List.reverse |> List.head |> Maybe.withDefault path
+    in
+    if String.endsWith ".md" name then
+        String.dropRight 3 name
+
+    else
+        name
+
+
+extension : String -> String
+extension path =
+    case path |> String.split "." |> List.reverse of
+        last :: _ :: _ ->
+            String.toUpper last
+
+        _ ->
+            ""
 
 
 viewFolder : Maybe String -> Material -> State -> Html Msg
