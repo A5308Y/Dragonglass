@@ -4,7 +4,7 @@ import type { Action, InboxItem, Project } from "../src/domain/types";
 
 /**
  * Just enough document to run a compiled Elm view: its first draw can be read and clicked, and the
- * commands it sends are collected. Later draws never happen, since no animation frame comes.
+ * commands it sends are collected. Later draws happen only when a test asks for one with `drawFrame`.
  */
 export class FakeNode {
   childNodes: FakeNode[] = [];
@@ -14,9 +14,12 @@ export class FakeNode {
   disabled = false;
   style = {};
   private readonly listeners = new Map<string, (event: unknown) => void>();
-  constructor(readonly text = "") {}
+  constructor(public text = "") {}
   appendChild(child: FakeNode): FakeNode { child.parentNode = this; this.childNodes.push(child); return child; }
-  replaceChild(child: FakeNode): FakeNode { child.parentNode = this; this.childNodes = [child]; return child; }
+  replaceChild(child: FakeNode, old: FakeNode): FakeNode { child.parentNode = this; this.childNodes = this.childNodes.map((node) => node === old ? child : node); return old; }
+  /** How Elm changes a text node. */
+  get length(): number { return this.text.length; }
+  replaceData(start: number, count: number, text: string): void { this.text = this.text.slice(0, start) + text + this.text.slice(start + count); }
   setAttribute(name: string, value: string): void { this.attributes[name] = value; }
   removeAttribute(name: string): void { delete this.attributes[name]; }
   addEventListener(name: string, listener: (event: unknown) => void): void { this.listeners.set(name, listener); }
@@ -40,11 +43,18 @@ interface Program {
   };
 }
 
+const frames: (() => void)[] = [];
+
+/** Lets the programs draw what changed since their last draw. */
+export function drawFrame(): void {
+  for (const draw of frames.splice(0)) draw();
+}
+
 /** The compiled programs, once the fake document is in place; call from `beforeAll`. */
 export async function loadElm(): Promise<Record<string, Program>> {
   const create = () => new FakeNode();
   vi.stubGlobal("document", { createElement: create, createElementNS: create, createTextNode: (text: string) => new FakeNode(text), createDocumentFragment: create });
-  vi.stubGlobal("requestAnimationFrame", () => 0);
+  vi.stubGlobal("requestAnimationFrame", (draw: () => void) => frames.push(draw));
   vi.stubGlobal("cancelAnimationFrame", () => undefined);
   return (await import("../.generated/elm-runtime.js")).Elm as unknown as Record<string, Program>;
 }
