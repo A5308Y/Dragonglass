@@ -155,10 +155,12 @@ type Command
     | MoveChatToProject String
       -- What to do next?
     | CheckIn CheckInAnswers
-    | QuickLook { energy : String, available : String }
+    | QuickLook { energy : String, available : String, mode : String }
     | Calm Bool
     | TakeSuggestion { checkInId : String, id : String }
     | DismissSuggestion { checkInId : String, id : String }
+    | FinishSuggestion { checkInId : String, id : String }
+    | OpenSuggestion String
     | RankAgain
     | NewCheckIn
     | BackToSuggestions
@@ -222,7 +224,8 @@ type MenuEntry
     | MenuSeparator
 
 
-{-| A check-in's answers: the scales run 1 to 5, `available` is `15m`, `1h`, `2h` or `open`.
+{-| A check-in's answers: the scales run 1 to 5, `available` is `15m`, `1h`, `2h`, `open`
+or `next` (until the next commitment on the calendar), `mode` one of the Actions' modes or empty.
 -}
 type alias CheckInAnswers =
     { energy : Int
@@ -233,6 +236,7 @@ type alias CheckInAnswers =
     , hungry : Bool
     , thirsty : Bool
     , restless : Bool
+    , mode : String
     , note : String
     , away : List String
     }
@@ -836,7 +840,7 @@ encode command =
                 ]
 
         QuickLook fields ->
-            object "quick-look" [ ( "energy", Encode.string fields.energy ), ( "available", Encode.string fields.available ) ]
+            object "quick-look" [ ( "energy", Encode.string fields.energy ), ( "available", Encode.string fields.available ), ( "mode", Encode.string fields.mode ) ]
 
         Calm on ->
             object "calm" [ ( "on", Encode.bool on ) ]
@@ -846,6 +850,12 @@ encode command =
 
         DismissSuggestion fields ->
             object "dismiss-suggestion" [ ( "checkInId", Encode.string fields.checkInId ), ( "id", Encode.string fields.id ) ]
+
+        FinishSuggestion fields ->
+            object "finish-suggestion" [ ( "checkInId", Encode.string fields.checkInId ), ( "id", Encode.string fields.id ) ]
+
+        OpenSuggestion id ->
+            object "open-suggestion" [ ( "id", Encode.string id ) ]
 
         RankAgain ->
             object "rank-again" []

@@ -9,10 +9,15 @@ import Json.Encode as Encode
 
 type Command
     = CheckIn CheckInAnswers
-    | QuickLook { energy : String, available : String }
+    | QuickLook { energy : String, available : String, mode : String }
     | Calm Bool
     | Take { checkInId : String, id : String }
     | Dismiss { checkInId : String, id : String }
+    | Finish { checkInId : String, id : String }
+      -- Opens an Action where it lives, instead of doing it here.
+    | OpenPlace String
+    | OpenLink String
+    | OpenNoteLink String String
     | RankAgain
     | NewCheckIn
     | BackToSuggestions
@@ -38,6 +43,18 @@ encode command =
 
             Dismiss fields ->
                 Base.DismissSuggestion fields
+
+            Finish fields ->
+                Base.FinishSuggestion fields
+
+            OpenPlace id ->
+                Base.OpenSuggestion id
+
+            OpenLink url ->
+                Base.OpenLink url
+
+            OpenNoteLink link sourcePath ->
+                Base.OpenNoteLink link sourcePath
 
             RankAgain ->
                 Base.RankAgain

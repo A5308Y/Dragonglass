@@ -6,13 +6,17 @@ done today comes first, in one line. It opens on a quick look ("I have [an hour]
 energy", the rest is the last check-in's), so something worth
 doing shows before anything is asked; "Tell me more" opens the full check-in (energy, tiredness,
 mood, stress, time available, hungry / thirsty / restless).
+The time ends at the next commitment on the calendar, and one of the Actions' modes can be named, so
+Actions that have it come first. An Action is started and finished on its large card, without leaving.
 The host gathers them from fixed buckets and keeps the check-ins; this view only asks and shows.
 -}
 
 import Browser
+import Browser.Dom as Dom
 import Dict exposing (Dict)
 import Gtd.Command exposing (CheckInAnswers)
 import Gtd.Command.NextMove as Command exposing (Command)
+import Gtd.Mode as Mode
 import Gtd.Ui as Ui
 import Html exposing (Html, button, div, h2, h3, header, li, p, section, span, strong, text, textarea, ul)
 import Html.Attributes exposing (attribute, class, classList, id, placeholder, rows, style, value)
@@ -20,7 +24,9 @@ import Html.Events exposing (onClick, onInput)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Kit.Host as Host exposing (Requests)
+import Kit.Links as Links
 import Kit.Ui as Ui
+import Task
 
 
 port nextMoveToHost : Encode.Value -> Cmd msg
@@ -39,11 +45,21 @@ type alias Suggestion =
     , label : String
     , title : String
     , minutes : Int
+
+    -- How long to give it now, within the time there is.
+    , slice : Int
     , energy : String
     , facts : List String
     , project : String
     , context : String
+    , mode : String
     , focus : Bool
+
+    -- Where an Action opens ("project", "board", "brainstorm"); empty for anything else, which can't be finished here.
+    , place : String
+
+    -- An Action's note, which the note links in its title start from.
+    , path : String
 
     -- An Action's Project cover, faint behind it when it is the one suggested; empty otherwise.
     , cover : String
@@ -75,7 +91,6 @@ type alias Session =
     , health : List String
     , ranking : String
     , rankingNote : String
-    , ruleSlice : Slice
     , picks : List Pick
     , modelSlice : Maybe Slice
     , wildcard : Maybe Wildcard
@@ -96,10 +111,21 @@ type alias State =
     , recent : Maybe { answers : CheckInAnswers, minutesAgo : Int }
     , planReady : Bool
     , session : Maybe Session
+    , calendar : Calendar
+
+    -- The modes the open Actions have, the most used first.
+    , modes : List String
 
     -- What many Actions or Projects lack, on the days there is something worth filling in.
     , fillIn : Maybe FillIn
     }
+
+
+{-| What is on the calendar: under way until a time, next at a time, and why Google Calendar
+couldn't be read, if it couldn't.
+-}
+type alias Calendar =
+    { now : Maybe ( String, String ), next : Maybe ( String, String ), problem : String }
 
 
 type alias FillIn =
@@ -131,11 +157,12 @@ type alias Model =
     }
 
 
-{-| The two choices in "I have [an hour] and [normal] energy."
+{-| The choices in "I have [an hour] and [normal] energy, in [any] mode."
 -}
 type Word
     = TimeWord
     | EnergyWord
+    | ModeWord
 
 
 type Scale
@@ -157,6 +184,7 @@ type Msg
     | SetAvailable String
     | Flip Toggle
     | FlipAway String
+    | SetMode String
     | SetNote String
     | Submit
     | SameAsBefore
@@ -164,8 +192,9 @@ type Msg
     | ToggleToday
     | ToggleModelMore
     | OpenWord Word
-    | Look String String
+    | Look { energy : String, available : String, mode : String }
     | Send Command
+    | Focused
 
 
 main : Program Decode.Value Model Msg
@@ -190,12 +219,12 @@ init flags =
 
 emptyState : State
 emptyState =
-    { today = [], recent = Nothing, planReady = False, session = Nothing, fillIn = Nothing }
+    { today = [], recent = Nothing, planReady = False, session = Nothing, calendar = { now = Nothing, next = Nothing, problem = "" }, modes = [], fillIn = Nothing }
 
 
 defaultAnswers : CheckInAnswers
 defaultAnswers =
-    { energy = 3, tiredness = 3, mood = 3, stress = 3, available = "1h", hungry = False, thirsty = False, restless = False, note = "", away = [] }
+    { energy = 3, tiredness = 3, mood = 3, stress = 3, available = "1h", hungry = False, thirsty = False, restless = False, mode = "", note = "", away = [] }
 
 
 {-| A recent check-in's answers to start from, without its note: the scales rarely change in
@@ -282,6 +311,9 @@ update msg model =
             , Cmd.none
             )
 
+        SetMode mode ->
+            ( { model | form = { form | mode = mode } }, Cmd.none )
+
         SetNote note ->
             ( { model | form = { form | note = note } }, Cmd.none )
 
@@ -317,11 +349,14 @@ update msg model =
             , Cmd.none
             )
 
-        Look energy available ->
-            send (Command.QuickLook { energy = energy, available = available }) { model | picking = Nothing, showAll = False, showModelMore = False }
+        Look choice ->
+            send (Command.QuickLook choice) { model | picking = Nothing, showAll = False, showModelMore = False }
 
         Send command ->
             send command model
+
+        Focused ->
+            ( model, Cmd.none )
 
 
 send : Command -> Model -> ( Model, Cmd Msg )
@@ -362,7 +397,7 @@ receiveHost value model =
                             _ ->
                                 model.form
                 in
-                ( { model | state = state, form = form }, Cmd.none )
+                ( { model | state = state, form = form }, focusStarted model.state state )
 
             Ok (Replied outcome) ->
                 let
@@ -378,6 +413,42 @@ receiveHost value model =
 
             Err error ->
                 ( { model | error = Just (Decode.errorToString error) }, Cmd.none )
+
+
+
+{-| An Action just started from further down becomes the large card at the top: its "Done" takes the
+focus, which brings it into sight.
+-}
+focusStarted : State -> State -> Cmd Msg
+focusStarted before after =
+    let
+        started state =
+            Maybe.andThen startedAction state.session |> Maybe.map .id
+    in
+    case ( Maybe.map .checkInId before.session, started after ) of
+        ( Just _, Just id ) ->
+            if started before == Just id then
+                Cmd.none
+
+            else
+                Task.attempt (\_ -> Focused) (Dom.focus doneId)
+
+        _ ->
+            Cmd.none
+
+
+{-| The Action being done: chosen, still to do, and not set aside since.
+-}
+startedAction : Session -> Maybe Suggestion
+startedAction session =
+    session.suggestions
+        |> List.filter (\suggestion -> suggestion.id == session.chosen && suggestion.place /= "" && not (List.member suggestion.id session.dismissed))
+        |> List.head
+
+
+doneId : String
+doneId =
+    "dg-next-move-done"
 
 
 
@@ -446,16 +517,27 @@ surveyView model =
             "Time until the next commitment"
             (List.map
                 (\( key, label ) ->
-                    pressButton (form.available == key) (SetAvailable key) [ text label ]
+                    pressButton (shownTime model.state form.available == key) (SetAvailable key) [ text label ]
                 )
-                availableChoices
+                (availableChoices model.state)
             )
+        , calendarLine model.state
         , choiceRow "body"
             "Right now I'm…"
             [ pressButton form.hungry (Flip Hungry) [ text "Hungry" ]
             , pressButton form.thirsty (Flip Thirsty) [ text "Thirsty" ]
             , pressButton form.restless (Flip Restless) [ text "Restless" ]
             ]
+        , if List.isEmpty (modeChoices model.state form.mode) then
+            text ""
+
+          else
+            choiceRow "mode"
+                "Mode"
+                (List.map
+                    (\( key, label ) -> pressButton (form.mode == key) (SetMode key) [ text label ])
+                    (modeChoices model.state form.mode)
+                )
         , choiceRow "away"
             "If you stayed away, why? (optional)"
             (List.map
@@ -549,8 +631,17 @@ pressButton pressed msg content =
 suggestionsView : Model -> Session -> Html Msg
 suggestionsView model session =
     let
-        open =
+        notDismissed =
             List.filter (\suggestion -> not (List.member suggestion.id session.dismissed)) session.suggestions
+
+        -- The Action being done is the large card, wherever it was picked; the rest keeps its order.
+        open =
+            case startedAction session of
+                Just started ->
+                    started :: List.filter (\suggestion -> suggestion.id /= started.id) notDismissed
+
+                Nothing ->
+                    notDismissed
 
         -- "Too much" sends only its few; they are all there is to show.
         top =
@@ -574,7 +665,8 @@ suggestionsView model session =
             quickSentence model session
 
           else
-            checkInSummary session
+            checkInSummary model.state session
+        , calendarLine model.state
         , case top of
             [] ->
                 Ui.emptyState Ui.Calm "Nothing left to suggest" "Everything was set aside. Check in again, or rest for a moment."
@@ -709,6 +801,15 @@ heroCard session suggestion others =
     let
         chosen =
             session.chosen == suggestion.id
+
+        isAction =
+            suggestion.place /= ""
+
+        ids =
+            { checkInId = session.checkInId, id = suggestion.id }
+
+        minor msg label =
+            button [ class "dg-flat-button dg-next-move-else", onClick (Send msg) ] [ text label ]
     in
     div [ class "dg-next-move-pick" ]
         [ section
@@ -729,26 +830,39 @@ heroCard session suggestion others =
             , div [ class "dg-next-move-hero-head" ]
                 [ bucketIcon suggestion
                 , div [ class "dg-next-move-hero-text" ]
-                    [ strong [ class "dg-next-move-hero-title", id "dg-next-move-hero-title" ] [ text suggestion.title ]
-                    , heroDetails session suggestion
+                    [ strong [ class "dg-next-move-hero-title", id "dg-next-move-hero-title" ] (heroTitle suggestion)
+                    , heroDetails suggestion
                     ]
                 ]
             , div [ class "dg-next-move-hero-actions" ]
-                [ button
-                    [ classList [ ( "dg-next-move-start", True ), ( "mod-cta", not chosen ) ]
-                    , onClick (Send (Command.Take { checkInId = session.checkInId, id = suggestion.id }))
-                    ]
-                    [ text (doLabel suggestion chosen) ]
-                , if chosen then
-                    span [ class "dg-next-move-chosen" ] [ text "✓ Chosen" ]
-
-                  else
-                    button
-                        [ class "dg-flat-button dg-next-move-else"
-                        , onClick (Send (Command.Dismiss { checkInId = session.checkInId, id = suggestion.id }))
+                (if isAction && chosen then
+                    [ button [ class "dg-next-move-start mod-cta", id doneId, onClick (Send (Command.Finish ids)) ] [ text "✓ Done" ]
+                    , div [ class "dg-next-move-minor" ]
+                        [ minor (Command.OpenPlace suggestion.id) (placeLabel suggestion.place)
+                        , minor (Command.Dismiss ids) "Something else"
                         ]
-                        [ text "Something else" ]
-                ]
+                    ]
+
+                 else
+                    [ button
+                        [ classList [ ( "dg-next-move-start", True ), ( "mod-cta", not chosen ) ]
+                        , onClick (Send (Command.Take ids))
+                        ]
+                        [ text (doLabel suggestion chosen) ]
+                    , if chosen then
+                        span [ class "dg-next-move-chosen" ] [ text "✓ Chosen" ]
+
+                      else
+                        div [ class "dg-next-move-minor" ]
+                            [ if isAction then
+                                minor (Command.Finish ids) "✓ Done already"
+
+                              else
+                                text ""
+                            , minor (Command.Dismiss ids) "Something else"
+                            ]
+                    ]
+                )
             ]
         , if List.isEmpty others then
             text ""
@@ -761,18 +875,46 @@ heroCard session suggestion others =
         ]
 
 
-{-| One line under the hero's title: the time slice, the top Project, the context, focus and the
-first fact. The rest of the facts stay with the model.
+{-| An Action is done from here, so the links in its title open; they are often what it is about.
 -}
-heroDetails : Session -> Suggestion -> Html Msg
-heroDetails session suggestion =
+heroTitle : Suggestion -> List (Html Msg)
+heroTitle suggestion =
+    if suggestion.place == "" then
+        [ text suggestion.title ]
+
+    else
+        Links.view
+            { openUrl = \url -> Send (Command.OpenLink url)
+            , openNote = \link -> Send (Command.OpenNoteLink link suggestion.path)
+            }
+            suggestion.title
+
+
+placeLabel : String -> String
+placeLabel place =
+    case place of
+        "project" ->
+            "Open Project"
+
+        "brainstorm" ->
+            "Brainstorm"
+
+        _ ->
+            "Show on the board"
+
+
+{-| One line under the hero's title: the time slice, the top Project, the context, the mode, focus
+and the first fact. The rest of the facts stay with the model.
+-}
+heroDetails : Suggestion -> Html Msg
+heroDetails suggestion =
     let
         topProject =
             String.split " > " suggestion.project |> List.head |> Maybe.withDefault ""
 
         parts =
             List.concat
-                [ [ [ text ("⏱ " ++ String.fromInt session.ruleSlice.minutes ++ " min") ] ]
+                [ [ [ text ("⏱ " ++ String.fromInt suggestion.slice ++ " min") ] ]
                 , if String.isEmpty topProject then
                     []
 
@@ -783,6 +925,11 @@ heroDetails session suggestion =
 
                   else
                     [ Ui.contextLabel suggestion.context ]
+                , if String.isEmpty suggestion.mode then
+                    []
+
+                  else
+                    [ [ Mode.badge suggestion.mode ] ]
                 , List.map
                     (\fact ->
                         [ if fact == "overdue" then
@@ -800,7 +947,7 @@ heroDetails session suggestion =
 
 
 {-| A suggestion as one tappable row: its icon, its title (and the model's reason, when it has
-one), its minutes. Tapping takes it, as "Start" does.
+one), its minutes. Tapping takes it, as "Start" does: an Action becomes the large card.
 -}
 optionRow : Session -> String -> Suggestion -> Html Msg
 optionRow session reason suggestion =
@@ -815,7 +962,7 @@ optionRow session reason suggestion =
             ]
             [ bucketIcon suggestion
             , span [ class "dg-next-move-option-main" ]
-                [ span [ class "dg-next-move-option-title" ] [ text suggestion.title, Ui.focusBadge suggestion.focus ]
+                [ span [ class "dg-next-move-option-title" ] [ text (Ui.plainTitle suggestion.title), Ui.focusBadge suggestion.focus ]
                 , if String.isEmpty reason then
                     text ""
 
@@ -908,11 +1055,15 @@ modelSection model session open =
                             , label = "Something else"
                             , title = idea.title
                             , minutes = 0
+                            , slice = 0
                             , energy = "normal"
                             , facts = []
                             , project = ""
                             , context = ""
+                            , mode = ""
                             , focus = False
+                            , place = ""
+                            , path = ""
                             , cover = ""
                             }
                           )
@@ -1043,8 +1194,8 @@ bucketGlyph suggestion =
                     "•"
 
 
-checkInSummary : Session -> Html Msg
-checkInSummary session =
+checkInSummary : State -> Session -> Html Msg
+checkInSummary state session =
     let
         answers =
             session.answers
@@ -1059,6 +1210,7 @@ checkInSummary session =
                 [ when answers.hungry ( "🍽️", "Hungry", "" )
                 , when answers.thirsty ( "💧", "Thirsty", "" )
                 , when answers.restless ( "🦶", "Restless", "" )
+                , when (answers.mode /= "") ( Mode.symbol, "Mode", answers.mode )
                 ]
     in
     div [ class "dg-next-move-summary" ]
@@ -1067,7 +1219,7 @@ checkInSummary session =
              , ( "😴", "Tiredness", String.fromInt answers.tiredness )
              , ( moodGlyph answers.mood, "Mood", String.fromInt answers.mood )
              , ( "😬", "Stress", String.fromInt answers.stress )
-             , ( "⏱", "Time", shortAvailable answers.available )
+             , ( "⏱", "Time", shortAvailable state answers.available )
              ]
                 ++ body
             )
@@ -1094,9 +1246,12 @@ moodGlyph mood =
             "😐"
 
 
-shortAvailable : String -> String
-shortAvailable available =
+shortAvailable : State -> String -> String
+shortAvailable state available =
     case available of
+        "next" ->
+            untilNext state |> Maybe.withDefault "1h"
+
         "15m" ->
             "15m"
 
@@ -1110,7 +1265,8 @@ shortAvailable available =
             "1h"
 
 
-{-| The quick look's only questions as one sentence, "I have [an hour] and [normal] energy.": each
+{-| The quick look's only questions as one sentence, "I have [until 14:00] and [normal] energy, in
+[any] mode.": each
 word opens its choices below, and a choice gathers the suggestions again.
 -}
 quickSentence : Model -> Session -> Html Msg
@@ -1118,6 +1274,15 @@ quickSentence model session =
     let
         available =
             session.answers.available
+
+        mode =
+            session.answers.mode
+
+        choice =
+            { energy = session.level, available = available, mode = mode }
+
+        modes =
+            modeChoices model.state mode
 
         word which phrase =
             button
@@ -1134,31 +1299,110 @@ quickSentence model session =
     div [ class "dg-next-move-sentence" ]
         [ p [ class "dg-next-move-sentence-line" ]
             [ text "I have "
-            , word TimeWord (timePhrase available)
+            , word TimeWord (timePhrase model.state available)
             , text " and "
             , word EnergyWord session.level
-            , text " energy."
+            , text " energy"
+            , if List.isEmpty modes then
+                text "."
+
+              else
+                span []
+                    [ text ", in "
+                    , word ModeWord
+                        (if mode == "" then
+                            "any"
+
+                         else
+                            mode
+                        )
+                    , text " mode."
+                    ]
             ]
         , case model.picking of
             Just TimeWord ->
                 choices "Time until the next commitment"
-                    (List.map (\( key, label ) -> pressButton (available == key) (Look session.level key) [ text label ]) availableChoices)
+                    (List.map (\( key, label ) -> pressButton (available == key) (Look { choice | available = key }) [ text label ]) (availableChoices model.state))
 
             Just EnergyWord ->
                 choices "Energy"
                     (List.map
-                        (\( key, label ) -> pressButton (session.level == key) (Look key available) [ text label ])
+                        (\( key, label ) -> pressButton (session.level == key) (Look { choice | energy = key }) [ text label ])
                         [ ( "low", "Low" ), ( "normal", "Normal" ), ( "high", "High" ) ]
                     )
+
+            Just ModeWord ->
+                choices "Mode" (List.map (\( key, label ) -> pressButton (mode == key) (Look { choice | mode = key }) [ text label ]) modes)
 
             Nothing ->
                 text ""
         ]
 
 
-timePhrase : String -> String
-timePhrase available =
+{-| What is on the calendar now and next, and what kept it from being read.
+-}
+calendarLine : State -> Html Msg
+calendarLine state =
+    let
+        entry label title =
+            span [ class "dg-next-move-calendar-entry" ]
+                [ span [ attribute "aria-hidden" "true" ] [ text "🗓 " ], Ui.srOnly "Calendar: ", text (label ++ " · " ++ title) ]
+
+        parts =
+            List.filterMap identity
+                [ Maybe.map (\( title, end ) -> entry ("Now, until " ++ end) title) state.calendar.now
+                , Maybe.map (\( title, start ) -> entry start title) state.calendar.next
+                , when (state.calendar.problem /= "") (span [ class "dg-next-move-calendar-entry" ] [ text ("⚠ Google Calendar: " ++ state.calendar.problem) ])
+                ]
+    in
+    if List.isEmpty parts then
+        text ""
+
+    else
+        div [ class "dg-next-move-calendar" ] parts
+
+
+untilNext : State -> Maybe String
+untilNext state =
+    Maybe.map (\( _, start ) -> "until " ++ start) state.calendar.next
+
+
+{-| The time to mark as chosen: "until the next commitment" is no choice once there is none.
+-}
+shownTime : State -> String -> String
+shownTime state available =
+    if available == "next" && state.calendar.next == Nothing then
+        "1h"
+
+    else
+        available
+
+
+{-| Any mode, then those in use; nothing to choose while no Action has one.
+-}
+modeChoices : State -> String -> List ( String, String )
+modeChoices state current =
+    let
+        known =
+            if current == "" || List.member current state.modes then
+                state.modes
+
+            else
+                current :: state.modes
+    in
+    if List.isEmpty known then
+        []
+
+    else
+        ( "", "Any" ) :: List.map (\mode -> ( mode, Mode.label mode )) known
+
+
+timePhrase : State -> String -> String
+timePhrase state available =
     case available of
+        "next" ->
+            untilNext state |> Maybe.withDefault "an hour"
+
         "15m" ->
             "15 minutes"
 
@@ -1172,9 +1416,16 @@ timePhrase available =
             "an hour"
 
 
-availableChoices : List ( String, String )
-availableChoices =
-    [ ( "15m", "15 min" ), ( "1h", "1 hour" ), ( "2h", "2 hours" ), ( "open", "Open-ended" ) ]
+availableChoices : State -> List ( String, String )
+availableChoices state =
+    (case state.calendar.next of
+        Just ( _, start ) ->
+            [ ( "next", "Until " ++ start ) ]
+
+        Nothing ->
+            []
+    )
+        ++ [ ( "15m", "15 min" ), ( "1h", "1 hour" ), ( "2h", "2 hours" ), ( "open", "Open-ended" ) ]
 
 
 {-| The model's column, unless it would only say that it can't be had here (the phone, a quick
@@ -1253,7 +1504,7 @@ minutesAgoText minutes =
 
 stateDecoder : Decoder State
 stateDecoder =
-    Decode.map5 State
+    Decode.map7 State
         (Decode.field "today"
             (Decode.list
                 (Decode.map3 TodayLine
@@ -1273,6 +1524,14 @@ stateDecoder =
         )
         (Decode.field "planReady" Decode.bool)
         (Decode.field "session" (Decode.nullable sessionDecoder))
+        (Decode.field "calendar"
+            (Decode.map3 Calendar
+                (Decode.field "now" (Decode.nullable (Decode.map2 Tuple.pair (Decode.field "title" Decode.string) (Decode.field "until" Decode.string))))
+                (Decode.field "next" (Decode.nullable (Decode.map2 Tuple.pair (Decode.field "title" Decode.string) (Decode.field "at" Decode.string))))
+                (Decode.field "problem" Decode.string)
+            )
+        )
+        (Decode.field "modes" (Decode.list Decode.string))
         (Decode.field "fillIn"
             (Decode.nullable
                 (Decode.map2 FillIn
@@ -1294,6 +1553,7 @@ answersDecoder =
         |> andMap (Decode.field "hungry" Decode.bool)
         |> andMap (Decode.field "thirsty" Decode.bool)
         |> andMap (Decode.field "restless" Decode.bool)
+        |> andMap (Decode.field "mode" Decode.string)
         |> andMap (Decode.field "note" Decode.string)
         |> andMap (Decode.field "away" (Decode.list Decode.string))
 
@@ -1309,7 +1569,6 @@ sessionDecoder =
         |> andMap (Decode.field "health" (Decode.list Decode.string))
         |> andMap (Decode.field "ranking" Decode.string)
         |> andMap (Decode.field "rankingNote" Decode.string)
-        |> andMap (Decode.field "ruleSlice" sliceDecoder)
         |> andMap (Decode.field "picks" (Decode.list (Decode.map2 Pick (Decode.field "id" Decode.string) (Decode.field "reason" Decode.string))))
         |> andMap (Decode.field "modelSlice" (Decode.nullable sliceDecoder))
         |> andMap
@@ -1329,11 +1588,15 @@ suggestionDecoder =
         |> andMap (Decode.field "label" Decode.string)
         |> andMap (Decode.field "title" Decode.string)
         |> andMap (Decode.field "minutes" Decode.int)
+        |> andMap (Decode.field "slice" Decode.int)
         |> andMap (Decode.field "energy" Decode.string)
         |> andMap (Decode.field "facts" (Decode.list Decode.string))
         |> andMap (Decode.field "project" Decode.string)
         |> andMap (Decode.field "context" Decode.string)
+        |> andMap (Decode.field "mode" Decode.string)
         |> andMap (Decode.field "focus" Decode.bool)
+        |> andMap (Decode.field "place" Decode.string)
+        |> andMap (Decode.field "path" Decode.string)
         |> andMap (Decode.oneOf [ Decode.field "cover" Decode.string, Decode.succeed "" ])
 
 

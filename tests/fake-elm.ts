@@ -39,8 +39,9 @@ export class FakeNode {
   click(label: string): void {
     const [button] = this.buttons(label);
     if (!button) throw new Error(`No button '${label}'.`);
-    button.listeners.get("click")!({});
+    button.press();
   }
+  press(): void { this.listeners.get("click")!({}); }
 }
 
 interface Program {

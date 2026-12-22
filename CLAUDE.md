@@ -588,6 +588,14 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - Health values come only from the properties Life Atlas writes into today's daily note (`HEALTH_PROPERTIES`:
   `oura_*`, `atlas_*`), never guessed and never from Oura directly. They are sent to the model only with
   `nextMove.sendHealth`.
+- The time there is ends at the next commitment (`src/domain/commitments.ts`, tested in `tests/commitments.test.ts`): timed
+  Calendar Actions, and Google events read by `CalendarReader` through the bridge's `list` operation (`nextMove.calendarIds`).
+  The calendar only shortens the time carried over, never lengthens it, and a time the person picks wins (`TimeSource`). The
+  view shows a clock time ("until 14:00"), which stays true while it is open, not a countdown. Never wait for the bridge
+  before drawing. Google events stay in memory, and the model hears when the next one starts, never its title.
+- Calendar Actions are candidates once their time has come (`calendarCandidates`), whatever the energy or time left.
+- `answers.mode` is one of the modes in use (`modesInUse`), asked in the sentence and the full check-in. It moves Actions up
+  or down (`modeScore`) and never hides one; an Action without a mode is left where it is.
 - Suggestions come from fixed buckets by rules (`candidates` in `src/domain/next-move.ts`, tested in
   `tests/next-move.test.ts`): Actions (capped at `ACTION_LIMIT`), processing (Inbox, feeds), a Sitting with its length,
   checklists (daily, Focus Reset), the body (walk, food, drink, break, nap, wind down), the reading list, and list notes
@@ -607,10 +615,14 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   ids (`c1`…), picks up to five with a reason each, suggests a time slice, and may add one wildcard; unknown ids are
   dropped. "Ask again" asks only the model; the rules' order changes only with a new check-in. Don't put the model
   call before the first draw.
-- "Start" (or a tap on a row) records the choice and opens what it points at in Dragonglass's views, never the plain
-  note where a view exists: an Action its Project page (one without a Project the Action Board), the Sitting view,
-  the Inbox processor, the feeds, a checklist run. Only list notes open as notes, since they have no view. Body
-  suggestions only record it. Nothing is written to Actions or Projects.
+- An Action is started and finished in the view: "Start" (or a tap on a row) records the choice and makes it the large card
+  (`startedAction` in `NextMove.elm`), "✓ Done" writes it with Undo and adds it to the check-in's `finished`, since `chosen`
+  holds only the last pick. The started one stays though it no longer fits the time left (`startedActionId`), and the view
+  goes on with it when opened again within `STARTED_HOURS` (`startedCheckIn`). "Done" stands where "Start" was, so a tap
+  within `DOUBLE_TAP_MS` is ignored. The host's behaviour is tested in `tests/next-move-host.test.ts`.
+- "Open Project" / "Show on the board" (`openAction`) lead to Dragonglass's views, never the plain note. Starting one to
+  brainstorm opens Brainstorm, and starting anything else opens what it points at: the Sitting view, the Inbox processor,
+  the feeds, a checklist run. Only list notes open as notes, since they have no view. Body suggestions only record it.
 
 ## Processing form
 

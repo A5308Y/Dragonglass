@@ -179,11 +179,11 @@ describe("the Projects board's list of missing outcomes", () => {
 describe("the card in What to do next?", () => {
   const session = {
     checkInId: "", quick: true, calm: false, level: "normal",
-    answers: { energy: 3, tiredness: 3, mood: 3, stress: 3, available: "1h", hungry: false, thirsty: false, restless: false, note: "", away: [] },
-    health: [], ranking: "none", rankingNote: "", ruleSlice: { minutes: 25, line: "" }, picks: [], modelSlice: null, wildcard: null,
+    answers: { energy: 3, tiredness: 3, mood: 3, stress: 3, available: "1h", hungry: false, thirsty: false, restless: false, mode: "", note: "", away: [] },
+    health: [], ranking: "none", rankingNote: "", picks: [], modelSlice: null, wildcard: null,
     suggestions: [], chosen: "", dismissed: [],
   };
-  const flags = (fields: object) => ({ today: [], recent: null, planReady: false, session, fillIn: { detail: "energy", count: 12 }, ...fields });
+  const flags = (fields: object) => ({ today: [], recent: null, planReady: false, session, calendar: { now: null, next: null, problem: "" }, modes: [], fillIn: { detail: "energy", count: 12 }, ...fields });
 
   it("names one gap and opens it", async () => {
     const { page, ports } = start(elm.NextMove!, flags({}));

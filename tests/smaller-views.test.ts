@@ -36,7 +36,7 @@ describe("Brainstorm", () => {
 
 describe("What to do next?", () => {
   it("has a way back from the full check-in", async () => {
-    const { page, ports } = start(elm.NextMove!, { today: [], recent: null, planReady: false, session: null, fillIn: null });
+    const { page, ports } = start(elm.NextMove!, { today: [], recent: null, planReady: false, session: null, calendar: { now: null, next: null, problem: "" }, modes: [], fillIn: null });
     const sent: unknown[] = [];
     ports.nextMoveToHost!.subscribe((value) => sent.push(value));
     page.click("Back");

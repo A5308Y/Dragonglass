@@ -4381,6 +4381,10 @@ body.is-phone .dg-next-move-summary::-webkit-scrollbar { display: none; }
 .dg-next-move-model-foot { display: flex; justify-content: space-between; gap: var(--dg-space-3); }
 .dg-next-move-again { color: var(--text-accent); font-size: var(--font-ui-small); padding: 0 var(--dg-space-1); cursor: pointer; }
 .dg-next-move-again:last-child { margin-left: auto; }
+/* What is on the calendar now and next, under the question it answers. */
+.dg-next-move-calendar { display: flex; flex-wrap: wrap; gap: var(--dg-space-1) var(--dg-space-4); color: var(--text-muted); font-size: var(--font-ui-small); }
+.dg-next-move-calendar-entry { min-width: 0; overflow-wrap: anywhere; }
+.dg-next-move-sentence + .dg-next-move-calendar, .dg-next-move-summary + .dg-next-move-calendar { margin-top: calc(-1 * var(--dg-space-2)); }
 .dg-next-move-chosen { color: var(--color-green); font-size: var(--font-ui-small); font-weight: var(--font-semibold); }
 .dg-next-move-reason { color: var(--text-muted); font-size: var(--font-ui-small); font-style: italic; }
 
@@ -4430,6 +4434,8 @@ body.is-phone .dg-next-move-summary::-webkit-scrollbar { display: none; }
 }
 .dg-next-move-hero-actions { display: flex; flex-direction: column; align-items: center; gap: var(--dg-space-2); }
 .dg-next-move-start { width: 100%; height: auto; padding: var(--dg-space-3); font-size: var(--font-ui-medium); }
+/* The steps beside the main one: opening the Action elsewhere, or passing it over. */
+.dg-next-move-minor { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--dg-space-2) var(--dg-space-4); }
 .dg-next-move-else { color: var(--text-muted); font-size: var(--font-ui-small); padding: var(--dg-space-1) var(--dg-space-2); cursor: pointer; }
 .dg-next-move-else:hover { color: var(--text-normal); background: var(--background-modifier-hover) !important; }
 

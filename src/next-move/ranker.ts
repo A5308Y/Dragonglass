@@ -24,5 +24,5 @@ export async function rankWithPlan(
     (piece) => { text += piece; },
     signal,
   );
-  return parseRanking(text, request.candidates, request.answers);
+  return parseRanking(text, request.candidates, request.minutes);
 }

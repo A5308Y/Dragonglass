@@ -8,6 +8,7 @@ module Gtd.Ui exposing
     , emptyStateWith
     , focusBadge
     , issuesView
+    , plainTitle
     , projectLines
     )
 
@@ -21,10 +22,31 @@ module Gtd.Ui exposing
 
 import Gtd.Data exposing (Issue)
 import Kit.Date as Date
+import Kit.Links as Links
 import Html exposing (Html, div, h3, p, span, text)
 import Html.Attributes exposing (attribute, class)
 import Html.Events
 import Kit.Ui
+
+
+{-| A title as its links read, for a place that is itself a button.
+-}
+plainTitle : String -> String
+plainTitle title =
+    Links.segments title
+        |> List.map
+            (\segment ->
+                case segment of
+                    Links.Plain plain ->
+                        plain
+
+                    Links.Web link ->
+                        link.label
+
+                    Links.Note link ->
+                        link.label
+            )
+        |> String.concat
 
 
 {-| The drawings an empty screen can show; each is one shape in `styles.css` (`.dg-empty-art`).
