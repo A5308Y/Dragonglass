@@ -1590,28 +1590,20 @@ loadedBody itemId value =
 view : Model -> Html Msg
 view model =
     div [ classList [ ( "dg-view dg-inbox-view", True ), ( "is-processing", model.processing ) ] ]
-        [ header [ class "dg-view-header" ]
-            [ div [ class "dg-view-title" ]
-                [ h2 []
-                    [ text
-                        (if model.processing then
-                            "Process Inbox"
-
-                         else
-                            "Inbox"
-                        )
+        [ if model.processing then
+            header [ class "dg-view-header" ]
+                [ div [ class "dg-view-title" ]
+                    [ h2 [] [ text "Process Inbox" ]
+                    , span [ class "dg-count" ] [ text (String.fromInt (List.length model.snapshot.inboxItems)) ]
                     ]
-                , span [ class "dg-count" ] [ text (String.fromInt (List.length model.snapshot.inboxItems)) ]
+                , div [ class "dg-header-actions" ]
+                    [ button [ onClick ShowList ] [ text "Back to list" ]
+                    , button [ class "mod-cta", onClick (Send IgnoreReply Command.QuickCapture) ] [ text "Capture" ]
+                    ]
                 ]
-            , div [ class "dg-header-actions" ]
-                [ if model.processing then
-                    button [ onClick ShowList ] [ text "Back to list" ]
 
-                  else
-                    button [ Html.Attributes.disabled (List.isEmpty model.snapshot.inboxItems), onClick (StartProcessing Nothing) ] [ text "Process Inbox" ]
-                , button [ class "mod-cta", onClick (Send IgnoreReply Command.QuickCapture) ] [ text "Capture" ]
-                ]
-            ]
+          else
+            text ""
         , Ui.issuesView (\path -> Send IgnoreReply (Command.OpenFile path)) model.snapshot.issues
         , Ui.maybeView model.error (\message -> div [ class "dg-panel dg-error" ] [ text message ])
         , if model.processing then
@@ -1674,10 +1666,8 @@ listView model =
             listedItems model
     in
     div [ class "dg-inbox-mail" ]
-        [ div [ class "dg-toolbar dg-inbox-toolbar" ]
+        [ div [ class "dg-toolbar dg-one-bar dg-inbox-toolbar" ]
             [ input [ type_ "search", placeholder "Search Inbox", value model.search, onInput SearchChanged ] []
-            , -- The header's button on a phone, whose one bar is this one.
-              button [ class "dg-bar-process", Html.Attributes.disabled (List.isEmpty model.snapshot.inboxItems), onClick (StartProcessing Nothing) ] [ text "Process" ]
             , span [ class "dg-shortcut-hint" ]
                 [ text
                     ("↑↓ move · ⌫ delete · Enter process · O open · "
@@ -1690,6 +1680,8 @@ listView model =
                         ++ "-click, Shift-click or Space to pick several"
                     )
                 ]
+            , button [ class "dg-bar-end", Html.Attributes.disabled (List.isEmpty model.snapshot.inboxItems), onClick (StartProcessing Nothing) ] [ text "Process" ]
+            , button [ class "mod-cta dg-bar-new", onClick (Send IgnoreReply Command.QuickCapture) ] [ text "Capture" ]
             ]
         , if Set.isEmpty model.checked then
             text ""

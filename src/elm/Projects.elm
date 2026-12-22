@@ -1033,24 +1033,7 @@ viewBody model =
 viewBoard : Model -> Html Msg
 viewBoard model =
     div [ classList [ ( "dg-view dg-projects-view", True ), ( "is-controls-open", model.controlsOpen ) ] ]
-        [ header [ class "dg-view-header" ]
-            [ div [ class "dg-view-title" ]
-                [ h2 [] [ text "Projects" ]
-                , span
-                    [ class "dg-count"
-
-                    ]
-                    [ text (String.fromInt (List.length (visibleProjects model))) ]
-                ]
-            , div [ class "dg-header-actions" ]
-                [ button [ onClick (Send IgnoreReply Command.OpenSomedayReview) ]
-                    [ text ("Review Someday/Maybe (" ++ String.fromInt (List.length (somedayQueue model)) ++ ")") ]
-                , button [ onClick (Send IgnoreReply (Command.NewActionModal Nothing)) ] [ text "New Action" ]
-                , button [ class "mod-cta", onClick (Send IgnoreReply (Command.NewProjectModal Nothing ProjectStatus.Active)) ] [ text "New Project" ]
-                ]
-            ]
-        , Ui.issuesView (\path -> Send IgnoreReply (Command.OpenFile path)) model.snapshot.issues
-        , div [ class "dg-toolbar dg-project-toolbar" ]
+        [ div [ class "dg-toolbar dg-one-bar dg-project-toolbar" ]
             [ input [ type_ "search", placeholder "Search Projects", value model.search, onInput SearchChanged ] []
             , Ui.moreToggle
                 { open = model.controlsOpen
@@ -1062,64 +1045,71 @@ viewBoard model =
                         0
                 }
                 ToggleControls
-            , label [ class "dg-toolbar-toggle" ]
-                [ input [ type_ "checkbox", checked model.issuesOnly, onCheck ToggleIssues ] [], span [] [ text "Issues only" ] ]
-            , Ui.labelled "Columns"
-                (select [ tabindex 0, onInput (\raw -> SetColumnsBy (if raw == "area" then ColumnsByArea else ColumnsByStatus)) ]
-                    [ option [ value "status", selected (model.columnsBy == ColumnsByStatus) ] [ text "Columns: Status" ]
-                    , option [ value "area", selected (model.columnsBy == ColumnsByArea) ] [ text "Columns: Area" ]
-                    ]
-                )
-            , Ui.labelled "Sections"
-                (select
-                    [ tabindex 0
-                    , onInput
-                        (\raw ->
-                            SetSections
-                                (case raw of
-                                    "area" ->
-                                        SectionsByArea
-
-                                    "status" ->
-                                        SectionsByStatus
-
-                                    _ ->
-                                        NoSections
-                                )
-                        )
-                    ]
-                    (option [ value "none", selected (model.sections == NoSections) ] [ text "Sections: None" ]
-                        :: (case model.columnsBy of
-                                ColumnsByStatus ->
-                                    [ option [ value "area", selected (model.sections == SectionsByArea) ] [ text "Sections: Area" ] ]
-
-                                ColumnsByArea ->
-                                    [ option [ value "status", selected (model.sections == SectionsByStatus) ] [ text "Sections: Status" ] ]
-                           )
-                    )
-                )
-            , -- With area columns the statuses become a filter, so the picker says so.
-              button [ classList [ ( "is-active", model.columnsOpen ) ], onClick ToggleColumns ]
-                [ text
-                    (case model.columnsBy of
-                        ColumnsByStatus ->
-                            "Show columns"
-
-                        ColumnsByArea ->
-                            "Show statuses"
-                    )
-                ]
             , button
                 [ classList [ ( "is-active", model.selecting ) ]
                 , attribute "aria-pressed" (Ui.boolAttribute model.selecting)
                 , onClick ToggleSelecting
                 ]
                 [ text "Select" ]
-            , label [ class "dg-toolbar-toggle" ]
-                [ input [ type_ "checkbox", checked model.showImages, onCheck ToggleImages ] [], span [] [ text "Images" ] ]
-            , label [ class "dg-toolbar-toggle" ]
-                [ input [ type_ "checkbox", checked model.showSubprojects, onCheck ToggleSubprojects ] [], span [] [ text "Sub-projects" ] ]
+            , button [ onClick (Send IgnoreReply Command.OpenSomedayReview) ]
+                [ text ("Review Someday/Maybe (" ++ String.fromInt (List.length (somedayQueue model)) ++ ")") ]
+            , button [ class "dg-bar-end", onClick (Send IgnoreReply (Command.NewActionModal Nothing)) ] [ text "New Action" ]
+            , button [ class "mod-cta dg-bar-new", onClick (Send IgnoreReply (Command.NewProjectModal Nothing ProjectStatus.Active)) ] [ text "New Project" ]
+            , div [ class "dg-more-controls" ]
+                [ label [ class "dg-toolbar-toggle" ]
+                    [ input [ type_ "checkbox", checked model.issuesOnly, onCheck ToggleIssues ] [], span [] [ text "Issues only" ] ]
+                , Ui.labelled "Columns"
+                    (select [ tabindex 0, onInput (\raw -> SetColumnsBy (if raw == "area" then ColumnsByArea else ColumnsByStatus)) ]
+                        [ option [ value "status", selected (model.columnsBy == ColumnsByStatus) ] [ text "Columns: Status" ]
+                        , option [ value "area", selected (model.columnsBy == ColumnsByArea) ] [ text "Columns: Area" ]
+                        ]
+                    )
+                , Ui.labelled "Sections"
+                    (select
+                        [ tabindex 0
+                        , onInput
+                            (\raw ->
+                                SetSections
+                                    (case raw of
+                                        "area" ->
+                                            SectionsByArea
+
+                                        "status" ->
+                                            SectionsByStatus
+
+                                        _ ->
+                                            NoSections
+                                    )
+                            )
+                        ]
+                        (option [ value "none", selected (model.sections == NoSections) ] [ text "Sections: None" ]
+                            :: (case model.columnsBy of
+                                    ColumnsByStatus ->
+                                        [ option [ value "area", selected (model.sections == SectionsByArea) ] [ text "Sections: Area" ] ]
+
+                                    ColumnsByArea ->
+                                        [ option [ value "status", selected (model.sections == SectionsByStatus) ] [ text "Sections: Status" ] ]
+                               )
+                        )
+                    )
+                , -- With area columns the statuses become a filter, so the picker says so.
+                  button [ classList [ ( "is-active", model.columnsOpen ) ], onClick ToggleColumns ]
+                    [ text
+                        (case model.columnsBy of
+                            ColumnsByStatus ->
+                                "Show columns"
+
+                            ColumnsByArea ->
+                                "Show statuses"
+                        )
+                    ]
+                , label [ class "dg-toolbar-toggle" ]
+                    [ input [ type_ "checkbox", checked model.showImages, onCheck ToggleImages ] [], span [] [ text "Images" ] ]
+                , label [ class "dg-toolbar-toggle" ]
+                    [ input [ type_ "checkbox", checked model.showSubprojects, onCheck ToggleSubprojects ] [], span [] [ text "Sub-projects" ] ]
+                ]
             ]
+        , Ui.issuesView (\path -> Send IgnoreReply (Command.OpenFile path)) model.snapshot.issues
         , if model.columnsOpen then
             viewColumnPicker model
 
@@ -1147,7 +1137,7 @@ viewBoard model =
                 ColumnsByArea ->
                     viewAreaColumns model
             )
-        , -- Within the thumb's reach; shown only on a phone, where the header's button sits under More.
+        , -- Within the thumb's reach; shown only on a phone, whose bar has no room for New Project.
           button [ class "mod-cta dg-fab", onClick (Send IgnoreReply (Command.NewProjectModal Nothing ProjectStatus.Active)) ]
             (Ui.iconLabel "+" "New Project")
         ]

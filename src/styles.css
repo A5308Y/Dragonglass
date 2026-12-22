@@ -125,24 +125,6 @@ body:not(.is-phone) .dg-settings .setting-item-control > input[type="text"]:only
   font-variant-numeric: tabular-nums;
 }
 
-/* The Actions board count is a pill that turns green once the view is narrow enough to choose from. */
-.dg-action-count {
-  padding: 3px 12px;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: 999px;
-  background: var(--background-secondary);
-  color: var(--text-normal);
-  font-size: var(--font-ui-medium);
-  font-weight: var(--font-semibold);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.dg-action-count.is-focused {
-  border-color: var(--color-green);
-  background: color-mix(in srgb, var(--color-green) 18%, transparent);
-  color: var(--color-green);
-}
-
 .dg-inbox-view .dg-count {
   min-width: 26px;
   height: 24px;
@@ -169,9 +151,6 @@ body:not(.is-phone) .dg-settings .setting-item-control > input[type="text"]:only
   width: min(260px, 30vw);
   min-width: 150px;
 }
-.dg-project-toolbar input[type="search"] { flex: 0 1 420px; }
-/* In a narrow pane the switches go to a second line instead of off the right edge. */
-.dg-project-toolbar { flex-wrap: wrap; overflow: visible; }
 .dg-toolbar-toggle {
   display: flex;
   flex: 0 0 auto;
@@ -254,11 +233,6 @@ body:not(.is-phone) .dg-settings .setting-item-control > input[type="text"]:only
   font-weight: var(--font-semibold);
 }
 .dg-filter-panel > .dg-panel + .dg-panel { border-top: 0; }
-
-/* The Actions toolbar wraps instead of scrolling, so the view menu is not clipped. */
-.dg-board-top > .dg-toolbar { flex-wrap: wrap; overflow: visible; }
-/* The header and toolbar's wrapper; only a phone gives it a layout of its own (see below). */
-.dg-board-top { display: contents; }
 
 /* The saved-view picker carries its options in a small menu. */
 .dg-view-picker { position: relative; display: flex; flex: 0 0 auto; align-items: center; gap: 2px; }
@@ -656,7 +630,6 @@ button.dg-project-link:hover { color: var(--text-accent); }
   background: var(--background-secondary);
 }
 
-.dg-inbox-toolbar input[type="search"] { width: min(420px, 100%); }
 .dg-inbox-list {
   margin: 12px;
   border: 1px solid var(--background-modifier-border);
@@ -2781,14 +2754,12 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   font-size: var(--font-ui-smaller);
   white-space: nowrap;
 }
-.dg-toolbar .dg-shortcut-hint { margin-left: auto; }
-.dg-shortcut-bar { padding: 4px var(--dg-bar-inset, 12px) 0; }
 @media (hover: none), (max-width: 600px) {
   /* A fingertip needs a bigger done checkbox than a mouse pointer. The card's size
      also sets how the box is centred and how far the lines below it are indented. */
   .dg-card { --dg-check-size: 20px; }
   .dg-subproject-card { --dg-check-size: 20px; }
-  .dg-shortcut-hint, .dg-shortcut-bar { display: none; }
+  .dg-shortcut-hint { display: none; }
 }
 
 /* Project detail tabs */
@@ -3043,12 +3014,7 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   font-weight: var(--font-semibold);
   white-space: nowrap;
 }
-.dg-attention-summary { margin-left: 10px; }
 /* The header's count is a button: pressed, the board shows only what needs attention. */
-.dg-view-header .dg-attention-summary.is-active {
-  color: var(--text-on-accent);
-  background: var(--interactive-accent);
-}
 .dg-attention-summary.is-active .dg-attention-dot { background: var(--text-on-accent); }
 
 /* The Actions in focus: pressed, the board shows only them (per device). */
@@ -3056,18 +3022,12 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin-left: 10px;
   color: var(--text-accent);
   font-size: var(--font-ui-smaller);
   font-weight: var(--font-semibold);
   white-space: nowrap;
 }
-.dg-view-header .dg-focus-summary.is-active {
-  color: var(--text-on-accent);
-  background: var(--interactive-accent);
-}
 .dg-focus-clear {
-  margin-left: 6px;
   padding: 2px 6px;
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
@@ -3135,27 +3095,13 @@ button.dg-card-skip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin-left: 10px;
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
   font-weight: var(--font-semibold);
   white-space: nowrap;
 }
 .dg-progress-summary.has-done { color: var(--color-green); }
-.dg-view-header :is(.dg-progress-summary, .dg-quick-wins-toggle).is-active {
-  color: var(--text-on-accent);
-  background: var(--interactive-accent);
-}
 .dg-quick-wins-toggle { color: var(--text-accent); }
-
-/* The board's header holds the title, the count and up to five switches beside three buttons,
-   more than fits at many widths. It wraps rather than letting them run under each other: the
-   buttons move to a row of their own on the right, and the switches wrap among themselves.
-   Spacing comes from the gaps, so a switch starting a row isn't indented. */
-.dg-board-top > .dg-view-header { flex-wrap: wrap; row-gap: 8px; }
-.dg-board-top > .dg-view-header > div:not(.dg-header-actions) { flex: 1 1 auto; flex-wrap: wrap; row-gap: 6px; }
-.dg-board-top > .dg-view-header > .dg-header-actions { margin-left: auto; }
-.dg-board-top > .dg-view-header :is(.dg-attention-summary, .dg-focus-summary, .dg-focus-clear, .dg-progress-summary, .dg-quick-wins-toggle) { margin-left: 0; }
 
 .dg-progress-panel {
   margin: 0 var(--dg-bar-inset, 10px) 10px;
@@ -3504,60 +3450,16 @@ button.dg-card-skip {
 .dg-checklist-removed ul { margin: 4px 0 0; padding-left: 20px; }
 .dg-checklist-removed li > * { display: inline; }
 
-/* On a phone the Action board opens on what can be done: one row of the saved view, the
-   attention and focus switches and More, the Actions, and a floating "+" for a New Action.
-   More (`.is-controls-open`) brings back the title and count, New Action and Open Inbox,
-   the saved-view menu, search, filters and layout. Quick Capture (Obsidian's own capture
-   is a swipe away) and Quick wins aren't shown on a phone at all, and the streak (summary
-   and "Done, day by day") on no mobile device, tablets included.
-   Elsewhere More and "+" are hidden and the wrappers take no part in the layout.
-   The button selectors outrank Obsidian's `button:not(.clickable-icon)`, which sets
-   `display`. */
+/* On a phone the Action board opens on what can be done: its one bar (see "ONE BAR PER VIEW"), the Actions and a
+   floating "+" for a New Action. Quick Capture (Obsidian's own capture is a swipe away) and Quick wins aren't shown
+   on a phone at all, and the streak (summary and "Done, day by day") on no mobile device, tablets included.
+   The button selectors outrank Obsidian's `button:not(.clickable-icon)`, which sets `display`. */
 body.is-phone .dg-board-view :is(.dg-quick-wins-toggle, .dg-quick-capture) { display: none; }
 body.is-mobile .dg-board-view :is(.dg-progress-summary, .dg-progress-panel) { display: none; }
-.dg-board-controls,
 .dg-board-refinements { display: contents; }
-.dg-toolbar > .dg-board-controls-toggle { display: none; }
-body.is-phone .dg-toolbar > .dg-board-controls-toggle { display: inline-flex; }
-body.is-phone .dg-board-view:not(.is-controls-open) :is(
-  .dg-view-header > :not(.dg-header-actions):not(:has(.dg-attention-summary, .dg-focus-summary)),
-  .dg-view-header > :not(.dg-header-actions) > :not(.dg-attention-summary, .dg-focus-summary),
-  .dg-header-actions,
-  .dg-view-picker > button,
-  .dg-board-controls,
-  .dg-board-refinements
-) { display: none; }
-/* One row: the header and the toolbar give up their boxes, so the saved view, the two
-   switches in their short form ("● 3 need attention", "★ 2 in focus"; pressed state says
-   the rest) and More line up in the wrapper, which scrolls sideways if they don't fit. */
-body.is-phone .dg-board-view:not(.is-controls-open) .dg-board-top {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: var(--dg-space-2);
-  padding: var(--dg-space-2) var(--dg-bar-inset, 10px);
-  overflow-x: auto;
-  scrollbar-width: none;
-  border-bottom: 1px solid var(--background-modifier-border);
-  background: var(--background-secondary);
-}
-body.is-phone .dg-board-view:not(.is-controls-open) :is(
-  .dg-board-top > .dg-view-header,
-  .dg-view-header > div:not(.dg-header-actions),
-  .dg-board-top > .dg-toolbar
-) { display: contents; }
-body.is-phone .dg-board-view:not(.is-controls-open) .dg-summary-rest { display: none; }
-body.is-phone .dg-board-view:not(.is-controls-open) :is(.dg-attention-summary, .dg-focus-summary, .dg-board-controls-toggle) {
-  flex: 0 0 auto;
-  margin-left: 0;
-  white-space: nowrap;
-}
-body.is-phone .dg-board-view:not(.is-controls-open) .dg-board-controls-toggle { margin-left: auto; }
-body.is-phone .dg-board-view:not(.is-controls-open) .dg-view-picker { order: -1; flex: 0 1 auto; min-width: 7em; max-width: 45%; }
-body.is-phone .dg-view-picker { flex: 1 1 auto; }
-body.is-phone .dg-view-picker select { flex: 1 1 auto; min-width: 0; }
+body.is-phone .dg-board-view:not(.is-controls-open) .dg-board-refinements { display: none; }
 /* New Action in the thumb's reach, above the last card (the board's list ends with room
-   to spare, see below). With More open the header's New Action is back and the view
+   to spare, see below). With More open the bar's New Action is back and the view
    scrolls as a whole, so the button would scroll away with it: it is hidden then. */
 .dg-fab { display: none; }
 body.is-phone .dg-view:not(.is-controls-open) > .dg-fab {
@@ -3578,14 +3480,15 @@ body.is-phone .dg-view:not(.is-controls-open) > .dg-fab {
 /* With More open, a phone gets one control per line rather than a wrapped jumble:
    search, Filter, each layout choice (sort shares its line with the direction), then
    in the filter panel each label, choice and button on a line of its own. */
-body.is-phone .dg-board-view .dg-board-controls > :is(input[type="search"], button),
-body.is-phone .dg-board-view .dg-board-controls > .dg-labelled > select {
+body.is-phone .dg-board-view.is-controls-open > .dg-one-bar > :is(input[type="search"], button:not(.dg-more-toggle)),
+body.is-phone .dg-board-view .dg-more-controls > button,
+body.is-phone .dg-board-view .dg-more-controls > .dg-labelled > select {
   flex: 1 1 100%;
   width: auto;
   min-width: 0;
 }
-body.is-phone .dg-board-view .dg-board-controls > .dg-labelled:last-of-type > select { flex: 1 1 0; }
-body.is-phone .dg-board-view .dg-board-controls > button:last-child { flex: 0 0 auto; min-width: 44px; }
+body.is-phone .dg-board-view .dg-more-controls > .dg-labelled:last-of-type > select { flex: 1 1 0; }
+body.is-phone .dg-board-view .dg-more-controls > .dg-labelled + button { flex: 0 0 auto; min-width: 44px; }
 body.is-phone .dg-board-view .dg-filter-panel .dg-panel { gap: 6px; }
 body.is-phone .dg-board-view .dg-filter-panel .dg-panel-label { flex: 1 1 100%; margin-top: 2px; }
 body.is-phone .dg-board-view .dg-filter-builder > :is(select, button),
@@ -3599,16 +3502,13 @@ body.is-phone .dg-board-view .dg-filter-builder > span > :is(select, input) {
 body.is-phone .dg-board-view .dg-filter-builder > span { display: flex; flex-wrap: wrap; gap: 6px; }
 body.is-phone .dg-board-view .dg-column-picker label { flex: 1 1 100%; min-height: 32px; }
 body.is-phone .dg-board-view .dg-filter-chips .dg-chip { max-width: 100%; white-space: normal; text-align: left; height: auto; }
-/* The header's attention and focus switches wrap their words instead of running off the edge. */
-body.is-phone .dg-board-view :is(.dg-attention-summary, .dg-focus-summary) {
-  flex: 1 1 100%;
+/* Opened, the attention and focus switches say all they have to, wrapping instead of running off the edge. */
+body.is-phone .dg-board-view.is-controls-open :is(.dg-attention-summary, .dg-focus-summary) {
   justify-content: flex-start;
   height: auto;
   white-space: normal;
   text-align: left;
 }
-body.is-phone .dg-board-view .dg-focus-clear { margin-left: 0; }
-body.is-phone .dg-board-view .dg-view-header > div:not(.dg-header-actions) { flex-wrap: wrap; row-gap: 6px; }
 /* Opened, the controls can be taller than the screen, and only the board below them
    scrolled, so the rest couldn't be reached. Then the whole view scrolls as one page,
    controls and cards together. */
@@ -4406,7 +4306,6 @@ div.dg-next-move-today-strip { cursor: default; }
 .dg-next-move-chip { flex: none; white-space: nowrap; }
 /* On a phone the header and the check-in's chips stay one line each: Obsidian's own bar above already names the
    view, so the title gives way to the two buttons, and chips that don't fit scroll sideways instead of wrapping. */
-body.is-phone .dg-next-move-view > .dg-view-header > div:not(.dg-header-actions) { display: none; }
 body.is-phone .dg-next-move-view > .dg-view-header { justify-content: flex-end; min-height: 0; }
 .dg-next-move-view .dg-header-actions { flex-wrap: nowrap; }
 body.is-phone .dg-next-move-summary {
@@ -4608,38 +4507,83 @@ body.is-mobile .dg-next-move-calm-toggle { min-height: var(--input-height); padd
   body.is-phone .dg-board-view .dg-column button.dg-project-link::after { content: ""; position: absolute; inset: -4px 0 -23px; }
 }
 
-/* PHONE: ONE BAR PER VIEW
-   Obsidian's own bar names the view, so ours holds only what is used all the time: the search or the way back, the
-   main step and More (`Ui.moreToggle`). More (`.is-controls-open`) brings back the rest of the header and the toolbar
-   below the bar, which itself stays where it was. A list's "new" is the floating "+". Elsewhere More, "+" and the
-   Inbox bar's Process are hidden. The Action board does the same with its own names (`dg-board-controls-toggle`). */
-.dg-header-actions > .dg-more-toggle,
-.dg-toolbar > .dg-more-toggle,
-.dg-toolbar > .dg-bar-process { display: none; }
-body.is-phone :is(.dg-header-actions, .dg-toolbar) > :is(.dg-more-toggle, .dg-bar-process) { display: inline-flex; flex: 0 0 auto; }
-body.is-phone .dg-view-header > .dg-view-title,
-body.is-phone .dg-view-header:not(:has(> :not(.dg-view-title))) { display: none; }
-body.is-phone :is(.dg-view-header, .dg-view > .dg-toolbar, .dg-inbox-toolbar) { padding: var(--dg-space-2) var(--dg-space-4); }
-body.is-phone .dg-toolbar input[type="search"] { flex: 1 1 0; width: auto; min-width: 8em; }
+/* ONE BAR PER VIEW
+   Obsidian names the view in its tab and above it, so our bar has no title (`.dg-view-title` is hidden) and holds
+   only what is used all the time: search, More (`Ui.moreToggle`) and, on the right, the main step. More
+   (`.is-controls-open` on the view) opens the rest, `.dg-more-controls`, on a second row. On a phone the bar keeps
+   the saved view or the search, and More; a list's "new" is the floating "+". */
+.dg-view-header > .dg-view-title,
+.dg-view-header:not(:has(> :not(.dg-view-title))) { display: none; }
+.dg-view-header > .dg-view-title + * { margin-left: auto; }
+/* Two titles say more than Obsidian's: the feeds' has the unread count, and processing is a step inside the Inbox. */
+body:not(.is-phone) :is(.dg-feeds-view, .dg-inbox-view.is-processing) > .dg-view-header > .dg-view-title { display: flex; }
 
-/* Projects: the search and More. Opened, the rest of the toolbar and then the header's buttons follow. */
+.dg-one-bar {
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: var(--dg-space-2);
+  overflow: visible;
+  background: var(--background-primary);
+}
+.dg-one-bar > *,
+.dg-more-controls > * { flex: 0 0 auto; }
+.dg-one-bar > input[type="search"] { flex: 0 1 280px; width: auto; min-width: 150px; }
+.dg-one-bar > .dg-shortcut-hint { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.dg-one-bar > .dg-bar-end { margin-left: auto; }
+.dg-more-controls { display: none; }
+.is-controls-open > .dg-one-bar > .dg-more-controls {
+  --dg-bar-space: var(--dg-bar-inset, 12px);
+  display: flex;
+  flex: 0 0 calc(100% + 2 * var(--dg-bar-space));
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dg-space-2);
+  margin: 0 calc(-1 * var(--dg-bar-space)) -8px;
+  padding: 8px var(--dg-bar-space);
+  border-top: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+}
+.dg-more-controls > .dg-shortcut-hint { flex: 1 0 100%; white-space: normal; }
+/* An open More is no filter that is on, so it isn't filled like one. The board's search and Filter are in sight here
+   and speak for themselves; the count is for the phone. */
+body:not(.is-phone) .dg-one-bar > .dg-more-toggle.is-active { color: var(--text-normal); background: var(--background-modifier-active-hover); }
+body:not(.is-phone) .dg-board-view .dg-more-count,
+body:not(.is-phone) .dg-board-view .dg-summary-rest,
+body.is-phone .dg-board-view:not(.is-controls-open) .dg-summary-rest { display: none; }
+
+/* A Project's page has room for its buttons, so More is the phone's alone there. */
+.dg-header-actions > .dg-more-toggle { display: none; }
+body.is-phone .dg-header-actions > .dg-more-toggle { display: inline-flex; flex: 0 0 auto; }
+
+body.is-phone :is(.dg-view-header, .dg-one-bar) { padding: var(--dg-space-2) var(--dg-space-4); }
+body.is-phone .dg-one-bar { background: var(--background-secondary); }
+body.is-phone .dg-one-bar > input[type="search"] { flex: 1 1 0; min-width: 8em; }
+/* Opened: the first line stays as it was, and the rest follows below it. */
+body.is-phone .is-controls-open > .dg-one-bar > * { order: 1; }
+body.is-phone .is-controls-open > .dg-one-bar > :is(.dg-more-toggle, .dg-view-picker) { order: 0; }
+body.is-phone .is-controls-open > .dg-one-bar > .dg-more-controls { order: 2; flex: 1 0 100%; margin: 0; padding: 0; border: 0; }
+body.is-phone .is-controls-open > .dg-one-bar > .dg-bar-end { margin-left: 0; }
+
+/* The board's bar: the saved view, the two switches in their short form ("● 3 need attention", "★ 2 in focus") and
+   More, on one line that scrolls sideways if they don't fit. */
+body.is-phone .dg-board-view:not(.is-controls-open) > .dg-one-bar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+body.is-phone .dg-board-view:not(.is-controls-open) > .dg-one-bar > :not(.dg-view-picker, .dg-attention-summary, .dg-focus-summary, .dg-more-toggle),
+body.is-phone .dg-board-view:not(.is-controls-open) .dg-view-picker > button { display: none; }
+body.is-phone .dg-board-view:not(.is-controls-open) > .dg-one-bar > .dg-more-toggle { order: 1; margin-left: auto; }
+body.is-phone .dg-board-view:not(.is-controls-open) > .dg-one-bar > .dg-view-picker { flex: 0 1 auto; min-width: 7em; max-width: 45%; }
+body.is-phone .dg-board-view.is-controls-open > .dg-one-bar > .dg-view-picker { flex: 1 1 0; }
+body.is-phone .dg-view-picker select { flex: 1 1 auto; min-width: 0; }
+
+/* Projects: the search and More. Opened, the search still takes the first line with More. */
 body.is-phone .dg-projects-view { position: relative; }
-body.is-phone .dg-projects-view > * { order: 2; }
-body.is-phone .dg-projects-view > .dg-project-toolbar { order: 0; }
-body.is-phone .dg-projects-view > .dg-view-header { order: 1; border-bottom: 1px solid var(--background-modifier-border); background: var(--background-secondary); }
-body.is-phone .dg-projects-view.is-controls-open > .dg-project-toolbar { border-bottom: 0; }
-body.is-phone .dg-projects-view .dg-header-actions { justify-content: flex-start; }
-body.is-phone .dg-projects-view:not(.is-controls-open) > .dg-view-header,
 /* Select stays while Projects are being picked, as the way out of it. */
-body.is-phone .dg-projects-view:not(.is-controls-open) > .dg-project-toolbar > :not(input[type="search"], .dg-more-toggle, .is-active) { display: none; }
-/* The search takes the first line with More, and the other controls start below. */
-body.is-phone .dg-projects-view.is-controls-open > .dg-project-toolbar > input[type="search"] { flex: 1 1 60%; }
+body.is-phone .dg-projects-view:not(.is-controls-open) > .dg-one-bar > :not(input[type="search"], .dg-more-toggle, .is-active) { display: none; }
+body.is-phone .dg-projects-view.is-controls-open > .dg-one-bar > input[type="search"] { order: 0; flex: 1 1 60%; }
 body.is-phone .dg-projects-view .dg-project-board { padding-bottom: calc(var(--safe-area-inset-bottom, 0px) + 80px); }
 
 /* The Inbox: the search and Process, with Capture as the "+". */
 body.is-phone .dg-inbox-view { position: relative; }
-body.is-phone .dg-inbox-toolbar { flex: 0 0 auto; overflow: visible; }
-body.is-phone .dg-inbox-view:not(.is-processing) > .dg-view-header { display: none; }
+body.is-phone .dg-inbox-toolbar > .dg-bar-new { display: none; }
 body.is-phone .dg-inbox-view.is-processing .dg-header-actions { justify-content: space-between; }
 
 /* A Project's page: the way back, Start Sitting and More; the title with its status below. Opened, the other

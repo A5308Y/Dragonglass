@@ -82,10 +82,8 @@ artClass art =
             "is-star"
 
 
-{-| The end of a phone's one bar: shows and hides what the bar leaves out, everything in
-the header and toolbar that isn't its search or its main step (`.is-controls-open` in
-`styles.css`). `active` counts the filters that are on, so a hidden one is still told.
-Drawn on a phone only.
+{-| Shows and hides what a view's one bar leaves out (`.is-controls-open` in `styles.css`).
+`active` counts the filters that are on behind it, so a hidden one is still told.
 -}
 moreToggle : { open : Bool, active : Int } -> msg -> Html msg
 moreToggle { open, active } toggle =
@@ -94,13 +92,12 @@ moreToggle { open, active } toggle =
         , attribute "aria-expanded" (Kit.Ui.boolAttribute open)
         , Html.Events.onClick toggle
         ]
-        [ text
-            (if active > 0 then
-                "More (" ++ String.fromInt active ++ ")"
+        [ text "More"
+        , if active > 0 then
+            span [ class "dg-more-count" ] [ text (" (" ++ String.fromInt active ++ ")") ]
 
-             else
-                "More"
-            )
+          else
+            text ""
         ]
 
 

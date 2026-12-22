@@ -366,7 +366,7 @@ update msg model =
             ( { model | filterOpen = not model.filterOpen }, Cmd.none )
 
         ToggleControls ->
-            ( { model | controlsOpen = not model.controlsOpen }, Cmd.none )
+            ( { model | controlsOpen = not model.controlsOpen, progressOpen = False }, Cmd.none )
 
         ToggleAttentionOnly ->
             ( { model | attentionOnly = not model.attentionOnly }, Cmd.none )
@@ -1182,14 +1182,6 @@ boardView model =
         today =
             todayActions model
 
-        -- The count describes the cards on screen, not every Action in the vault.
-        shown =
-            (groups |> List.map (.actions >> List.length) |> List.sum) + List.length today
-
-        -- Few enough to choose from at a glance; the pill turns green to reward filtering down.
-        focused =
-            shown < 10
-
         -- What the ribbon dot counts, against what the current view shows of it.
         needing =
             model.snapshot.actions |> List.map (effectiveAction model) |> List.filter (needsAttention model.snapshot.today) |> List.length
@@ -1206,123 +1198,125 @@ boardView model =
 
         anyFocus =
             List.any .focus model.snapshot.actions
+
+        attentionSwitch =
+            if needing > 0 || model.attentionOnly then
+                -- The way to the cards the ribbon dot is about: pressed, the board shows only them.
+                button
+                    [ classList [ ( "dg-attention-summary", True ), ( "is-active", model.attentionOnly ) ]
+                    , attribute "aria-pressed" (Ui.boolAttribute model.attentionOnly)
+                    , onClick ToggleAttentionOnly
+                    ]
+                    (span [ class "dg-attention-dot", attribute "aria-hidden" "true" ] []
+                        :: (if model.attentionOnly then
+                                summaryText
+                                    (if needing == 0 then
+                                        "Nothing needs attention now"
+
+                                     else
+                                        String.fromInt needing ++ " need" ++ verbEnding needing ++ " attention"
+                                    )
+                                    " · Show all"
+
+                            else
+                                summaryText
+                                    (String.fromInt needing ++ " need" ++ verbEnding needing ++ " attention")
+                                    ((if needingShown < needing then
+                                        " · " ++ String.fromInt (needing - needingShown) ++ " not in this view"
+
+                                      else
+                                        ""
+                                     )
+                                        ++ " · Show them"
+                                    )
+                           )
+                    )
+
+              else
+                text ""
+
+        focusSwitch =
+            if anyFocus || model.focusOnly then
+                -- Pressed, the board shows only the Actions in focus, until pressed again.
+                button
+                    [ classList [ ( "dg-focus-summary", True ), ( "is-active", model.focusOnly ) ]
+                    , attribute "aria-pressed" (Ui.boolAttribute model.focusOnly)
+                    , onClick ToggleFocusOnly
+                    ]
+                    (span [ attribute "aria-hidden" "true" ] [ text "★" ]
+                        :: (if model.focusOnly then
+                                summaryText
+                                    (if inFocus == 0 then
+                                        "Nothing in focus"
+
+                                     else
+                                        String.fromInt inFocus ++ " in focus"
+                                    )
+                                    ((if inFocusShown < inFocus then
+                                        " · " ++ String.fromInt (inFocus - inFocusShown) ++ " not in this view"
+
+                                      else
+                                        ""
+                                     )
+                                        ++ " · Show all"
+                                    )
+
+                            else
+                                summaryText (String.fromInt inFocus ++ " in focus") " · Show only them"
+                           )
+                    )
+
+              else
+                text ""
+
+        quickWinsToggle =
+            button
+                [ classList [ ( "dg-quick-wins-toggle", True ), ( "is-active", model.quickWins ) ]
+                , attribute "aria-pressed" (Ui.boolAttribute model.quickWins)
+                , onClick ToggleQuickWins
+                ]
+                [ text
+                    (if model.quickWins then
+                        "Quick wins · Show the board"
+
+                     else
+                        "Quick wins"
+                    )
+                ]
+
+        -- What isn't needed all the time: under More, or in Quick wins' own bar, which has no More.
+        occasional =
+            [ Ui.maybeView model.progress (progressSummary model)
+            , if anyFocus then
+                button [ class "dg-focus-clear dg-flat-button", onClick (Send IgnoreReply Command.ClearFocus) ] [ text "Clear focus" ]
+
+              else
+                text ""
+            , button [ onClick (Send IgnoreReply Command.OpenInbox) ] [ text "Open Inbox" ]
+            ]
+
+        always =
+            [ attentionSwitch
+            , focusSwitch
+            , button [ class "dg-quick-capture dg-bar-end", onClick (Send IgnoreReply Command.QuickCapture) ] [ text "Quick Capture" ]
+            , button [ class "mod-cta dg-bar-new", onClick (Send IgnoreReply (Command.NewActionModal Nothing)) ] [ text "New Action" ]
+            ]
     in
     div [ classList [ ( "dg-view dg-board-view", True ), ( "is-controls-open", model.controlsOpen ), ( "is-quick-wins", model.quickWins ) ] ]
-        ([ -- On a phone the header's switches and the toolbar share one row (see the styles);
-           -- elsewhere the wrapper takes no part in the layout.
-           div [ class "dg-board-top" ]
-            (header [ class "dg-view-header" ]
-            [ div []
-                [ h2 [] [ text "Actions" ]
-                , span [ classList [ ( "dg-action-count", True ), ( "is-focused", focused ) ] ]
-                    [ text
-                        ((if focused then
-                            "✓ "
+        ([ div [ class "dg-toolbar dg-one-bar" ]
+            (if model.quickWins then
+                quickWinsToggle :: occasional ++ always
 
-                          else
-                            ""
-                         )
-                            ++ Ui.plural shown "Action"
-                        )
-                    ]
-                , if needing > 0 || model.attentionOnly then
-                    -- The way to the cards the ribbon dot is about: pressed, the board shows only them.
-                    button
-                        [ classList [ ( "dg-attention-summary", True ), ( "is-active", model.attentionOnly ) ]
-                        , attribute "aria-pressed" (Ui.boolAttribute model.attentionOnly)
-                        , onClick ToggleAttentionOnly
-                        ]
-                        (span [ class "dg-attention-dot", attribute "aria-hidden" "true" ] []
-                            :: (if model.attentionOnly then
-                                    summaryText
-                                        (if needing == 0 then
-                                            "Nothing needs attention now"
-
-                                         else
-                                            "Only the " ++ String.fromInt needing ++ " that need" ++ verbEnding needing ++ " attention"
-                                        )
-                                        " · Show all"
-
-                                else
-                                    summaryText
-                                        (String.fromInt needing ++ " need" ++ verbEnding needing ++ " attention")
-                                        ((if needingShown < needing then
-                                            " · " ++ String.fromInt (needing - needingShown) ++ " not in this view"
-
-                                          else
-                                            ""
-                                         )
-                                            ++ " · Show them"
-                                        )
-                               )
-                        )
-
-                  else
-                    text ""
-                , if anyFocus || model.focusOnly then
-                    -- Pressed, the board shows only the Actions in focus, until pressed again.
-                    button
-                        [ classList [ ( "dg-focus-summary", True ), ( "is-active", model.focusOnly ) ]
-                        , attribute "aria-pressed" (Ui.boolAttribute model.focusOnly)
-                        , onClick ToggleFocusOnly
-                        ]
-                        (span [ attribute "aria-hidden" "true" ] [ text "★" ]
-                            :: (if model.focusOnly then
-                                    summaryText
-                                        (if inFocus == 0 then
-                                            "Nothing in focus"
-
-                                         else
-                                            "Only the " ++ String.fromInt inFocus ++ " in focus"
-                                        )
-                                        ((if inFocusShown < inFocus then
-                                            " · " ++ String.fromInt (inFocus - inFocusShown) ++ " not in this view"
-
-                                          else
-                                            ""
-                                         )
-                                            ++ " · Show all"
-                                        )
-
-                                else
-                                    summaryText (String.fromInt inFocus ++ " in focus") " · Show only them"
-                               )
-                        )
-
-                  else
-                    text ""
-                , if anyFocus then
-                    button [ class "dg-focus-clear dg-flat-button", onClick (Send IgnoreReply Command.ClearFocus) ] [ text "Clear focus" ]
-
-                  else
-                    text ""
-                , Ui.maybeView model.progress (progressSummary model)
-                , button
-                    [ classList [ ( "dg-quick-wins-toggle", True ), ( "is-active", model.quickWins ) ]
-                    , attribute "aria-pressed" (Ui.boolAttribute model.quickWins)
-                    , onClick ToggleQuickWins
-                    ]
-                    [ text
-                        (if model.quickWins then
-                            "Quick wins · Show the board"
-
-                         else
-                            "Quick wins"
-                        )
-                    ]
-                ]
-            , div [ class "dg-header-actions" ]
-                [ button [ class "mod-cta", onClick (Send IgnoreReply (Command.NewActionModal Nothing)) ] [ text "New Action" ]
-                , button [ class "dg-quick-capture", onClick (Send IgnoreReply Command.QuickCapture) ] [ text "Quick Capture" ]
-                , button [ onClick (Send IgnoreReply Command.OpenInbox) ] [ text "Open Inbox" ]
-                ]
-            ]
-                :: (if model.quickWins then
-                        []
-
-                    else
-                        [ toolbar model ]
-                   )
+             else
+                toolbar model
+                    ++ always
+                    ++ [ div [ class "dg-more-controls" ]
+                            (layoutControls model
+                                ++ quickWinsToggle
+                                :: occasional
+                                ++ [ span [ class "dg-shortcut-hint" ] [ text "On a selected card: ↑↓ move · N Next · W Waiting · C Calendar · D Done · X Cancel · F Focus · E or Enter edit" ] ]
+                            )
+                       ]
             )
          , Ui.issuesView (\path -> Send IgnoreReply (Command.OpenFile path)) model.snapshot.issues
          , if model.progressOpen then
@@ -1344,8 +1338,6 @@ boardView model =
                         , filterChips model
                         ]
                     , todayView model today
-                    , div [ class "dg-shortcut-bar" ]
-                        [ span [ class "dg-shortcut-hint" ] [ text "On a selected card: ↑↓ move · N Next · W Waiting · C Calendar · D Done · X Cancel · F Focus · E or Enter edit" ] ]
                     , div [ classList [ ( "dg-board", True ), ( "is-single-column", List.length groups == 1 ) ], attribute "role" "list" ]
                         (if List.isEmpty groups then
                             [ if model.attentionOnly then
@@ -1366,7 +1358,7 @@ boardView model =
             ++ [ Ui.maybeView model.progress doneTodayView
                , celebrationView model
 
-               -- New Action within the thumb's reach; shown only on a phone, where the header's button sits under More.
+               -- New Action within the thumb's reach; shown only on a phone, whose bar has no room for New Action.
                , button [ class "mod-cta dg-fab", onClick (Send IgnoreReply (Command.NewActionModal Nothing)) ]
                     (Ui.iconLabel "+" "New Action")
                ]
@@ -1374,7 +1366,7 @@ boardView model =
 
 
 {-| A header switch's words: what it is about, then the rest (what is outside the view,
-what pressing does), which a phone leaves out to keep the switches on one line.
+what pressing does), which the bar leaves out to stay on one line.
 -}
 summaryText : String -> String -> List (Html Msg)
 summaryText about rest =
@@ -1408,12 +1400,11 @@ doneTodayView progress =
             ]
 
 
-{-| The saved-view picker, then search, filters and layout. On a phone the board
-shows only Quick Capture, the picker and the Actions at first; More brings back
-everything else (see `.is-controls-open` in `styles.css`). Elsewhere More is hidden
-and the wrapper takes no part in the layout.
+{-| The bar's start: the saved-view picker, search, Filter and More. Everything used less
+often sits in `.dg-more-controls`, shown while More is open. A phone's bar leaves out search
+and Filter too, so its More tells how many of them are on.
 -}
-toolbar : Model -> Html Msg
+toolbar : Model -> List (Html Msg)
 toolbar model =
     let
         refinements =
@@ -1425,50 +1416,28 @@ toolbar model =
                     1
                   )
     in
-    div [ class "dg-toolbar" ]
-        [ div [ class "dg-view-picker" ]
-            [ Ui.labelled "Saved view"
-                (select [ onInput SelectSavedView ]
-                    (option [ value "", selected (model.activeViewId == Nothing) ] [ text "Board" ]
-                        :: List.map
-                            (\saved -> option [ value saved.id, selected (model.activeViewId == Just saved.id) ] [ text saved.name ])
-                            model.snapshot.settings.savedViews
-                    )
+    [ div [ class "dg-view-picker" ]
+        [ Ui.labelled "Saved view"
+            (select [ onInput SelectSavedView ]
+                (option [ value "", selected (model.activeViewId == Nothing) ] [ text "Board" ]
+                    :: List.map
+                        (\saved -> option [ value saved.id, selected (model.activeViewId == Just saved.id) ] [ text saved.name ])
+                        model.snapshot.settings.savedViews
                 )
-            , button
-                [ classList [ ( "is-active", model.viewMenuOpen ) ]
-                , attribute "aria-expanded" (Ui.boolAttribute model.viewMenuOpen)
-                , onClick ToggleViewMenu
-                ]
-                (Ui.iconLabel "•••" "Saved view options")
-            , if model.viewMenuOpen then
-                viewMenu model
-
-              else
-                text ""
-            ]
+            )
         , button
-            [ classList [ ( "dg-board-controls-toggle", True ), ( "is-active", model.controlsOpen ) ]
-            , attribute "aria-expanded" (Ui.boolAttribute model.controlsOpen)
-            , onClick ToggleControls
+            [ classList [ ( "is-active", model.viewMenuOpen ) ]
+            , attribute "aria-expanded" (Ui.boolAttribute model.viewMenuOpen)
+            , onClick ToggleViewMenu
             ]
-            [ text
-                ("More"
-                    ++ (if refinements > 0 then
-                            " (" ++ String.fromInt refinements ++ ")"
+            (Ui.iconLabel "•••" "Saved view options")
+        , if model.viewMenuOpen then
+            viewMenu model
 
-                        else
-                            ""
-                       )
-                )
-            ]
-        , div [ class "dg-board-controls" ] (boardControls model)
+          else
+            text ""
         ]
-
-
-boardControls : Model -> List (Html Msg)
-boardControls model =
-    [ input [ type_ "search", placeholder "Search Actions or Projects", value model.search, onInput SearchChanged ] []
+    , input [ type_ "search", placeholder "Search Actions or Projects", value model.search, onInput SearchChanged ] []
     , button
         [ classList [ ( "is-active", model.filterOpen ) ]
         , attribute "aria-expanded" (Ui.boolAttribute model.filterOpen)
@@ -1483,7 +1452,13 @@ boardControls model =
                     "Filter: " ++ String.join ", " named
             )
         ]
-    , Ui.labelled "Columns"
+    , Ui.moreToggle { open = model.controlsOpen, active = refinements } ToggleControls
+    ]
+
+
+layoutControls : Model -> List (Html Msg)
+layoutControls model =
+    [ Ui.labelled "Columns"
         (choices []
             groupByKey
             SetGroupBy

@@ -381,7 +381,7 @@ view : Model -> Html Msg
 view model =
     div [ class "dg-view dg-next-move-view" ]
         [ header [ class "dg-view-header" ]
-            [ div [] [ h2 [] [ text "What to do next?" ] ]
+            [ div [ class "dg-view-title" ] [ h2 [] [ text "What to do next?" ] ]
             , case model.state.session of
                 Just session ->
                     div [ class "dg-header-actions" ]
