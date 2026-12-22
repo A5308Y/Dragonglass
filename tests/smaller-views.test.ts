@@ -107,4 +107,19 @@ describe("Checklists", () => {
     expect(page.content.split("Morning")).toHaveLength(3); // the title, and "Edit the note Morning"
     expect(page.content).toContain("Other checklists");
   });
+
+  it("gives each item's tick box a label around it to tap, until the run is finished", () => {
+    const run = {
+      id: "r", path: "Morning.md", title: "Morning", startedDay: "2026-12-21", startedTime: "08:00", finished: false, noteMissing: false,
+      blocks: ["Water", "Stretch"].map((text) => ({ kind: "item", key: text, text, depth: 0 })), marks: [], removed: [], repeatedlySkipped: [],
+    };
+    const state = { directory: "GTD/Checklists", daily: "", dailyDone: false, today: "2026-12-21", shortLimit: 9, checklists: [], recent: [] };
+    const draw = (finished: boolean) => start(elm.Checklists!, { ...state, run: { ...run, finished } }).page;
+    const ticks = draw(false).withClass("dg-checklist-tick");
+    expect(ticks).toHaveLength(2);
+    // Nothing but the box: the item's own text names it.
+    for (const tick of ticks) expect([tick.childNodes.length, tick.content]).toEqual([1, ""]);
+    expect(draw(false).withClass("dg-checklist-skip")).toHaveLength(2);
+    expect(draw(true).withClass("dg-checklist-skip")).toEqual([]);
+  });
 });
