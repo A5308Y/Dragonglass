@@ -4700,7 +4700,9 @@ button.dg-list-toggle:hover { color: var(--text-normal); }
 .dg-project-page .dg-plan-idea { padding: 6px var(--dg-space-2) 6px var(--dg-space-3); border-width: 0; border-radius: 0; font-size: var(--font-ui-small); }
 .dg-project-page .dg-plan-idea button { min-height: 28px; height: 28px; padding: 3px 10px; font-size: var(--font-ui-smaller); }
 
-.dg-subproject-row.dg-subproject-card { display: flex; flex-direction: row; align-items: center; gap: 10px; padding: 10px var(--dg-space-3); border-width: 0; border-radius: 0; background: none; --dg-check-size: 17px; }
+/* Everything on a row sits on the title's first line: the tick box, the progress and the menu. The title is a
+   button, so it needs its height freed here too, or Obsidian's fixed button height drops its text below the box. */
+.dg-subproject-row.dg-subproject-card { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; padding: 10px var(--dg-space-3); border-width: 0; border-radius: 0; background: none; --dg-check-size: 17px; }
 .dg-list .dg-subproject-band > * + .dg-subproject-row { border: 0; border-top: 1px solid var(--background-modifier-border); }
 .dg-subproject-row:hover { background: var(--background-modifier-hover); }
 .dg-subproject-row.is-drop-before::before { top: -1px; }
@@ -4708,7 +4710,9 @@ button.dg-list-toggle:hover { color: var(--text-normal); }
 .dg-subproject-row-main { flex: 1 1 auto; min-width: 0; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .dg-subproject-row-main > * + * { margin-top: 2px; }
 .dg-subproject-row-title { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--dg-space-2); }
-.dg-subproject-row-title .dg-subproject-title { flex: 0 1 auto; font-weight: var(--font-medium); }
+.dg-subproject-row-title .dg-subproject-title { flex: 0 1 auto; height: auto; min-height: var(--dg-title-line); padding: 0; line-height: var(--dg-title-line); font-weight: var(--font-medium); }
+.dg-subproject-row > .dg-icon-button, .dg-subproject-row > .dg-progress-bar-wrap { flex: 0 0 auto; display: flex; align-items: center; height: var(--dg-title-line); min-height: 0; }
+.dg-subproject-row button.dg-subproject-row-add { margin-block: calc((var(--dg-title-line) - 28px) / 2); }
 .dg-subproject-row-title .dg-subproject-title:hover { color: var(--text-accent); }
 .dg-subproject-row-title .dg-project-tags { margin-top: 0; }
 .dg-subproject-row-next { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
