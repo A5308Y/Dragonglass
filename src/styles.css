@@ -290,42 +290,64 @@ body:not(.is-phone) .dg-settings .setting-item-control > input[type="text"]:only
   overscroll-behavior: contain;
 }
 
-/* Today's finished Actions at the foot of the board: one quiet line that scrolls sideways. */
+/* Today's finished Actions at the foot of the board: one line counting them by context, their titles above it on request. */
 .dg-done-today {
   flex: 0 0 auto;
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
+  flex-direction: column;
+  max-height: 50%;
   border-top: 1px solid var(--background-modifier-border);
   background: var(--background-secondary);
-  overflow-x: auto;
 }
-.dg-done-today-heading {
+.dg-done-today-bar {
   flex: 0 0 auto;
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--font-ui-small);
-  font-weight: var(--font-semibold);
-  white-space: nowrap;
-}
-.dg-done-today-list { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.dg-done-today-chip {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 4px;
-  max-width: 260px;
+  justify-content: flex-start;
+  gap: var(--dg-space-2);
+  width: 100%;
   height: auto;
-  padding: 2px 8px;
-  border-radius: var(--radius-m);
-  color: var(--text-muted);
-  font-size: var(--font-ui-smaller);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  padding: var(--dg-space-1) var(--dg-space-3);
+  text-align: left;
 }
-.dg-done-today-chip:hover { color: var(--text-normal); background: var(--background-modifier-hover) !important; }
-.dg-done-today-check { color: var(--color-green); }
+.dg-done-today-bar:hover { background: var(--background-modifier-hover) !important; }
+.dg-done-today-heading { flex: none; color: var(--text-muted); font-size: var(--font-ui-small); font-weight: var(--font-semibold); white-space: nowrap; }
+/* Contexts that don't fit fade out: the list names them all. */
+.dg-done-today-counts {
+  flex: 1 1 0;
+  display: flex;
+  gap: var(--dg-space-1);
+  min-width: 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+}
+.dg-done-today-counts > .dg-chip { flex: none; white-space: nowrap; }
+.dg-done-today-count { color: var(--text-normal); font-weight: var(--font-semibold); }
+.dg-done-today-toggle { flex: none; color: var(--text-muted); }
+.dg-done-today-list { flex: 0 1 auto; min-height: 0; padding: var(--dg-space-3) var(--dg-space-3) 0; overflow-y: auto; }
+/* Inside the scrolling list: with its limited height, columns of its own would run off to the side. */
+.dg-done-today-columns { columns: 320px; column-gap: var(--dg-space-5); }
+.dg-done-today-group { margin-bottom: var(--dg-space-3); break-inside: avoid; }
+.dg-done-today-group h3 { margin: 0 0 var(--dg-space-1); color: var(--text-muted); font-size: var(--font-ui-small); font-weight: var(--font-semibold); }
+.dg-done-today-group ul { margin: 0; padding: 0; list-style: none; }
+.dg-done-today-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: var(--dg-space-2);
+  width: 100%;
+  height: auto;
+  padding: 2px 0;
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.dg-done-today-title:hover { color: var(--text-accent); }
+.dg-done-today-check { flex: none; color: var(--color-green); }
 .dg-column {
   width: var(--dg-card-width);
   min-width: var(--dg-card-width);
@@ -4177,7 +4199,6 @@ button.dg-chat-chip-title { display: inline-flex; align-items: center; gap: 4px;
 .dg-chip,
 .dg-status,
 .dg-focus-badge,
-.dg-done-today-chip,
 .dg-progress-range {
   padding: var(--dg-chip-padding);
   border-radius: var(--dg-chip-radius) !important;
@@ -4185,7 +4206,7 @@ button.dg-chat-chip-title { display: inline-flex; align-items: center; gap: 4px;
   line-height: var(--dg-chip-line);
 }
 /* Chips that are buttons: Obsidian's `button:not(.clickable-icon)` sets a taller height and its own padding. */
-button:is(.dg-chip, .dg-done-today-chip, .dg-progress-range) { height: auto; padding: var(--dg-chip-padding); }
+button:is(.dg-chip, .dg-progress-range) { height: auto; padding: var(--dg-chip-padding); }
 /* An attached note's chip holds two buttons, so the pill is its outline and they keep their own padding. */
 .dg-chat-chip { border-radius: var(--dg-chip-radius); }
 .dg-chat-chip-title { padding: 1px var(--dg-space-1) 1px var(--dg-space-2); line-height: var(--dg-chip-line); }
@@ -4201,8 +4222,6 @@ button:is(.dg-chip, .dg-done-today-chip, .dg-progress-range) { height: auto; pad
 .dg-detail-heading .dg-status { align-self: center; }
 
 /* The rows and strips added with the rewards follow the same steps. */
-.dg-done-today { gap: var(--dg-space-2); padding: var(--dg-space-1) var(--dg-space-3); }
-.dg-done-today-list { gap: var(--dg-space-1); }
 .dg-chat-attached { gap: var(--dg-space-1) var(--dg-space-2); padding: var(--dg-space-2) max(var(--dg-space-4), calc((100% - 820px) / 2)) 0; }
 .dg-empty-state { padding: var(--dg-space-5) var(--dg-space-5) calc(var(--dg-space-5) + var(--dg-space-2)); }
 .dg-finished-body { gap: var(--dg-space-2); padding: var(--dg-space-4) var(--dg-space-5) var(--dg-space-5); }
@@ -4457,6 +4476,11 @@ body.is-phone .dg-next-move-summary::-webkit-scrollbar { display: none; }
 body.is-phone .dg-view > .dg-fab { border-radius: 14px; }
 /* With today's finished Actions along the foot of the board, the "+" sits above that line. */
 body.is-phone .dg-board-view:has(> .dg-done-today) > .dg-fab { bottom: calc(var(--dg-space-4) + 44px); }
+/* Opened, the list takes the "+"'s place, and its lines are tall enough to tap. */
+body.is-phone .dg-board-view:has(> .dg-done-today.is-open) > .dg-fab { display: none; }
+body.is-phone .dg-done-today-bar { min-height: 44px; padding-inline: var(--dg-space-4); }
+body.is-phone .dg-done-today-list { padding-inline: var(--dg-space-4); }
+body.is-mobile .dg-done-today-title { padding-block: var(--dg-space-2); }
 body.is-phone .dg-board-view :is(.dg-attention-summary, .dg-focus-summary) { min-height: var(--input-height); }
 body.is-mobile .dg-next-move-calm-toggle { min-height: var(--input-height); padding-inline: var(--dg-space-3); border-radius: var(--dg-control-radius); }
 
@@ -4584,6 +4608,8 @@ body.is-tablet button.dg-flat-button:is(
   .dg-review-checklist-title, .dg-inbox-image-open, .dg-project-column-collapse, .dg-progress-cell,
   .dg-next-move-today-strip, .dg-next-move-all-toggle
 ) { padding: 0; }
+body.is-tablet button.dg-flat-button.dg-done-today-title { padding-inline: 0; }
+body.is-tablet button.dg-flat-button.dg-done-today-bar { padding: var(--dg-space-1) var(--dg-space-3); }
 body.is-tablet .dg-review-tree-list button.dg-flat-button:not(.dg-review-activate) { padding: 0; }
 body.is-tablet button.dg-flat-button:is(.dg-icon-button, .dg-next-move-again, .dg-chat-switch) { padding: 0 var(--dg-space-1); }
 body.is-tablet button.dg-flat-button:is(.dg-feed-collapse, .dg-next-move-word, .dg-subproject-secondary-toggle, .dg-support-note-toggle, .dg-linked-file-open, .dg-chat-open-note) { padding-inline: var(--dg-space-2); }

@@ -39,15 +39,15 @@ describe("progress", () => {
   });
 
   it("lists today's finished Actions, latest first", () => {
-    const action = (id: string, completed: string, status = "done") => ({ id, title: `Action ${id}`, status, completed, file: { path: `${id}.md` } });
+    const action = (id: string, completed: string, status = "done", context?: string) => ({ id, title: `Action ${id}`, status, completed, ...(context ? { context } : {}), file: { path: `${id}.md` } });
     const { doneToday } = progress(
-      [action("a", at(today, 9)), action("b", at(today, 15)), action("c", back(1)), action("d", at(today, 11), "next")],
+      [action("a", at(today, 9)), action("b", at(today, 15), "done", "phone "), action("c", back(1)), action("d", at(today, 11), "next")],
       [],
       today,
     );
     expect(doneToday).toEqual([
-      { id: "b", title: "Action b", path: "b.md" },
-      { id: "a", title: "Action a", path: "a.md" },
+      { id: "b", title: "Action b", path: "b.md", context: "phone" },
+      { id: "a", title: "Action a", path: "a.md", context: null },
     ]);
   });
 

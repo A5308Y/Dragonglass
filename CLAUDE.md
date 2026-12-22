@@ -199,8 +199,9 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - Completing a Project from a view (`setProjectStatus` / `moveProject`) shows its story (`src/ui/project-finished.ts`,
   rules in `src/domain/project-story.ts`): cover, days since `created`, the tree's Done Actions, finished sub-projects,
   Sitting time, first and last Action. Read from the index and the Sitting log, never stored.
-- The board's foot lists today's Done Actions ("✓ Done today", `doneToday` in the progress event), since a Done card
-  leaves its column. Each opens its note.
+- The board's foot counts today's Done Actions by context ("✓ Done today", `doneToday` in the progress event), since a
+  Done card leaves its column. Pressed, it lists their full titles by context, each opening its note. Don't put titles
+  on the line itself: they are long, and the user got only snippets.
 - A Project's cover (`projectImageUrl` in `src/ui/image-input.ts`: its image or the default) is the Project page's
   banner over both tabs, faint behind the running Sitting, and the thumbnail of its chat chip.
 - Motion only where something finishes, and never when the system asks for reduced motion: a Done card fades out,

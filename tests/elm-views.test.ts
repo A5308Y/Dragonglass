@@ -100,6 +100,26 @@ describe("the board's Filter button", () => {
   });
 });
 
+describe("the board's Done today line", () => {
+  const board = (done: [string, string | null][]) => draw("ActionBoard", [project("P1")], [action("A1")], {
+    progress: {
+      today: { date: TODAY, done: done.length, sittings: 0 }, days: [], streak: { days: 1, restDaysLeft: 2 },
+      doneToday: done.map(([title, context]) => ({ id: title, title, path: `${title}.md`, context })),
+    },
+  });
+
+  it("counts by context, the most first and none last, without the titles", () => {
+    const foot = board([["Sort", null], ["Tidy", null], ["Ring", "phone"], ["Write", "computer"], ["Pay", "computer"]]).withClass("dg-done-today")[0]!;
+    expect(foot.withClass("dg-done-today-heading")[0]!.content).toBe("✓ Done today · 5");
+    expect(texts(foot.withClass("dg-chip"))).toEqual(["📍 Context: computer 2", "📍 Context: phone 1", "No context 2"]);
+    expect(foot.content).not.toContain("Write");
+  });
+
+  it("is not there before anything is done", () => {
+    expect(board([]).withClass("dg-done-today")).toEqual([]);
+  });
+});
+
 describe("a Projects column", () => {
   const heading = (projects: Project[], actions: Action[], projectMeta: object[]) =>
     draw("Projects", projects, actions, { initialProjectId: null, projectMeta }).withClass("dg-project-column-counts")[0]!.content;
