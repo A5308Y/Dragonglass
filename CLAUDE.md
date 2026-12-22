@@ -57,13 +57,13 @@ button [ class "dg-foo dg-flat-button", onClick ... ] [ ... ]
   "ONE SCALE, ONE CHIP" block at the end of `src/styles.css`, with the chips that use them; new styles take
   these instead of their own numbers. Older rules still carry literal values; move them over when touching them.
 
-## Buttons and fields on mobile
+## Buttons, fields and lists
 
-- Obsidian makes every button and field a pill on mobile. The block "MOBILE: SHAPE, BUTTONS AND FIELDS" at the end
-  of `src/styles.css` sets Obsidian's own variables on our views and dialogs instead: 10px corners
-  (`--dg-control-radius`) and a hairline on the page's background. The user dislikes the pills; don't bring them
-  back, and don't restyle single buttons. Filled accent (`mod-cta`) is the one main step on a screen, outlined
-  everything else, `.dg-flat-button` minor steps. Pills are only for small labels (the chips above).
+- The block "SHAPE, BUTTONS AND FIELDS" at the end of `src/styles.css` sets Obsidian's own variables on our views and
+  dialogs: a hairline on the page's background, and corners (`--dg-control-radius`) of 8px on the desktop and 10px on
+  mobile, where Obsidian would make every control a pill. The user dislikes the pills; don't bring them back, and
+  don't restyle single buttons. Filled accent (`mod-cta`) is the one main step on a screen, outlined everything else,
+  `.dg-flat-button` minor steps. Pills are only for small labels (the chips above).
 - A dialog built without Elm needs `dg-button-scope` on its content to get this.
 - On a phone the Action board and the Projects boards are flat lists ("PHONE: FLAT LISTS" in `src/styles.css`): a
   heading, then rows from edge to edge with a hairline between them, 16px from the screen's edges. Don't put a card
