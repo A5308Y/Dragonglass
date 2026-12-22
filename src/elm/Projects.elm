@@ -2142,23 +2142,22 @@ viewAgent model project =
         text ""
 
     else
+        -- Drawn like the page's other lists: a heading with words beside it, then one outlined box with a row per run.
         section [ class "dg-detail-section dg-agent-panel" ]
-            [ div [ class "dg-detail-section-heading" ]
-                [ h3 [ class "dg-detail-eyebrow" ] [ text "Agent" ]
-                , div [ class "dg-detail-section-actions" ]
-                    [ Ui.maybeView cost (\amounts -> span [ class "dg-agent-cost" ] [ text (costSummary amounts) ])
-                    , if model.agent.available then
-                        button [ onClick (Send IgnoreReply (Command.DelegateProject project.id)) ] [ text "Delegate to agent…" ]
+            [ sectionHeading "Agent runs"
+                (List.length runs)
+                [ Ui.maybeView cost (\amounts -> span [ class "dg-agent-cost" ] [ text (costSummary amounts) ])
+                , if model.agent.available then
+                    button [ class "dg-quiet-button dg-flat-button", onClick (Send IgnoreReply (Command.DelegateProject project.id)) ] [ text "+ Delegate to agent…" ]
 
-                      else
-                        text ""
-                    ]
+                  else
+                    text ""
                 ]
             , if List.isEmpty runs then
-                p [ class "dg-muted" ] [ text "No runs yet. An agent works on a copy of this Project's tree and adds its results to the Project Material." ]
+                p [ class "dg-list-none" ] [ text "None yet. An agent works on a copy of this Project's tree and adds its results to the Project Material." ]
 
               else
-                div [ class "dg-agent-runs" ] (List.map (viewAgentRun model) runs)
+                div [ class "dg-list dg-agent-runs" ] (List.map (viewAgentRun model) runs)
             ]
 
 
@@ -2229,17 +2228,17 @@ viewAgentRun model run =
                     text ""
 
                   else
-                    button [ onClick (Send IgnoreReply (Command.OpenFile run.reportPath)) ] [ text "Open report" ]
+                    button [ class "dg-quiet-button dg-flat-button", onClick (Send IgnoreReply (Command.OpenFile run.reportPath)) ] [ text "Open report" ]
                 , linkButton "Pull request" run.pullRequestUrl
                 , linkButton "Preview" run.previewUrl
                 , -- Merges the base branch into the open pull request, resolving conflicts, and checks it again.
                   if model.agent.available && run.canUpdate then
-                    button [ onClick (Send IgnoreReply (Command.UpdateCodeRun run.id)) ] [ text "Update branch" ]
+                    button [ class "dg-quiet-button dg-flat-button", onClick (Send IgnoreReply (Command.UpdateCodeRun run.id)) ] [ text "Update branch" ]
 
                   else
                     text ""
                 , if active then
-                    button [ class "mod-warning", onClick (Send IgnoreReply (Command.StopAgentRun run.id)) ]
+                    button [ class "dg-quiet-button dg-quiet-danger dg-flat-button", onClick (Send IgnoreReply (Command.StopAgentRun run.id)) ]
                         [ text
                             (if run.status == "queued" then
                                 "Remove from queue"
@@ -2254,16 +2253,16 @@ viewAgentRun model run =
                 , -- Opens the Delegate dialog filled in from this run, to adjust and start again. A code run
                   -- can also follow up on a finished one: it continues on the same branch and pull request.
                   if model.agent.available && run.runtime == "lamdera" && run.status == "finished" then
-                    button [ onClick (Send IgnoreReply (Command.RerunAgentRun run.id)) ] [ text "Follow up…" ]
+                    button [ class "dg-quiet-button dg-flat-button", onClick (Send IgnoreReply (Command.RerunAgentRun run.id)) ] [ text "Follow up…" ]
 
                   else if model.agent.available && List.member run.status [ "failed", "stopped", "interrupted" ] then
-                    button [ onClick (Send IgnoreReply (Command.RerunAgentRun run.id)) ] [ text "Run again…" ]
+                    button [ class "dg-quiet-button dg-flat-button", onClick (Send IgnoreReply (Command.RerunAgentRun run.id)) ] [ text "Run again…" ]
 
                   else
                     text ""
                 , -- Ended runs only; the host asks first, since the run folder has no trash.
                   if model.agent.available && not active then
-                    button [ class "mod-warning", onClick (Send IgnoreReply (Command.DeleteAgentRun run.id)) ] [ text "Delete…" ]
+                    button [ class "dg-quiet-button dg-quiet-danger dg-flat-button", onClick (Send IgnoreReply (Command.DeleteAgentRun run.id)) ] [ text "Delete…" ]
 
                   else
                     text ""
@@ -2282,7 +2281,7 @@ linkButton label url =
         text ""
 
     else
-        button [ onClick (Send IgnoreReply (Command.OpenLink url)) ] [ text label ]
+        button [ class "dg-quiet-button dg-flat-button", onClick (Send IgnoreReply (Command.OpenLink url)) ] [ text label ]
 
 
 {-| What the agent is doing, folded away: the collapsed line shows its latest step, so

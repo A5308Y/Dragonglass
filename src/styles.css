@@ -2081,22 +2081,25 @@ body.is-phone .dg-shortcut { display: none; }
 .dg-diary-add button { min-height: 36px; }
 
 /* Agent runs on a Project's page, and the dialog that starts one. */
+/* Like the page's other lists: one outlined box (`.dg-list`), a hairline between runs, steps as words. */
 .dg-agent-cost { color: var(--text-muted); font-size: var(--font-ui-smaller); }
-.dg-agent-runs { display: flex; flex-direction: column; gap: 8px; }
-.dg-agent-run {
-  padding: 10px 12px;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-m);
-}
-.dg-agent-run.is-waiting { border-color: var(--interactive-accent); }
+.dg-agent-run { padding: 10px var(--dg-space-3); font-size: var(--font-ui-small); }
+/* A run waiting for an answer is marked by a word in its status and an accent edge, as focus marks rows. */
+.dg-agent-run.is-waiting { box-shadow: inset 3px 0 0 var(--interactive-accent); }
 .dg-agent-run-heading {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 6px 12px;
+  gap: 2px var(--dg-space-4);
 }
-.dg-agent-run-heading strong { display: block; }
+.dg-agent-run-heading > div:first-child { min-width: 0; }
+.dg-agent-run-heading strong { display: block; font-weight: var(--font-medium); line-height: 20px; }
+.dg-agent-run .dg-detail-section-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--dg-space-4); margin-left: auto; }
+/* Also on the phone's page, which hasn't `.dg-project-page`'s quiet buttons. */
+.dg-agent-panel .dg-detail-section-actions > button.dg-quiet-button { height: auto; min-height: 20px; padding: 0; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.dg-agent-panel .dg-detail-section-actions > button.dg-quiet-button:hover { color: var(--text-normal); }
+.dg-agent-panel .dg-detail-section-actions > button.dg-quiet-button.dg-quiet-danger { color: var(--text-error); }
 .dg-agent-run-meta { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 /* Obsidian makes its interface unselectable; what an agent did and asked should be copyable. */
 .dg-agent-run-heading strong,
@@ -2145,6 +2148,8 @@ body.is-phone .dg-shortcut { display: none; }
 .dg-agent-question-text { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .dg-agent-question textarea { width: 100%; min-height: 64px; resize: vertical; }
 .dg-agent-question-actions { display: flex; justify-content: flex-end; margin-top: 6px; }
+.dg-agent-question { padding-top: var(--dg-space-3); }
+.dg-agent-question-text { font-size: var(--font-ui-medium); }
 
 .dg-delegate-agent-choices { margin: 0 0 4px; padding: 0; border: 0; }
 .dg-delegate-agent-choices legend { margin-bottom: 6px; padding: 0; font-weight: var(--font-semibold); }

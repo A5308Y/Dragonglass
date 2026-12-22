@@ -449,6 +449,8 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   low header, then two columns: Actions, ideas and sub-projects, and beside them the diary and the first of the support
   material (`Support.summary`). Below 960px of pane the second column goes under the first.
 - Its lists are one outlined box each (`.dg-list`) with hairlines and a band per status. No cards or grey panels in them.
+  "Agent runs" follows this too: a row per run, its steps as quiet words (Stop and Delete in red), a waiting run marked
+  by an accent edge.
 - Plan…, Chat… and both imports are under More.
 - A stuck sub-project says so on its own row, with "Add Action"; the strip on top is for an issue no row shows.
 
