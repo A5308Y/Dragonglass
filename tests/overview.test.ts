@@ -47,4 +47,13 @@ describe("the weekly overview", () => {
     expect(overview(snapshot(projects), "2026-12-16", "2026-12-23")).toMatchObject({ added: 1, completed: 1 });
     expect(overview(snapshot(projects), "", "2026-12-23")).toMatchObject({ added: 0, completed: 0 });
   });
+
+  it("goes by the local day: half past midnight belongs to the new one", () => {
+    const afterMidnight = new Date(2026, 11, 17, 0, 30).toISOString();
+    const finished = project("P1", { created: "2026-01-01", status: "completed", completed: afterMidnight });
+    expect(overview(snapshot([finished]), "2026-12-16", "2026-12-23").completed).toBe(1);
+    const done = action("A1", { projectId: "P2", status: "done", completed: afterMidnight });
+    // 34 days after the 17th; from the 16th, its day in UTC, it would be five weeks.
+    expect(overview(snapshot([project("P2", { created: "2026-01-01" })], [done]), "", "2027-01-20").projects[0]!.quietWeeks).toBe(0);
+  });
 });

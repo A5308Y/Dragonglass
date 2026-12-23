@@ -47,6 +47,12 @@ describe("Exporting a Project tree", () => {
       .toEqual(["Waiting for ben@example.com", "since 01.10.2026"]);
   });
 
+  it("gives a Calendar Action its local day", () => {
+    const scheduledStart = new Date(2026, 9, 2, 0, 30).toISOString();
+    expect(actionDetails(action("a", "p", { status: "scheduled", scheduledStart }))).toEqual(["On 02.10.2026"]);
+    expect(actionDetails(action("a", "p", { status: "scheduled", scheduledStart: "2026-10-02" }))).toEqual(["On 02.10.2026"]);
+  });
+
   it("escapes everything typed in the vault and keeps the cleaned note markup", () => {
     const page: ExportedProject = {
       title: "Bath <script>alert(1)</script> [[Room|room]]",

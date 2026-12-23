@@ -9,6 +9,7 @@
  * is the notes' rendered Markdown, which the host has already reduced to plain text markup.
  */
 
+import { localDayOf } from "./progress";
 import { projectDescendants } from "./project-tree";
 import { plainTitle } from "./text";
 import type { Action, ActionStatus, Project, ProjectStatus } from "./types";
@@ -96,7 +97,7 @@ export function actionDetails(action: Action): string[] {
     details.push(action.delegatedTo ? `Waiting for ${action.delegatedTo}` : "Waiting");
     if (action.waitingSince) details.push(`since ${displayDate(action.waitingSince)}`);
   }
-  if (action.status === "scheduled" && action.scheduledStart) details.push(`On ${displayDate(action.scheduledStart.slice(0, 10))}`);
+  if (action.status === "scheduled" && action.scheduledStart) details.push(`On ${displayDate(localDayOf(action.scheduledStart) ?? "")}`);
   if (action.due) details.push(`Due ${displayDate(action.due)}`);
   if (action.status === "done") details.push("Done");
   return details;

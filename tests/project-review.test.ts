@@ -70,6 +70,12 @@ describe("combined Project Review", () => {
     expect(reviewLook(root, current)).toEqual({ projectId: "P1", reviewed: "", done: ["deep", "root", "before"] });
   });
 
+  it("names what was done just after midnight on the day of the last review, by the local day", () => {
+    const done: Action = { type: "gtd-action", id: "D1", title: "late", status: "done", projectId: "P1", created: "2026-09-01",
+      completed: new Date(2026, 8, 10, 0, 30).toISOString(), file: file("D1.md") };
+    expect(reviewLook({ ...root, reviewed: "2026-09-10" }, { ...snapshot(), actions: [done] }).done).toEqual(["late"]);
+  });
+
   it("requires a Next Action for each active Project, not backlog Projects", () => {
     expect(activeProjectsWithoutNextAction(projectReviewMembers(root, snapshot().projects), actions).map((project) => project.id)).toEqual(["P2"]);
   });
