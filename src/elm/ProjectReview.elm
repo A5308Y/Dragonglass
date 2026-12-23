@@ -735,7 +735,7 @@ viewLooseActions model actions =
         [ disclosure model.showLoose ToggleLoose (Ui.plural (List.length actions) "Action" ++ " without a Project")
         , if model.showLoose then
             div [ class "dg-look-details" ]
-                [ p [ class "dg-muted" ] [ text "Give one a Project with Edit, tick it off, or delete it. An Action that stands on its own can stay." ]
+                [ p [ class "dg-muted" ] [ text "Open one to give it a Project, tick it off, or delete it. An Action that stands on its own can stay." ]
                 , div [ class "dg-action-rows" ] (List.map (viewActionRow model) actions)
                 ]
 
@@ -1018,7 +1018,7 @@ viewNextStep model root action =
                 ]
     in
     li []
-        [ button [ class "dg-flat-button", onClick (Send IgnoreReply (Command.OpenFile action.file.path)) ] [ text (Ui.plainTitle action.title) ]
+        [ button [ class "dg-flat-button", onClick (Send IgnoreReply (Command.EditActionModal action.id)) ] [ text (Ui.plainTitle action.title) ]
         , span [ class "dg-look-facts" ] [ text (String.join ", " facts) ]
         ]
 
@@ -1297,7 +1297,7 @@ viewActionRow model action =
             []
         , div [ class "dg-action-row-main" ]
             [ div [ class "dg-title-line" ]
-                [ button [ class "dg-action-row-title dg-flat-button", onClick (Send IgnoreReply (Command.OpenFile action.file.path)) ] [ text action.title ]
+                [ button [ class "dg-action-row-title dg-flat-button", onClick (Send IgnoreReply (Command.EditActionModal action.id)) ] [ text action.title ]
                 , Ui.focusBadge inFocus
                 ]
             , Ui.maybeView action.projectId
@@ -1321,7 +1321,7 @@ viewActionRow model action =
                 )
             ]
         , div [ class "dg-action-row-actions" ]
-            [ button [ class "dg-action-row-edit dg-flat-button", onClick (Send IgnoreReply (Command.EditActionModal action.id)) ] [ text "Edit" ]
+            [ button [ class "dg-action-row-edit dg-flat-button", onClick (Send IgnoreReply (Command.OpenFile action.file.path)) ] [ text "Note" ]
             , button [ class "dg-action-row-delete dg-flat-button", onClick (Send IgnoreReply (Command.TrashAction action.id)) ] [ text "Delete" ]
             ]
         ]
