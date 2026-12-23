@@ -4657,7 +4657,7 @@ body:not(.is-phone) :is(.dg-board-view, .dg-projects-view:not(.is-missing-detail
 /* A PROJECT AS A ROW
    On the Projects board, except on a phone: the cover, the name over one line of what happens next, the progress.
    What is wrong with it goes below, in line with the name, with the way out at the end. */
-.dg-project-row { --dg-cover-width: 64px; --dg-cover-height: 44px; --dg-cover-end: calc(var(--dg-cover-width) + 10px); display: flex; flex-wrap: wrap; align-items: center; }
+.dg-project-row { --dg-cover-width: 120px; --dg-cover-height: 68px; --dg-cover-end: calc(var(--dg-cover-width) + 10px); display: flex; flex-wrap: wrap; align-items: center; }
 .dg-project-board .dg-column .dg-project-row, .dg-project-fold .dg-project-row { column-gap: 10px !important; }
 .dg-project-row-cover { flex: 0 0 var(--dg-cover-width); height: var(--dg-cover-height); overflow: hidden; border-radius: var(--radius-s); background: var(--background-secondary); }
 .dg-project-row-cover img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 30%; }
@@ -4677,8 +4677,8 @@ body:not(.is-phone) :is(.dg-board-view, .dg-projects-view:not(.is-missing-detail
 .dg-project-row-issue { flex: 1 0 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--dg-space-3); margin-top: 4px; color: var(--text-warning); font-size: var(--font-ui-smaller); font-weight: var(--font-medium); }
 .dg-project-row:has(> .dg-project-row-cover) > .dg-project-row-issue { padding-left: var(--dg-cover-end); }
 /* In a list the cover is the row's whole left end: it takes back the row's padding. */
-.dg-project-board.is-work-first .dg-project-row { --dg-cover-width: 92px; --dg-cover-height: 52px; --dg-cover-end: calc(var(--dg-cover-width) + 10px - var(--dg-space-3)); }
-.dg-project-board.is-work-first [data-column="active"] .dg-project-row { --dg-cover-width: 144px; --dg-cover-height: 78px; }
+.dg-project-board.is-work-first .dg-project-row { --dg-cover-width: 120px; --dg-cover-height: 68px; --dg-cover-end: calc(var(--dg-cover-width) + 10px - var(--dg-space-3)); }
+.dg-project-board.is-work-first [data-column="active"] .dg-project-row { --dg-cover-width: 192px; --dg-cover-height: 108px; }
 .dg-project-board.is-work-first .dg-project-row { isolation: isolate; }
 .dg-project-board.is-work-first .dg-project-row-cover {
   position: relative;
@@ -4696,13 +4696,22 @@ body:not(.is-phone) :is(.dg-board-view, .dg-projects-view:not(.is-missing-detail
 .dg-project-board.is-work-first .dg-batch-checkbox + .dg-project-row-cover { margin-left: 0; }
 .dg-project-row:has(> .dg-batch-checkbox) { --dg-cover-end: calc(var(--dg-cover-width) + 36px) !important; }
 @container dg-pane (max-width: 600px) {
-  .dg-project-board.is-work-first [data-column="active"] .dg-project-row { --dg-cover-width: 104px; --dg-cover-height: 58px; }
+  .dg-project-board.is-work-first [data-column="active"] .dg-project-row { --dg-cover-width: 136px; --dg-cover-height: 76px; }
 }
 .dg-project-row-issue > button { flex: none; height: 26px; padding-inline: 10px; font-size: var(--font-ui-smaller); }
-/* In a column there is no room beside the name. */
+/* In a column there is no room beside the name: the cover is a banner across the top, above the checkbox too. */
+.dg-project-board:not(.is-work-first) .dg-project-row { isolation: isolate; }
+.dg-project-board:not(.is-work-first) .dg-project-row-cover {
+  z-index: -1;
+  order: -1;
+  flex: 0 0 calc(100% + 2 * var(--dg-space-3));
+  height: auto;
+  aspect-ratio: 2;
+  margin: -7px calc(-1 * var(--dg-space-3)) 8px;
+  border-radius: 0;
+}
 .dg-project-board:not(.is-work-first) .dg-project-row > .dg-progress-bar-wrap { order: 1; flex: 1 0 100%; margin-top: 4px; }
-.dg-project-board:not(.is-work-first) .dg-project-row:has(> .dg-project-row-cover) > .dg-progress-bar-wrap { padding-left: var(--dg-cover-end); }
-.dg-project-board:not(.is-work-first) .dg-project-row > .dg-project-row-issue { order: 2; }
+.dg-project-board:not(.is-work-first) .dg-project-row > .dg-project-row-issue { order: 2; padding-left: 0; }
 
 /* Active and what stands beside it; narrower than the grid's 900px they go below each other, one list as wide as the next. */
 .dg-project-board.is-work-first .dg-project-column { max-width: none; min-width: 0; }
