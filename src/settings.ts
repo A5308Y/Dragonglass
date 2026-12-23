@@ -128,6 +128,18 @@ export class GtdSettingTab extends PluginSettingTab {
     );
 
     new Setting(containerEl)
+      .setName("Image style")
+      .setDesc("How images from “Create image” should look, in your own words. Empty gives a warm, calm illustration "
+        + "without people. To have a person in them, describe one here. The text is sent to OpenAI with every image you create.")
+      .addTextArea((text) => {
+        text.inputEl.rows = 4;
+        text.setPlaceholder("Watercolour in muted greens and blues").setValue(this.plugin.settings.projectImageStyle).onChange(async (value) => {
+          this.plugin.settings.projectImageStyle = value;
+          await this.plugin.saveSettings(false);
+        });
+      });
+
+    new Setting(containerEl)
       .setName("Default Action status")
       .addDropdown((dropdown) => {
         for (const status of ACTION_STATUSES) dropdown.addOption(status, status.charAt(0).toUpperCase() + status.slice(1));

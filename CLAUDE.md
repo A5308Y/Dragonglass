@@ -228,7 +228,8 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   the Project page (on a phone it is a banner over both tabs), faint behind the running Sitting, and the thumbnail of its chat chip.
 - "Create image" (`src/ui/create-project-image.ts`, prompt in `src/domain/project-image.ts`) draws the main image with
   Codex in its container (`AgentService.createImage`, `run.mjs image`), never through Chat's sign-in: OpenAI doesn't
-  offer images there. Send only the title and the Desired outcome. It must not cost anything beyond the plan, so no
+  offer images there. Send only the title, the Desired outcome and the `projectImageStyle`
+  setting. No people by default: the model drew the same made-up person every time, and the user didn't identify with them. Their own style wins over that. It must not cost anything beyond the plan, so no
   API key fallback. On the Project page the button is on the cover itself, over the muted default image, only while the
   Project has no picture of its own (`viewCover`); replacing one is under More (`newImageButton`). Not on the boards,
   where it would repeat on every card, nor on the phone, which can't create one.
