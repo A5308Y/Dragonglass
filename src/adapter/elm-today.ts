@@ -9,14 +9,14 @@ import {
   type Decision, type DecisionChoice,
 } from "../domain/decisions";
 import { contextCounts, type Candidate } from "../domain/next-move";
-import { projectReviewQueue } from "../domain/project-review";
+import { reviewRoots } from "../domain/project-review";
 import { projectBreadcrumb } from "../domain/project-hierarchy";
 import { isAllDaySchedule } from "../domain/schedule";
 import { endsAt, FOCUS_SESSION_TITLE, type ActiveSitting } from "../domain/sitting";
 import { plainTitle } from "../domain/text";
 import type { Action, GtdSnapshot, InboxItem } from "../domain/types";
 import { VIEW_GUIDE, type ViewLinkName } from "../domain/view-links";
-import { reviewedSince } from "../domain/weekly-review";
+import { dueReviews, REVIEW_PUT_OFF_KEY } from "../domain/weekly-review";
 import type { FeedService } from "../feeds/feed-service";
 import type { NextMoveSource } from "../next-move/next-move-source";
 import type { SittingService } from "../sitting/sitting-service";
@@ -165,16 +165,17 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
     const { open, putOff } = askedToday(
       decisions(snapshot, today).filter((decision) => !this.settling.has(decision.key)), this.putOff(), today);
     const settings = this.services.getSettings();
-    const since = reviewedSince(today);
-    // Every tree is due before a day that never comes, so this counts them all.
-    const total = projectReviewQueue(snapshot, "9999-12-31").length;
+    // The Project Review's own rule and its own "Not now", so both say the same.
+    const reviews = dueReviews(snapshot, parsePutOff(this.services.app.loadLocalStorage(REVIEW_PUT_OFF_KEY)), today);
+    const total = reviewRoots(snapshot).length;
     const dots = this.hooks.attention();
     const suggestions = this.stillOpen(snapshot);
     const suggested = new Set([suggestions?.sitting?.actionId, suggestions?.other?.actionId]);
     return {
+      read: snapshot.revision > 0,
       decisions: open,
       minutes: decisionMinutes(open.length),
-      putOff,
+      putOff: putOff + reviews.later.length,
       note: this.note(open[0]),
       log: this.made.map(({ title, result }) => ({ title, result })),
       canUndo: this.made.length > 0,
@@ -189,7 +190,7 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
       sitting: this.running(snapshot, now),
       calendarProblem: this.hooks.calendar.problem(),
       contexts: contextCounts(snapshot.actions, snapshot.projectsById, settings.feeds.readingContext.trim() || "Read/Review"),
-      review: { done: total - projectReviewQueue(snapshot, since).length, total },
+      review: { due: reviews.due.length, done: total - reviews.due.length - reviews.later.length, total },
       guide: VIEW_GUIDE.map(({ question, views }) => ({
         question,
         views: views.map((entry) => ({ ...entry, dot: (dots as Partial<Record<ViewLinkName, boolean>>)[entry.view] === true })),

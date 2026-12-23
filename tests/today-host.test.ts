@@ -4,7 +4,8 @@ import type { Action, ActionInput, ActionChanges, GtdSnapshot, InboxItem, InboxP
 import { defaultSettings } from "../src/state/defaults";
 import { finishSitting, pauseSitting, recordCompletedAction, resumeSitting, startSitting, emptySittingStore, type SittingStart, type SittingWrapUp } from "../src/domain/sitting";
 import { rememberNote } from "../src/ui/note-restore";
-import { FakeNode, action, drawFrame, inboxItem, loadElm, project } from "./fake-elm";
+import { REVIEW_PUT_OFF_KEY } from "../src/domain/weekly-review";
+import { FakeNode, action, drawFrame, inboxItem, loadElm, project as anyProject } from "./fake-elm";
 
 // Its notice needs more of Obsidian than the stub has.
 vi.mock("../src/ui/undo", () => ({ showUndoNotice: vi.fn() }));
@@ -30,8 +31,11 @@ const suggestions = (fields: object = {}) => ({
   startedId: "", ...fields,
 });
 
+/** Looked at this week, unless a test says otherwise. */
+const project = (id: string, fields: Partial<Project> = {}) => anyProject(id, { reviewed: "2026-12-21", ...fields });
+
 /** A vault of notes that hold their record as JSON, so putting a note back puts the record back. */
-function world(records: { actions?: Action[]; projects?: Project[]; inbox?: InboxItem[] }) {
+function world(records: { actions?: Action[]; projects?: Project[]; inbox?: InboxItem[]; unread?: boolean }) {
   const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).buffer as ArrayBuffer;
   const files = new Map<string, { file: TFile; data: ArrayBuffer }>();
   type Entry = Action | Project | InboxItem;
@@ -40,6 +44,8 @@ function world(records: { actions?: Action[]; projects?: Project[]; inbox?: Inbo
     files.set(file.path, { file, data: bytes(rest) });
   };
   for (const entry of [...records.actions ?? [], ...records.projects ?? [], ...records.inbox ?? []]) write(entry);
+  let reading = records.unread === true;
+  const read = () => { reading = false; tell(); drawFrame(); };
   const listeners = new Set<() => void>();
   const tell = () => { for (const listener of listeners) listener(); };
   const all = () => [...files.values()].map(({ file, data }) => ({ ...JSON.parse(new TextDecoder().decode(data)), file }) as Entry);
@@ -47,7 +53,7 @@ function world(records: { actions?: Action[]; projects?: Project[]; inbox?: Inbo
     const of = <T extends Entry>(type: string) => all().filter((entry) => entry.type === type) as T[];
     const [actions, projects, inboxItems] = [of<Action>("gtd-action"), of<Project>("gtd-project"), of<InboxItem>("gtd-inbox")];
     return {
-      revision: 1, actions, projects, inboxItems, issues: [], actionsById: new Map(actions.map((entry) => [entry.id, entry])),
+      revision: reading ? 0 : 1, actions, projects, inboxItems, issues: [], actionsById: new Map(actions.map((entry) => [entry.id, entry])),
       projectsById: new Map(projects.map((entry) => [entry.id, entry])), inboxItemsById: new Map(inboxItems.map((entry) => [entry.id, entry])),
     };
   };
@@ -78,6 +84,7 @@ function world(records: { actions?: Action[]; projects?: Project[]; inbox?: Inbo
     trashProject: (id: string) => trash(snapshot().projectsById.get(id)!.file),
     trashInboxItem: (item: InboxItem) => trash(item.file),
     setProjectStatus: async (id: string, status: Project["status"]) => { write({ ...snapshot().projectsById.get(id)!, status }); tell(); },
+    markReviewed: (id: string, reviewed: string) => { write({ ...snapshot().projectsById.get(id)!, reviewed }); tell(); },
     processInboxAsNextAction: async (item: InboxItem, input: InboxProcessingInput) => {
       write({ ...action(item.id, { title: input.nextAction!, status: input.status ?? "next", context: input.context ?? "" }), file: item.file });
       tell();
@@ -130,7 +137,7 @@ function world(records: { actions?: Action[]; projects?: Project[]; inbox?: Inbo
   const suggest = async (next: unknown) => { shown = next; for (const listener of heard) listener(); await vi.advanceTimersByTimeAsync(500); drawFrame(); };
   const pass = async (minutes: number) => { await vi.advanceTimersByTimeAsync(minutes * 60_000); await settle(); };
   const begin = (start: SittingStart) => sit(startSitting(sittings, start, new Date()));
-  return { pass, begin, sittings: () => sittings, suggest, node, host, tap, settle, snapshot, repository, opened, stored, files };
+  return { read, pass, begin, sittings: () => sittings, suggest, node, host, tap, settle, snapshot, repository, opened, stored, files };
 }
 
 const late = () => action("A1", { title: "Send the meter reading", due: "2026-12-21" });
@@ -152,6 +159,49 @@ describe("Today", () => {
     await tap("Back to Today");
     expect(node.content).toContain("Enough decided for now");
     expect(node.withClass("dg-day-picture")).toHaveLength(0);
+  });
+
+  it("isn't all clear while Projects are due for a look, and leads to the Project Review", async () => {
+    const { node, tap, settle, opened, stored, host } = world({
+      actions: [next(), action("N2", { projectId: "P2" })],
+      projects: [project("P1", { reviewed: "2026-12-16" }), project("P2", { reviewed: "2026-12-17" })],
+    });
+    expect(node.content).toContain("Nothing to decide1 Project is due for a look.");
+    expect(node.content).not.toContain("All clear");
+    expect(node.withClass("dg-day-picture")).toHaveLength(0);
+    expect(node.content).not.toContain("This week");
+    await tap("Look at Projects");
+    expect(opened.view).toHaveBeenCalledWith("review");
+
+    // "Not now" in the Project Review: the same as anything else put off.
+    stored.set(REVIEW_PUT_OFF_KEY, { P1: "2026-12-24" });
+    host.refresh();
+    await settle();
+    expect(node.content).toContain("Enough decided for nowOne thing you put off asks again tomorrow.");
+    expect(node.withClass("dg-day-picture")).toHaveLength(0);
+  });
+
+  it("is all clear once the last due Project was looked at", async () => {
+    const { node, repository, settle } = world({ actions: [next()], projects: [project("P1", { reviewed: "2026-12-01" })] });
+    expect(node.content).not.toContain("All clear");
+    repository.markReviewed("P1", "2026-12-23");
+    await settle();
+    expect(node.content).toContain("All clear");
+  });
+
+  it("asks for decisions first, without saying the rest has its place", () => {
+    const { node } = world({ actions: [late(), next()], projects: [project("P1", { reviewed: "2026-12-01" })] });
+    expect(node.content).toContain("One thing to decideAbout 1 minute. 1 Project is due for a look.");
+    expect(node.content).not.toContain("Everything else has its place");
+    expect(node.content).not.toContain("Look at Projects");
+  });
+
+  it("claims nothing before the vault is read", async () => {
+    const { node, read } = world({ unread: true });
+    expect(node.content).toContain("Reading your notes…");
+    expect(node.content).not.toContain("All clear");
+    read();
+    expect(node.content).toContain("All clear");
   });
 
   it("lists every view with what it is for, and marks what waits", async () => {

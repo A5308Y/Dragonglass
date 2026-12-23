@@ -1806,10 +1806,12 @@ export interface ElmTodaySittingDto {
 
 /** What Today and Decide show; built in `src/adapter/elm-today.ts`. */
 export interface ElmTodayDto {
+  /** Whether the vault was read yet: before that, nothing waiting means nothing known. */
+  read: boolean;
   /** The open decisions, the one asked now first. */
   decisions: Decision[];
   minutes: number;
-  /** How many were put off to a later day. */
+  /** How many were put off to a later day, Projects put off in the Project Review among them. */
   putOff: number;
   /** The text of the note behind the first decision, once it is read. */
   note: string;
@@ -1827,7 +1829,8 @@ export interface ElmTodayDto {
   calendarProblem: string;
   /** The contexts with Next Actions, the fullest first. */
   contexts: { name: string; count: number }[];
-  review: { done: number; total: number };
+  /** The active Project trees: those to look at today, those looked at within the week, and all. */
+  review: { due: number; done: number; total: number };
   /** Every view and what it is for; `dot` marks one with something waiting. */
   guide: { question: string; views: { view: string; name: string; about: string; dot: boolean }[] }[];
 }
