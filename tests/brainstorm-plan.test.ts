@@ -46,6 +46,24 @@ function open(projects: Project[], actions: Action[]) {
 
 const places = (page: FakeNode) => page.withClass("dg-plan-idea-place").map((node) => node.content);
 
+describe("A brainstorm session", () => {
+  it("has the ideas in the middle, prompts on both sides, and the Project's own fields below", () => {
+    const { page } = open([project("P1", { title: "Party" })], [action("A1", { title: "Brainstorm the party", projectId: "P1" })]);
+    page.withClass("dg-brainstorm-topic")[0]!.press();
+    drawFrame();
+    const order = page.all().map((node) => (node as unknown as { id?: string }).id || node.className);
+    const at = (name: string) => {
+      const found = order.findIndex((entry) => typeof entry === "string" && entry.split(" ").includes(name));
+      expect(found, name).toBeGreaterThan(-1);
+      return found;
+    };
+    expect(at("dg-brainstorm-beside")).toBeLessThan(at("dg-brainstorm-centre"));
+    expect(at("dg-brainstorm-ideas")).toBeLessThan(at("dg-brainstorm-purpose"));
+    expect(page.withClass("dg-brainstorm-beside")).toHaveLength(2);
+    expect(page.withClass("dg-brainstorm-centre")[0]!.all()).toContain(byId(page, "dg-brainstorm-ideas"));
+  });
+});
+
 describe("Planning a Project from a brainstorm", () => {
   it("gives each idea its place with one key, and saves the plan once nothing is missing", async () => {
     const { page, type, press, click, saved } = open([], [action("A1", { title: "Brainstorm the party", projectId: "" })]);

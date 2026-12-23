@@ -466,11 +466,14 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   `candidates` / `inSomeday` in Elm copy it: change both together. Opening such an Action anywhere (board card,
   Project page row, "What to do next?") starts its session in the Brainstorm view instead of opening the note:
   `openFile` in `main.ts` routes it, so views keep sending `open-file`. The Edit dialog still reaches the Action.
-- A session is about the number of ideas, and different stimuli bring different ones: the image (twice as tall on
-  the desktop), a question that changes the angle (`questions`), another Active Project to combine with, an
+- A session is about the number of ideas, and different stimuli bring different ones: the image, a question that changes the angle (`questions`), another Active Project to combine with, an
   excerpt from a note, and ten words from a bank of 300 in five groups (`WORD_GROUPS`, `pickWords` in
   `src/domain/brainstorm-stimuli.ts`). After `stallSeconds` without writing, the question, Project, image and
   words change by themselves. "Your ideas" counts lines against a soft aim (20, then the next ten); nothing is kept.
+- The ideas box is the centre of a session: large in the middle, with the stimuli on both sides
+  (`.dg-brainstorm-stage`), the partner below it, and Purpose, Desired outcome and Project material below that. Under
+  900px it is one column: the question, the ideas, then the rest. The user asked for this, so put nothing else above
+  the ideas. Every session, a plan too, starts with the cursor in them (`focusFromTop`).
 - The vault's material (`brainstorm-material`, `ElmBrainstormHost.material`) is read only: a Project's cover and
   support-folder images go before the inspiration folder's, and the excerpt (`noteExcerpt`) comes from its support
   notes, else from a note untouched for 30 days outside Dragonglass's own folders. It is never sent to the partner.
@@ -505,7 +508,7 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   `tests/project-plan.test.ts`.
 - Brainstorming an Action in a Project shows and saves the Purpose too.
 - The five minutes start with the first thing written or "Start five minutes", never by themselves: the view
-  also opens on its own after a restart. The inspiration image is a low strip, so the fields stay in view.
+  also opens on its own after a restart.
 
 ## The Project page
 
