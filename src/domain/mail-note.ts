@@ -8,7 +8,7 @@
 import { addressLabel, parseAddress } from "./mime";
 import { htmlToMarkdown } from "./html-markdown";
 import { escapeVaultText } from "./text";
-import { displayDateTime } from "../utils/date";
+import { displayDate, displayDateTime } from "../utils/date";
 import { LEGACY_ATTACHMENT_CALLOUT } from "./mail-attachments";
 
 export interface MailMessage {
@@ -84,20 +84,39 @@ export function mailItemNote(message: MailMessage, accountLabel: string, mailLin
   return lines.join("\n");
 }
 
+/** The lines `mailItemNote` writes above the text, now or in older versions. */
+const HEADER_LINE = /^(From|Date|Mailbox|Message-ID|Original|Attachments):[ \t]*(.*)$/;
+
 /**
- * Hide the identifier in the processor for notes imported before it was removed, and
- * show their bare `Attachments: yes` as the callout newer notes have.
+ * An imported note as the processor shows it. Of the lines above the text, only what helps
+ * to decide is left, on one line: who sent it and when. The mailbox, the `Message-ID` and
+ * the link to the original stay in the note, and "Open in Mail" is a button. An older
+ * note's bare `Attachments: yes` becomes the callout newer notes have.
  */
 export function mailProcessingBody(body: string): string {
   const headerEnd = body.search(/\r?\n\r?\n/);
-  let metadata = headerEnd < 0 ? body : body.slice(0, headerEnd);
-  const rest = headerEnd < 0 ? "" : body.slice(headerEnd);
-  metadata = metadata.replace(/^Message-ID:[^\r\n]*(?:\r?\n|$)/m, "");
-  const legacyAttachments = /^Attachments: yes[ \t]*(?:\r?\n|$)/m;
-  if (legacyAttachments.test(metadata)) {
-    metadata = `${metadata.replace(legacyAttachments, "").trimEnd()}\n\n${LEGACY_ATTACHMENT_CALLOUT}`;
+  const top = headerEnd < 0 ? body : body.slice(0, headerEnd);
+  const rest = headerEnd < 0 ? "" : body.slice(headerEnd).trim();
+  const header = new Map<string, string>();
+  const others: string[] = [];
+  for (const line of top.split(/\r?\n/)) {
+    const match = HEADER_LINE.exec(line);
+    if (match) header.set(match[1]!, match[2]!.trim());
+    else others.push(line);
   }
-  return withoutRemoteMarkup((metadata + rest).trim());
+  const sent = [senderLabel(header.get("From") ?? ""), displayDate(header.get("Date") ?? "")].filter(Boolean).join(" · ");
+  const attachments = header.get("Attachments") === "yes" ? LEGACY_ATTACHMENT_CALLOUT : "";
+  return withoutRemoteMarkup([sent, others.join("\n").trim(), attachments, rest].filter(Boolean).join("\n\n"));
+}
+
+/**
+ * The `From` line's value as `Name · address`, with the address still there because the name
+ * is the sender's own choice. The name can't bring a link or emphasis into this line.
+ */
+function senderLabel(from: string): string {
+  const match = /^(.*?)\s*<([^<>]*)>$/.exec(from);
+  const parts = match ? [match[1]!, match[2]!] : [from];
+  return parts.filter(Boolean).map((part) => part.replace(/(?<!\\)[[\]*`]/g, "\\$&")).join(" · ");
 }
 
 /**

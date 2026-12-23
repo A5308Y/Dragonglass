@@ -1283,6 +1283,13 @@ body.is-mobile .dg-action-row-title { white-space: normal; overflow-wrap: anywhe
   cursor: text;
 }
 .dg-inbox-preview a { cursor: pointer; }
+/* An email starts with one line saying who sent it and when (`mailProcessingBody`), quieter than its text. */
+.dg-inbox-preview.is-mail > p:first-child,
+.dg-inbox-preview.is-mail > p:first-child a {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.dg-inbox-preview.is-mail > p:first-child a { padding: 0; background: none; text-decoration: none; }
 /* Images, an image Item's own or those its note embeds, fit the pane instead of running past it. */
 .dg-inbox-preview img {
   max-width: 100%;

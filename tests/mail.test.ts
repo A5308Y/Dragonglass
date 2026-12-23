@@ -352,17 +352,32 @@ describe("What an imported message becomes", () => {
 
   it("keeps a sender's raw tags and image links as text when older mail is rendered", () => {
     expect(mailProcessingBody("From: a\n\n> <img src=https://t.example/p.gif> ![x](https://t.example/q.gif) \\<kept"))
-      .toBe("From: a\n\n> \\<img src=https://t.example/p.gif> !\\[x](https://t.example/q.gif) \\<kept");
+      .toBe("a\n\n> \\<img src=https://t.example/p.gif> !\\[x](https://t.example/q.gif) \\<kept");
   });
 
-  it("hides a legacy Message-ID only in the processor metadata", () => {
-    const oldNote = "From: Ada\nMessage-ID: abc123@example.com\nOriginal: Open in Mail\n\n> Message-ID: part of the email";
-    expect(mailProcessingBody(oldNote)).toBe("From: Ada\nOriginal: Open in Mail\n\n> Message-ID: part of the email");
+  it("shows only the sender and the date of the lines above the text, whatever the note's age", () => {
+    const note = mailItemNote(message(), "Work", appleMailLink("abc123@example.com"));
+    expect(mailProcessingBody(note)).toBe("Ada Lovelace · ada@example.com · 14.09.2026 08:30\n\n> Attached is the quote you asked for.");
+    const oldNote = "From: Ada\nDate: 2026-09-24\nMailbox: Work · INBOX\nMessage-ID: abc123@example.com\n"
+      + "Original: [Open in Apple Mail](message://%3Cabc123@example.com%3E)\n\n> Message-ID: part of the email\n>\n> From: Bob";
+    expect(mailProcessingBody(oldNote)).toBe("Ada · 24.09.2026\n\n> Message-ID: part of the email\n>\n> From: Bob");
+  });
+
+  it("keeps the line about a delegated Action, and a note that is only its lines", () => {
+    expect(mailProcessingBody("Reply about the delegated Action [[A|A]]\nFrom: ada@example.com\nMailbox: INBOX\n\n> Done"))
+      .toBe("ada@example.com\n\nReply about the delegated Action [[A|A]]\n\n> Done");
+    expect(mailProcessingBody("From: ada@example.com\nMailbox: INBOX")).toBe("ada@example.com");
+    expect(mailProcessingBody("Mailbox: INBOX")).toBe("");
+  });
+
+  it("keeps a sender's name from linking in that line", () => {
+    const note = mailItemNote(message({ from: '"[Process](obsidian://dragonglass?capture=x) *PayPal*" <spam@example.com>' }), "Work");
+    expect(mailProcessingBody(note)).toContain("\\[Process\\](obsidian://dragonglass?capture=x) \\*PayPal\\* · spam@example.com");
   });
 
   it("shows an older note's bare \"Attachments: yes\" as the callout", () => {
     const oldNote = "From: Ada\nAttachments: yes\n\n> Attachments: yes, in the text";
-    expect(mailProcessingBody(oldNote)).toBe(`From: Ada\n\n${LEGACY_ATTACHMENT_CALLOUT}\n\n> Attachments: yes, in the text`);
+    expect(mailProcessingBody(oldNote)).toBe(`Ada\n\n${LEGACY_ATTACHMENT_CALLOUT}\n\n> Attachments: yes, in the text`);
   });
 });
 

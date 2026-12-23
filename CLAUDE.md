@@ -700,6 +700,9 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - `settle` runs after every message: when another Item is shown than before, its form is opened and the one left is
   kept in `drafts`, so a draft also survives a write that fails. Only what the outcome asks for is sent
   (`processingInput`).
+- Of the lines the import writes above an email's text, the processor shows only the sender and the date sent, as one
+  quiet line (`mailProcessingBody`), and no import date. The user found the block of From, Date, Mailbox, Message-ID and
+  link weird there. The note keeps them all, so a new line in `mailItemNote` belongs in `HEADER_LINE` too.
 - `Gtd.Suggest` offers the contexts used most and the open Projects that share distinctive words with the Item (its
   title before its text), and then the Project last filed into. It only compares words in the view; no model is asked.
 - `@context` and `+Project` in the Action's line are chosen with Enter, move to their fields and leave the text.
