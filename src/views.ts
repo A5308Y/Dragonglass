@@ -271,6 +271,8 @@ export class ActionBoardView extends GtdView<ElmActionBoardHost> {
     else this.pendingPin = actionId;
   }
 
+  focusList(): void { this.surface?.focusList(); }
+
   /** Lists the Next Actions lacking a detail, whatever the view filters or hides. */
   showMissing(detail: ActionDetail): void {
     if (!this.surface) this.refresh();
@@ -307,6 +309,8 @@ export class GtdProjectsView extends GtdView<ElmProjectsHost> {
     if (this.surface) this.surface.showProject(projectId);
     else this.refresh();
   }
+
+  focusList(): void { this.surface?.focusList(); }
 
   /** The board with only the Projects that have an issue. */
   showIssues(): void {
