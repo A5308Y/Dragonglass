@@ -5,7 +5,6 @@ import type { Action, GtdSnapshot, InboxItem, Project } from "../src/domain/type
 
 const file = (path: string) => ({ path }) as TFile;
 const today = "2026-09-24";
-const weekly = { weeklyReviewDay: 5, lastWeeklyReview: "" };
 const project = (changes: Partial<Project> = {}): Project =>
   ({ type: "gtd-project", id: "P1", title: "Roof", status: "active", created: "2026-09-01", file: file("Roof.md"), reviewed: today, ...changes });
 const action = (changes: Partial<Action> = {}): Action =>
@@ -23,7 +22,7 @@ const snapshot = (projects: Project[], actions: Action[], inboxItems: InboxItem[
 
 describe("attention dots", () => {
   it("stays quiet when nothing waits", () => {
-    expect(attention(snapshot([project()], [action()]), false, weekly, today))
+    expect(attention(snapshot([project()], [action()]), false, today))
       .toEqual({ inbox: false, board: false, projects: false, review: false, feeds: false, checklists: false });
   });
 
@@ -40,12 +39,12 @@ describe("attention dots", () => {
   });
 
   it("marks the Checklists while the daily checklist is due", () => {
-    expect(attention(snapshot([project()], [action()]), false, weekly, today, true).checklists).toBe(true);
+    expect(attention(snapshot([project()], [action()]), false, today, true).checklists).toBe(true);
   });
 
   it("marks the Inbox, the feeds, and a Project with an issue", () => {
     const item = { type: "gtd-inbox-item", id: "I1", title: "Note", created: today, file: file("I1.md") } as InboxItem;
-    const result = attention(snapshot([project()], [], [item]), true, weekly, today);
+    const result = attention(snapshot([project()], [], [item]), true, today);
     expect(result.inbox).toBe(true);
     expect(result.feeds).toBe(true);
     expect(result.projects).toBe(true);
@@ -81,7 +80,7 @@ describe("attention dots", () => {
   });
 
   it("marks the board for overdue work, due follow-ups and Calendar Actions left from earlier days", () => {
-    const board = (changes: Partial<Action>) => attention(snapshot([project()], [action(changes)]), false, weekly, today).board;
+    const board = (changes: Partial<Action>) => attention(snapshot([project()], [action(changes)]), false, today).board;
     expect(board({ due: "2026-09-23" })).toBe(true);
     expect(board({ due: today })).toBe(false);
     expect(board({ status: "waiting", followUp: today })).toBe(true);
@@ -95,16 +94,16 @@ describe("attention dots", () => {
 
   it("asks for the Weekly Review while a tree is unreviewed since the review day", () => {
     // Today is a Thursday, so this review week began on Friday 2026-09-18.
-    const review = (changes: Partial<Project>) => attention(snapshot([project(changes)], [action()]), false, weekly, today).review;
+    const review = (changes: Partial<Project>) => attention(snapshot([project(changes)], [action()]), false, today).review;
     expect(review({ reviewed: "2026-09-18" })).toBe(false);
     expect(review({ reviewed: "2026-09-17" })).toBe(true);
     const { reviewed: _reviewed, ...neverReviewed } = project();
-    expect(attention(snapshot([neverReviewed], [action()]), false, weekly, today).review).toBe(true);
+    expect(attention(snapshot([neverReviewed], [action()]), false, today).review).toBe(true);
     expect(review({ reviewed: "2026-09-01", status: "someday" })).toBe(false);
   });
 
-  it("stays quiet for the rest of the week once the review is finished", () => {
-    const { reviewed: _reviewed, ...addedLater } = project();
-    expect(attention(snapshot([addedLater], [action()]), false, { ...weekly, lastWeeklyReview: "2026-09-19" }, today).review).toBe(false);
+  it("leaves a Project made a moment ago alone for its first week", () => {
+    const { reviewed: _reviewed, ...added } = project({ created: "2026-09-20" });
+    expect(attention(snapshot([added], [action()]), false, today).review).toBe(false);
   });
 });

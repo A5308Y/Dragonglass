@@ -42,11 +42,9 @@ body.is-phone .workspace-leaf-content[data-type^="dragonglass-"] .view-content {
 .dg-projects-view { --dg-bar-inset: 10px; }
 .dg-inbox-view { --dg-bar-inset: 12px; }
 .dg-brainstorm-view { --dg-bar-inset: calc(max(0px, (100% - 980px) / 2) + 14px); }
-.dg-review-view { --dg-bar-inset: calc(max(0px, (100% - 1080px) / 2) + 20px); }
 .dg-project-detail { --dg-bar-inset: max(16px, calc((100% - 1080px) / 2)); }
 
 .dg-project-detail > .dg-view-header,
-.dg-review-view > .dg-view-header,
 .dg-brainstorm-view > .dg-view-header {
   overflow: hidden;
   scrollbar-gutter: stable;
@@ -106,8 +104,7 @@ body:not(.is-phone) .dg-settings .setting-item-control > input[type="text"]:only
 }
 
 .dg-view-header > div { min-width: 0; }
-.dg-view-header > .dg-header-actions,
-.dg-view-header > .dg-review-timers { flex-shrink: 0; }
+.dg-view-header > .dg-header-actions{ flex-shrink: 0; }
 
 .dg-view-header h2,
 .dg-detail-section h3 {
@@ -1211,7 +1208,6 @@ body.is-mobile .dg-action-row-title { white-space: normal; overflow-wrap: anywhe
   background: color-mix(in srgb, var(--color-yellow) 10%, transparent);
 }
 
-.dg-review-content,
 .dg-brainstorm-content {
   width: min(980px, 100%);
   margin: 0 auto;
@@ -1220,7 +1216,6 @@ body.is-mobile .dg-action-row-title { white-space: normal; overflow-wrap: anywhe
   scrollbar-gutter: stable;
 }
 
-.dg-review-timers,
 .dg-processor-heading,
 .dg-brainstorm-task,
 .dg-workflow-footer {
@@ -1228,12 +1223,6 @@ body.is-mobile .dg-action-row-title { white-space: normal; overflow-wrap: anywhe
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-}
-
-.dg-review-timers {
-  color: var(--text-muted);
-  font-size: var(--font-ui-small);
-  font-variant-numeric: tabular-nums;
 }
 
 .dg-progress-track {
@@ -1260,7 +1249,6 @@ body.is-mobile .dg-action-row-title { white-space: normal; overflow-wrap: anywhe
 }
 
 .dg-processor-heading h3,
-.dg-review-hero h3,
 .dg-review-panel h3,
 .dg-brainstorm-task h3,
 .dg-word-bank h3 {
@@ -1701,82 +1689,8 @@ body.is-phone .dg-shortcut { display: none; }
 .dg-review-checklist-title:hover { text-decoration: underline; }
 .dg-review-checklist-meta { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 
-.dg-review-view,
 .dg-brainstorm-view { overflow: hidden; }
-.dg-review-content,
 .dg-brainstorm-content { flex: 1; min-height: 0; }
-.dg-review-content {
-  width: min(1080px, 100%);
-  padding: 20px;
-  background:
-    radial-gradient(circle at 8% 0%, color-mix(in srgb, var(--interactive-accent) 8%, transparent), transparent 28%),
-    var(--background-primary);
-}
-.dg-review-eyebrow {
-  display: block;
-  color: var(--text-accent);
-  font-size: var(--font-ui-smaller);
-  font-weight: var(--font-semibold);
-  letter-spacing: .09em;
-  line-height: 1.2;
-  text-transform: uppercase;
-}
-/* The review's bar is its two clocks, as one line of text. */
-.dg-review-header { min-height: 0; padding-block: var(--dg-space-2); }
-.dg-review-header > h2 { margin: 0; }
-.dg-review-timers { flex-wrap: wrap; }
-.dg-review-timers > div { display: flex; align-items: baseline; gap: var(--dg-space-2); }
-.dg-review-timers span {
-  color: var(--text-muted);
-  font-size: var(--font-ui-smaller);
-}
-.dg-review-timers strong { color: var(--text-normal); font-size: var(--font-ui-small); }
-.dg-review-timers .is-overdue strong { color: var(--text-error); }
-.dg-review-view > .dg-progress-track { height: 4px; }
-.dg-review-view > .dg-progress-track > span {
-  background: linear-gradient(90deg, var(--interactive-accent), color-mix(in srgb, var(--interactive-accent) 58%, var(--color-green)));
-}
-.dg-review-hero {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
-  padding: 18px 20px;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--interactive-accent) 28%, var(--background-modifier-border));
-  border-radius: var(--radius-l);
-  background: linear-gradient(120deg, color-mix(in srgb, var(--interactive-accent) 11%, var(--background-secondary)), var(--background-secondary) 68%);
-  box-shadow: var(--shadow-s);
-}
-.dg-review-hero-copy { min-width: 0; }
-.dg-review-hero .dg-project-title {
-  display: block;
-  max-width: 100%;
-  margin-top: 5px;
-  overflow: hidden;
-  font-size: calc(var(--font-ui-large) + 2px);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.dg-review-project-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
-.dg-review-project-meta > span:not(.dg-status) { color: var(--text-muted); font-size: var(--font-ui-smaller); }
-.dg-no-next {
-  flex: 0 0 auto;
-  padding: 6px 10px;
-  border: 1px solid color-mix(in srgb, var(--color-yellow) 30%, transparent);
-  border-radius: 999px;
-  color: var(--text-warning) !important;
-  background: color-mix(in srgb, var(--color-yellow) 13%, var(--background-primary));
-  font-size: var(--font-ui-smaller);
-  font-weight: var(--font-semibold);
-}
-.dg-review-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  margin-bottom: 14px;
-}
 .dg-review-panel {
   margin-bottom: 14px;
   padding: 16px;
@@ -1784,7 +1698,6 @@ body.is-phone .dg-shortcut { display: none; }
   background: var(--background-primary-alt, var(--background-secondary));
   box-shadow: 0 1px 2px color-mix(in srgb, var(--background-modifier-box-shadow, rgb(0 0 0 / .2)) 35%, transparent);
 }
-.dg-review-grid > .dg-review-panel { margin-bottom: 0; }
 .dg-review-panel-heading { display: flex; align-items: flex-start; gap: 10px; }
 .dg-review-panel-heading-row { align-items: center; }
 .dg-review-panel-heading > div { min-width: 0; }
@@ -1933,28 +1846,13 @@ body.is-phone .dg-shortcut { display: none; }
 }
 .dg-emoji-row button:hover { border-color: var(--interactive-accent); background: var(--background-modifier-hover); }
 .dg-emoji-row span { display: block; font-size: 18px; }
-.dg-inline-form,
-.dg-action-capture {
+.dg-inline-form{
   display: flex;
   align-items: center;
   gap: 7px;
   margin-top: 10px;
 }
 .dg-inline-form input { flex: 1; min-width: 0; }
-/* The Action title and the Project field share the free space evenly; Context stays compact. */
-.dg-action-capture input:first-child { flex: 1 1 0; min-width: 0; }
-.dg-action-capture > .dg-fuzzy-field { width: auto; min-width: 0; flex: 1 1 0; }
-.dg-action-capture > .dg-fuzzy-field ~ .dg-fuzzy-field { width: 180px; flex: 0 1 180px; }
-.dg-action-capture > .dg-review-project-input { width: auto; min-width: 0; flex: 1 1 0; }
-.dg-action-capture > .dg-review-context-input { width: 180px; min-width: 0; flex: 0 1 180px; }
-.dg-action-capture > .dg-fuzzy-field input { width: 100%; }
-.dg-review-actions-panel .dg-action-rows { margin-top: 12px; }
-.dg-action-capture {
-  margin: 12px 0 0;
-  padding: 12px 0 0;
-  border-top: 1px solid var(--background-modifier-border);
-  background: transparent;
-}
 /* The diary shows its latest entries and expands on request, instead of scrolling in place. */
 .dg-diary-list { margin-top: 12px; }
 .dg-diary-more { margin-top: 6px; color: var(--text-accent); font-size: var(--font-ui-smaller); }
@@ -2106,24 +2004,6 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
 .dg-review-stat-grid strong { color: var(--text-normal); font-size: 24px; font-variant-numeric: tabular-nums; }
 .dg-review-stat-grid span { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .dg-workflow-footer { margin-top: 16px; }
-.dg-review-content > .dg-workflow-footer {
-  position: sticky;
-  bottom: -20px;
-  z-index: 2;
-  margin: 16px -20px -20px;
-  padding: 12px 20px;
-  border-top: 1px solid var(--background-modifier-border);
-  background: color-mix(in srgb, var(--background-primary) 94%, transparent);
-  backdrop-filter: blur(10px);
-}
-/* The buttons go below the text, and wrap, where the pane is too narrow for one line. Wrapped ones start on the
-   left: Obsidian's status bar covers the bottom right corner. */
-.dg-review-content > .dg-workflow-footer { flex-wrap: wrap; }
-.dg-review-content > .dg-workflow-footer > div:first-child { display: flex; flex: 1 1 220px; flex-direction: column; }
-.dg-review-content > .dg-workflow-footer span { color: var(--text-muted); font-size: var(--font-ui-smaller); }
-.dg-review-footer-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.dg-workflow-footer .dg-review-delete { align-self: flex-start; padding: var(--dg-space-1) 0; color: var(--text-muted); font-size: var(--font-ui-smaller); }
-.dg-workflow-footer .dg-review-delete:hover { color: var(--text-error); text-decoration: underline; }
 
 .dg-brainstorm-content {
   display: flex;
@@ -2270,7 +2150,6 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   white-space: nowrap;
 }
 
-
 @container dg-pane (max-width: 600px) {
   .dg-view-header {
     flex: 0 0 auto;
@@ -2290,8 +2169,7 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   .dg-board-view,
   .dg-projects-view,
   .dg-project-detail,
-  .dg-brainstorm-view,
-  .dg-review-view { --dg-bar-inset: 8px; }
+  .dg-brainstorm-view{ --dg-bar-inset: 8px; }
   .dg-toolbar { padding-block: 8px; }
   .dg-toolbar button,
   .dg-toolbar select { min-height: 38px; }
@@ -2328,26 +2206,15 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   .dg-detail-section { padding: 13px; }
   .dg-action-row { align-items: start; padding: 10px; }
   .dg-action-row-meta { gap: 4px 7px; }
-  .dg-review-content,
-  .dg-brainstorm-content { padding: 8px; }
-  .dg-review-grid { grid-template-columns: 1fr; }
-  .dg-review-timers { width: 100%; justify-content: space-between; }
-  .dg-review-hero { align-items: flex-start; padding: 14px; }
+    .dg-brainstorm-content { padding: 8px; }
   .dg-review-panel { padding: 13px; }
   .dg-review-tree-list > div { padding: 8px 12px; gap: 4px 10px; }
   .dg-review-tree-list > div > button { width: 100%; flex-basis: 100%; }
   .dg-emoji-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .dg-inline-form,
-  .dg-action-capture { align-items: stretch; flex-direction: column; }
+  .dg-inline-form{ align-items: stretch; flex-direction: column; }
   .dg-inline-form input,
-  .dg-inline-form button,
-  .dg-action-capture input:not([type="checkbox"]),
-  .dg-action-capture button { width: 100% !important; min-height: 40px; }
-  .dg-action-capture > .dg-fuzzy-field { width: 100%; flex: 0 0 auto; }
+  .dg-inline-form button{ width: 100% !important; min-height: 40px; }
   .dg-workflow-footer { align-items: stretch; flex-direction: column; }
-  .dg-review-content > .dg-workflow-footer { bottom: -8px; margin: 14px -8px -8px; padding: 12px 8px; }
-  .dg-review-content > .dg-workflow-footer > div:first-child { flex: none; }
-  .dg-review-footer-actions { align-items: stretch; flex-direction: column-reverse; flex-wrap: nowrap; }
   .dg-workflow-footer button { min-height: 42px; }
   .dg-brainstorm-start { align-items: stretch; flex-direction: column; }
   .dg-brainstorm-start input,
@@ -3576,7 +3443,6 @@ body.is-phone .dg-pinned-dismiss { min-width: 44px; min-height: 36px; }
 /* On a phone the strip stays above the scrolling list, so a busy day scrolls within it. */
 body.is-phone .dg-today-list { max-height: 35vh; overflow-y: auto; }
 
-
 /* Inbox zero. The picture is one shape
    used as a mask, so it takes the theme's accent colour in light and dark themes;
    its shades come from the drawing's own transparency. */
@@ -4102,7 +3968,6 @@ button.dg-chat-chip-title { display: inline-flex; align-items: center; gap: 4px;
 .dg-chat-send,
 .dg-chat-stop { flex: 0 0 auto; }
 
-
 /* ONE SCALE, ONE CHIP
    Spacing comes in steps of 4px, and every small rounded label (status, focus, filters, attached notes, today's
    Done, the progress ranges) shares one shape: a pill of the same height, padding and type size. The variables
@@ -4559,7 +4424,7 @@ body.is-tablet .dg-review-tree-list button.dg-flat-button:not(.dg-review-activat
 body.is-tablet button.dg-flat-button:is(.dg-icon-button, .dg-next-move-again, .dg-chat-switch) { padding: 0 var(--dg-space-1); }
 body.is-tablet button.dg-flat-button:is(.dg-feed-collapse, .dg-next-move-word, .dg-subproject-secondary-toggle, .dg-chat-open-note) { padding-inline: var(--dg-space-2); }
 body.is-tablet button.dg-flat-button:is(.dg-chat-list-item, .dg-next-move-option-button) { padding: var(--dg-space-2); }
-body.is-tablet :is(.dg-workflow-footer button.dg-review-delete, button.dg-flat-button.dg-processing-more, .dg-modal button.dg-modal-more) { padding-inline: 0; }
+body.is-tablet :is(button.dg-flat-button.dg-processing-more, .dg-modal button.dg-modal-more) { padding-inline: 0; }
 body.is-tablet button.dg-next-move-start { height: auto; padding: var(--dg-space-3); }
 
 /* LISTS OF ROWS
@@ -5384,3 +5249,58 @@ body.is-phone .dg-stat-page { padding-bottom: calc(var(--safe-area-inset-bottom,
   body.is-phone .dg-day-view .dg-decide-choice { min-height: 52px; padding-inline: var(--dg-space-1); }
   body.is-phone .dg-decide-card { padding: 0; }
 }
+
+/* PROJECT REVIEW
+   One Project, one question. What it needs is one column, read from the top; the answers stay at the bottom, within
+   the thumb's reach. The rest of the Project is folded under "Sub-projects, Diary, files". */
+.dg-review-view { overflow: hidden; }
+/* Only for screen readers: the tab shows the name. */
+.dg-review-view > h2 { height: 0; margin: 0; }
+.dg-look { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.dg-look-bar,
+.dg-look-page > *,
+.dg-look-answers { width: 100%; max-width: 640px; margin-inline: auto; box-sizing: border-box; }
+.dg-look-bar { flex: 0 0 auto; display: flex; align-items: center; gap: var(--dg-space-3); max-width: calc(640px + 2 * var(--dg-space-4)); min-height: 48px; padding-inline: var(--dg-space-4); }
+.dg-look-count { color: var(--text-muted); font-size: var(--font-ui-small); font-variant-numeric: tabular-nums; }
+.dg-look-progress { display: block; height: 100%; background: var(--interactive-accent); transition: width 200ms ease-out; }
+.dg-look-bar button { height: 44px; padding: 0; color: var(--text-muted); }
+.dg-look-page { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable both-edges; padding: 0 var(--dg-space-4) var(--dg-space-5); }
+.dg-look-page > img.dg-look-cover { display: block; max-width: 640px; height: clamp(96px, 18vh, 200px); border-radius: var(--radius-m); object-fit: cover; }
+.dg-look-page .dg-look-title { margin-block: var(--dg-space-4) 0; font-size: var(--h1-size); font-weight: var(--font-semibold); line-height: 1.2; overflow-wrap: anywhere; text-wrap: balance; }
+.dg-look-title:focus { outline: none; }
+.dg-look-page h4 { margin-block: var(--dg-space-5) var(--dg-space-1); font-size: var(--font-ui-medium); font-weight: var(--font-semibold); }
+.dg-look-page p { margin-block: var(--dg-space-1) 0; }
+.dg-look-outcome { margin-top: var(--dg-space-2); color: var(--text-muted); }
+.dg-look-outcome .dg-outcome > :is(p:first-child) { margin-top: 0; }
+.dg-look-outcome .dg-outcome > :is(p:last-child) { margin-bottom: 0; }
+.dg-look-outcome textarea { width: 100%; min-height: 96px; resize: vertical; }
+.dg-look button.dg-look-link { display: inline-flex; min-height: 28px; height: auto; padding: 0; color: var(--text-accent); font-size: var(--font-ui-small); }
+.dg-look-outcome > .dg-muted + .dg-look-link { margin-left: var(--dg-space-2); }
+.dg-look-done,
+.dg-look-next { margin: 0; padding: 0; list-style: none; }
+.dg-look-done > li { display: flex; gap: var(--dg-space-2); padding: var(--dg-space-1) 0; overflow-wrap: anywhere; }
+.dg-look-next > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--dg-space-2); padding: var(--dg-space-1) 0; }
+.dg-look-next button { height: auto; min-height: 28px; padding: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.dg-look-facts { color: var(--text-muted); font-size: var(--font-ui-small); }
+.dg-look-capture { display: grid; gap: var(--dg-space-2); margin-top: var(--dg-space-3); }
+.dg-look-capture input { width: 100%; height: 44px; }
+.dg-look-capture > button { height: 44px; }
+.dg-look-more { margin-top: var(--dg-space-5); border-top: 1px solid var(--background-modifier-border); }
+.dg-look button.dg-look-disclosure { display: flex; justify-content: space-between; width: 100%; height: 48px; padding: 0; color: var(--text-muted); }
+.dg-look-details { display: grid; gap: var(--dg-space-3); }
+.dg-look-details > .dg-review-panel { margin: 0; }
+.dg-look-detail-steps { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--dg-space-3); }
+.dg-look-answers { flex: 0 0 auto; display: grid; gap: var(--dg-space-2); max-width: calc(640px + 2 * var(--dg-space-4)); padding: var(--dg-space-3) var(--dg-space-4) var(--dg-space-4); border-top: 1px solid var(--background-modifier-border); }
+.dg-look-answers button { height: 44px; }
+.dg-look-others { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--dg-space-2); }
+.dg-look-others button { padding-inline: var(--dg-space-1); }
+.dg-look-end { display: flex; flex-direction: column; justify-content: safe center; text-align: center; }
+.dg-look-end > * { flex: 0 0 auto; }
+.dg-look-end-steps { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--dg-space-2); margin-top: var(--dg-space-5); }
+.dg-look-end-steps button { height: 44px; }
+body.is-phone .dg-look-end { padding-bottom: calc(var(--safe-area-inset-bottom, 0px) + 80px); }
+/* A phone shows the cover from edge to edge. */
+@container dg-pane (max-width: 600px) {
+  .dg-look-page > img.dg-look-cover { width: calc(100% + 2 * var(--dg-space-4)); max-width: none; margin-inline: calc(-1 * var(--dg-space-4)); border-radius: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .dg-look-progress { transition: none; } }

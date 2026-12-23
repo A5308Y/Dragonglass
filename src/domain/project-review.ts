@@ -103,28 +103,60 @@ export function projectReviewHealth(
   };
 }
 
+/** The day a Project was last looked at. Making it was a look too, so a new one isn't due at once. */
+export function lastLook(project: Project): string {
+  return (project.reviewed || project.created || "").slice(0, 10);
+}
+
 /**
- * The active Project trees still to review: those with an active Project not reviewed
- * on or after `since`, the first day of the review week (see `reviewWeekStart`).
+ * The active Project trees due for a review: those with an active Project last looked at before
+ * `since` (see `reviewedSince`). The one waiting longest comes first, so stopping halfway never
+ * leaves the same Projects out each time.
  */
 export function projectReviewQueue(snapshot: GtdSnapshot, since: string): string[] {
-  const candidates = snapshot.projects.filter((project) =>
-    project.status === "active" && (!project.reviewed || project.reviewed < since));
-  const roots = new Map<string, Project>();
-  for (const candidate of candidates) {
-    const root = topmostActiveAncestor(candidate, snapshot.projectsById);
-    roots.set(root.id, root);
+  return reviewRoots(snapshot)
+    .filter((entry) => entry.look < since)
+    .sort((left, right) => left.look.localeCompare(right.look) || left.root.title.localeCompare(right.root.title))
+    .map((entry) => entry.root.id);
+}
+
+/** Every active Project tree, with the oldest look among its active Projects: that one makes it due. */
+export function reviewRoots(snapshot: GtdSnapshot): Array<{ root: Project; look: string }> {
+  const roots = new Map<string, { root: Project; look: string }>();
+  for (const project of snapshot.projects) {
+    if (project.status !== "active") continue;
+    const root = topmostActiveAncestor(project, snapshot.projectsById);
+    const look = lastLook(project);
+    const known = roots.get(root.id);
+    if (!known || look < known.look) roots.set(root.id, { root, look });
   }
-  return [...roots.values()]
-    .sort((left, right) => {
-      const leftMembers = projectReviewMembers(left, snapshot.projects);
-      const rightMembers = projectReviewMembers(right, snapshot.projects);
-      const leftNeedsNext = projectsNeedingAction(leftMembers, snapshot.actions).length > 0;
-      const rightNeedsNext = projectsNeedingAction(rightMembers, snapshot.actions).length > 0;
-      if (leftNeedsNext !== rightNeedsNext) return leftNeedsNext ? -1 : 1;
-      return left.title.localeCompare(right.title);
-    })
-    .map((project) => project.id);
+  return [...roots.values()];
+}
+
+/** What a review shows of a tree's recent past. */
+export interface ReviewLook {
+  projectId: string;
+  /** The day the tree was last reviewed, `""` when it never was. */
+  reviewed: string;
+  /** Titles of the Actions done since then, the latest first; since it was made when it was never reviewed. */
+  done: string[];
+}
+
+export function reviewLook(root: Project, snapshot: GtdSnapshot): ReviewLook {
+  const members = projectReviewMembers(root, snapshot.projects);
+  const ids = new Set(members.map((project) => project.id));
+  const reviewed = root.reviewed
+    || members.map((project) => (project.status === "active" ? project.reviewed ?? "" : "")).sort().at(-1) || "";
+  return {
+    projectId: root.id,
+    reviewed: reviewed.slice(0, 10),
+    // The day of the review counts as well: better to name something twice than never.
+    done: snapshot.actions
+      .filter((action) => action.status === "done" && action.projectId && ids.has(action.projectId)
+        && (action.completed ?? "").slice(0, 10) >= reviewed.slice(0, 10))
+      .sort((left, right) => (right.completed ?? "").localeCompare(left.completed ?? "") || left.title.localeCompare(right.title))
+      .map((action) => action.title),
+  };
 }
 
 function topmostActiveAncestor(project: Project, projectsById: ReadonlyMap<string, Project>): Project {

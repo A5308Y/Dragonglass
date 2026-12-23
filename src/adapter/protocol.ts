@@ -43,7 +43,7 @@ import { feedItemAge } from "../domain/feed-triage";
 import { isAllDaySchedule } from "../domain/schedule";
 import { ACTION_STATUSES, BOARD_PROJECT_STATUSES, ENERGY_LEVELS, SITTING_SOUNDS, PROJECT_STATUSES, type Energy, type Estimate, type SittingSound } from "../domain/types";
 import type { ActionDetail, FillIn } from "../domain/missing-details";
-import type { ProjectReviewHealth } from "../domain/project-review";
+import type { ProjectReviewHealth, ReviewLook } from "../domain/project-review";
 import type {
   Action,
   GtdSettings,
@@ -186,6 +186,20 @@ export interface ElmProjectDetailDto {
   steps: Array<{ projectId: string; path: string; text: string }>;
   diary: ElmDiaryEntryDto[];
   support: ElmSupportDto;
+}
+
+/** The trees due for a review, and those "Not now" put off until tomorrow. */
+export interface ElmReviewQueueDto {
+  queue: string[];
+  later: string[];
+  /** Every active tree, due or not. */
+  total: number;
+}
+
+export interface ElmReviewLookDto extends ReviewLook {
+  /** Whole days since it was last reviewed; 0 when it never was. */
+  daysAgo: number;
+  imageUrl: string;
 }
 
 export interface ElmReviewProjectDataDto {
@@ -896,6 +910,8 @@ export type ElmNonMenuCommand =
   /** The Action board with only this context. */
   | { type: "open-context"; context: string }
   | { type: "load-review-project"; projectId: string }
+  | { type: "put-off-review"; projectId: string }
+  | { type: "leave-review" }
   | { type: "create-review-action"; title: string; projectId: string; context: string; mode?: string }
   | { type: "complete-project-review"; projectId: string; desiredOutcome?: string; activeProjectIds: string[] }
   | { type: "move-review-to-someday"; projectId: string; desiredOutcome?: string; activeProjectIds: string[] }
@@ -1012,7 +1028,7 @@ export const SURFACE_COMMANDS = {
   projectReview: [
     "load-review-project", "create-review-action", "add-diary-entry", "complete-project-review", "move-review-to-someday", "complete-review-project",
     "trash-project", "create-project", "open-file", "edit-action", "set-action-status", "trash-action", "set-project-status",
-    "open-someday-review", "show-project",
+    "open-someday-review", "show-project", "put-off-review", "leave-review",
   ],
   brainstorm: [
     "load-project-detail", "save-brainstorm", "save-project-brainstorm", "save-standalone-brainstorm", "save-plan", "shuffle-brainstorm-words", "brainstorm-material",
@@ -1229,6 +1245,7 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
     case "show-project-issues":
     case "open-inbox":
     case "open-someday-review":
+    case "leave-review":
     case "pause-sitting":
     case "resume-sitting":
     case "discard-sitting":
@@ -1405,6 +1422,7 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
         && (value.columnsBy === "status" || value.columnsBy === "area")
         && ["none", "area", "status"].includes(String(value.sections));
     case "load-review-project":
+    case "put-off-review":
     case "read-desired-outcome":
       return typeof value.projectId === "string";
     case "create-review-action":
@@ -1727,7 +1745,8 @@ export type ElmProjectReviewEvent =
   | { type: "support-counts"; counts: Array<{ projectId: string; count: number }> }
   | { type: "review-project-data"; data: ElmReviewProjectDataDto }
   | { type: "review-health"; health: ProjectReviewHealth }
-  | { type: "review-queue"; queue: string[] }
+  | { type: "review-looks"; looks: ElmReviewLookDto[]; nextDue: string }
+  | ({ type: "review-queue" } & ElmReviewQueueDto)
   | ElmCommandResultEvent;
 export type ElmBrainstormEvent =
   | ElmClosedEvent

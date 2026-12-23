@@ -16,7 +16,7 @@ import { endsAt, FOCUS_SESSION_TITLE, type ActiveSitting } from "../domain/sitti
 import { plainTitle } from "../domain/text";
 import type { Action, GtdSnapshot, InboxItem } from "../domain/types";
 import { VIEW_GUIDE, type ViewLinkName } from "../domain/view-links";
-import { reviewWeekStart } from "../domain/weekly-review";
+import { reviewedSince } from "../domain/weekly-review";
 import type { FeedService } from "../feeds/feed-service";
 import type { NextMoveSource } from "../next-move/next-move-source";
 import type { SittingService } from "../sitting/sitting-service";
@@ -165,7 +165,7 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
     const { open, putOff } = askedToday(
       decisions(snapshot, today).filter((decision) => !this.settling.has(decision.key)), this.putOff(), today);
     const settings = this.services.getSettings();
-    const since = reviewWeekStart(today, settings.weeklyReviewDay);
+    const since = reviewedSince(today);
     // Every tree is due before a day that never comes, so this counts them all.
     const total = projectReviewQueue(snapshot, "9999-12-31").length;
     const dots = this.hooks.attention();

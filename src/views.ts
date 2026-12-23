@@ -78,10 +78,19 @@ export class GtdProjectReviewView extends GtdView<ElmProjectReviewHost> {
   getDisplayText(): string { return "Project Review"; }
   getIcon(): string { return "clipboard-check"; }
   protected mount(node: HTMLElement): ElmProjectReviewHost {
-    return new ElmProjectReviewHost(node, this.services, () => {
+    return new ElmProjectReviewHost(node, this.services, {
       // Same tab: the Someday/Maybe Review is the next step of the same review.
-      void this.leaf.setViewState({ type: SOMEDAY_VIEW_TYPE, active: true });
+      someday: () => void this.leaf.setViewState({ type: SOMEDAY_VIEW_TYPE, active: true }),
+      today: () => void this.leaveForToday(),
     });
+  }
+
+  /** Back to Today, in this tab unless Today is open in another. */
+  private async leaveForToday(): Promise<void> {
+    const open = this.app.workspace.getLeavesOfType(TODAY_VIEW_TYPE)[0];
+    if (!open) return this.leaf.setViewState({ type: TODAY_VIEW_TYPE, active: true });
+    await this.app.workspace.revealLeaf(open);
+    this.leaf.detach();
   }
 }
 

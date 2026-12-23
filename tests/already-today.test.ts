@@ -59,7 +59,7 @@ describe("Already today", () => {
     }));
     expect(lines.map((line) => [line.kind, line.text, line.detail])).toEqual([
       ["checklists", "Ran 1 checklist", "Morning"],
-      ["review", "Finished the Weekly Review", ""],
+      ["review", "Reviewed every Project that was due", ""],
       ["cared", "Made time for yourself", "Take a walk outside"],
       ["inbox", "Inbox is clear", ""],
     ]);

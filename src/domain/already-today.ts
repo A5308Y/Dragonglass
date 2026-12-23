@@ -30,7 +30,7 @@ export interface AlreadyTodayInput {
   actions: readonly { title: string; status: string; completed?: string }[];
   sittings: readonly { endedAt: string; focusedSeconds: number; projectTitle: string }[];
   checklistRuns: readonly { title: string; finishedAt: string | null }[];
-  /** The settings' `lastWeeklyReview`: the day the last Weekly Review was finished. */
+  /** The settings' `lastWeeklyReview`: the day no Project was left to review. */
   lastWeeklyReview: string;
   inboxCount: number;
   checkIns: readonly CheckIn[];
@@ -67,7 +67,7 @@ export function alreadyToday(input: AlreadyTodayInput): TodayLine[] {
     lines.push({ kind: "checklists", text: `Ran ${count(runs.length, "checklist")}`, detail: titles(unique(runs.map((run) => run.title))) });
   }
 
-  if (input.lastWeeklyReview === input.today) lines.push({ kind: "review", text: "Finished the Weekly Review", detail: "" });
+  if (input.lastWeeklyReview === input.today) lines.push({ kind: "review", text: "Reviewed every Project that was due", detail: "" });
 
   const cared = unique(input.checkIns
     .filter((entry) => !entry.deleted && entry.chosen && CARE_BUCKETS.has(entry.chosen.bucket) && today(entry.chosen.at))

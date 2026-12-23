@@ -5,7 +5,6 @@ import { DEFAULT_NEXT_MOVE } from "../domain/next-move";
 import { DEFAULT_USAGE_LOG } from "../domain/usage-log";
 import { ATTACHMENT_LIMIT_MB } from "../domain/mail-attachments";
 import { localDate } from "../utils/date";
-import { DEFAULT_WEEKLY_REVIEW_DAY } from "../domain/weekly-review";
 import { DEFAULT_FEED_CHECK_TIMES } from "../domain/attention";
 import { DEFAULT_PROJECT_BOARD_COLUMNS } from "../domain/types";
 import type { GtdSettings, SavedView } from "../domain/types";
@@ -71,7 +70,6 @@ export function defaultSettings(): GtdSettings {
     projectBoardColumns: [...DEFAULT_PROJECT_BOARD_COLUMNS],
     savedViews: createDefaultViews(),
     activeSavedViewId: null,
-    weeklyReviewDay: DEFAULT_WEEKLY_REVIEW_DAY,
     lastWeeklyReview: "",
     logTimings: false,
     usageLog: { ...DEFAULT_USAGE_LOG },
