@@ -106,18 +106,38 @@ describe("Feeds", () => {
     return { page, ports, sent, pane: () => page.withClass("dg-feed-pane")[0]!, rows: () => page.withClass("dg-feed-row") };
   };
 
-  it("shows the selected Item beside the list, and Keep and Discard on every row", () => {
+  it("shows the selected Item beside the list, and its main step and Discard on every row", () => {
     const { page, pane, rows } = opened([item("a"), item("b", { commentsUrl: "https://example.org/talk" })]);
     expect(pane().content).toContain("Item a");
     expect(pane().content).toContain("News · example.org");
     expect(pane().content).not.toContain("Comments");
-    expect(rows().map((row) => row.withClass("dg-feed-row-actions")[0]!.content)).toEqual(["KeepDiscard", "KeepDiscard"]);
+    expect(rows().map((row) => row.withClass("dg-feed-row-actions")[0]!.content)).toEqual(["Read laterDiscard", "Comments laterDiscard"]);
 
     rows()[1]!.fire("focusin", {});
     drawFrame();
     expect(pane().content).toContain("About b");
     expect(pane().content).toContain("Comments");
     expect(page.withClass("is-selected")).toHaveLength(1);
+  });
+
+  it("puts reading the comments first, then the article, and Keep only where neither is on the web", async () => {
+    const talk = { commentsUrl: "https://example.org/talk" };
+    const main = (fields: object) => opened([item("a", fields)]).pane().withClass("mod-cta").map((button) => button.content);
+    expect(main(talk)).toEqual(["Read comments laterT"]);
+    expect(main({})).toEqual(["Read laterR"]);
+    expect(main({ link: "" })).toEqual(["KeepK"]);
+    const actions = opened([item("a", talk)]).pane().withClass("dg-feed-pane-actions")[0]!;
+    expect(actions.childNodes.map((node) => node.content)).toEqual(["DiscardD", "OpenO", "CommentsC", "Read laterR", "KeepK", "Read comments laterT"]);
+
+    const { sent, rows } = opened([item("a", talk)]);
+    rows()[0]!.fire("keydown", key("t"));
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.command).toMatchObject({ key: "a", comments: true });
+    const without = opened([item("a")]);
+    without.rows()[0]!.fire("keydown", key("t"));
+    without.rows()[0]!.fire("keydown", key("r"));
+    await vi.waitFor(() => expect(without.sent).toHaveLength(1));
+    expect(without.sent[0]!.command).toMatchObject({ key: "a", comments: false });
   });
 
   it("acts on the selected Item from the keyboard, but leaves chords and a button's Enter alone", async () => {

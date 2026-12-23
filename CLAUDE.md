@@ -70,8 +70,9 @@ button [ class "dg-foo dg-flat-button", onClick ... ] [ ... ]
   outside the pane, so a rule for them can't be in a `dg-pane` query.
 - Obsidian pads every button 20px at the sides on a tablet. A flat button that must line up with the text around it
   gets its padding back in "TABLET: FLAT BUTTONS" in `src/styles.css`; add new ones there.
-- A delete or discard beside the main step is `dg-quiet-danger` (red words). In Feeds, Keep and Discard stay on every
-  row, one click away; what else an Item offers is on the open Item.
+- A delete or discard beside the main step is `dg-quiet-danger` (red words). In Feeds, the main step (`mainStep`:
+  the comments later, else the article later; the user keeps Items least) and Discard stay on every row, one click
+  away; what else an Item offers is on the open Item.
 - A long choice in a card's menu (status, area) is a submenu: `MenuSubmenu` in `Gtd.Command.Projects`.
 - On a phone the Action board and the Projects boards are flat lists ("PHONE: FLAT LISTS" in `src/styles.css`): a
   heading, then rows from edge to edge with a hairline between them, 16px from the screen's edges. Don't put a card

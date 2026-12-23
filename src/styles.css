@@ -2356,7 +2356,8 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
 
 /* FEEDS
    The list, and beside it the selected Item (`.dg-feed-pane`). In a narrow pane there is only the list, and an Item
-   opens in its row (`.dg-feed-detail`). Keep and Discard are on every row: that click is what the view is for. */
+   opens in its row (`.dg-feed-detail`). The Item's main step (`mainStep` in `Feeds.elm`) and
+   Discard are on every row: that click is what the view is for. */
 .dg-feeds-view { overflow: hidden; }
 .dg-feeds-main { flex: 1 1 auto; min-height: 0; display: flex; }
 .dg-feeds-main:focus { outline: none; }
@@ -2453,7 +2454,7 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
 .dg-feed-summary { margin: 6px 0 2px; color: var(--text-muted); font-size: var(--font-ui-small); line-height: 1.5; overflow-wrap: anywhere; }
 .dg-feed-row-actions { display: flex; align-items: center; gap: var(--dg-space-1); }
 .dg-feed-row-actions button { height: 28px; min-height: 28px; padding-inline: 10px; font-size: var(--font-ui-smaller); }
-.dg-feed-row-actions .dg-feed-keep:not(:disabled) { color: var(--text-accent); font-weight: var(--font-medium); }
+.dg-feed-row-actions .dg-feed-step:not(:disabled) { color: var(--text-accent); font-weight: var(--font-medium); }
 .dg-feed-detail { grid-column: 1 / -1; padding-bottom: var(--dg-space-1); }
 .dg-feed-detail-actions { display: flex; flex-wrap: wrap; gap: var(--dg-space-2); margin-top: var(--dg-space-2); }
 

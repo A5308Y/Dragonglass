@@ -7,8 +7,8 @@ decision at a time against a two-minute budget, because every capture there was
 put there on purpose. A feed sends far more than it is owed, so almost every Item
 earns one verdict — gone — and only a few are worth clarifying.
 
-So the list is the surface rather than a way into a processor: Keep and Discard are
-on every row. In a wide pane the selected Item opens beside the list with its summary
+So the list is the surface rather than a way into a processor: the Item's main step
+(`mainStep`: reading its comments later, else the article) and Discard are on every row. In a wide pane the selected Item opens beside the list with its summary
 and everything else it offers; a narrow one opens it in its row. `styles.css` shows one
 of the two, by the pane's width. **Keep** acts on one Item immediately, sending it to
 the Inbox to be clarified there later; there is no intermediate "marked" state to sweep
@@ -279,6 +279,13 @@ pressedOn { feed, item } key model =
             else
                 ( model, Cmd.none )
 
+        Character "t" ->
+            if isWeb item.commentsUrl then
+                readOne item.key True model
+
+            else
+                ( model, Cmd.none )
+
         Character "d" ->
             discardKeys [ item.key ] model
 
@@ -533,9 +540,10 @@ triage model =
                 [ div [ class "dg-feed-sections" ] (List.map (sectionView model (rowIndexes model)) sections)
                 , Ui.keyLegend
                     [ ( "↑↓", "Move" )
-                    , ( "K", "Keep" )
-                    , ( "D", "Discard" )
+                    , ( "T", "Comments later" )
                     , ( "R", "Read later" )
+                    , ( "D", "Discard" )
+                    , ( "K", "Keep" )
                     , ( "O", "Open" )
                     , ( "C", "Comments" )
                     , ( "S", "Discard feed" )
@@ -618,7 +626,7 @@ rowView model indexes item =
             , span [ class "dg-feed-meta" ] [ text (itemMeta item) ]
             ]
         , div [ class "dg-feed-row-actions" ]
-            [ button [ class "dg-feed-keep", disabled (busy model), onClick (KeepOne item.key) ] [ text "Keep" ]
+            [ stepButton { attributes = [ class "dg-feed-step" ], keys = False, short = True } model item (mainStep item)
             , button [ class "dg-quiet-danger", disabled (busy model), onClick (DiscardOne item.key) ] [ text "Discard" ]
             ]
         , if expanded then
@@ -646,7 +654,7 @@ readingPane model { feed, item } =
         , div [ class "dg-feed-pane-actions" ]
             (button [ class "dg-quiet-danger", disabled (busy model), onClick (DiscardOne item.key) ] (keyed True "Discard" "D")
                 :: moreActions { keys = True } model item
-                ++ [ button [ class "mod-cta", disabled (busy model), onClick (KeepOne item.key) ] (keyed True "Keep" "K") ]
+                ++ [ stepButton { attributes = [ class "mod-cta" ], keys = True, short = False } model item (mainStep item) ]
             )
         ]
 
@@ -664,20 +672,67 @@ summaryView item =
         ]
 
 
-{-| What an Item offers besides Keep and Discard.
+{-| What can become of an Item that isn't discarded.
+-}
+type Step
+    = ReadComments
+    | ReadArticle
+    | Keep
+
+
+{-| The step an Item gets the prominent button for: the comments are what is read most, then the
+article. Keep is used least, so it leads only where there is nothing to read on the web.
+-}
+mainStep : Item -> Step
+mainStep item =
+    if isWeb item.commentsUrl then
+        ReadComments
+
+    else if isWeb item.link then
+        ReadArticle
+
+    else
+        Keep
+
+
+{-| `short` is for a row, which has little room beside the title.
+-}
+stepButton : { attributes : List (Html.Attribute Msg), keys : Bool, short : Bool } -> Model -> Item -> Step -> Html Msg
+stepButton { attributes, keys, short } model item step =
+    let
+        ( message, name, key ) =
+            case step of
+                ReadComments ->
+                    ( ReadOne item.key True
+                    , if short then
+                        "Comments later"
+
+                      else
+                        "Read comments later"
+                    , "T"
+                    )
+
+                ReadArticle ->
+                    ( ReadOne item.key False, "Read later", "R" )
+
+                Keep ->
+                    ( KeepOne item.key, "Keep", "K" )
+    in
+    button (disabled (busy model) :: onClick message :: attributes) (keyed keys name key)
+
+
+{-| What an Item offers besides its main step and Discard.
 -}
 moreActions : { keys : Bool } -> Model -> Item -> List (Html Msg)
 moreActions { keys } model item =
     [ button [ class "dg-feed-open", disabled (String.isEmpty item.link), onClick (Open item.link) ] (keyed keys "Open" "O")
     , Ui.maybeView (nonEmpty item.commentsUrl)
         (\url -> button [ onClick (Open url) ] (keyed keys "Comments" "C"))
-    , button [ disabled (busy model || not (isWeb item.link)), onClick (ReadOne item.key False) ] (keyed keys "Read later" "R")
-    , if isWeb item.commentsUrl then
-        button [ disabled (busy model), onClick (ReadOne item.key True) ] [ text "Read comments later" ]
-
-      else
-        text ""
     ]
+        ++ ([ ReadArticle, Keep ]
+                |> List.filter (\step -> step /= mainStep item && (step == Keep || isWeb item.link))
+                |> List.map (stepButton { attributes = [], keys = keys, short = False } model item)
+           )
 
 
 {-| A button's words, and the key that does the same.
