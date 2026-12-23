@@ -121,6 +121,14 @@ describe("Today", () => {
     expect(opened.view).toHaveBeenCalledWith("feeds");
   });
 
+  it("leads to What to do next? above the contexts", async () => {
+    const { node, tap, opened } = world({ actions: [next()], projects: [project("P1")] });
+    expect(node.content.indexOf("What to do next?")).toBeLessThan(node.content.indexOf("What I can do here"));
+    expect(node.content.split("What to do next?")).toHaveLength(2);
+    await tap("Suggest something");
+    expect(opened.view).toHaveBeenCalledWith("next");
+  });
+
   it("opens the board on a context", async () => {
     const { tap, opened } = world({ actions: [next(), next("N2")], projects: [project("P1")] });
     await tap("Phone2 Actions");

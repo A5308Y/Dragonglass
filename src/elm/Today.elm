@@ -367,6 +367,14 @@ todayScreen model =
 
           else
             p [ class "dg-day-problem" ] [ text ("Google Calendar: " ++ state.calendarProblem) ]
+        , section [ attribute "aria-labelledby" "dg-day-now" ]
+            [ h3 [ id "dg-day-now", class "dg-day-heading" ] [ text "What to do next?" ]
+            , button [ class "dg-flat-button dg-day-link", onClick (Send (Command.OpenView "next")) ]
+                [ span [ class "dg-day-title" ] [ text "Suggest something" ]
+                , aboutLine "One thing that fits your time and energy"
+                , arrow
+                ]
+            ]
         , part "What I can do here" "dg-day-here" state.contexts (div [ class "dg-day-places" ] (List.map placeButton state.contexts))
         , if state.review.total == 0 then
             text ""
@@ -374,7 +382,7 @@ todayScreen model =
           else
             reviewRow state.review
         , section [ class "dg-day-guide", attribute "aria-labelledby" "dg-day-guide" ]
-            (h3 [ id "dg-day-guide", class "dg-day-heading" ] [ text "All views" ] :: List.map guideGroup state.guide)
+            (h3 [ id "dg-day-guide", class "dg-day-heading" ] [ text "Other views" ] :: List.map guideGroup state.guide)
         ]
 
 

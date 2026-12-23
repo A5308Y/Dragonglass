@@ -30,12 +30,12 @@ export const VIEW_LINK_NAMES = [
 export type ViewLinkName = (typeof VIEW_LINK_NAMES)[number];
 
 /**
- * What each view is for, in the order Today lists them: the one place that shows them all. A new
- * view gets its line here, and only what is opened many times a day also gets a ribbon icon.
+ * What each view is for, in the order Today lists them at its foot. A new view gets its line here,
+ * and only what is opened many times a day also gets a ribbon icon. "What to do next?" isn't listed,
+ * since Today has it further up.
  */
-export const VIEW_GUIDE: readonly { question: string; views: readonly { view: Exclude<ViewLinkName, "today">; name: string; about: string }[] }[] = [
+export const VIEW_GUIDE: readonly { question: string; views: readonly { view: Exclude<ViewLinkName, "today" | "next">; name: string; about: string }[] }[] = [
   { question: "What do I do now?", views: [
-    { view: "next", name: "What to do next?", about: "One suggestion for the time and energy you have" },
     { view: "sitting", name: "Sitting", about: "A timed stretch of focus" },
     { view: "checklists", name: "Checklists", about: "Steps you go through again and again" },
   ] },
