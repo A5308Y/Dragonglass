@@ -88,6 +88,8 @@ export interface ElmProjectMetaDto {
   supportFiles: number;
   imageUrl: string;
   actionIssue: string | null;
+  /** The one Project an Action would unstick; null without an issue, or when several lack one. */
+  issueProjectId: string | null;
   blockers: string[];
   /** The day the Project was created. */
   created: string;
@@ -1661,6 +1663,7 @@ export type ElmProjectsEvent =
   | { type: "agent"; agent: ElmAgentDto }
   | { type: "show-project"; projectId: string | null }
   | { type: "show-issues" }
+  | { type: "focus-list" }
   /** Lists the Active Projects without a Desired outcome in place of the board. */
   | { type: "show-missing-outcomes" }
   | ElmCommandResultEvent;

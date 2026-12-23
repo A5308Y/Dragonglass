@@ -89,6 +89,12 @@ button [ class "dg-foo dg-flat-button", onClick ... ] [ ... ]
   below), so Elm asks for its width to know which layout the keys walk (`onWide`). Today's Calendar Actions are drawn
   twice, in the strip and in the Calendar list (`.dg-today-inside`), and the styles show one: a card may be in the page
   without a size, so focus goes through `focusShown`, never straight to an id.
+- The Projects board has the same frame, except on a phone (`isWorkFirst` in `Projects.elm`): Active beside Backlog and
+  the folded statuses. There a Project is a row (`viewProjectRowContent`), on a phone still a card
+  (`viewProjectCardContent`, also used by Missing outcomes). `boardLists` is the one place that knows the order the keys
+  walk; build a list's rows from `statusSections` / `areaSections`, or the two drift apart. The board shows an error as
+  its own first child: a wrapper would redraw the board and lose the focused row.
+- Keys on a card or row go through `Gtd.Keys`.
 - A list that works from the keyboard shows its keys at its foot (`Ui.keyLegend`), takes the focus when it is opened
   (`openList` in `main.ts`), and leaves keys pressed with ⌘, Ctrl or ⌥ alone.
 

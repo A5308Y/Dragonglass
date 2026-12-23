@@ -6,7 +6,7 @@ import { openWebLink } from "../ui/open-link";
 import { ElmSurface } from "obsidian-elm-kit";
 import { Elm } from "../../.generated/elm-runtime.js";
 import { activeDescendantCounts, projectBreadcrumbs } from "../domain/project-hierarchy";
-import { activeProjectBlockers, projectActionIssue } from "../domain/project-board";
+import { activeProjectBlockers, projectActionIssue, projectsWithoutActions } from "../domain/project-board";
 import type { Project } from "../domain/types";
 import { moveProject, setProjectStatus } from "../ui/project-moves";
 import { confirmDeleteProject, confirmDeleteProjects } from "../ui/delete-project";
@@ -67,6 +67,11 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
     this.setSelection(projectId);
   }
 
+  /** For the keyboard: the first row has the focus, so the board's keys work at once. */
+  focusList(): void {
+    this.send({ type: "focus-list" });
+  }
+
   showIssues(): void {
     this.onProjectChange(null);
     this.send({ type: "show-issues" });
@@ -104,6 +109,7 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
     const supportCounts = this.services.repository.supportFileCounts();
     const defaultImage = this.services.getSettings().defaultProjectImage;
     return snapshot.projects.map((project) => {
+      const stuck = projectsWithoutActions(project, snapshot.projects, snapshot.actions);
       return {
         id: project.id,
         breadcrumb: breadcrumbs.get(project.id) ?? project.title,
@@ -111,6 +117,7 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
         supportFiles: supportCounts.get(project.id) ?? 0,
         imageUrl: projectImageUrl(this.services.app, project, defaultImage),
         actionIssue: projectActionIssue(project, snapshot.projects, snapshot.actions),
+        issueProjectId: stuck.length === 1 ? stuck[0]!.id : null,
         blockers: activeProjectBlockers(project, snapshot.projectsById).map((blocker) => blocker.title),
         created: project.created,
         missingOutcome: this.services.repository.lacksDesiredOutcome(project),

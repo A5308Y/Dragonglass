@@ -1,6 +1,7 @@
 port module Projects exposing (main)
 
 import Browser
+import Browser.Dom
 import Dict exposing (Dict)
 import Gtd.ActionStatus as ActionStatus
 import Gtd.Command.Projects as Command exposing (Command, MenuEntry(..))
@@ -9,6 +10,7 @@ import Gtd.Energy as Energy
 import Gtd.Estimate as Estimate
 import Gtd.Hierarchy as Hierarchy
 import Gtd.Id exposing (ActionId, ProjectId)
+import Gtd.Keys as Keys
 import Gtd.Mode as Mode
 import Gtd.ProjectStatus as ProjectStatus exposing (ProjectStatus)
 import Gtd.Settings exposing (ProjectColumnsBy(..), ProjectSections(..))
@@ -26,6 +28,7 @@ import Html.Lazy
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Set exposing (Set)
+import Task
 
 
 port projectsToHost : Encode.Value -> Cmd msg
@@ -49,6 +52,9 @@ type alias ProjectMeta =
 
     -- An Active Project whose note has no Desired outcome.
     , missingOutcome : Bool
+
+    -- The one Project an Action would unstick; none when several lack one.
+    , issueProjectId : Maybe ProjectId
     }
 
 
@@ -157,6 +163,11 @@ type alias Model =
     , error : Maybe String
     , isMac : Bool
     , isPhone : Bool
+
+    -- For the keyboard: the row each list was left on, by the list's key, and the rows to go on to
+    -- once a Project moved with a key has left its list.
+    , places : Dict String ProjectId
+    , refocus : Maybe { moved : ProjectId, to : ProjectStatus, list : String, next : List ProjectId }
     }
 
 
@@ -255,6 +266,10 @@ type Msg
     | DropSubproject ProjectStatus (Maybe ProjectId)
     | ToggleSubprojectDone ProjectId Bool
     | Send Pending Command
+    | ProjectKey ProjectId Keys.Key
+    | ProjectFocused String ProjectId
+    | SearchKey
+    | MenuAt ProjectId (Result Browser.Dom.Error Browser.Dom.Element)
     | NoOp
 
 
@@ -328,6 +343,8 @@ init flags =
                     , error = Nothing
                     , isMac = decoded.isMac
                     , isPhone = decoded.isPhone
+                    , places = Dict.empty
+                    , refocus = Nothing
                     }
             in
             case decoded.initialProjectId of
@@ -452,6 +469,30 @@ update msg model =
             send IgnoreReply
                 (Command.SetProjectSelection Nothing)
                 { model | selectedProjectId = Nothing, detail = Nothing, controlsOpen = False, outcomeEditing = False, support = Support.init }
+                |> focusAlso (Ui.maybeList model.selectedProjectId identity)
+
+        ProjectKey projectId key ->
+            case Data.findProject projectId model.snapshot.projects of
+                Just project ->
+                    projectKey project key model
+
+                Nothing ->
+                    ( model, Cmd.none )
+
+        ProjectFocused list projectId ->
+            -- The keyboard is somewhere again, so nothing takes it away later.
+            ( { model | places = Dict.insert list projectId model.places, refocus = Nothing }, Cmd.none )
+
+        SearchKey ->
+            ( model, focusList model )
+
+        MenuAt projectId found ->
+            case ( found, Data.findProject projectId model.snapshot.projects ) of
+                ( Ok { element }, Just project ) ->
+                    send IgnoreReply (projectMenu (element.x + element.width - 40) (element.y + element.height) model project) model
+
+                _ ->
+                    ( model, Cmd.none )
 
         ToggleCompleted ->
             ( { model | showCompleted = not model.showCompleted }, Cmd.none )
@@ -901,6 +942,7 @@ type HostEvent
     | ProjectDetailEvent ProjectDetail
     | ShowProjectEvent (Maybe ProjectId)
     | ShowIssuesEvent
+    | FocusListEvent
     | ShowMissingOutcomesEvent
     | AgentEvent AgentState
     | Replied Host.Outcome
@@ -940,7 +982,10 @@ receiveHost value model =
                         ( { next | selectedProjectId = Nothing, detail = Nothing }, Cmd.none )
 
                 Nothing ->
-                    ( next, Cmd.none )
+                    refocus next
+
+        Ok FocusListEvent ->
+            ( model, focusList model )
 
         Ok (ProjectMetaEvent items) ->
             ( { model | meta = metaDict items }, Cmd.none )
@@ -1070,6 +1115,215 @@ finish pending resultValue model =
 
 
 
+-- KEYBOARD
+
+
+projectRowId : ProjectId -> String
+projectRowId projectId =
+    "dg-project-" ++ projectId
+
+
+searchId : String
+searchId =
+    "dg-project-search"
+
+
+projectKey : Project -> Keys.Key -> Model -> ( Model, Cmd Msg )
+projectKey project key model =
+    let
+        toggled =
+            ( { model | selectedIds = toggleSet project.id model.selectedIds }, Cmd.none )
+    in
+    case key of
+        Keys.ArrowLeft ->
+            ( model, focusBeside -1 project.id model )
+
+        Keys.ArrowRight ->
+            ( model, focusBeside 1 project.id model )
+
+        Keys.Plain Ui.ArrowDown ->
+            ( model, focusRows (boardLists model |> List.concatMap .ids |> Keys.dropUntil project.id) )
+
+        Keys.Plain Ui.ArrowUp ->
+            ( model, focusRows (boardLists model |> List.concatMap .ids |> List.reverse |> Keys.dropUntil project.id) )
+
+        Keys.Plain Ui.Enter ->
+            if model.selecting then
+                toggled
+
+            else
+                selectProject project.id model
+
+        Keys.Plain (Ui.Character " ") ->
+            if model.selecting then
+                toggled
+
+            else
+                ( model, Cmd.none )
+
+        Keys.Plain (Ui.Character "/") ->
+            ( model, Browser.Dom.focus searchId |> Task.attempt (\_ -> NoOp) )
+
+        Keys.Plain (Ui.Character "n") ->
+            send IgnoreReply (Command.NewActionModal (Just project.id)) model
+
+        Keys.Plain (Ui.Character "s") ->
+            send IgnoreReply (Command.OpenSitting project.id) model
+
+        Keys.Plain (Ui.Character "a") ->
+            moveWithKey project ProjectStatus.Active model
+
+        Keys.Plain (Ui.Character "b") ->
+            moveWithKey project ProjectStatus.Backlog model
+
+        Keys.Plain (Ui.Character "m") ->
+            ( model, Browser.Dom.getElement (projectRowId project.id) |> Task.attempt (MenuAt project.id) )
+
+        Keys.Plain _ ->
+            ( model, Cmd.none )
+
+
+{-| The Project leaves its list, so the keyboard goes on to the next row there (the previous one at
+the end) once the vault says it has moved: a question may come first.
+-}
+moveWithKey : Project -> ProjectStatus -> Model -> ( Model, Cmd Msg )
+moveWithKey project status model =
+    if project.status == status then
+        ( model, Cmd.none )
+
+    else
+        let
+            own =
+                boardLists model |> List.filter (.ids >> List.member project.id) |> List.head
+
+            ids =
+                own |> Maybe.map .ids |> Maybe.withDefault []
+        in
+        send IgnoreReply
+            (Command.SetProjectStatus project.id status)
+            { model
+                | refocus =
+                    Just
+                        { moved = project.id
+                        , to = status
+                        , list = own |> Maybe.map .key |> Maybe.withDefault ""
+                        , next = Keys.dropUntil project.id ids ++ Keys.dropUntil project.id (List.reverse ids) ++ [ project.id ]
+                        }
+            }
+
+
+refocus : Model -> ( Model, Cmd Msg )
+refocus model =
+    case model.refocus of
+        Just { moved, to, list, next } ->
+            if (Data.findProject moved model.snapshot.projects |> Maybe.map .status) == Just to then
+                -- The row now focused may be the same element drawn for another Project, which says nothing of a new focus.
+                ( { model | refocus = Nothing, places = List.head next |> Maybe.map (\projectId -> Dict.insert list projectId model.places) |> Maybe.withDefault model.places }
+                , focusRows next
+                )
+
+            else
+                ( model, Cmd.none )
+
+        Nothing ->
+            ( model, Cmd.none )
+
+
+{-| The lists on screen, in the order the keyboard walks them; a folded one has nothing to walk.
+-}
+boardLists : Model -> List { key : String, ids : List ProjectId }
+boardLists model =
+    let
+        list key sections =
+            { key = key, ids = List.concatMap (Tuple.second >> List.map .id) sections }
+    in
+    case model.columnsBy of
+        ColumnsByStatus ->
+            ProjectStatus.board
+                |> List.filter (\status -> List.member status model.visibleColumns && not (isFolded model status))
+                |> List.map (\status -> list (ProjectStatus.key status) (statusSections model status))
+
+        ColumnsByArea ->
+            areaColumns model
+                |> List.map (\( area, projects ) -> list (Maybe.withDefault "" area) (areaSections model projects))
+
+
+focusRows : List ProjectId -> Cmd Msg
+focusRows ids =
+    ids |> List.map projectRowId |> Keys.focusShown |> Task.attempt (\_ -> NoOp)
+
+
+focusAlso : List ProjectId -> ( Model, Cmd Msg ) -> ( Model, Cmd Msg )
+focusAlso ids =
+    Tuple.mapSecond (\command -> Cmd.batch [ command, focusRows ids ])
+
+
+focusList : Model -> Cmd Msg
+focusList model =
+    focusRows (boardLists model |> List.concatMap .ids)
+
+
+{-| Left and right go to the nearest list with Projects, to the row it was left on. Everything
+beside the Active list is one step to its right.
+-}
+focusBeside : Int -> ProjectId -> Model -> Cmd Msg
+focusBeside offset projectId model =
+    let
+        lists =
+            boardLists model
+
+        ordered =
+            if offset > 0 then
+                lists
+
+            else
+                List.reverse lists
+
+        active =
+            ProjectStatus.key ProjectStatus.Active
+
+        inActive =
+            List.any (\list -> list.key == active && List.member projectId list.ids) lists
+
+        reachable =
+            if isWorkFirst model then
+                List.filter (\list -> (list.key == active) == (offset < 0) && inActive == (offset > 0)) lists
+
+            else
+                ordered |> dropThrough (.ids >> List.member projectId)
+
+        place list =
+            case Dict.get list.key model.places of
+                Just left ->
+                    if List.member left list.ids then
+                        left :: list.ids
+
+                    else
+                        list.ids
+
+                Nothing ->
+                    list.ids
+    in
+    focusRows (List.concatMap place reachable)
+
+
+{-| What comes after the first value that passes.
+-}
+dropThrough : (a -> Bool) -> List a -> List a
+dropThrough passes values =
+    case values of
+        [] ->
+            []
+
+        first :: rest ->
+            if passes first then
+                rest
+
+            else
+                dropThrough passes rest
+
+
+
 -- VIEW
 
 
@@ -1082,12 +1336,19 @@ view model =
 
 viewPage : Model -> Html Msg
 viewPage model =
-    case model.error of
-        Just message ->
-            div [ class "dg-view dg-projects-view" ] [ div [ class "dg-panel dg-error" ] [ text message ], viewBody model ]
+    case ( model.error, model.selectedProjectId ) of
+        ( Just message, Just _ ) ->
+            div [ class "dg-view dg-projects-view" ] [ viewError message, viewBody model ]
 
-        Nothing ->
+        _ ->
+            -- The board shows an error itself: wrapped in another element it would be drawn anew, and the keyboard
+            -- would lose the row it was on.
             viewBody model
+
+
+viewError : String -> Html Msg
+viewError message =
+    div [ class "dg-panel dg-error" ] [ text message ]
 
 
 viewBody : Model -> Html Msg
@@ -1126,7 +1387,8 @@ viewMissingOutcomes model =
                 )
     in
     div [ class "dg-view dg-projects-view is-missing-details" ]
-        [ div [ class "dg-toolbar dg-one-bar" ]
+        [ Ui.maybeView model.error viewError
+        , div [ class "dg-toolbar dg-one-bar" ]
             [ button [ onClick (ShowMissingOutcomes False) ] [ text "← Back to my view" ] ]
         , div [ class "dg-board dg-project-board is-single-column" ]
             [ section [ class "dg-column dg-project-column", attribute "aria-labelledby" "dg-missing-heading" ]
@@ -1147,31 +1409,45 @@ viewMissingOutcomes model =
 viewBoard : Model -> Html Msg
 viewBoard model =
     div [ classList [ ( "dg-view dg-projects-view", True ), ( "is-controls-open", model.controlsOpen ) ] ]
-        [ div [ class "dg-toolbar dg-one-bar dg-project-toolbar" ]
-            [ input [ type_ "search", placeholder "Search Projects", value model.search, onInput SearchChanged ] []
+        [ Ui.maybeView model.error viewError
+        , div [ class "dg-toolbar dg-one-bar dg-project-toolbar" ]
+            [ input [ type_ "search", id searchId, placeholder "Search Projects", value model.search, onInput SearchChanged, Keys.onSearchKey SearchKey ] []
             , Ui.moreToggle
                 { open = model.controlsOpen
                 , active =
-                    if model.issuesOnly then
+                    -- On the desktop the bar has its own switch for these.
+                    if model.issuesOnly && model.isPhone then
                         1
 
                     else
                         0
                 }
                 ToggleControls
+            , issuesButton model
             , button
                 [ classList [ ( "is-active", model.selecting ) ]
                 , attribute "aria-pressed" (Ui.boolAttribute model.selecting)
                 , onClick ToggleSelecting
                 ]
                 [ text "Select" ]
-            , button [ onClick (Send IgnoreReply Command.OpenSomedayReview) ]
-                [ text ("Review Someday/Maybe (" ++ String.fromInt (List.length (somedayQueue model)) ++ ")") ]
+            , if model.isPhone then
+                somedayReviewButton model
+
+              else
+                text ""
             , button [ class "dg-bar-end", onClick (Send IgnoreReply (Command.NewActionModal Nothing)) ] [ text "New Action" ]
             , button [ class "mod-cta dg-bar-new", onClick (Send IgnoreReply (Command.NewProjectModal Nothing ProjectStatus.Active)) ] [ text "New Project" ]
             , div [ class "dg-more-controls" ]
-                [ label [ class "dg-toolbar-toggle" ]
-                    [ input [ type_ "checkbox", checked model.issuesOnly, onCheck ToggleIssues ] [], span [] [ text "Issues only" ] ]
+                [ if model.isPhone then
+                    label [ class "dg-toolbar-toggle" ]
+                        [ input [ type_ "checkbox", checked model.issuesOnly, onCheck ToggleIssues ] [], span [] [ text "Issues only" ] ]
+
+                  else if isWorkFirst model && List.member ProjectStatus.Someday model.visibleColumns then
+                    -- Beside the Active list the Someday/Maybe line has it.
+                    text ""
+
+                  else
+                    somedayReviewButton model
                 , button [ onClick (ShowMissingOutcomes True) ] [ text "Missing outcomes" ]
                 , Ui.labelled "Columns"
                     (select [ tabindex 0, onInput (\raw -> SetColumnsBy (if raw == "area" then ColumnsByArea else ColumnsByStatus)) ]
@@ -1235,23 +1511,32 @@ viewBoard model =
 
           else
             text ""
-        , div [ class "dg-board dg-project-board", attribute "role" "list" ]
+        , div [ classList [ ( "dg-board dg-project-board", True ), ( "is-work-first", isWorkFirst model ) ], attribute "role" "list" ]
             (case model.columnsBy of
                 ColumnsByStatus ->
-                    ProjectStatus.board
-                        |> List.filter (\status -> List.member status model.visibleColumns)
-                        |> List.map
-                            (\status ->
-                                if isSecondaryColumn status && not (List.member status model.expandedColumns) then
-                                    viewCollapsedColumn model status
+                    if isWorkFirst model then
+                        viewWorkFirst model
 
-                                else
-                                    viewProjectColumn model status
-                            )
+                    else
+                        ProjectStatus.board
+                            |> List.filter (\status -> List.member status model.visibleColumns)
+                            |> List.map
+                                (\status ->
+                                    if isFolded model status then
+                                        viewCollapsedColumn model status
+
+                                    else
+                                        viewProjectColumn model status
+                                )
 
                 ColumnsByArea ->
                     viewAreaColumns model
             )
+        , if isWorkFirst model then
+            text ""
+
+          else
+            keyLegend
         , -- Within the thumb's reach; shown only on a phone, whose bar has no room for New Project.
           button [ class "mod-cta dg-fab", onClick (Send IgnoreReply (Command.NewProjectModal Nothing ProjectStatus.Active)) ]
             (Ui.iconLabel "+" "New Project")
@@ -1265,19 +1550,34 @@ their top-level Project's area and stay put.
 viewAreaColumns : Model -> List (Html Msg)
 viewAreaColumns model =
     let
-        projects =
-            visibleProjects model
-                |> List.filter (\project -> List.member project.status model.visibleColumns)
-                |> List.sortWith (\left right -> compare (statusRank left.status) (statusRank right.status) |> thenCompare (Hierarchy.compareByOrder left right))
-
         columns =
-            byArea model.snapshot.projects projects
+            areaColumns model
     in
     if List.isEmpty columns then
         [ Ui.emptyState Ui.Seedling "No Projects in the statuses shown" "Show more statuses, or start a new Project." ]
 
     else
         List.map (viewAreaColumn model) columns
+
+
+areaColumns : Model -> List ( Maybe String, List Project )
+areaColumns model =
+    visibleProjects model
+        |> List.sortWith (\left right -> compare (statusRank left.status) (statusRank right.status) |> thenCompare (Hierarchy.compareByOrder left right))
+        |> byArea model.snapshot.projects
+
+
+{-| An area's Projects under the headings they stand below, in the order they are shown.
+-}
+areaSections : Model -> List Project -> List ( Maybe String, List Project )
+areaSections model projects =
+    if model.sections == SectionsByStatus then
+        ProjectStatus.board
+            |> List.map (\status -> ( Just (ProjectStatus.label status), List.filter (\project -> project.status == status) projects ))
+            |> List.filter (Tuple.second >> List.isEmpty >> not)
+
+    else
+        [ ( Nothing, projects ) ]
 
 
 viewAreaColumn : Model -> ( Maybe String, List Project ) -> Html Msg
@@ -1305,21 +1605,7 @@ viewAreaColumn model ( area, projects ) =
                 )
             ]
         , div [ class "dg-card-list" ]
-            (case model.sections of
-                SectionsByStatus ->
-                    ProjectStatus.board
-                        |> List.filterMap
-                            (\status ->
-                                case List.filter (\project -> project.status == status) projects of
-                                    [] ->
-                                        Nothing
-
-                                    inStatus ->
-                                        Just (viewCardSection model (ProjectStatus.label status) inStatus)
-                            )
-
-                _ ->
-                    List.map (viewProjectCard model) projects
+            (List.concatMap (viewSection model (Maybe.withDefault "" area)) (areaSections model projects)
             )
         ]
 
@@ -1399,7 +1685,7 @@ viewCollapsedColumn : Model -> ProjectStatus -> Html Msg
 viewCollapsedColumn model status =
     let
         count =
-            visibleProjects model |> List.filter (\project -> project.status == status) |> List.length
+            List.length (projectsIn model status)
     in
     section
         [ class "dg-column dg-project-column is-collapsed"
@@ -1423,9 +1709,7 @@ viewProjectColumn : Model -> ProjectStatus -> Html Msg
 viewProjectColumn model status =
     let
         projects =
-            visibleProjects model
-                |> List.filter (\project -> project.status == status)
-                |> ranked
+            projectsIn model status
 
         issues =
             issueCount model projects
@@ -1464,12 +1748,8 @@ viewProjectColumn model status =
             (if List.isEmpty projects then
                 [ div [ class "dg-empty-row" ] [ text ("No " ++ String.toLower (ProjectStatus.label status) ++ " Projects.") ] ]
 
-             else if model.sections == SectionsByArea then
-                List.map (\( area, inArea ) -> viewCardSection model (Maybe.withDefault "No area" area) inArea)
-                    (byArea model.snapshot.projects projects)
-
              else
-                List.map (viewProjectCard model) projects
+                List.concatMap (viewSection model (ProjectStatus.key status)) (statusSections model status)
             )
         ]
 
@@ -1502,29 +1782,263 @@ byArea allProjects projects =
            )
 
 
-{-| One section of a column: a heading with its count, then its cards in order.
+projectsIn : Model -> ProjectStatus -> List Project
+projectsIn model status =
+    visibleProjects model |> List.filter (\project -> project.status == status) |> ranked
+
+
+{-| A status's Projects under the area headings they stand below, in the order they are shown. The
+short lists beside Active name the area on the row instead, and where no Project has an area
+there is nothing to head.
 -}
-viewCardSection : Model -> String -> List Project -> Html Msg
-viewCardSection model heading projects =
-    section [ class "dg-board-section" ]
-        (h3 [ class "dg-board-section-heading" ]
-            [ span [] [ text heading ]
-            , span [ class "dg-board-section-count" ] [ text (String.fromInt (List.length projects)) ]
+statusSections : Model -> ProjectStatus -> List ( Maybe String, List Project )
+statusSections model status =
+    let
+        projects =
+            projectsIn model status
+    in
+    if hasAreaBands model status then
+        byArea model.snapshot.projects projects |> List.map (Tuple.mapFirst (Maybe.withDefault "No area" >> Just))
+
+    else
+        [ ( Nothing, projects ) ]
+
+
+hasAreaBands : Model -> ProjectStatus -> Bool
+hasAreaBands model status =
+    (model.sections == SectionsByArea)
+        && (not (isWorkFirst model) || (status == ProjectStatus.Active && not (List.isEmpty (Data.areas model.snapshot.projects))))
+
+
+{-| One section of a list: a heading with its count, if it has one, then its Projects in order.
+-}
+viewSection : Model -> String -> ( Maybe String, List Project ) -> List (Html Msg)
+viewSection model list ( heading, projects ) =
+    let
+        rows =
+            List.map (viewProjectCard model list) projects
+    in
+    case heading of
+        Just name ->
+            [ section [ class "dg-board-section" ]
+                (h3 [ class "dg-board-section-heading" ]
+                    [ span [] [ text name ]
+                    , span [ class "dg-board-section-count" ] [ text (String.fromInt (List.length projects)) ]
+                    ]
+                    :: rows
+                )
             ]
-            :: List.map (viewProjectCard model) projects
+
+        Nothing ->
+            rows
+
+
+{-| Whether the Active Projects are the main list with the other statuses beside it. A phone, area
+columns and a board without Active keep one column each.
+-}
+isWorkFirst : Model -> Bool
+isWorkFirst model =
+    not model.isPhone && model.columnsBy == ColumnsByStatus && List.member ProjectStatus.Active model.visibleColumns
+
+
+isFolded : Model -> ProjectStatus -> Bool
+isFolded model status =
+    isSecondaryColumn status && not (List.member status model.expandedColumns)
+
+
+viewWorkFirst : Model -> List (Html Msg)
+viewWorkFirst model =
+    let
+        ( folds, lists ) =
+            ProjectStatus.board
+                |> List.filter (\status -> status /= ProjectStatus.Active && List.member status model.visibleColumns)
+                |> List.partition isSecondaryColumn
+    in
+    [ viewStatusList model ProjectStatus.Active
+    , div [ class "dg-board-aside" ]
+        (List.map (viewStatusList model) lists
+            ++ [ if List.isEmpty folds then
+                    text ""
+
+                 else
+                    div [ class "dg-project-folds" ] (List.map (viewFold model) folds)
+               , keyLegend
+               ]
+        )
+    ]
+
+
+{-| The Active or the Backlog list: its name, then its rows in one outlined list.
+-}
+viewStatusList : Model -> ProjectStatus -> Html Msg
+viewStatusList model status =
+    let
+        projects =
+            projectsIn model status
+
+        issues =
+            issueCount model projects
+    in
+    section
+        [ class "dg-column dg-project-column"
+        , attribute "data-column" (ProjectStatus.key status)
+        , dragOver
+        , on "drop" (Decode.succeed (DropProject status))
+        ]
+        [ header [ class "dg-column-header" ]
+            [ span [] [ text (ProjectStatus.label status) ]
+            , span [ class "dg-column-counts" ]
+                [ if issues > 0 then
+                    span [ class "dg-column-attention" ]
+                        [ span [ class "dg-attention-dot", attribute "aria-hidden" "true" ] []
+                        , text (String.fromInt issues)
+                        , Ui.srOnly
+                            (if issues == 1 then
+                                " needs attention"
+
+                             else
+                                " need attention"
+                            )
+                        ]
+
+                  else
+                    text ""
+                , span [] [ text (String.fromInt (List.length projects)) ]
+                ]
+            , if hasAreaBands model status then
+                span [ class "dg-project-grouping" ] [ text "Grouped by area" ]
+
+              else
+                text ""
+            ]
+        , viewListRows model status
+        ]
+
+
+viewListRows : Model -> ProjectStatus -> Html Msg
+viewListRows model status =
+    div [ class "dg-card-list" ]
+        (case statusSections model status of
+            [ ( Nothing, [] ) ] ->
+                [ emptyList status ]
+
+            [] ->
+                [ emptyList status ]
+
+            sections ->
+                List.concatMap (viewSection model (ProjectStatus.key status)) sections
         )
 
 
-viewProjectCard : Model -> Project -> Html Msg
-viewProjectCard model project =
+emptyList : ProjectStatus -> Html Msg
+emptyList status =
+    div [ class "dg-empty-row" ] [ text ("No " ++ String.toLower (ProjectStatus.label status) ++ " Projects.") ]
+
+
+{-| Someday/Maybe, Completed or Cancelled beside the Active list: one line until opened, and always
+a place to drop a Project.
+-}
+viewFold : Model -> ProjectStatus -> Html Msg
+viewFold model status =
+    let
+        folded =
+            isFolded model status
+    in
+    section
+        [ class "dg-project-fold"
+        , attribute "data-column" (ProjectStatus.key status)
+        , dragOver
+        , on "drop" (Decode.succeed (DropProject status))
+        ]
+        [ div [ class "dg-project-fold-line" ]
+            [ button
+                [ class "dg-project-fold-toggle dg-flat-button"
+                , attribute "aria-expanded" (Ui.boolAttribute (not folded))
+                , onClick (ToggleColumnExpanded status)
+                ]
+                [ span [ attribute "aria-hidden" "true" ] [ text (disclosure (not folded)) ]
+                , span [] [ text (ProjectStatus.label status) ]
+                , span [ class "dg-project-fold-count" ] [ text (String.fromInt (List.length (projectsIn model status))) ]
+                ]
+            , if status == ProjectStatus.Someday && not (List.isEmpty (somedayQueue model)) then
+                button [ onClick (Send IgnoreReply Command.OpenSomedayReview) ] [ text "Review", Ui.srOnly " Someday/Maybe" ]
+
+              else
+                text ""
+            ]
+        , if folded then
+            text ""
+
+          else
+            viewListRows model status
+        ]
+
+
+{-| Only the Projects with an issue; gone while there are none.
+-}
+issuesButton : Model -> Html Msg
+issuesButton model =
+    let
+        issues =
+            issueCount model (List.filter (\project -> project.status == ProjectStatus.Active) model.snapshot.projects)
+    in
+    if model.isPhone || (issues == 0 && not model.issuesOnly) then
+        text ""
+
+    else
+        button
+            [ classList [ ( "dg-attention-summary", True ), ( "is-active", model.issuesOnly ) ]
+            , attribute "aria-pressed" (Ui.boolAttribute model.issuesOnly)
+            , onClick (ToggleIssues (not model.issuesOnly))
+            ]
+            [ span [ class "dg-attention-dot", attribute "aria-hidden" "true" ] []
+            , text
+                (if issues == 1 then
+                    "1 needs attention"
+
+                 else
+                    String.fromInt issues ++ " need attention"
+                )
+            ]
+
+
+somedayReviewButton : Model -> Html Msg
+somedayReviewButton model =
+    button [ onClick (Send IgnoreReply Command.OpenSomedayReview) ]
+        [ text ("Review Someday/Maybe (" ++ String.fromInt (List.length (somedayQueue model)) ++ ")") ]
+
+
+keyLegend : Html msg
+keyLegend =
+    Ui.keyLegend
+        [ ( "↑↓", "Move" )
+        , ( "←→", "Other list" )
+        , ( "/", "Search" )
+        , ( "↵", "Open" )
+        , ( "N", "New Action" )
+        , ( "S", "Start Sitting" )
+        , ( "B", "Backlog" )
+        , ( "A", "Active" )
+        , ( "M", "Menu" )
+        ]
+
+
+viewProjectCard : Model -> String -> Project -> Html Msg
+viewProjectCard model list project =
     article
         ([ classList
             [ ( "dg-card dg-project-card", True )
+            , ( "dg-project-row", not model.isPhone )
             , ( "is-selectable", model.selecting )
             , ( "is-selected", Set.member project.id model.selectedIds )
             , ( "is-drop-before", model.subprojectDropTarget == Just { status = project.status, beforeId = Just project.id } )
             ]
          , attribute "data-project-card" project.id
+         , id (projectRowId project.id)
+         , tabindex 0
+         , attribute "role" "listitem"
+         , Keys.onRowKey (projectRowId project.id) (ProjectKey project.id)
+         , Html.Events.onFocus (ProjectFocused list project.id)
          , draggable (Ui.boolAttribute (not model.selecting))
          , on "dragstart" (Decode.succeed (DragStarted project.id))
          , on "dragend" (Decode.succeed DragEnded)
@@ -1545,7 +2059,189 @@ viewProjectCard model project =
                         []
                )
         )
-        (viewProjectCardContent model project)
+        (if model.isPhone then
+            viewProjectCardContent model project
+
+         else
+            viewProjectRowContent model project
+        )
+
+
+{-| A Project as a row: a small cover, its name and tags over one line that says what happens next,
+its progress, and below that what is wrong with it, with the way out.
+-}
+viewProjectRowContent : Model -> Project -> List (Html Msg)
+viewProjectRowContent model project =
+    let
+        meta =
+            projectMeta project.id model
+
+        details =
+            rowDetails model project
+    in
+    [ if model.selecting then
+        input [ class "dg-batch-checkbox", type_ "checkbox", tabindex -1, checked (Set.member project.id model.selectedIds) ] []
+
+      else
+        text ""
+    , if model.showImages && not (String.isEmpty meta.imageUrl) then
+        div [ class "dg-project-row-cover" ] [ img [ src meta.imageUrl, alt "" ] [] ]
+
+      else
+        text ""
+    , div [ class "dg-project-row-main" ]
+        [ div [ class "dg-project-row-title" ]
+            (button
+                [ class "dg-card-title dg-flat-button"
+                , onClick
+                    (if model.selecting then
+                        NoOp
+
+                     else
+                        SelectProject project.id
+                    )
+                ]
+                [ text project.title ]
+                :: (if List.isEmpty project.tags then
+                        []
+
+                    else
+                        [ div [ class "dg-project-tags" ] (List.map viewTag project.tags) ]
+                   )
+            )
+        , if List.isEmpty details then
+            text ""
+
+          else
+            div [ class "dg-project-row-details" ] details
+        ]
+    , if project.status == ProjectStatus.Active then
+        progressBar (treeProgress model project) " done"
+
+      else
+        text ""
+    , button
+        [ class "dg-icon-button dg-flat-button"
+        , Ui.onPointer (\x y -> Send IgnoreReply (projectMenu x y model project))
+        ]
+        (Ui.iconLabel "•••" ("Actions for " ++ project.title))
+    , Ui.maybeView meta.actionIssue
+        (\issue ->
+            div [ class "dg-project-row-issue" ]
+                [ span [] [ text issue ]
+                , Ui.maybeView meta.issueProjectId
+                    (\stuck ->
+                        button [ onClick (Send IgnoreReply (Command.NewActionModal (Just stuck))) ]
+                            [ text "Add Action", Ui.srOnly (" to unstick " ++ project.title) ]
+                    )
+                ]
+        )
+    ]
+
+
+{-| What a row says below the title: what holds the Project up, else its Next Action, and where it
+belongs when no heading says so.
+-}
+rowDetails : Model -> Project -> List (Html Msg)
+rowDetails model project =
+    let
+        meta =
+            projectMeta project.id model
+
+        open =
+            treeOpenActions model project
+
+        waiting =
+            List.filter (\action -> action.status == ActionStatus.Waiting) open
+
+        plain words =
+            span [] [ text words ]
+
+        warning words =
+            span [ class "dg-project-row-warning" ] [ text words ]
+
+        blocked =
+            case meta.blockers of
+                [] ->
+                    []
+
+                [ only ] ->
+                    [ warning ("Blocked by " ++ only) ]
+
+                several ->
+                    [ warning ("Blocked by " ++ String.fromInt (List.length several) ++ " Projects") ]
+
+        now =
+            case ( nextAction open, waiting ) of
+                ( Just action, _ ) ->
+                    span [ class "dg-project-row-next" ]
+                        [ span [ attribute "aria-hidden" "true" ] [ text "→ " ], Ui.srOnly "Next Action: ", text (Ui.plainTitle action.title) ]
+                        :: (if List.isEmpty waiting then
+                                []
+
+                            else
+                                [ plain (String.fromInt (List.length waiting) ++ " waiting") ]
+                           )
+
+                ( Nothing, first :: rest ) ->
+                    if onlyWaiting model project then
+                        [ warning
+                            ("Only waiting: "
+                                ++ Ui.plainTitle first.title
+                                ++ (if List.isEmpty rest then
+                                        ""
+
+                                    else
+                                        " and " ++ String.fromInt (List.length rest) ++ " more"
+                                   )
+                            )
+                        ]
+
+                    else
+                        onCalendar ++ [ plain (String.fromInt (List.length waiting) ++ " waiting") ]
+
+                ( Nothing, [] ) ->
+                    onCalendar
+
+        -- With no Next Action, what is planned is what happens next.
+        onCalendar =
+            open
+                |> List.filter (\action -> action.status == ActionStatus.Scheduled)
+                |> List.sortBy (\action -> Maybe.withDefault "9999" action.scheduledStart)
+                |> List.head
+                |> Maybe.map
+                    (\action ->
+                        plain (Ui.plainTitle action.title)
+                            :: Ui.maybeList (Data.scheduleText model.snapshot.today action) plain
+                    )
+                |> Maybe.withDefault []
+
+        activates =
+            if project.status == ProjectStatus.Someday then
+                Ui.maybeList project.activateAt (\date -> plain ("Activates " ++ Date.display date))
+
+            else
+                []
+
+        area =
+            if model.columnsBy == ColumnsByArea || hasAreaBands model project.status then
+                []
+
+            else
+                Ui.maybeList (Hierarchy.area model.snapshot.projects project) plain
+
+        lineage =
+            if project.parentProjectId /= Nothing && meta.breadcrumb /= project.title then
+                [ plain meta.breadcrumb ]
+
+            else
+                []
+    in
+    if project.status == ProjectStatus.Active then
+        blocked ++ now ++ lineage ++ area
+
+    else
+        blocked ++ activates ++ lineage ++ area
 
 
 viewProjectCardContent : Model -> Project -> List (Html Msg)
@@ -3756,6 +4452,7 @@ projectMeta projectId model =
             , blockers = []
             , created = ""
             , missingOutcome = False
+            , issueProjectId = Nothing
             }
 
 
@@ -3878,6 +4575,7 @@ projectMetaDecoder =
         (Decode.field "blockers" (Decode.list Decode.string))
         (Decode.oneOf [ Decode.field "created" Decode.string, Decode.succeed "" ])
         |> andMap (Decode.oneOf [ Decode.field "missingOutcome" Decode.bool, Decode.succeed False ])
+        |> andMap (Decode.maybe (Decode.field "issueProjectId" Decode.string))
 
 
 diaryDecoder : Decoder DiaryEntry
@@ -3931,6 +4629,9 @@ hostEventDecoder =
 
                     "show-project" ->
                         Decode.map ShowProjectEvent (Decode.field "projectId" (Decode.maybe Decode.string))
+
+                    "focus-list" ->
+                        Decode.succeed FocusListEvent
 
                     "show-issues" ->
                         Decode.succeed ShowIssuesEvent
@@ -3988,4 +4689,6 @@ emptyModel message =
     , error = Just message
     , isMac = False
     , isPhone = False
+    , places = Dict.empty
+    , refocus = Nothing
     }
