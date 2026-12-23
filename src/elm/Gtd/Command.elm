@@ -4,6 +4,7 @@ module Gtd.Command exposing
     , Command(..)
     , Disposition(..)
     , ImportKind(..)
+    , InboxDecision(..)
     , InboxInput
     , MenuEntry(..)
     , NewActionInput
@@ -205,6 +206,8 @@ type Command
     | ReviewPullRequest InboxItemId
     | ReadNewsletter InboxItemId
     | ProcessInbox InboxItemId Disposition InboxInput
+    | CombineInboxItems (List InboxItemId) Disposition InboxInput
+    | ProcessInboxItems InboxInput (List ( InboxItemId, InboxDecision ))
       -- The processing partner's question about one Item, built by the Inbox from what it shows.
     | SuggestProcessing Encode.Value
     | TranscribeInboxItem InboxItemId
@@ -253,6 +256,15 @@ type Disposition
     | FileAsReference
     | ParkAsSomeday
     | ParkAsBacklog
+
+
+{-| What one of several Items processed together becomes.
+-}
+type InboxDecision
+    = InboxAction { action : String, context : String }
+    | InboxIdea
+    | InboxNote
+    | InboxDelete
 
 
 type alias InboxInput =
@@ -1015,6 +1027,19 @@ encode command =
                 , ( "input", encodeInboxInput input )
                 ]
 
+        CombineInboxItems itemIds disposition input ->
+            object "combine-inbox-items"
+                [ ( "itemIds", Encode.list Encode.string itemIds )
+                , ( "operation", Encode.string (dispositionKey disposition) )
+                , ( "input", encodeInboxInput input )
+                ]
+
+        ProcessInboxItems project decisions ->
+            object "process-inbox-items"
+                [ ( "project", encodeInboxInput project )
+                , ( "decisions", Encode.list encodeInboxDecision decisions )
+                ]
+
         CaptureInboxItem title ->
             object "capture-inbox-item" [ ( "title", Encode.string title ) ]
 
@@ -1069,6 +1094,26 @@ maybeIntField name value =
 
         Nothing ->
             []
+
+
+encodeInboxDecision : ( InboxItemId, InboxDecision ) -> Encode.Value
+encodeInboxDecision ( itemId, decision ) =
+    let
+        role name fields =
+            Encode.object (( "itemId", Encode.string itemId ) :: ( "role", Encode.string name ) :: fields)
+    in
+    case decision of
+        InboxAction { action, context } ->
+            role "action" [ ( "action", Encode.string action ), ( "context", Encode.string context ) ]
+
+        InboxIdea ->
+            role "idea" []
+
+        InboxNote ->
+            role "note" []
+
+        InboxDelete ->
+            role "delete" []
 
 
 encodeInboxInput : InboxInput -> Encode.Value

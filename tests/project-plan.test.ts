@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { ideasFromText, openPlanIdeas, planNoteBody, tickPlanIdea } from "../src/domain/project-plan";
+import { ideaHoldsText, ideasFromText, inboxIdea, openPlanIdeas, planNoteBody, tickPlanIdea } from "../src/domain/project-plan";
 import { setMarkdownSectionBefore } from "../src/utils/markdown";
 
 describe("Planning a Project", () => {
+  it("makes an idea of an Inbox Item with its text, unless that is too long for a line", () => {
+    expect(inboxIdea("Tiles", "Ask Tom\nabout blue ones")).toBe("Tiles: Ask Tom about blue ones");
+    expect(ideaHoldsText("word ".repeat(100))).toBe(false);
+    expect(inboxIdea("Tiles", "word ".repeat(100))).toBe("Tiles");
+  });
+
   it("turns brainstormed lines into ideas, without bullets, numbering or boxes", () => {
     expect(ideasFromText("- Find tiles\n2. Book plumber\n\n* [ ] Pick colour\n  Measure the room  ")).toEqual([
       "Find tiles", "Book plumber", "Pick colour", "Measure the room",

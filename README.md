@@ -57,7 +57,7 @@ Inbox Items have no status. Processing a captured Dragonglass note transforms th
 
 Supported Action statuses are `next`, `waiting`, `scheduled`, `done`, and `cancelled`. Someday/Maybe is represented by a Project status, never an Action status. Legacy Actions with `status: someday` are migrated to `next` when the plugin starts.
 
-The processing view puts Action, Context, Project, and Desired outcome fields (mode, energy, and estimate are folded below) above four immediate dispositions. Project and Context support fuzzy matching while still accepting new names. A decision either creates a Next Action, files the source note as Project support or General Reference (optionally also creating a Next Action), creates a Someday/Maybe Project with support material and a Next Action, or sends the source note to Obsidian's trash. There is no Skip action and no follow-up modal after choosing a disposition.
+The Inbox shows its list and, beside it, the Item to decide. First comes what the Item is: **Next**, **Waiting**, **Calendar**, **Did it** (something finished on the spot), **Someday/Maybe**, **Backlog** or **Reference**; then only the fields that outcome needs. Project and Context support fuzzy matching while still accepting new names. Deleting sends the source note to Obsidian's trash, with Undo. There is no follow-up modal after a decision; the next Item opens by itself.
 
 For compatibility, legacy files with `type: gtd-action` and `status: inbox` appear in the dedicated Inbox view rather than on the Action board. Processing them rewrites them into the current Action format.
 
@@ -224,7 +224,7 @@ Everything a sender wrote is treated as hostile. Bodies are flattened to text an
 Importing needs the desktop app: Obsidian on mobile cannot open an IMAP connection at all. That costs less than it sounds like — imported messages are ordinary Inbox Items, so they reach your phone through vault sync, and the sync watermarks travel with them so no device re-imports what another already took.
 
 
-While processing, an Item that links a GitHub pull request (`github.com/owner/repo/pull/123`, as GitHub's notification emails do) offers **+ Review repo#123** next to **Delete & Next**. It makes a Next Action "Review [repo#123: title](link)" without a Project, titled from the email subject without GitHub's decoration, with the context set in the Email settings (**Context for pull request reviews**, "Laptop" by default), and deletes the Item with Undo. GitHub sends an email for every review request, comment and push; when an open Action already links the pull request, no second one is made and only the email goes. Undo brings the Item back but leaves a review Action it made.
+While processing, an Item that links a GitHub pull request (`github.com/owner/repo/pull/123`, as GitHub's notification emails do) offers **+ Review repo#123** above the buttons. It makes a Next Action "Review [repo#123: title](link)" without a Project, titled from the email subject without GitHub's decoration, with the context set in the Email settings (**Context for pull request reviews**, "Laptop" by default), and deletes the Item with Undo. GitHub sends an email for every review request, comment and push; when an open Action already links the pull request, no second one is made and only the email goes. Undo brings the Item back but leaves a review Action it made.
 ## Google Calendar
 
 Google Calendar integration is an optional one-way mirror for Calendar Actions and scheduled Project activations. **What to do next?** also reads your events through it, to know how much time you have; they are kept in memory and never written to the vault. It uses a user-owned Apps Script bridge and a dedicated calendar, so Dragonglass never stores a Google OAuth refresh token. Configure the bridge using [the setup guide](integrations/google-calendar/README.md), then enter its deployment URL and shared secret in plugin settings.
@@ -247,13 +247,34 @@ When an Action is edited from Project Details, it can be converted into an Activ
 
 ## Processing, review, and brainstorming
 
-**Process Inbox** works through indexed Inbox Item files in capture order, with a two-minute decision timer and session progress. An Inbox Item that is an audio file — a voice memo dropped in from a recording device — gets inline transport controls in place of the note preview, so it can be played and paused without opening it in a separate view. The inline form resolves an existing Project by fuzzy selection or exact title, creates an Active Project for an unmatched name when needed, and accepts existing or new Context values.
+**Process Inbox** works through indexed Inbox Item files in capture order, with a two-minute decision timer and session progress. In a wide pane the list stays beside the decision, and in a very wide one the Item's text gets its own column; a narrow pane or a phone shows the list or one Item. An Inbox Item that is an audio file — a voice memo dropped in from a recording device — gets inline transport controls in place of the note preview, so it can be played and paused without opening it in a separate view. The inline form resolves an existing Project by fuzzy selection or exact title, creates an Active Project for an unmatched name when needed, and accepts existing or new Context values.
 
 An unmatched name may also be a path into the hierarchy. Typing `Heating > Heat pump` creates `Heat pump` as a sub-project of an existing `Heating`, using the same breadcrumb format the Project picker displays. Typing `>` right after a Project (chosen, named exactly, or highlighted in the list) fills in its full breadcrumb, so only the new name is typed. The prefix matches a full breadcrumb, or a bare title when only one Project carries it. Only the segment after the final separator is ever created. A prefix that names no Project, or several, is refused: the field says so and offers likely parents, and nothing is created until it's fixed, so a mistyped parent never turns into a Project called `Heatng > Heat pump`.
 
 Under the field, the chosen Project is shown in its place in the tree: the Projects above it and its open sub-projects, each one click away, and "+ New sub-project of …", which starts a path below it.
 
-Two checkboxes shape the disposition, and a single primary button follows them, each sitting with the thing it governs. **Backlog** and **Someday/Maybe**, below the Project name, park the Project rather than activating it: an existing Project moves to Backlog or Someday/Maybe, and without one the Item's own title names the new Project. At most one of the two is on. **Keep as reference**, below the Inbox Item itself, decides what becomes of the capture. Left off, the capture is consumed — a Markdown Inbox Item is rewritten into the `gtd-action` itself, and any other captured file, a voice memo or a photo, is moved to Obsidian's trash once its Action exists. A parked capture has nothing to absorb it, so leaving filing off there discards it outright. Switched on, the capture survives as reference material in Project support material or General Reference with its Dragonglass metadata removed, any Next Action becomes a separate Action file, and the Next Action itself becomes optional, which is how a capture is filed as pure reference. Both checkboxes start off for each Item.
+**Backlog** and **Someday/Maybe** park the Project rather than activating it: an existing Project moves there, and without one the Item's own title names the new Project. **Also keep the note as reference** decides what becomes of the capture. Left off, the capture is consumed: a Markdown Inbox Item is rewritten into the `gtd-action` itself, and any other captured file, a voice memo or a photo, is moved to Obsidian's trash once its Action exists. A parked capture has nothing to absorb it, so its text goes to the trash too, and the line above the buttons says so. Switched on, the capture survives in Project support material or General Reference with its Dragonglass metadata removed, and any Next Action becomes a separate Action file. **Reference** files the capture without an Action.
+
+The most used contexts, and up to three open Projects that share words with the Item, are one click away. They are only offered, never chosen for you. In the Action's line, `@phone` and `+heating` choose a context and a Project.
+
+**Several Items** can be decided together: pick them with ⌘-click, Shift-click or Space (on a phone with **Select**). **Make one Action** puts the text of all of them into that Action's note. **Decide for each** makes every Item an Action, an idea or support note, or deletes it, all in one Project if you name one. Nothing is processed until every Item has a decision.
+
+The whole view works from the keyboard, and the keys are shown below the list and on the buttons:
+
+| Key | Does |
+| --- | --- |
+| ↑ ↓, Enter, Space, ⌫, O | In the list: move, decide, pick several, delete, open the file |
+| ⌥1 to ⌥7 | What the Item is |
+| ⌥T | Use the Item's title |
+| `@`, `+` in the Action | Context, Project |
+| Enter | On to the next field |
+| ⌘↵ | Process, or go to what is still missing |
+| ⌥↓, ⌥↑ | Another Item |
+| ⌘⇧⌫ | Delete |
+| Esc | Back to the list |
+| ⌥A, ⌥D, then A, I, S or R, D | Several Items: one Action, or decide for each |
+
+On Windows and Linux ⌘ is Ctrl and ⌥ is Alt.
 
 The Inbox counts as Inbox zero only when no Active Project is stuck either. While processing, a **⚑ N Project issues** link opens the Projects board with **Issues only** on; an empty Inbox with Projects still lacking a next step says so and offers the same link instead of the Inbox zero picture.
 

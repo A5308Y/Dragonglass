@@ -26,6 +26,10 @@ type Command
     | ReviewPullRequest InboxItemId
     | ReadNewsletter InboxItemId
     | ProcessInbox InboxItemId Disposition InboxInput
+      -- Several Items into one Action, parked Project or reference.
+    | CombineInboxItems (List InboxItemId) Disposition InboxInput
+      -- Several Items, each into its own; of the input only the Project counts.
+    | ProcessInboxItems InboxInput (List ( InboxItemId, Base.InboxDecision ))
       -- Asks the processing partner; the request is what the processor shows.
     | SuggestProcessing Encode.Value
       -- A recording's transcript, only to show.
@@ -92,6 +96,12 @@ encode command =
 
             ProcessInbox itemId disposition input ->
                 Base.ProcessInbox itemId (dispositionToBase disposition) input
+
+            CombineInboxItems itemIds disposition input ->
+                Base.CombineInboxItems itemIds (dispositionToBase disposition) input
+
+            ProcessInboxItems project decisions ->
+                Base.ProcessInboxItems project decisions
 
             SuggestProcessing request ->
                 Base.SuggestProcessing request

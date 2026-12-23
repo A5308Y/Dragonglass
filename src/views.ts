@@ -206,6 +206,11 @@ export class GtdInboxView extends GtdView<ElmInboxHost> {
   getDisplayText(): string { return "Inbox"; }
   getIcon(): string { return "inbox"; }
 
+  /** For the keyboard: the list has the focus, so its keys work at once. */
+  focusList(): void {
+    this.surface?.focusList();
+  }
+
   startProcessing(itemId?: string): void {
     this.processing = true;
     this.processingItemId = itemId;

@@ -44,6 +44,7 @@ import type {
   GtdSettings,
   GtdSnapshot,
   InboxItem,
+  InboxItemDecision,
   InboxProcessingInput,
   Project,
   ProjectBoardColumnsBy,
@@ -704,6 +705,11 @@ export interface ElmInboxProcessingInput extends Omit<InboxProcessingInput, "sch
   schedule?: ElmScheduleInput;
 }
 
+export type InboxOperation = "next-action" | "file" | "someday" | "backlog";
+
+/** The Project several Items processed together go to: an existing one, a new name, or none. */
+export type ElmInboxProject = Pick<InboxProcessingInput, "projectId" | "projectTitle" | "desiredOutcome">;
+
 export interface ElmNewProjectInput {
   title: string;
   status: Project["status"];
@@ -880,7 +886,9 @@ export type ElmNonMenuCommand =
   | { type: "read-inbox-body"; itemId: string }
   | { type: "trash-inbox-item"; itemId: string }
   | { type: "trash-inbox-items"; itemIds: string[] }
-  | { type: "process-inbox"; itemId: string; operation: "next-action" | "file" | "someday" | "backlog"; input: ElmInboxProcessingInput }
+  | { type: "process-inbox"; itemId: string; operation: InboxOperation; input: ElmInboxProcessingInput }
+  | { type: "combine-inbox-items"; itemIds: string[]; operation: InboxOperation; input: ElmInboxProcessingInput }
+  | { type: "process-inbox-items"; project: ElmInboxProject; decisions: Array<InboxItemDecision | { itemId: string; role: "delete" }> }
   | { type: "open-mail"; itemId: string }
   | { type: "review-pull-request"; itemId: string }
   | { type: "read-newsletter"; itemId: string }
@@ -964,7 +972,7 @@ export const SURFACE_COMMANDS = {
     "open-note-link",
   ],
   inbox: [
-    "quick-capture", "open-file", "read-inbox-body", "trash-inbox-item", "trash-inbox-items", "process-inbox", "open-mail", "review-pull-request", "read-newsletter",
+    "quick-capture", "open-file", "read-inbox-body", "trash-inbox-item", "trash-inbox-items", "process-inbox", "combine-inbox-items", "process-inbox-items", "open-mail", "review-pull-request", "read-newsletter",
     "read-desired-outcome", "show-project-issues", "suggest-processing", "transcribe-inbox-item",
   ],
   feeds: [
@@ -1421,8 +1429,15 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
       return typeof value.itemId === "string";
     case "process-inbox":
       return typeof value.itemId === "string"
-        && ["next-action", "file", "someday", "backlog"].includes(String(value.operation))
+        && isInboxOperation(value.operation)
         && isInboxInput(value.input);
+    case "combine-inbox-items":
+      return isStringArray(value.itemIds) && value.itemIds.length > 1
+        && isInboxOperation(value.operation)
+        && isInboxInput(value.input);
+    case "process-inbox-items":
+      return isInboxInput(value.project)
+        && Array.isArray(value.decisions) && value.decisions.length > 0 && value.decisions.every(isInboxItemDecision);
     case "save-new-action":
       return isNewActionInput(value.input);
     case "save-action":
@@ -1480,6 +1495,16 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
     default:
       return false;
   }
+}
+
+function isInboxOperation(value: unknown): value is InboxOperation {
+  return ["next-action", "file", "someday", "backlog"].includes(String(value));
+}
+
+function isInboxItemDecision(value: unknown): boolean {
+  if (!isRecord(value) || typeof value.itemId !== "string") return false;
+  if (value.role === "action") return typeof value.action === "string" && typeof value.context === "string";
+  return value.role === "idea" || value.role === "note" || value.role === "delete";
 }
 
 function isInboxInput(value: unknown): value is ElmInboxProcessingInput {
@@ -1608,6 +1633,7 @@ export type ElmProjectsEvent =
 export type ElmInboxEvent =
   | ElmClosedEvent
   | { type: "snapshot"; snapshot: ElmSnapshotDto }
+  | { type: "focus-list" }
   | { type: "start-processing"; itemId?: string }
   | { type: "project-issues"; count: number }
   /** Whether the processing partner can be asked on this device with the current settings. */

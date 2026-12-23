@@ -1,4 +1,4 @@
-import { PLAN_NOTE_KEY, PLAN_NOTE_VALUE, ideasFromText, openPlanIdeas, planNoteBody, tickPlanIdea } from "../domain/project-plan";
+import { PLAN_NOTE_KEY, PLAN_NOTE_VALUE, ideaHoldsText, ideasFromText, inboxIdea, openPlanIdeas, planNoteBody, tickPlanIdea } from "../domain/project-plan";
 import {
   App,
   normalizePath,
@@ -13,6 +13,7 @@ import type {
   ActionInput,
   GtdSettings,
   InboxItem,
+  InboxItemDecision,
   InboxProcessingInput,
   Project,
   ProjectChanges,
@@ -204,7 +205,8 @@ export class GtdRepository {
         frontmatter.captured = item.created;
         delete frontmatter.created_at;
         frontmatter.created = localDate();
-        frontmatter.completed = null;
+        // Something done on the spot while processing is an Action finished now.
+        frontmatter.completed = input.status === "done" ? new Date().toISOString() : null;
       });
       // Heading and Done-when section in one write, and none when both are already right.
       const body = (content: string) => withDoneWhenSection(title === oldTitle ? content : retitledHeading(content, oldTitle, title));
@@ -365,7 +367,7 @@ export class GtdRepository {
     const title = requiredProcessingValue(input.nextAction, "An Action is required.");
     const status = input.status ?? "next";
     const context = actionRequiresContext(status) ? requiredProcessingValue(input.context, "A context is required.") : input.context?.trim() ?? "";
-    const project = await this.prepareProcessingProject(item, input, "active");
+    const project = await this.prepareProcessingProject([item], input, "active");
     await this.convertInboxItemToAction(item, processingActionInput(title, context, input, project), project);
     await this.reopenForOpenAction(project?.id, status, title);
   }
@@ -375,7 +377,7 @@ export class GtdRepository {
     const title = input.nextAction?.trim() ?? "";
     const context = input.context?.trim() ?? "";
     if (title && actionRequiresContext(input.status ?? "next") && !context) throw new Error("A context is required when creating an Action.");
-    const project = await this.prepareProcessingProject(item, input, "active");
+    const project = await this.prepareProcessingProject([item], input, "active");
 
     if (title) {
       await this.createActionFile(title, processingActionInput(title, context, input, project), item.created, project);
@@ -403,12 +405,100 @@ export class GtdRepository {
     const title = input.nextAction?.trim() ?? "";
     const context = input.context?.trim() ?? "";
     if (title && actionRequiresContext(input.status ?? "next") && !context) throw new Error("A context is required when creating an Action.");
-    const project = await this.prepareProcessingProject(item, input, status, title || item.title, true);
+    const project = await this.prepareProcessingProject([item], input, status, title || item.title, true);
     if (!project) throw new Error(`Could not create the ${status === "someday" ? "Someday/Maybe" : "Backlog"} Project.`);
 
     if (title) await this.createActionFile(title, processingActionInput(title, context, input, project), item.created, project);
     if (input.fileOriginal) await this.fileInboxItemToProject(item, project);
     else await this.consumeInboxItem(item, "project");
+  }
+
+  /**
+   * Makes one thing of several Items: an Action whose note holds the text of all of them, a parked
+   * Project, or reference. With `fileOriginal` the notes are kept as reference instead, and the
+   * Action is a note of its own, as for a single Item. Parked without an Action, there is no note
+   * to hold the texts, so the notes become the Project's support material.
+   */
+  async combineInboxItems(itemIds: readonly string[], input: InboxProcessingInput, operation: "next-action" | "file" | "someday" | "backlog"): Promise<void> {
+    const items = this.resolveInboxItems(itemIds);
+    const title = input.nextAction?.trim() ?? "";
+    const context = input.context?.trim() ?? "";
+    const status = input.status ?? "next";
+    const parking = operation === "someday" || operation === "backlog";
+    const keep = operation === "file" || input.fileOriginal || (parking && !title);
+    if (operation === "next-action" && !title) throw new Error("An Action is required.");
+    if (title && actionRequiresContext(status) && !context) throw new Error("A context is required when creating an Action.");
+    if (parking && !input.projectId && !input.projectTitle?.trim()) throw new Error("Name the Project these Items become.");
+    // Everything is read before anything is written, so an unreadable note stops it in time.
+    const body = !keep ? await this.combinedInboxText(items) : "";
+    const project = await this.prepareProcessingProject(items, input, parking ? operation : "active", "", parking);
+
+    if (title) {
+      const captured = items.map((item) => item.created).sort()[0]!;
+      await this.createActionFile(title, { ...processingActionInput(title, context, input, project), ...(body ? { body } : {}) }, captured, project);
+      if (!parking) await this.reopenForOpenAction(project?.id, status, title);
+    }
+    for (const item of items) {
+      if (!keep) await this.consumeInboxItem(item, parking ? "project" : "action");
+      else if (project) await this.fileInboxItemToProject(item, project);
+      else await this.fileInboxItemToGeneralReference(item);
+    }
+  }
+
+  /** Processes several Items at once, each into what was decided for it, all in one Project or in none. */
+  async processInboxItems(
+    decisions: readonly InboxItemDecision[],
+    input: Pick<InboxProcessingInput, "projectId" | "projectTitle" | "desiredOutcome">,
+  ): Promise<void> {
+    const items = this.resolveInboxItems(decisions.map((decision) => decision.itemId));
+    const hasProject = Boolean(input.projectId || input.projectTitle?.trim());
+    for (const decision of decisions) {
+      if (decision.role === "idea" && !hasProject) throw new Error("An idea needs a Project.");
+      if (decision.role !== "action") continue;
+      requiredProcessingValue(decision.action, "An Action is required.");
+      requiredProcessingValue(decision.context, "A context is required.");
+    }
+    const texts = await Promise.all(items.map((item) => this.inboxNoteText(item)));
+    const project = await this.prepareProcessingProject(items, input, "active");
+
+    const ideas: string[] = [];
+    for (const [index, decision] of decisions.entries()) {
+      const item = items[index]!;
+      if (decision.role === "action") {
+        const title = decision.action.trim();
+        await this.convertInboxItemToAction(item, processingActionInput(title, decision.context.trim(), {}, project), project);
+        await this.reopenForOpenAction(project?.id, "next", title);
+      } else if (decision.role === "note") {
+        if (project) await this.fileInboxItemToProject(item, project);
+        else await this.fileInboxItemToGeneralReference(item);
+      } else {
+        ideas.push(inboxIdea(item.title, texts[index]!));
+      }
+    }
+    // The ideas are written before their Items go; one with more text than an idea holds stays as support material.
+    if (!project || !ideas.length) return;
+    await this.addPlanIdeas(project, ideas);
+    for (const [index, decision] of decisions.entries()) {
+      if (decision.role !== "idea") continue;
+      const item = items[index]!;
+      if (item.file.extension === "md" && ideaHoldsText(texts[index]!)) await this.consumeInboxItem(item, "project");
+      else await this.fileInboxItemToProject(item, project);
+    }
+  }
+
+  private resolveInboxItems(itemIds: readonly string[]): InboxItem[] {
+    if (new Set(itemIds).size !== itemIds.length) throw new Error("An Inbox Item was chosen twice.");
+    return itemIds.map((id) => this.resolveInboxItem(id));
+  }
+
+  /** An Item's own words, without its frontmatter and heading; a recording or picture has none. */
+  private async inboxNoteText(item: InboxItem): Promise<string> {
+    return item.file.extension === "md" ? noteBody(await this.app.vault.read(item.file), item.title) : "";
+  }
+
+  private async combinedInboxText(items: readonly InboxItem[]): Promise<string> {
+    const texts = await Promise.all(items.map((item) => this.inboxNoteText(item)));
+    return items.map((item, index) => `## ${item.title}\n\n${texts[index]!}`.trim()).join("\n\n");
   }
 
   async createProject(input: ProjectInput & { desiredOutcome?: string }): Promise<TFile> {
@@ -862,7 +952,11 @@ export class GtdRepository {
     await this.setProjectPurpose(project.id, purpose);
     await this.setDesiredOutcome(project.id, desiredOutcome);
     const list = ideasFromText(ideas);
-    if (!list.length) return null;
+    return list.length ? this.addPlanIdeas(project, list) : null;
+  }
+
+  /** Writes ideas still to organise into a new plan note in the Project's support folder. */
+  private async addPlanIdeas(project: Project, list: readonly string[]): Promise<TFile> {
     const date = localDate();
     const supportPath = await this.ensureProjectSupportPath(project);
     const title = `Plan - ${project.title}`;
@@ -936,7 +1030,7 @@ export class GtdRepository {
   }
 
   private async prepareProcessingProject(
-    item: InboxItem,
+    items: readonly InboxItem[],
     input: InboxProcessingInput,
     newProjectStatus: Project["status"],
     fallbackTitle = "",
@@ -970,8 +1064,10 @@ export class GtdRepository {
     // An unmatched name may still be a path into the hierarchy, naming the parent to create under.
     const path = parseProjectPath(title, snapshot.projects);
     if (path.problem) throw new Error(path.problem);
-    // A new Project keeps the web links its Item's note refers to.
-    const externalLinks = item.file.extension === "md" ? externalLinksInNote(await this.app.vault.cachedRead(item.file)) : [];
+    // A new Project keeps the web links its Items' notes refer to.
+    const notes = items.filter((item) => item.file.extension === "md");
+    const links = await Promise.all(notes.map(async (item) => externalLinksInNote(await this.app.vault.cachedRead(item.file))));
+    const externalLinks = [...new Set(links.flat())];
     return this.createProjectRecord({
       title: path.title,
       status: newProjectStatus,
