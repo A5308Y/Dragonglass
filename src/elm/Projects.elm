@@ -2067,7 +2067,7 @@ viewProjectCard model list project =
         )
 
 
-{-| A Project as a row: a small cover, its name and tags over one line that says what happens next,
+{-| A Project as a row: its cover, its name and tags over one line that says what happens next,
 its progress, and below that what is wrong with it, with the way out.
 -}
 viewProjectRowContent : Model -> Project -> List (Html Msg)
