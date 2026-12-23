@@ -217,6 +217,7 @@ export class GtdFeedsView extends GtdView<ElmFeedsHost> {
   getViewType(): string { return FEEDS_VIEW_TYPE; }
   getDisplayText(): string { return "RSS Feeds"; }
   getIcon(): string { return "rss"; }
+  focusList(): void { this.surface?.focusList(); }
   protected mount(node: HTMLElement): ElmFeedsHost { return new ElmFeedsHost(node, this.services, this.feeds); }
 }
 

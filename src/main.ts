@@ -1,4 +1,4 @@
-import { Notice, Plugin, TFile, WorkspaceLeaf } from "obsidian";
+import { Notice, Platform, Plugin, TFile, WorkspaceLeaf } from "obsidian";
 import { ErrorBar, configureKit } from "obsidian-elm-kit";
 import { CalendarReader } from "./calendar/calendar-reader";
 import { GoogleCalendarSync, type CalendarSyncStatus, type CalendarSyncResult } from "./calendar/calendar-sync";
@@ -237,7 +237,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.addRibbonIcon("lightbulb", "Open GTD Brainstorm", () => void this.activateView(BRAINSTORM_VIEW_TYPE));
     this.addRibbonIcon("timer", "Open GTD Sitting", () => void this.openSitting());
     const checklists = this.addRibbonIcon("clipboard-list", "Open GTD Checklists", () => void this.openChecklists());
-    const feeds = this.addRibbonIcon("rss", "Open RSS Feeds", () => void this.activateView(FEEDS_VIEW_TYPE));
+    const feeds = this.addRibbonIcon("rss", "Open RSS Feeds", () => void this.openList(FEEDS_VIEW_TYPE));
     this.addRibbonIcon("messages-square", "Open Chat", () => void this.activateView(CHAT_VIEW_TYPE));
     this.addRibbonIcon("compass", "What to do next?", () => void this.openNextMove());
     this.addRibbonIcon("bar-chart-3", "Open Statistics", () => void this.activateView(STATISTICS_VIEW_TYPE));
@@ -577,7 +577,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.addCommand({ id: "open-checklists", name: "Open Checklists", callback: () => void this.openChecklists() });
     this.addCommand({ id: "run-daily-checklist", name: "Run the daily checklist", callback: () => void this.runDailyChecklist() });
     this.addCommand({ id: "send-sittings-to-mite", name: "Send Sittings to mite", callback: () => void this.sendToMite(true) });
-    this.addCommand({ id: "open-feeds", name: "Open RSS Feeds", callback: () => void this.activateView(FEEDS_VIEW_TYPE) });
+    this.addCommand({ id: "open-feeds", name: "Open RSS Feeds", callback: () => void this.openList(FEEDS_VIEW_TYPE) });
     this.addCommand({ id: "open-chat", name: "Open Chat", callback: () => void this.activateView(CHAT_VIEW_TYPE) });
     this.addCommand({ id: "what-to-do-next", name: "What to do next?", callback: () => void this.openNextMove() });
     this.addCommand({ id: "open-statistics", name: "Open Statistics", callback: () => void this.activateView(STATISTICS_VIEW_TYPE) });
@@ -1006,6 +1006,12 @@ export default class DragonglassGtdPlugin extends Plugin {
     if (detail === "outcome") {
       if (leaf.view instanceof GtdProjectsView) leaf.view.showMissingOutcomes();
     } else if (leaf.view instanceof ActionBoardView) leaf.view.showMissing(detail);
+  }
+
+  /** Opens a list with the focus in it, so its keys work at once. */
+  private async openList(type: string): Promise<void> {
+    const { view } = await this.activateView(type);
+    if (!Platform.isMobile && view instanceof GtdFeedsView) view.focusList();
   }
 
   private async openInbox(): Promise<void> {

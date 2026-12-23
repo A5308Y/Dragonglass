@@ -1692,7 +1692,7 @@ export type ElmBrainstormEvent =
   | { type: "brainstorm-action"; actionId: string }
   | { type: "inspirations"; urls: string[] }
   | ElmCommandResultEvent;
-export type ElmFeedsEvent = { type: "feeds"; feeds: ElmFeedsDto } | ElmCommandResultEvent;
+export type ElmFeedsEvent = { type: "feeds"; feeds: ElmFeedsDto } | { type: "focus-list" } | ElmCommandResultEvent;
 export type ElmModalEvent = ElmCommandResultEvent;
 export type ElmSomedayReviewEvent =
   | { type: "snapshot"; snapshot: ElmSnapshotDto }

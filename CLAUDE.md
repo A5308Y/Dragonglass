@@ -70,7 +70,8 @@ button [ class "dg-foo dg-flat-button", onClick ... ] [ ... ]
   outside the pane, so a rule for them can't be in a `dg-pane` query.
 - Obsidian pads every button 20px at the sides on a tablet. A flat button that must line up with the text around it
   gets its padding back in "TABLET: FLAT BUTTONS" in `src/styles.css`; add new ones there.
-- A delete or discard beside the main step is `dg-quiet-danger` (red words). Feeds' Keep and Discard stay as they are.
+- A delete or discard beside the main step is `dg-quiet-danger` (red words). In Feeds, Keep and Discard stay on every
+  row, one click away; what else an Item offers is on the open Item.
 - A long choice in a card's menu (status, area) is a submenu: `MenuSubmenu` in `Gtd.Command.Projects`.
 - On a phone the Action board and the Projects boards are flat lists ("PHONE: FLAT LISTS" in `src/styles.css`): a
   heading, then rows from edge to edge with a hairline between them, 16px from the screen's edges. Don't put a card
@@ -80,8 +81,11 @@ button [ class "dg-foo dg-flat-button", onClick ... ] [ ... ]
   (`Ui.moreToggle`, with `is-controls-open` on the view's root) and on the right the main step (`.dg-bar-end` starts
   that side, `.dg-bar-new` is the list's "new"). Everything used less often sits in `.dg-more-controls`, a second
   row under More; a new control belongs there unless it is used all the time. Obsidian names the view, so a title
-  goes in a `.dg-view-title`, which is hidden, except on the desktop in RSS Feeds (its unread count). On a phone the bar keeps only the search (or the way back) and More,
+  goes in a `.dg-view-title`, which is hidden. On a phone the bar keeps only the search (or the way back) and More,
   and a list's "new" is the floating `.dg-fab`.
+
+- A list that works from the keyboard shows its keys at its foot (`Ui.keyLegend`), takes the focus when it is opened
+  (`openList` in `main.ts`), and leaves keys pressed with ⌘, Ctrl or ⌥ alone.
 
 ## No tooltips; accessible names as hidden text
 
