@@ -1170,6 +1170,16 @@ projectKey project key model =
         Keys.Plain (Ui.Character "s") ->
             send IgnoreReply (Command.OpenSitting project.id) model
 
+        Keys.Plain (Ui.Character "f") ->
+            -- Those in focus come first: the keyboard follows the Project there.
+            if project.status == ProjectStatus.Active then
+                send IgnoreReply
+                    (Command.SetProjectFocus project.id (not project.focus))
+                    { model | refocus = Just { moved = project.id, to = ProjectStatus.Active, list = listOf project model |> Maybe.map .key |> Maybe.withDefault "", next = [ project.id ] } }
+
+            else
+                ( model, Cmd.none )
+
         Keys.Plain (Ui.Character "a") ->
             moveWithKey project ProjectStatus.Active model
 
@@ -1193,11 +1203,8 @@ moveWithKey project status model =
 
     else
         let
-            own =
-                boardLists model |> List.filter (.ids >> List.member project.id) |> List.head
-
             ids =
-                own |> Maybe.map .ids |> Maybe.withDefault []
+                listOf project model |> Maybe.map .ids |> Maybe.withDefault []
         in
         send IgnoreReply
             (Command.SetProjectStatus project.id status)
@@ -1206,10 +1213,17 @@ moveWithKey project status model =
                     Just
                         { moved = project.id
                         , to = status
-                        , list = own |> Maybe.map .key |> Maybe.withDefault ""
+                        , list = listOf project model |> Maybe.map .key |> Maybe.withDefault ""
                         , next = Keys.dropUntil project.id ids ++ Keys.dropUntil project.id (List.reverse ids) ++ [ project.id ]
                         }
             }
+
+
+{-| The list a Project's row is in.
+-}
+listOf : Project -> Model -> Maybe { key : String, ids : List ProjectId }
+listOf project model =
+    boardLists model |> List.filter (.ids >> List.member project.id) |> List.head
 
 
 refocus : Model -> ( Model, Cmd Msg )
@@ -1787,7 +1801,8 @@ projectsIn model status =
     visibleProjects model |> List.filter (\project -> project.status == status) |> ranked
 
 
-{-| A status's Projects under the area headings they stand below, in the order they are shown. The
+{-| A status's Projects under the area headings they stand below, in the order they are shown, those
+in focus above all areas. The
 short lists beside Active name the area on the row instead, and where no Project has an area
 there is nothing to head.
 -}
@@ -1798,10 +1813,20 @@ statusSections model status =
             projectsIn model status
     in
     if hasAreaBands model status then
-        byArea model.snapshot.projects projects |> List.map (Tuple.mapFirst (Maybe.withDefault "No area" >> Just))
+        case List.partition .focus projects of
+            ( [], rest ) ->
+                areaBands model rest
+
+            ( inFocus, rest ) ->
+                ( Just "★ In focus", inFocus ) :: areaBands model rest
 
     else
         [ ( Nothing, projects ) ]
+
+
+areaBands : Model -> List Project -> List ( Maybe String, List Project )
+areaBands model projects =
+    byArea model.snapshot.projects projects |> List.map (Tuple.mapFirst (Maybe.withDefault "No area" >> Just))
 
 
 hasAreaBands : Model -> ProjectStatus -> Bool
@@ -2017,6 +2042,7 @@ keyLegend =
         , ( "↵", "Open" )
         , ( "N", "New Action" )
         , ( "S", "Start Sitting" )
+        , ( "F", "Focus" )
         , ( "B", "Backlog" )
         , ( "A", "Active" )
         , ( "M", "Menu" )
@@ -2029,6 +2055,7 @@ viewProjectCard model list project =
         ([ classList
             [ ( "dg-card dg-project-card", True )
             , ( "dg-project-row", not model.isPhone )
+            , ( "dg-in-focus", project.focus )
             , ( "is-selectable", model.selecting )
             , ( "is-selected", Set.member project.id model.selectedIds )
             , ( "is-drop-before", model.subprojectDropTarget == Just { status = project.status, beforeId = Just project.id } )
@@ -2115,6 +2142,7 @@ viewProjectRowContent model project =
           else
             div [ class "dg-project-row-details" ] details
         ]
+    , Ui.focusBadge project.focus
     , if project.status == ProjectStatus.Active then
         progressBar (treeProgress model project) " done"
 
@@ -2224,7 +2252,7 @@ rowDetails model project =
                 []
 
         area =
-            if model.columnsBy == ColumnsByArea || hasAreaBands model project.status then
+            if model.columnsBy == ColumnsByArea || (hasAreaBands model project.status && not project.focus) then
                 []
 
             else
@@ -2295,6 +2323,7 @@ viewProjectCardContent model project =
                 )
             ]
             [ text project.title ]
+        , Ui.focusBadge project.focus
         , button
             [ class "dg-icon-button dg-flat-button"
             , Ui.onPointer (\x y -> Send IgnoreReply (projectMenu x y model project))
@@ -2306,8 +2335,8 @@ viewProjectCardContent model project =
 
       else
         text ""
-    , -- The area already heads the column or section the card sits in.
-      if model.columnsBy == ColumnsByArea || model.sections == SectionsByArea then
+    , -- The area already heads the column or section the card sits in, except above all areas.
+      if model.columnsBy == ColumnsByArea || (model.sections == SectionsByArea && not project.focus) then
         text ""
 
       else
@@ -2476,6 +2505,7 @@ viewHero model project =
             [ div [ class "dg-project-hero-title" ]
                 [ h2 [] [ text project.title ]
                 , span [ class ("dg-status dg-status-" ++ ProjectStatus.key project.status) ] [ text (ProjectStatus.label project.status) ]
+                , focusToggle project
                 , if onlyWaiting model project then
                     waitingOnlyBadge
 
@@ -2953,6 +2983,7 @@ viewPhoneDetail model project =
 
                   else
                     text ""
+                , focusToggle project
                 , progressRing model project
                 ]
             , div [ class "dg-header-actions" ]
@@ -3517,7 +3548,7 @@ viewActionsSection model project completedActions =
 {-| Where below the page's Project an Action is: nothing for its own, else the titles of the
 sub-projects down to the Action's (`[ "Child", "Grandchild" ]`).
 -}
-subprojectPath : Model -> Project -> Action -> Maybe (List String)
+subprojectPath : Model -> Project -> Action -> Maybe (List Project)
 subprojectPath model root action =
     let
         climb projectId path =
@@ -3529,10 +3560,10 @@ subprojectPath model root action =
                     Just project ->
                         case project.parentProjectId of
                             Just parentId ->
-                                climb parentId (project.title :: path)
+                                climb parentId (project :: path)
 
                             Nothing ->
-                                project.title :: path
+                                project :: path
 
                     Nothing ->
                         path
@@ -3654,7 +3685,7 @@ disclosure open =
 type alias RowPlace =
     { today : String
     , place : String
-    , projectName : Action -> Maybe (List String)
+    , projectName : Action -> Maybe (List Project)
 
     -- Off where a heading above the rows already names their status.
     , showStatus : Bool
@@ -3720,7 +3751,7 @@ viewActionRow place action =
             rowDomId place action
     in
     article
-        [ classList [ ( "dg-action-row", True ), ( "dg-in-focus", action.focus && not done ) ]
+        [ classList [ ( "dg-action-row", True ), ( "dg-in-focus", Data.inFocus action ) ]
         , id rowId
         , tabindex 0
         , onRowKey rowId action.id
@@ -3747,7 +3778,7 @@ viewActionRow place action =
                 [ span [ class "dg-action-row-title" ] (titleLinks action)
                 , Ui.focusBadge (action.focus && not done)
                 ]
-            , Ui.maybeView (place.projectName action) (\titles -> span [ class "dg-action-row-project" ] (Ui.projectLines titles))
+            , Ui.maybeView (place.projectName action) (\levels -> span [ class "dg-action-row-project" ] (Ui.projectLines levels))
             , div [ class "dg-action-row-meta" ]
                 ((if action.status == ActionStatus.Next || not place.showStatus then
                     []
@@ -4163,6 +4194,7 @@ projectMenu x y model project =
     Command.ShowMenu x
         y
         (statusEntries project (\status -> Command.SetProjectStatus project.id status)
+            ++ focusEntry project
             ++ areaEntries model project
             ++ (if project.parentProjectId == Nothing then
                     rankEntries model project
@@ -4185,6 +4217,43 @@ projectMenu x y model project =
                , MenuItem "Delete Project…" (Command.TrashProject project.id)
                ]
         )
+
+
+focusEntry : Project -> List MenuEntry
+focusEntry project =
+    if project.status == ProjectStatus.Active then
+        [ MenuItem
+            (if project.focus then
+                "Take out of focus"
+
+             else
+                "★ Put in focus"
+            )
+            (Command.SetProjectFocus project.id (not project.focus))
+        ]
+
+    else
+        []
+
+
+{-| The star on a Project's page, beside its title.
+-}
+focusToggle : Project -> Html Msg
+focusToggle project =
+    if project.status == ProjectStatus.Active then
+        button
+            [ classList [ ( "dg-focus-toggle dg-flat-button", True ), ( "is-in-focus", project.focus ) ]
+            , onClick (Send IgnoreReply (Command.SetProjectFocus project.id (not project.focus)))
+            ]
+            (if project.focus then
+                [ text "★ In focus", Ui.srOnly ". Take out of focus" ]
+
+             else
+                [ text "☆ Focus" ]
+            )
+
+    else
+        text ""
 
 
 {-| Moves a Project into any area another Project already uses; new areas are
@@ -4255,6 +4324,7 @@ subprojectMenu x y model project =
     Command.ShowMenu x
         y
         (statusEntries project (\status -> Command.MoveSubproject project.id status Nothing)
+            ++ focusEntry project
             ++ rankEntries model project
             ++ [ MenuSeparator
                , MenuItem "Blocked by…" (Command.ProjectDependenciesModal project.id)
@@ -4342,7 +4412,7 @@ visibleProjects model =
             in
             Ui.matches model.search [ project.title, meta.breadcrumb, Maybe.withDefault "" (Hierarchy.pathOf known project).area ]
                 && (not model.issuesOnly || meta.actionIssue /= Nothing)
-                && (model.showSubprojects || project.parentProjectId == Nothing)
+                && (model.showSubprojects || project.parentProjectId == Nothing || project.focus)
                 && List.member project.status model.visibleColumns
     in
     model.snapshot.projects
@@ -4362,7 +4432,12 @@ somedayQueue model =
         |> List.sortBy (\project -> ( Maybe.withDefault "" project.reviewed, String.toLower (projectMeta project.id model).breadcrumb ))
 
 
-{-| Top-level Projects in their ranked order, then any sub-projects shown
+focusFirst : List Project -> List Project
+focusFirst projects =
+    List.partition .focus projects |> (\( inFocus, rest ) -> inFocus ++ rest)
+
+
+{-| Those in focus, then top-level Projects in their ranked order, then any sub-projects shown
 alongside them, which keep the board's usual order.
 -}
 ranked : List Project -> List Project
@@ -4371,7 +4446,9 @@ ranked projects =
         ( topLevel, nested ) =
             List.partition (\project -> project.parentProjectId == Nothing) projects
     in
-    List.sortWith Hierarchy.compareByOrder topLevel ++ nested
+    List.sortWith Hierarchy.compareByOrder topLevel
+        ++ nested
+        |> focusFirst
 
 
 isTopLevel : Model -> ProjectId -> Bool
@@ -4418,7 +4495,7 @@ blockedBy blockers =
             div [ class "dg-subproject-blocked" ] [ text ("Blocked by " ++ String.fromInt (List.length blockers) ++ " Projects") ]
 
 
-{-| The Next Action a card names: one in focus first, then the one due soonest, then the oldest.
+{-| The Next Action a card names: one in focus or the step its Project in focus brings first, then the one due soonest, then the oldest.
 -}
 nextAction : List Action -> Maybe Action
 nextAction actions =

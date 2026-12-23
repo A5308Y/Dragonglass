@@ -6,10 +6,13 @@ import { isDoable } from "../domain/action-status";
 import type { Attention } from "../domain/attention";
 import { clock, minutesUntil, type Commitment, upcomingToday } from "../domain/commitments";
 import {
-  anotherWeekChanges, askedToday, decisionMinutes, decisions, doTodayChanges, forToday,
+  anotherWeekChanges, askedToday, decisionMinutes, decisions, doTodayChanges, forToday, scheduledDay,
   type Decision, type DecisionChoice,
 } from "../domain/decisions";
 import { contextCounts, type Candidate } from "../domain/next-move";
+import {
+  broughtAlong, focusAbove, focusedProjects, lastWorkedText, stalledProjects, type StalledProject,
+} from "../domain/project-focus";
 import { reviewRoots } from "../domain/project-review";
 import { overviewDue } from "../domain/overview";
 import { projectBreadcrumb } from "../domain/project-hierarchy";
@@ -128,8 +131,14 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
         id: candidate.id,
         actionId: candidate.act.kind === "open-action" ? candidate.act.actionId : "",
         title: plainTitle(candidate.title),
+        focus: candidate.focus === true,
         detail: [
-          candidate.id === startedId ? "Started" : "", minutes, candidate.project?.split(" > ")[0] ?? "", candidate.context ?? "", candidate.facts[0] ?? "",
+          candidate.id === startedId ? "Started" : "", minutes,
+          candidate.focusProject ? `★ ${candidate.focusProject}` : candidate.project?.split(" > ")[0] ?? "",
+          candidate.context ?? "",
+          // The star says the focus already.
+          candidate.facts.find((fact) => !fact.includes("ocus")) ?? "",
+          minutes ? "" : lastWorkedText(candidate.along?.lastWorked, new Date()),
         ].filter(Boolean).join(", "),
       });
       return {
@@ -172,6 +181,9 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
     const dots = this.hooks.attention();
     const suggestions = this.stillOpen(snapshot);
     const suggested = new Set([suggestions?.sitting?.actionId, suggestions?.other?.actionId]);
+    const focused = focusedProjects(snapshot, this.hooks.sitting.getStore().sessions);
+    // A Project brings one step at a time: none here when one of its steps is suggested above.
+    const along = broughtAlong(focused.filter(({ steps }) => !steps.some((action) => suggested.has(action.id))));
     return {
       read: snapshot.revision > 0,
       decisions: open,
@@ -182,9 +194,10 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
       log: this.made.map(({ title, result }) => ({ title, result })),
       canUndo: this.made.length > 0,
       // What is suggested stands above already.
-      forToday: forToday(snapshot.actions, today).filter((action) => !suggested.has(action.id)).map((action) => ({
-        id: action.id, title: plainTitle(action.title), detail: this.detail(action, today, snapshot),
+      forToday: forToday(snapshot.actions, today, along).filter((action) => !suggested.has(action.id)).map((action) => ({
+        id: action.id, title: plainTitle(action.title), focus: action.focus === true, detail: this.detail(action, today, snapshot),
       })),
+      stalled: stalledProjects(focused).flatMap((entry) => stalledRow(entry, today)),
       fixed: upcomingToday(snapshot.actions, this.hooks.calendar.getEvents(), now).map((entry) => ({
         time: clock(entry.start), title: entry.title, when: whenText(entry, now),
       })),
@@ -272,8 +285,9 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
 
   private detail(action: Action, today: string, snapshot: GtdSnapshot): string {
     const project = action.projectId ? snapshot.projectsById.get(action.projectId) : undefined;
+    const inFocus = focusAbove(action.projectId, snapshot.projectsById);
     return [
-      project ? plainTitle(project.title) : "",
+      inFocus ? `★ ${plainTitle(inFocus.title)}` : project ? plainTitle(project.title) : "",
       action.context ?? "",
       action.due ? (action.due === today ? "Due today" : `Due ${displayDate(action.due)}`) : "",
       action.status === "scheduled" && action.scheduledStart && isAllDaySchedule(action.scheduledStart) ? "All day" : "",
@@ -312,6 +326,9 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
   private async execute(command: ElmTodayCommand): Promise<unknown> {
     const { repository } = this.services;
     switch (command.type) {
+      case "create-action":
+        this.services.createAction(command.projectId);
+        return;
       case "decide":
         return this.decide(command.key, command.choice, command.words.trim(), command.context.trim());
       case "put-off-decision": {
@@ -500,6 +517,18 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
     if (!item) throw new Error("This Inbox Item no longer exists.");
     return item;
   }
+}
+
+/** Why a Project in focus has nothing under "For today"; none when that is on the calendar today, where it shows already. */
+function stalledRow({ project, action }: StalledProject, today: string): ElmTodayDto["stalled"] {
+  const name = `★ ${plainTitle(project.title)}`;
+  const row = (title: string, detail: string) => [{ projectId: project.id, actionId: action?.id ?? "", title, detail }];
+  if (!action) return row("What’s the next step?", name);
+  if (action.status === "waiting") {
+    return row(`Waiting: ${plainTitle(action.title)}`, action.waitingSince ? `${name}, since ${displayDate(action.waitingSince)}` : name);
+  }
+  const day = action.scheduledStart ? scheduledDay(action.scheduledStart) : "";
+  return day <= today ? [] : row(plainTitle(action.title), `${name}, on ${displayDate(day)}`);
 }
 
 /** The one Action a Sitting is on, if it is on one. */

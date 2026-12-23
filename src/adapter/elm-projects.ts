@@ -9,6 +9,7 @@ import { activeDescendantCounts, projectBreadcrumbs } from "../domain/project-hi
 import { activeProjectBlockers, projectActionIssue, projectsWithoutActions } from "../domain/project-board";
 import type { Project } from "../domain/types";
 import { moveProject, setProjectStatus } from "../ui/project-moves";
+import { setProjectFocus } from "../ui/project-focus";
 import { confirmDeleteProject, confirmDeleteProjects } from "../ui/delete-project";
 import { createProjectImage } from "../ui/create-project-image";
 import { projectImageUrl } from "../ui/image-input";
@@ -216,6 +217,8 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
         return;
       case "set-project-status":
         return setProjectStatus(this.services, command.projectId, command.status);
+      case "set-project-focus":
+        return setProjectFocus(this.services, command.projectId, command.focus);
       case "set-project-area":
         if (this.project(command.projectId).parentProjectId) throw new Error("Only top-level Projects have an area.");
         return this.services.repository.updateProject(command.projectId, { area: command.area.trim() });

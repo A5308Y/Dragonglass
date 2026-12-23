@@ -11,7 +11,9 @@ import { type CheckInAnswers, type DayHealth } from "./check-in";
 import { actionNeedsAttention } from "./attention";
 import { clock } from "./commitments";
 import { openFor } from "./action-age";
+import { focusAbove, type FocusedProject } from "./project-focus";
 import { actionSchedule } from "./schedule";
+import { plainTitle } from "./text";
 import type { Action, Project } from "./types";
 import { addLocalDays, displayDate, localDate } from "../utils/date";
 
@@ -116,6 +118,10 @@ export interface Candidate {
   context?: string;
   mode?: string;
   focus?: boolean;
+  /** The Project in focus an Action belongs to, by its title. */
+  focusProject?: string;
+  /** Set on the one step that Project brings along: whose turn it is, from 0, and when the Project was last worked on. */
+  along?: { turn: number; lastWorked: number | undefined };
   /** A Calendar Action at its time: it takes as long as it takes, whatever else is coming up. */
   fixed?: boolean;
   act: CandidateAct;
@@ -156,6 +162,8 @@ export interface NextMoveInput {
   health: DayHealth;
   actions: readonly Action[];
   projectsById: ReadonlyMap<string, Project>;
+  /** The Projects in focus, the one whose turn it is first. */
+  focusedProjects: readonly FocusedProject[];
   /** Project id → breadcrumb, for showing. */
   breadcrumbs: ReadonlyMap<string, string>;
   inbox: { count: number; oldestDays: number };
@@ -312,13 +320,15 @@ function isShort(candidate: Candidate): boolean {
  */
 function sittingActions(input: NextMoveInput): Candidate[] {
   if (input.sitting.running || input.minutes < LEAST_SITTING_MINUTES) return [];
-  const all = actionCandidates({ ...input, minutes: Number.MAX_SAFE_INTEGER }).filter((candidate) => !isShort(candidate));
-  return [...all.filter((candidate) => candidate.focus), ...all.filter((candidate) => !candidate.focus)];
+  const all = withProjectSteps(input, fittingActions({ ...input, minutes: Number.MAX_SAFE_INTEGER }).filter((candidate) => !isShort(candidate)));
+  // What was starred by hand, then a step of each Project in focus by turns, then the rest.
+  const place = (candidate: Candidate) => (candidate.focus ? -1 : candidate.along?.turn ?? Number.MAX_SAFE_INTEGER);
+  return all.sort((left, right) => place(left) - place(right) || right.score - left.score);
 }
 
 /**
- * Today's two suggestions, so that starting needs no deciding: a Sitting on what is in focus (else
- * on the Action the rules put first), and something short for a few minutes. `ruled` is the rules'
+ * Today's two suggestions, so that starting needs no deciding: a Sitting on what is in focus (an
+ * Action, else the next step of the Project not worked on for longest, else the Action the rules put first), and something short for a few minutes. `ruled` is the rules'
  * order, `startedId` the Action being done from "What to do next?", `aside` what was set aside there.
  */
 export function todaySuggestions(
@@ -463,6 +473,7 @@ function calendarCandidates(input: NextMoveInput): Candidate[] {
 /** What every Action's suggestion shows, before its facts and score. */
 function actionCandidate(input: NextMoveInput, action: Action): Omit<Candidate, "facts" | "score"> {
   const project = action.projectId ? input.breadcrumbs.get(action.projectId) : undefined;
+  const focusProject = focusAbove(action.projectId, input.projectsById);
   return {
     id: `actions:${action.id}`,
     bucket: "actions",
@@ -475,11 +486,55 @@ function actionCandidate(input: NextMoveInput, action: Action): Omit<Candidate, 
     ...(action.context ? { context: action.context } : {}),
     ...(action.mode ? { mode: action.mode } : {}),
     ...(action.focus ? { focus: true } : {}),
+    ...(focusProject ? { focusProject: plainTitle(focusProject.title) } : {}),
     act: { kind: "open-action", actionId: action.id },
   };
 }
 
+/**
+ * Lifts one step of each Project in focus: the first of its steps among these candidates, so one that
+ * isn't possible here, or doesn't fit, gives way to a later one of the same Project.
+ */
+function withProjectSteps(input: NextMoveInput, fitting: readonly Candidate[]): Candidate[] {
+  const byAction = new Map(fitting.map((candidate) => [candidate.ref, candidate]));
+  const along = new Map(input.focusedProjects.flatMap(({ steps, lastWorked }, turn) => {
+    const step = steps.find((action) => byAction.has(action.id));
+    return step ? [[step.id, { turn, lastWorked }] as const] : [];
+  }));
+  return fitting.map((candidate) => {
+    const step = along.get(candidate.ref);
+    if (!step) return candidate;
+    // One with a star of its own is lifted for that already, and a little higher.
+    if (candidate.focus) return { ...candidate, along: step };
+    return { ...candidate, along: step, facts: [...candidate.facts, "next step of a Project in focus"], score: candidate.score + 18 - Math.min(step.turn, 4) };
+  });
+}
+
+/**
+ * Actions starred themselves, then the steps of Projects in focus, then the rest, each by score. They
+ * hand their scores on in that order, so among meals, walks and appointments the Actions together
+ * stand where they did. One for another mode than the person says they are in isn't put first.
+ */
+function inFocusFirst(all: readonly Candidate[], mode: string): Candidate[] {
+  const wanted = mode.trim().toLowerCase();
+  const place = (candidate: Candidate) => {
+    const has = candidate.mode?.trim().toLowerCase();
+    if (wanted && has && has !== wanted) return 2;
+    return candidate.focus ? 0 : candidate.along ? 1 : 2;
+  };
+  const scores = all.map((candidate) => candidate.score).sort((left, right) => right - left);
+  return [...all]
+    .sort((left, right) => place(left) - place(right) || right.score - left.score)
+    .map((candidate, index) => ({ ...candidate, score: scores[index]! }));
+}
+
 function actionCandidates(input: NextMoveInput): Candidate[] {
+  return inFocusFirst(withProjectSteps(input, fittingActions(input)), input.answers.mode)
+    .filter((candidate, index) => index < ACTION_LIMIT || candidate.along !== undefined || candidate.ref === input.startedActionId);
+}
+
+/** The Next Actions that fit the person, the place and the time, each with its score. */
+function fittingActions(input: NextMoveInput): Candidate[] {
   const { answers, today } = input;
   const level = capacityLevel(answers);
   const available = input.minutes;
@@ -521,9 +576,7 @@ function actionCandidates(input: NextMoveInput): Candidate[] {
       // The board's own order breaks ties: lower priority first.
       score -= Math.min(5, (action.priority ?? 1_000) / 1_000);
       return { ...actionCandidate(input, action), facts, score } satisfies Candidate;
-    })
-    .sort((left, right) => right.score - left.score)
-    .filter((candidate, index) => index < ACTION_LIMIT || candidate.ref === input.startedActionId);
+    });
 }
 
 function processCandidates(input: NextMoveInput): Candidate[] {
@@ -592,7 +645,9 @@ function sittingCandidates(input: NextMoveInput): Candidate[] {
   const byProject = new Map<string, number>();
   for (const action of focused) byProject.set(action.projectId ?? "", (byProject.get(action.projectId ?? "") ?? 0) + 1);
   const spread = byProject.size > 1 || byProject.has("");
-  const projectId = spread ? "" : [...byProject.keys()][0];
+  // Without an Action in focus, the Project in focus whose turn it is.
+  const inTurn = input.focusedProjects.find(({ steps }) => steps.some((action) => possibleHere(action, answers)));
+  const projectId = spread ? "" : [...byProject.keys()][0] ?? inTurn?.project.id;
   if (projectId === undefined) return [];
   const name = projectId ? input.breadcrumbs.get(projectId) ?? "the Project" : "the Actions in focus";
   let score = 40 + capacity(answers) * 3;
@@ -606,7 +661,7 @@ function sittingCandidates(input: NextMoveInput): Candidate[] {
     title: `A ${minutes}-minute Sitting on ${name}`,
     minutes,
     energy: minutes >= 50 ? "high" : "normal",
-    facts: [`${focused.length} Action${focused.length === 1 ? "" : "s"} in focus`],
+    facts: [focused.length ? `${focused.length} Action${focused.length === 1 ? "" : "s"} in focus` : "a Project in focus"],
     ...(projectId ? { project: name } : {}),
     act: { kind: "sitting", projectId },
     score,

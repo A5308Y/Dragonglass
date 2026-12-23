@@ -225,6 +225,7 @@ export function parseProject(frontmatter: Frontmatter, file: TFile): Project {
   };
   const area = optionalString(frontmatter, "area");
   const reviewed = optionalString(frontmatter, "reviewed");
+  const focusSince = frontmatter.focus_since;
   const activateAt = optionalString(frontmatter, "activate_at");
   const completed = optionalString(frontmatter, "completed");
   const supportPath = optionalString(frontmatter, "support_path");
@@ -239,6 +240,8 @@ export function parseProject(frontmatter: Frontmatter, file: TFile): Project {
   // Areas belong to top-level Projects; a sub-project's own value is ignored and cleared on its next save.
   if (area && !parentProjectId) project.area = area;
   if (reviewed) project.reviewed = dateOnly(reviewed, "reviewed");
+  // As with an Action's focus, anything but a day reads as not in focus.
+  if (typeof focusSince === "string" && parseDateOnly(focusSince)) project.focusSince = focusSince;
   if (activateAt) project.activateAt = dateOnly(activateAt, "activate_at");
   if (completed) {
     if (Number.isNaN(Date.parse(completed))) throw new Error("Invalid 'completed' timestamp");

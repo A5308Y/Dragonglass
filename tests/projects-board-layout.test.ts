@@ -61,6 +61,40 @@ describe("the Projects board", () => {
     expect(details(row("P1"))).toBeUndefined();
   });
 
+  const order = (page: FakeNode) => page.withClass("dg-project-column")[0]!.withClass("dg-project-card").map((node) => node.attributes["data-project-card"]);
+  const starred = PROJECTS.map((entry) => (entry.id === "P3" ? { ...entry, focusSince: "2026-12-14" } : entry));
+
+  it("has Projects in focus first, above all areas, where they name their own", () => {
+    const { page, row } = board(starred);
+    expect(order(page)[0]).toBe("P3");
+    expect(row("P3").className).toContain("dg-in-focus");
+    expect(row("P3").withClass("dg-focus-badge")).toHaveLength(1);
+    expect(row("P1").className).not.toContain("dg-in-focus");
+    const byArea = board(starred, { settings: { projectBoardSections: "area" } });
+    expect(byArea.page.withClass("dg-board-section-heading").map((node) => node.content)).toEqual(["★ In focus1", "Family1", "Home1"]);
+    expect(details(byArea.row("P3"))).toBe("Home");
+  });
+
+  it("puts an Active Project in focus and out of it with F, and no other", async () => {
+    const view = board(starred);
+    view.press("P1", "f");
+    view.press("P3", "f");
+    view.press("B1", "f");
+    const sent = await view.commands();
+    expect(sent.match(/"set-project-focus"/g)).toHaveLength(2);
+    expect(sent).toContain('"projectId":"P1","focus":true');
+    expect(sent).toContain('"projectId":"P3","focus":false');
+  });
+
+  it("names the step a Project in focus brings, and has its star on its page", async () => {
+    const actions = [action("A1", { projectId: "P3", title: "Later", created: "2026-01-01", priority: 2000 }), action("A2", { projectId: "P3", title: "First", priority: 1000 })];
+    expect(details(board(starred, { actions }).row("P3"))).toContain("First");
+    const { page, commands } = board(starred, { actions, flags: { initialProjectId: "P3" } });
+    expect(page.withClass("dg-action-row").map((node) => node.className.includes("dg-in-focus"))).toEqual([true, false]);
+    page.withClass("dg-focus-toggle")[0]!.press();
+    expect(await commands()).toContain('"set-project-focus"');
+  });
+
   it("keeps cards in columns on a phone", () => {
     const { page } = board(PROJECTS, { flags: { isPhone: true } });
     expect(page.withClass("is-work-first")).toEqual([]);

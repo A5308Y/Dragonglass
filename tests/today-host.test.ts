@@ -26,7 +26,7 @@ afterEach(() => vi.useRealTimers());
 
 const candidate = (id: string, title: string, fields: object = {}) => ({ id: `actions:${id}`, act: { kind: "open-action", actionId: id }, title, facts: [], ...fields });
 const suggestions = (fields: object = {}) => ({
-  sitting: { candidate: candidate("N1", "Prune the roses", { project: "Garden > Beds", context: "Outside", facts: ["in focus", "due today"] }), minutes: 25 },
+  sitting: { candidate: candidate("N1", "Prune the roses", { project: "Garden > Beds", context: "Outside", facts: ["in focus", "due today"], focus: true }), minutes: 25 },
   other: { candidate: candidate("N2", "Order seeds", { context: "Laptop" }), minutes: 5, kind: "short" },
   startedId: "", ...fields,
 });
@@ -107,10 +107,11 @@ function world(records: { actions?: Action[]; projects?: Project[]; inbox?: Inbo
   const sit = async (next: typeof sittings) => { sittings = next; for (const listener of sat) listener(); };
   const opened = { suggestion: vi.fn(), view: vi.fn(), overview: vi.fn(), context: vi.fn(), item: vi.fn(), project: vi.fn() };
   const quiet = () => () => undefined;
+  const createAction = vi.fn();
   const node = new FakeNode();
   const page = node.appendChild(new FakeNode());
   const host = new ElmTodayHost(page as unknown as HTMLElement, {
-    app, repository, getSettings: () => settings, showProjectDetail: opened.project, editAction: vi.fn(),
+    app, repository, getSettings: () => settings, showProjectDetail: opened.project, editAction: vi.fn(), createAction,
   } as never, {
     suggestions: { forToday: async () => shown as never, checkIns: { subscribe: (listener: () => void) => { heard.add(listener); return () => heard.delete(listener); } } },
     sitting: {
@@ -139,7 +140,7 @@ function world(records: { actions?: Action[]; projects?: Project[]; inbox?: Inbo
   const suggest = async (next: unknown) => { shown = next; for (const listener of heard) listener(); await vi.advanceTimersByTimeAsync(500); drawFrame(); };
   const pass = async (minutes: number) => { await vi.advanceTimersByTimeAsync(minutes * 60_000); await settle(); };
   const begin = (start: SittingStart) => sit(startSitting(sittings, start, new Date()));
-  return { read, pass, begin, sittings: () => sittings, suggest, node, host, tap, settle, snapshot, repository, opened, stored, files };
+  return { read, pass, begin, sittings: () => sittings, suggest, node, host, tap, settle, snapshot, repository, opened, stored, files, createAction };
 }
 
 const late = () => action("A1", { title: "Send the meter reading", due: "2026-12-21" });
@@ -228,12 +229,34 @@ describe("Today", () => {
     const { node, tap, settle, opened } = world(roses());
     await settle();
     expect(node.content.indexOf("Prune the roses")).toBeLessThan(node.content.indexOf("What I can do here"));
-    expect(node.content).toContain("Garden, Outside, in focus");
+    expect(node.content).toContain("In focus: Prune the rosesGarden, Outside, due today");
     expect(node.content).toContain("Or something short");
     await tap("Order seeds5 min, Laptop");
     expect(opened.suggestion).toHaveBeenLastCalledWith("actions:N2");
-    await tap("SittingPrune the roses");
+    await tap("Sitting★ In focus: Prune the roses");
     expect(opened.suggestion).toHaveBeenLastCalledWith("actions:N1");
+  });
+
+  it("lists the next step of each Project in focus, and moves the one after it up", async () => {
+    const { node, tap } = world({
+      actions: [next("M1"), next("M2"), action("M3", { projectId: "P2" })],
+      projects: [project("P1", { title: "Garden", focusSince: "2026-12-14" }), project("P2")],
+    });
+    const rows = () => node.withClass("dg-day-rows")[0]!.withClass("dg-day-main").map((row) => row.content);
+    expect(rows()).toEqual(["Action M1★ In focus: Garden, Phone"]);
+    await tap("Mark “Action M1” done");
+    expect(rows()).toEqual(["Action M2★ In focus: Garden, Phone"]);
+  });
+
+  it("says what holds a Project in focus up, and asks for the missing step", async () => {
+    const { node, tap, createAction } = world({
+      actions: [action("N1", { title: "Quote", projectId: "P1", status: "waiting", waitingSince: "2026-12-21" })],
+      projects: [project("P1", { title: "Garden", focusSince: "2026-12-14" }), project("P2", { title: "Shed", focusSince: "2026-12-14" })],
+    });
+    expect(node.withClass("is-stalled").map((row) => row.content).sort())
+      .toEqual(["Waiting: Quote★ In focus: Garden, since 21.12.2026", "What’s the next step?★ In focus: Shed" + "Add a step"]);
+    await tap("Add a step");
+    expect(createAction).toHaveBeenCalledWith("P2");
   });
 
   it("names what is suggested once, though it is for today too", async () => {

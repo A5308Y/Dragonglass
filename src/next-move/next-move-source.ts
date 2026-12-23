@@ -12,6 +12,7 @@ import {
   candidates, leadWith, minutesWithoutBreak, ruleRank, sliceMinutes, todaySuggestions, type Candidate, type NextMoveInput, type SittingFacts,
   type TodaySuggestions,
 } from "../domain/next-move";
+import { focusedProjects } from "../domain/project-focus";
 import { projectBreadcrumbs } from "../domain/project-hierarchy";
 import { focusedSeconds } from "../domain/sitting";
 import type { FeedService } from "../feeds/feed-service";
@@ -129,6 +130,7 @@ export class NextMoveSource {
       health,
       actions: snapshot.actions,
       projectsById: snapshot.projectsById,
+      focusedProjects: focusedProjects(snapshot, this.sitting.getStore().sessions),
       breadcrumbs: projectBreadcrumbs(snapshot.projects),
       inbox: {
         count: snapshot.inboxItems.length,

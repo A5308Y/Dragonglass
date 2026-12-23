@@ -12,6 +12,8 @@ module Gtd.Ui exposing
     , openFor
     , plainTitle
     , projectLines
+    , star
+    , starred
     )
 
 {-| View helpers only Dragonglass has. The shared ones (keys, accessible names,
@@ -168,25 +170,45 @@ focusBadge inFocus =
         text ""
 
 
-{-| An Action's Project below its title, given as the titles from the top-level Project down:
+{-| The star before the name of a Project in focus, where the pill would claim it for the Action.
+-}
+star : Html msg
+star =
+    span [ class "dg-star" ] [ span [ attribute "aria-hidden" "true" ] [ text "★ " ], Kit.Ui.srOnly "In focus: " ]
+
+
+{-| A line of details from the host, where a ★ stands before a Project in focus.
+-}
+starred : String -> List (Html msg)
+starred line =
+    String.split "★ " line |> List.map text |> List.intersperse star
+
+
+{-| An Action's Project below its title, given as the Projects from the top-level one down:
 the top one marked 📁 on the first line, each sub-project on a line of its own, indented a
-step further and marked ↳. The contents only, so a view can put them in a span or in a
+step further and marked ↳. One in focus has its star. The contents only, so a view can put them in a span or in a
 button that opens the Project; the rest of the Action's details follow in one line.
 -}
-projectLines : List String -> List (Html msg)
-projectLines titles =
+projectLines : List { level | title : String, focus : Bool } -> List (Html msg)
+projectLines levels =
     Kit.Ui.srOnly "Project: "
         :: List.indexedMap
-            (\depth title ->
+            (\depth { title, focus } ->
                 span [ class "dg-project-level", cssVariable "--dg-depth" (String.fromInt depth) ]
                     (if depth == 0 then
-                        [ span [ attribute "aria-hidden" "true" ] [ text "📁 " ], text title ]
+                        [ if focus then
+                            star
+
+                          else
+                            span [ attribute "aria-hidden" "true" ] [ text "📁 " ]
+                        , text title
+                        ]
 
                      else
-                        [ span [ attribute "aria-hidden" "true" ] [ text "↳ " ], Kit.Ui.srOnly " > ", text title ]
+                        [ span [ attribute "aria-hidden" "true" ] [ text "↳ " ], Kit.Ui.srOnly " > ", if focus then star else text "", text title ]
                     )
             )
-            titles
+            levels
 
 
 {-| A CSS custom property on an element. Elm's `style` assigns `node.style[name]`, which browsers

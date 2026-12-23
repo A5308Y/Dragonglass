@@ -697,6 +697,8 @@ function suggestionDto(candidate: Candidate, slice: number): Omit<ElmSuggestionD
     context: candidate.context ?? "",
     mode: candidate.mode ?? "",
     focus: candidate.focus === true,
+    focusProject: candidate.focusProject ?? "",
+    along: candidate.along !== undefined,
   };
 }
 

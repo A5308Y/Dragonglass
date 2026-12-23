@@ -13,6 +13,7 @@ import { FOCUS_SESSION_TITLE } from "../domain/sitting";
 import { assertNever } from "./elm-host";
 import { executeSupportCommand, isSupportCommand, projectDetail } from "./project-detail";
 import type { Project } from "../domain/types";
+import { broughtAlong, focusedProjects } from "../domain/project-focus";
 import { projectImageUrl } from "../ui/image-input";
 import {
   elmChecklistRun,
@@ -235,9 +236,10 @@ export class ElmSittingHost extends ElmSurface<ElmSittingEvent> {
         });
       }
       case "start-focus-sitting": {
-        const actionsById = this.services.repository.index.getSnapshot().actionsById;
+        const snapshot = this.services.repository.index.getSnapshot();
+        const along = broughtAlong(focusedProjects(snapshot));
         // Only Actions still in focus: one taken out of focus since the view drew is dropped.
-        const picked = command.focusActionIds.filter((id) => actionsById.get(id)?.focus === true);
+        const picked = command.focusActionIds.filter((id) => snapshot.actionsById.get(id)?.focus === true || along.has(id));
         return this.sitting.begin({
           id: createUlid(),
           projectId: "",

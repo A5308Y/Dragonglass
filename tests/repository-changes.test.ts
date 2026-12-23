@@ -16,6 +16,7 @@ function repository(actions: Action[], projects: Project[] = [project("P1")]) {
     revision: 1, inboxItems: [], actions, projects, inboxItemsById: new Map(), issues: [],
     actionsById: new Map(actions.map((item) => [item.id, item])), projectsById: new Map(projects.map((item) => [item.id, item])),
   } as GtdSnapshot;
+  const frontmatter: Record<string, unknown> = {};
   const app = {
     vault: {
       getAbstractFileByPath: () => null,
@@ -25,14 +26,14 @@ function repository(actions: Action[], projects: Project[] = [project("P1")]) {
       create: async (path: string) => ({ path }) as TFile,
     },
     fileManager: {
-      processFrontMatter: async (_file: TFile, change: (frontmatter: Record<string, unknown>) => void) => change({}),
+      processFrontMatter: async (_file: TFile, change: (frontmatter: Record<string, unknown>) => void) => change(frontmatter),
       trashFile: async () => undefined,
     },
   } as unknown as App;
   const changes: GtdChange[] = [];
   const result = new GtdRepository(app, { getSnapshot: () => snapshot } as unknown as GtdIndex, defaultSettings);
   result.onChange = (change) => changes.push(change);
-  return { repository: result, changes };
+  return { repository: result, changes, frontmatter };
 }
 
 describe("the changes a repository reports", () => {
@@ -52,6 +53,15 @@ describe("the changes a repository reports", () => {
       { entity: "action", id: "A1", change: "focus", to: "on" },
       { entity: "action", id: "A1", change: "status", from: "next", to: "done" },
     ]);
+  });
+
+  it("keeps the day a Project was put in focus, until it is no longer Active", async () => {
+    const { repository: gtd, changes, frontmatter } = repository([], [project("P1")]);
+    await gtd.updateProject("P1", { focusSince: "2026-12-23" });
+    expect(frontmatter.focus_since).toBe("2026-12-23");
+    expect(changes).toEqual([{ entity: "project", id: "P1", change: "focus", to: "on" }]);
+    await gtd.updateProject("P1", { status: "someday" });
+    expect(frontmatter.focus_since).toBeNull();
   });
 
   it("reports a review, and the parents activated by a sub-project as automatic", async () => {

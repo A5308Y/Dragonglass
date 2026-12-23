@@ -15,13 +15,12 @@ const ACTIONS = [
   action("D1", { status: "done", completed: "2026-12-01T10:00:00.000Z" }),
 ];
 
-function board(actions: Action[] = ACTIONS, change: (view: ReturnType<typeof defaultSettings>["savedViews"][number]) => void = () => undefined) {
+function board(actions: Action[] = ACTIONS, change: (view: ReturnType<typeof defaultSettings>["savedViews"][number]) => void = () => undefined, projects = [project("P1")]) {
   const settings = defaultSettings();
   const view = { ...settings.savedViews[0]!, id: "v", name: "Mine", filters: [], visibleColumns: null as string[] | null };
   change(view);
   settings.savedViews = [view];
   settings.activeSavedViewId = "v";
-  const projects = [project("P1")];
   const vault: GtdSnapshot = {
     revision: 1, inboxItems: [], actions, projects, inboxItemsById: new Map(), issues: [],
     actionsById: new Map(actions.map((item) => [item.id, item])), projectsById: new Map(projects.map((item) => [item.id, item])),
@@ -36,6 +35,28 @@ function board(actions: Action[] = ACTIONS, change: (view: ReturnType<typeof def
   };
   return { page, sent, column, press };
 }
+
+describe("Projects in focus on the board", () => {
+  const actions = [action("N1", { projectId: "P2" }), action("N2"), action("N3"), action("N4", { projectId: "P2", focus: true })];
+  const view = () => board(actions, undefined, [project("P1", { focusSince: "2026-12-14" }), project("P2")]);
+
+  it("have their next step after the Actions starred themselves, with the star on the Project", () => {
+    const { page, column } = view();
+    const cards = column("next").withClass("dg-card");
+    expect(cards.map((node) => (node as unknown as { id: string }).id)).toEqual(["N4", "N2", "N1", "N3"].map((id) => `dg-action-${id}`));
+    expect(cards.map((node) => node.className.includes("dg-in-focus"))).toEqual([true, true, false, false]);
+    expect(cards.map((node) => node.withClass("dg-focus-badge").length)).toEqual([1, 0, 0, 0]);
+    // The other Actions of that Project keep their place, with its star.
+    expect(cards.map((node) => node.withClass("dg-star").length)).toEqual([0, 1, 0, 1]);
+    expect(page.withClass("dg-focus-summary")[0]!.content).toContain("2");
+  });
+
+  it("offer no Clear focus, which is for Actions", () => {
+    const { page } = board([action("N1")], undefined, [project("P1", { focusSince: "2026-12-14" })]);
+    expect(page.withClass("dg-focus-summary")).toHaveLength(1);
+    expect(page.withClass("dg-focus-clear")).toHaveLength(0);
+  });
+});
 
 describe("the board grouped by status", () => {
   it("has the other lists beside Next, with the keys at their foot", () => {

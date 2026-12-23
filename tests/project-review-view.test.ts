@@ -329,6 +329,20 @@ describe("the weekly overview", () => {
     expect(review.page.withClass("dg-error")).toHaveLength(1);
   });
 
+  it("stars a Project for what comes first, and keeps that through Someday and Undo", async () => {
+    const review = open(two(), { lastOverview: "" });
+    await review.ready();
+    expect(review.page.withClass("dg-overview-focus")).toHaveLength(0);
+    await review.click("☆Put in focus: Project P1");
+    expect(review.repository.updateProject).toHaveBeenLastCalledWith("P1", { focusSince: "2026-12-23" });
+    expect(review.page.withClass("dg-overview-focus")[0]!.content).toBe("★ 1 in focus");
+    await review.click("Someday: Project P1");
+    await review.click("Undo: Project P1");
+    expect(review.repository.updateProject.mock.lastCall).toMatchObject(["P1", { status: "active", focusSince: "2026-12-23" }, { restoring: true }]);
+    await review.click("★Take out of focus: Project P1");
+    expect(review.repository.updateProject).toHaveBeenLastCalledWith("P1", { focusSince: "" });
+  });
+
   it("puts what is missing into the Inbox", async () => {
     const review = open(two(), { lastOverview: "" });
     await review.ready();

@@ -71,7 +71,7 @@ type alias Overview =
 
 
 type alias OverviewProject =
-    { id : ProjectId, title : String, area : String, next : String, quietWeeks : Int, imageUrl : String }
+    { id : ProjectId, title : String, area : String, next : String, quietWeeks : Int, imageUrl : String, focus : Bool }
 
 
 {-| Which Projects need an Action, and which block each review root. The host
@@ -850,6 +850,10 @@ viewOverview model =
                 []
                 rows
 
+        -- Sub-projects have no row here, but count all the same.
+        inFocus =
+            List.length (List.filter .focus model.snapshot.projects)
+
         news =
             List.filterMap identity
                 [ countOf model.overview.added "new"
@@ -866,7 +870,7 @@ viewOverview model =
             , h3 [ id "dg-look-end", class "dg-look-title", tabindex -1 ] [ text (Ui.plural (List.length active) "active Project") ]
             , p [ class "dg-muted" ]
                 [ text
-                    ("Is this all of it, and is it too much?"
+                    ("Is this all of it, is it too much, and what comes first?"
                         ++ (if List.isEmpty news then
                                 ""
 
@@ -909,6 +913,12 @@ viewOverview model =
                         "“" ++ model.captured ++ "” is in your Inbox."
                     )
                 ]
+            , if inFocus == 0 then
+                text ""
+
+              else
+                p [ class "dg-overview-focus" ]
+                    [ span [ class "dg-star", attribute "aria-hidden" "true" ] [ text "★ " ], text (String.fromInt inFocus ++ " in focus") ]
             , button [ class "mod-cta", disabled model.saving, onClick FinishOverview ] [ text "That’s all of it" ]
             ]
         ]
@@ -984,6 +994,20 @@ viewOverviewRow model row =
             ]
         , if parked then
             button [ class "dg-flat-button", onClick (Unpark row.id) ] [ text "Undo", Ui.srOnly (": " ++ row.title) ]
+
+          else
+            button
+                [ classList [ ( "dg-overview-star dg-flat-button", True ), ( "is-in-focus", row.focus ) ]
+                , onClick (Send IgnoreReply (Command.SetProjectFocus row.id (not row.focus)))
+                ]
+                (if row.focus then
+                    Ui.iconLabel "★" ("Take out of focus: " ++ row.title)
+
+                 else
+                    Ui.iconLabel "☆" ("Put in focus: " ++ row.title)
+                )
+        , if parked then
+            text ""
 
           else
             button [ class "dg-flat-button", onClick (Park row) ] [ text "Someday", Ui.srOnly (": " ++ row.title) ]
@@ -1626,10 +1650,10 @@ viewPulse model =
 viewActionRow : Model -> Action -> Html Msg
 viewActionRow model action =
     let
-        inFocus =
+        starred =
             action.focus && action.status /= ActionStatus.Done
     in
-    div [ classList [ ( "dg-action-row", True ), ( "dg-in-focus", inFocus ) ] ]
+    div [ classList [ ( "dg-action-row", True ), ( "dg-in-focus", Data.inFocus action ) ] ]
         [ input
             [ class "dg-action-row-checkbox"
             , type_ "checkbox"
@@ -1640,14 +1664,14 @@ viewActionRow model action =
         , div [ class "dg-action-row-main" ]
             [ div [ class "dg-title-line" ]
                 [ button [ class "dg-action-row-title dg-flat-button", onClick (Send IgnoreReply (Command.EditActionModal action.id)) ] [ text action.title ]
-                , Ui.focusBadge inFocus
+                , Ui.focusBadge starred
                 ]
             , Ui.maybeView action.projectId
                 (\projectId ->
                     case Data.findProject projectId model.snapshot.projects of
                         Just project ->
                             span [ class "dg-action-row-project" ]
-                                (Ui.projectLines (Hierarchy.lineage model.snapshot.projects project |> List.map .title))
+                                (Ui.projectLines (Hierarchy.lineage model.snapshot.projects project))
 
                         Nothing ->
                             span [ class "dg-action-row-project dg-missing" ] [ text "Missing Project" ]
@@ -1942,13 +1966,14 @@ overviewDecoder =
         (Decode.field "due" Decode.bool)
         (Decode.field "projects"
             (Decode.list
-                (Decode.map6 OverviewProject
+                (Decode.map7 OverviewProject
                     (Decode.field "id" Decode.string)
                     (Decode.field "title" Decode.string)
                     (Decode.field "area" Decode.string)
                     (Decode.field "next" Decode.string)
                     (Decode.field "quietWeeks" Decode.int)
                     (Decode.field "imageUrl" Decode.string)
+                    (Decode.field "focus" Decode.bool)
                 )
             )
         )
