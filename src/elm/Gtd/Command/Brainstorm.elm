@@ -13,6 +13,7 @@ type Command
     | SaveBrainstorm ActionId String (Maybe String) (Maybe String)
     | SaveProjectBrainstorm { projectId : String, purpose : String, desiredOutcome : String, ideas : String }
     | SaveStandaloneBrainstorm String String
+    | SavePlan Base.ProjectPlan
     | ShuffleBrainstormWords
     | BrainstormMaterial String
     | FocusBrainstormIdeas Int Int
@@ -51,6 +52,9 @@ encode command =
 
             SaveStandaloneBrainstorm topic ideas ->
                 Base.SaveStandaloneBrainstorm topic ideas
+
+            SavePlan plan ->
+                Base.SavePlan plan
 
             ShuffleBrainstormWords ->
                 Base.ShuffleBrainstormWords

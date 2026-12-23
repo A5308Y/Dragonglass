@@ -1,4 +1,7 @@
-import { PLAN_NOTE_KEY, PLAN_NOTE_VALUE, ideaHoldsText, ideasFromText, inboxIdea, openPlanIdeas, planNoteBody, tickPlanIdea } from "../domain/project-plan";
+import {
+  PLAN_NOTE_KEY, PLAN_NOTE_VALUE, ideaHoldsText, ideasFromText, inboxIdea, openPlanIdeas, openPlanSteps, partsInOrder, planNoteBody, planProblem, tickPlanIdea,
+  type PlanStep, type ProjectPlan,
+} from "../domain/project-plan";
 import {
   App,
   normalizePath,
@@ -26,7 +29,7 @@ import { externalLinksInNote, formatExternalLink, parseExternalLink } from "../d
 import { mailProcessingBody } from "../domain/mail-note";
 import { actionKeepsContext, actionKeepsFocus, actionRequiresContext, followUpFor, waitingSinceFor } from "../domain/action-status";
 import { parseProjectPath, projectBreadcrumb, projectHierarchyIssue, wouldCreateProjectCycle } from "../domain/project-hierarchy";
-import { ancestorsToActivate, projectStatusLabel, projectsReopenedByOpenAction, statusChangeProblem } from "../domain/project-tree";
+import { ancestorsToActivate, finishedAncestors, projectDescendants, projectStatusLabel, projectsReopenedByOpenAction, statusChangeProblem } from "../domain/project-tree";
 import { withGroupRenamed, type SupportLayout } from "../domain/support-material";
 import { linkedFileEntry, normalizeScheduledStart, supportLayout } from "../domain/validation";
 import { isAllDaySchedule } from "../domain/schedule";
@@ -533,12 +536,16 @@ export class GtdRepository {
   }
 
   private async createProjectRecord(
-    input: ProjectInput & { desiredOutcome?: string; notes?: string; order?: number; externalLinks?: string[] },
+    input: ProjectInput & {
+      purpose?: string; desiredOutcome?: string; notes?: string; order?: number; externalLinks?: string[]; blockedByProjectIds?: string[];
+      /** The parent itself, when it was created a moment ago and the index may not have it yet. */
+      parent?: Project;
+    },
   ): Promise<Project> {
     const id = createUlid();
     const title = input.title.trim();
     if (!title) throw new Error("A Project title is required.");
-    const parent = input.parentProjectId ? this.index.getSnapshot().projectsById.get(input.parentProjectId) : undefined;
+    const parent = input.parent ?? (input.parentProjectId ? this.index.getSnapshot().projectsById.get(input.parentProjectId) : undefined);
     if (input.parentProjectId && !parent) throw new Error("The selected parent Project no longer exists.");
     if (parent && projectHierarchyIssue(parent, this.index.getSnapshot().projectsById)) {
       throw new Error("The selected parent Project has an invalid hierarchy.");
@@ -574,12 +581,13 @@ export class GtdRepository {
       image: input.image?.trim() || null,
       tags: tags.length ? tags : null,
       order: order ?? null,
-      blocked_by_project_ids: null,
+      blocked_by_project_ids: input.blockedByProjectIds?.length ? input.blockedByProjectIds : null,
       parent_project_id: parent?.id ?? null,
       parent_project: parent ? wikiLink(parent) : null,
       external_links: input.externalLinks?.length ? input.externalLinks : null,
     };
-    const body = `# ${title}\n\n## Desired outcome\n\n${input.desiredOutcome?.trim() ?? ""}\n\n## Notes\n\n${input.notes?.trim() ?? ""}\n\n## Support material\n\n\`${supportPath}/\`\n`;
+    const purpose = input.purpose?.trim() ? `## Purpose\n\n${input.purpose.trim()}\n\n` : "";
+    const body = `# ${title}\n\n${purpose}## Desired outcome\n\n${input.desiredOutcome?.trim() ?? ""}\n\n## Notes\n\n${input.notes?.trim() ?? ""}\n\n## Support material\n\n\`${supportPath}/\`\n`;
     const file = await this.app.vault.create(path, markdown(frontmatter, body));
     this.changed({ entity: "project", id, change: "created", to: status });
     for (const ancestor of activating) await this.activateProjectFile(ancestor);
@@ -592,6 +600,7 @@ export class GtdRepository {
     if (tags.length) project.tags = tags;
     if (order !== undefined) project.order = order;
     if (input.externalLinks?.length) project.externalLinks = input.externalLinks;
+    if (input.blockedByProjectIds?.length) project.blockedByProjectIds = input.blockedByProjectIds;
     if (parent) {
       project.parentProjectId = parent.id;
       project.parentProjectLink = wikiLink(parent);
@@ -956,24 +965,152 @@ export class GtdRepository {
   }
 
   /** Writes ideas still to organise into a new plan note in the Project's support folder. */
-  private async addPlanIdeas(project: Project, list: readonly string[]): Promise<TFile> {
+  private async addPlanIdeas(project: Project, list: readonly string[], steps: readonly string[] = []): Promise<TFile> {
     const date = localDate();
     const supportPath = await this.ensureProjectSupportPath(project);
     const title = `Plan - ${project.title}`;
     const path = this.uniqueMarkdownPath(supportPath, `${title} ${date}`, project.id);
-    return this.app.vault.create(path, markdown({ [PLAN_NOTE_KEY]: PLAN_NOTE_VALUE }, planNoteBody(title, date, list)));
+    return this.app.vault.create(path, markdown({ [PLAN_NOTE_KEY]: PLAN_NOTE_VALUE }, planNoteBody(title, date, list, steps)));
+  }
+
+  /**
+   * Writes a whole plan (`ProjectPlan`): the Project if it is new, its parts as sub-projects, the Next
+   * Actions, the later steps and undecided ideas as plan notes, and the rest. For an existing Project it
+   * only adds; besides, its Purpose and Desired outcome are written if they changed. What is new is created
+   * first and thrown away again if a write fails, so saving again doesn't make anything twice. What existed
+   * is changed last. Returns the Project's id.
+   */
+  async savePlan(plan: ProjectPlan): Promise<string> {
+    const problem = planProblem(plan);
+    if (problem) throw new Error(problem);
+    const { projects, projectsById } = this.index.getSnapshot();
+    const existing = plan.projectId ? this.requireProject(plan.projectId) : undefined;
+    if (existing) this.requirePlannable(existing, plan);
+    if (plan.actionId) this.requireAction(plan.actionId);
+
+    const today = localDate();
+    const created: Array<{ path: string; undone?: GtdChange }> = [];
+    let project: Project;
+    try {
+      if (existing) project = existing;
+      else {
+        const path = parseProjectPath(plan.title.trim(), projects);
+        if (path.problem) throw new Error(path.problem);
+        project = await this.createProjectRecord({
+          title: path.title, purpose: plan.purpose, desiredOutcome: plan.desiredOutcome, ...(path.parentId ? { parentProjectId: path.parentId } : {}),
+        });
+        created.push(...createdProject(project));
+      }
+
+      const addActions = async (steps: readonly PlanStep[], owner: Project) => {
+        for (const step of steps) {
+          const id = createUlid();
+          const title = step.text.trim();
+          const file = await this.createActionFile(title, { title, status: "next", context: step.context }, today, owner, id);
+          created.push({ path: file.path, undone: { entity: "action", id, change: "deleted", from: "next" } });
+        }
+      };
+      const addSteps = async (owner: Project, steps: readonly string[], ideas: readonly string[] = []) => {
+        if (steps.length || ideas.length) created.push({ path: (await this.addPlanIdeas(owner, ideas, steps)).path });
+      };
+
+      if (plan.ideas.trim()) created.push({ path: (await this.createBrainstormNote(project, plan.ideas)).path });
+      await addActions(plan.next, project);
+      await addSteps(project, plan.later, plan.undecided);
+
+      // Given here, not left to the index, which may not show the sub-projects created just before.
+      let order = Math.max(0, ...projects.filter((candidate) => candidate.parentProjectId === project.id).map((candidate) => candidate.order ?? 0));
+      const addSubproject = async (title: string, status: Project["status"], blockedByProjectIds: string[] = []) => {
+        order += 1_000;
+        const child = await this.createProjectRecord({ title, status, parentProjectId: project.id, parent: project, order, blockedByProjectIds });
+        created.push(...createdProject(child));
+        return child;
+      };
+      const parts = new Map<string, Project>();
+      for (const part of partsInOrder(plan.parts)!) {
+        const blocker = parts.get(part.after);
+        const owner = part.projectId
+          ? projectsById.get(part.projectId)!
+          : await addSubproject(part.title, blocker ? "backlog" : "active", blocker ? [blocker.id] : []);
+        parts.set(part.key, owner);
+        await addActions(part.next, owner);
+        await addSteps(owner, part.later);
+      }
+      for (const title of plan.someday) await addSubproject(title, "someday");
+      for (const note of plan.notes) created.push({ path: (await this.createSupportNote(project, note)).path });
+    } catch (error) {
+      await this.discardCreated(created);
+      throw error;
+    }
+
+    if (existing) {
+      await this.setProjectPurpose(existing.id, plan.purpose);
+      await this.setDesiredOutcome(existing.id, plan.desiredOutcome);
+    }
+    for (const idea of plan.taken) await this.tickPlanIdea(idea.path, idea.text);
+    if (plan.actionId) await this.updateAction(plan.actionId, { status: "done" });
+    return project.id;
+  }
+
+  /** Refuses a plan its Project can't take, before anything is written. */
+  private requirePlannable(project: Project, plan: ProjectPlan): void {
+    const { projectsById } = this.index.getSnapshot();
+    const finished = [project, ...finishedAncestors(project.parentProjectId, projectsById)]
+      .find((candidate) => candidate.status === "completed" || candidate.status === "cancelled");
+    if (finished) throw new Error(`“${finished.title}” is ${projectStatusLabel(finished.status)}. Reopen it before planning more work.`);
+    for (const part of plan.parts) {
+      if (part.projectId && projectsById.get(part.projectId)?.parentProjectId !== project.id) {
+        throw new Error(`“${part.title}” is no longer a sub-project of “${project.title}”.`);
+      }
+    }
+  }
+
+  private async createBrainstormNote(project: Project, ideas: string): Promise<TFile> {
+    const date = localDate();
+    const title = `Brainstorm - ${project.title}`;
+    const path = this.uniqueMarkdownPath(await this.ensureProjectSupportPath(project), `${title} ${date}`, createUlid());
+    return this.app.vault.create(path, `# ${title}\n\n*${displayDate(date)}*\n\n## Ideas\n\n${ideas.trim()}\n`);
+  }
+
+  /** Puts what a failed plan had created in the trash, the newest first; what can't go is left. */
+  private async discardCreated(created: ReadonlyArray<{ path: string; undone?: GtdChange }>): Promise<void> {
+    for (const { path, undone } of [...created].reverse()) {
+      const entry = this.app.vault.getAbstractFileByPath(path);
+      // A folder is only thrown away once empty: it may have been there before, under another spelling.
+      if (!entry || (entry instanceof TFolder && entry.children.length)) continue;
+      try {
+        await this.app.fileManager.trashFile(entry);
+        if (undone) this.changed(undone);
+      } catch (error) {
+        console.error("Dragonglass couldn't discard part of a plan that failed.", path, error);
+      }
+    }
   }
 
   /** The ideas a Project's plan notes still hold open, oldest note first. */
   async planIdeas(project: Project): Promise<Array<{ path: string; text: string }>> {
-    const notes = this.supportFiles(project)
+    return this.openPlanBoxes(this.supportFiles(project), openPlanIdeas);
+  }
+
+  /** The later steps waiting in the plan notes of a Project and the Projects below it, each with the Project it is for. */
+  async planSteps(project: Project): Promise<Array<{ projectId: string; path: string; text: string }>> {
+    const files = new Map(this.supportFiles(project).map((file) => [file.path, file]));
+    const tree = [project, ...projectDescendants(project.id, this.index.getSnapshot().projects)];
+    const owners = projectSupportFiles(tree.flatMap(({ id, supportPath }) => supportPath ? [{ id, path: supportPath }] : []), files.keys());
+    const steps = await Promise.all([...owners].map(async ([projectId, paths]) =>
+      (await this.openPlanBoxes(paths.map((path) => files.get(path)!), openPlanSteps)).map((step) => ({ projectId, ...step }))));
+    return steps.flat();
+  }
+
+  private async openPlanBoxes(files: readonly TFile[], open: (content: string) => string[]): Promise<Array<{ path: string; text: string }>> {
+    const notes = files
       .filter((file) => file.extension === "md" && this.app.metadataCache.getFileCache(file)?.frontmatter?.[PLAN_NOTE_KEY] === PLAN_NOTE_VALUE)
       .sort((left, right) => left.stat.ctime - right.stat.ctime);
-    const ideas: Array<{ path: string; text: string }> = [];
+    const boxes: Array<{ path: string; text: string }> = [];
     for (const note of notes) {
-      for (const text of openPlanIdeas(await this.app.vault.cachedRead(note))) ideas.push({ path: note.path, text });
+      for (const text of open(await this.app.vault.cachedRead(note))) boxes.push({ path: note.path, text });
     }
-    return ideas;
+    return boxes;
   }
 
   /** Ticks an idea in its plan note: it has been organised, or let go. */
@@ -1243,7 +1380,10 @@ export class GtdRepository {
   }
 
   async createProjectSupportNote(projectId: string, title: string): Promise<TFile> {
-    const project = this.requireProject(projectId);
+    return this.createSupportNote(this.requireProject(projectId), title);
+  }
+
+  private async createSupportNote(project: Project, title: string): Promise<TFile> {
     const cleanTitle = title.trim().replace(/\.md$/i, "").trim();
     if (!cleanTitle) throw new Error("A note title is required.");
     const supportPath = await this.ensureProjectSupportPath(project);
@@ -1780,4 +1920,12 @@ function projectDepth(project: Project, projectsById: ReadonlyMap<string, Projec
     depth += 1;
   }
   return depth;
+}
+
+/** What `createProjectRecord` made, to discard if the rest of a plan fails: the note, then its support folder. */
+function createdProject(project: Project): Array<{ path: string; undone?: GtdChange }> {
+  return [
+    { path: project.file.path, undone: { entity: "project", id: project.id, change: "deleted", from: project.status } },
+    { path: project.supportPath! },
+  ];
 }

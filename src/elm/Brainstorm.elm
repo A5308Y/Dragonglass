@@ -6,6 +6,7 @@ import Gtd.ActionStatus as ActionStatus
 import Gtd.Command.Brainstorm as Command exposing (Command)
 import Gtd.Data as Data exposing (Action, Project, Snapshot)
 import Gtd.Id exposing (ActionId, ProjectId)
+import Gtd.Plan as Plan
 import Gtd.ProjectStatus as ProjectStatus
 import Gtd.Support as Support
 import Kit.Date as Date
@@ -13,7 +14,7 @@ import Kit.Host as Host exposing (RequestId, Requests)
 import Kit.Ui as Ui
 import Html exposing (Html, button, div, h2, h3, h4, header, img, input, label, li, p, section, small, span, strong, text, textarea, ul)
 import Html.Attributes exposing (alt, attribute, autofocus, class, classList, disabled, for, id, placeholder, src, title, value)
-import Html.Events exposing (on, onClick, onInput)
+import Html.Events exposing (custom, on, onClick, onInput)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Task
@@ -55,7 +56,19 @@ type alias ProjectDetail =
     , desiredOutcome : String
     , diary : List DiaryEntry
     , material : Support.Material
+
+    -- Ideas still to organise from earlier plans, and the later steps of the plans in its tree.
+    , ideas : List Plan.Source
+    , steps : List { projectId : ProjectId, path : String, text : String }
     }
+
+
+{-| The steps of a session: writing ideas, giving each its place, choosing what happens first.
+-}
+type Page
+    = Ideas
+    | Organise
+    | NextActions
 
 
 {-| What a host reply should finish.
@@ -140,6 +153,8 @@ type alias SetAside =
     , desiredOutcome : String
     , ideas : String
     , seconds : Int
+    , page : Page
+    , plan : Maybe Plan.Model
     }
 
 
@@ -184,6 +199,14 @@ type alias Model =
     , crossover : Int
     , stalledFor : Int
     , material : Maybe Material
+
+    -- Where the session is, and the plan being made from its ideas once Organise was opened.
+    , page : Page
+    , plan : Maybe Plan.Model
+
+    -- Shortcuts are shown with ⌘ on Apple devices and Ctrl elsewhere.
+    , mac : Bool
+    , touch : Bool
     }
 
 
@@ -227,6 +250,9 @@ type Msg
     | NextInspiration
     | StartTimer
     | Focused
+    | GoTo Page
+    | Forward
+    | PlanMsg Plan.Msg
     | Send Pending Command
     | NoOp
 
@@ -248,7 +274,7 @@ main =
 
 
 type alias Flags =
-    { snapshot : Snapshot, words : List String, randomIndex : Int, partner : Bool, inspirations : List String }
+    { snapshot : Snapshot, words : List String, randomIndex : Int, partner : Bool, inspirations : List String, mac : Bool, touch : Bool }
 
 
 init : Decode.Value -> ( Model, Cmd Msg )
@@ -261,6 +287,8 @@ init flags =
                         { model
                             | partnerAvailable = decoded.partner
                             , inspirations = decoded.inspirations
+                            , mac = decoded.mac
+                            , touch = decoded.touch
 
                             -- A different image to start with each time the view opens.
                             , inspiration = modBy (max 1 (List.length decoded.inspirations)) decoded.randomIndex
@@ -307,6 +335,10 @@ emptyModel snapshot words session =
     , crossover = 0
     , stalledFor = 0
     , material = Nothing
+    , page = Ideas
+    , plan = Nothing
+    , mac = False
+    , touch = False
     }
 
 
@@ -326,7 +358,8 @@ update msg model =
                 receiveHost value model
 
         Tick _ ->
-            if model.session == Nothing then
+            -- The timer, the prompts and the partner are for writing ideas; they rest while the plan is made.
+            if model.session == Nothing || model.page /= Ideas then
                 ( model, Cmd.none )
 
             else
@@ -383,6 +416,8 @@ update msg model =
                     , showAllDiary = False
                     , seconds = sessionSeconds
                     , timerStarted = False
+                    , page = Ideas
+                    , plan = Nothing
                 }
 
         StartAction actionId ->
@@ -419,6 +454,8 @@ update msg model =
                             , selectionStart = String.length saved.ideas
                             , selectionEnd = String.length saved.ideas
                             , setAside = Nothing
+                            , page = saved.page
+                            , plan = saved.plan
                         }
 
                 Nothing ->
@@ -535,6 +572,15 @@ update msg model =
 
         AnotherExcerpt ->
             askMaterial model
+
+        GoTo page ->
+            goTo page model
+
+        Forward ->
+            forward model
+
+        PlanMsg planMsg ->
+            updatePlan planMsg model
 
         Send pending command ->
             send pending command model
@@ -856,12 +902,246 @@ save model =
                 ( model, Cmd.none )
 
 
+-- PLANNING
+
+
+{-| What the plan is made in (`Gtd.Plan`).
+-}
+planWorld : Model -> Plan.World
+planWorld model =
+    let
+        planned =
+            case model.plan of
+                Just plan ->
+                    Plan.target plan
+
+                Nothing ->
+                    currentProject model |> Maybe.map .id
+    in
+    { projects = model.snapshot.projects
+    , actions = model.snapshot.actions
+    , mac = model.mac
+    , touch = model.touch
+    , actionId = currentAction model |> Maybe.map .id
+    , detail =
+        case model.projectDetail of
+            Just detail ->
+                if Just detail.projectId == planned then
+                    Just { ideas = detail.ideas, steps = detail.steps }
+
+                else
+                    Nothing
+
+            Nothing ->
+                Nothing
+    }
+
+
+{-| Whether there is an idea to plan with: one written now, or one waiting from an earlier plan.
+-}
+canPlan : Model -> Bool
+canPlan model =
+    ideaCount model.ideas + Plan.waitingIdeas (planWorld model) > 0
+
+
+goTo : Page -> Model -> ( Model, Cmd Msg )
+goTo page model =
+    let
+        plan =
+            case model.plan of
+                Just started ->
+                    started
+
+                Nothing ->
+                    Plan.start { target = currentProject model |> Maybe.map .id, title = plannedTitle (sessionTopic model) }
+
+        open enter =
+            let
+                ( next, cmd ) =
+                    enter (planWorld model) model.ideas plan
+            in
+            ( { model | page = page, plan = Just next }
+            , Cmd.batch [ Browser.Dom.setViewportOf planMainId 0 0 |> Task.attempt (\_ -> Focused), Cmd.map PlanMsg cmd ]
+            )
+    in
+    if model.saving then
+        ( model, Cmd.none )
+
+    else
+        case page of
+            Ideas ->
+                ( { model | page = Ideas }, Browser.Dom.focus "dg-brainstorm-ideas" |> Task.attempt (\_ -> Focused) )
+
+            Organise ->
+                if canPlan model then
+                    open Plan.enterOrganise
+
+                else
+                    ( model, Cmd.none )
+
+            NextActions ->
+                if canPlan model then
+                    open Plan.enterActions
+
+                else
+                    ( model, Cmd.none )
+
+
+planMainId : String
+planMainId =
+    "dg-plan-main"
+
+
+{-| A Project's name from the topic: “Brainstorm Mum's birthday” plans “Mum's birthday”.
+-}
+plannedTitle : String -> String
+plannedTitle topic =
+    let
+        trimmed =
+            String.trim topic
+
+        rest =
+            String.dropLeft (String.length "brainstorm") trimmed
+
+        without word name =
+            if String.startsWith word (String.toLower name) then
+                String.trim (String.dropLeft (String.length word) name)
+
+            else
+                name
+
+        name_ =
+            List.foldl without (String.trim rest) [ ":", "- ", "– ", "ideas for ", "about ", "for " ]
+    in
+    if String.startsWith "brainstorm" (String.toLower trimmed) && List.member (String.left 1 rest) [ " ", ":" ] && name_ /= "" then
+        name_
+
+    else
+        trimmed
+
+
+{-| ⌘↵: on from where the session is. The ideas alone are saved as before, except in a plan, which goes
+on to organise them.
+-}
+forward : Model -> ( Model, Cmd Msg )
+forward model =
+    case model.page of
+        Ideas ->
+            case model.session of
+                Just (ProjectSession _) ->
+                    if canPlan model then
+                        goTo Organise model
+
+                    else
+                        save model
+
+                _ ->
+                    save model
+
+        Organise ->
+            goTo NextActions model
+
+        NextActions ->
+            savePlan model
+
+
+savePlan : Model -> ( Model, Cmd Msg )
+savePlan model =
+    case model.plan of
+        Just plan ->
+            if model.saving then
+                ( model, Cmd.none )
+
+            else
+                case Plan.submit (planWorld model) { purpose = model.purpose, desiredOutcome = model.desiredOutcome, ideas = model.ideas } plan of
+                    Ok command ->
+                        send FinishSave (Command.SavePlan command) { model | saving = True, error = Nothing }
+
+                    Err ( next, cmd ) ->
+                        ( { model | plan = Just next }, Cmd.map PlanMsg cmd )
+
+        Nothing ->
+            ( model, Cmd.none )
+
+
+updatePlan : Plan.Msg -> Model -> ( Model, Cmd Msg )
+updatePlan planMsg model =
+    case model.plan of
+        Nothing ->
+            ( model, Cmd.none )
+
+        Just plan ->
+            let
+                ( next, cmd ) =
+                    Plan.update (planWorld model) planMsg plan
+
+                changed =
+                    { model | plan = Just next }
+
+                ( loaded, loadCmd ) =
+                    if Plan.target next == Plan.target plan then
+                        ( changed, Cmd.none )
+
+                    else
+                        followTarget changed
+            in
+            ( loaded, Cmd.batch [ Cmd.map PlanMsg cmd, loadCmd ] )
+
+
+{-| Another Project was chosen to add to, or none: what the one before said goes with it.
+-}
+followTarget : Model -> ( Model, Cmd Msg )
+followTarget model =
+    let
+        without said typed =
+            if model.projectDetail |> Maybe.map (\detail -> said detail == typed) |> Maybe.withDefault False then
+                ""
+
+            else
+                typed
+
+        next =
+            { model
+                | projectDetail = Nothing
+                , purpose = without .purpose model.purpose
+                , desiredOutcome = without .desiredOutcome model.desiredOutcome
+            }
+    in
+    case model.plan |> Maybe.andThen Plan.target of
+        Just projectId ->
+            send IgnoreReply (Command.LoadProjectDetail projectId) next
+
+        Nothing ->
+            ( next, Cmd.none )
+
+
+{-| Ideas waiting in the Project join the plan as soon as they are read, without moving the focus.
+-}
+followDetail : Model -> Model
+followDetail model =
+    case ( model.plan, model.page ) of
+        ( Just plan, Organise ) ->
+            { model | plan = Just (Plan.follow (planWorld model) plan) }
+
+        _ ->
+            model
+
+
+orElse : String -> String -> String
+orElse fallback current =
+    if String.isEmpty current then
+        fallback
+
+    else
+        current
+
+
 {-| The work Shuffle or Change topic is about to clear, when there is any.
 Purpose and Desired outcome come filled in from the Project, so they only count once something was typed.
 -}
 setAside : Model -> Maybe SetAside
 setAside model =
-    if String.isEmpty (String.trim model.ideas) && (not model.timerStarted || String.isEmpty (String.trim (model.desiredOutcome ++ model.purpose))) then
+    if model.plan == Nothing && String.isEmpty (String.trim model.ideas) && (not model.timerStarted || String.isEmpty (String.trim (model.desiredOutcome ++ model.purpose))) then
         model.setAside
 
     else
@@ -872,6 +1152,8 @@ setAside model =
             , desiredOutcome = model.desiredOutcome
             , ideas = model.ideas
             , seconds = model.seconds
+            , page = model.page
+            , plan = model.plan
             }
 
 
@@ -908,6 +1190,8 @@ newSession model =
                 , showAllDiary = False
                 , stalledFor = 0
                 , material = Nothing
+                , page = Ideas
+                , plan = Nothing
             }
 
         ( shuffled, shuffleCmd ) =
@@ -1089,40 +1373,47 @@ receiveHost value model =
                 ( { model | inspirations = images }, Cmd.none )
 
         Ok (ProjectDetailEvent detail) ->
-            case currentProject model of
-                Just project ->
-                    if project.id == detail.projectId then
-                        -- Only fill an empty field, so a refresh never overwrites restored or typed text.
-                        ( { model
-                            | projectDetail = Just detail
-                            , support =
-                                case model.projectDetail of
-                                    Just before ->
-                                        Support.follow before.material detail.material model.support
+            if Just detail.projectId == (currentProject model |> Maybe.map .id) then
+                -- Only fill an empty field, so a refresh never overwrites restored or typed text.
+                ( { model
+                    | projectDetail = Just detail
+                    , support =
+                        case model.projectDetail of
+                            Just before ->
+                                Support.follow before.material detail.material model.support
 
-                                    Nothing ->
-                                        model.support
-                            , purpose =
-                                if String.isEmpty model.purpose then
-                                    detail.purpose
+                            Nothing ->
+                                model.support
+                    , purpose = orElse detail.purpose model.purpose
+                    , desiredOutcome = orElse detail.desiredOutcome model.desiredOutcome
+                  }
+                    |> followDetail
+                , Cmd.none
+                )
 
-                                else
-                                    model.purpose
-                            , desiredOutcome =
-                                if String.isEmpty model.desiredOutcome then
-                                    detail.desiredOutcome
+            else if Just detail.projectId == (model.plan |> Maybe.andThen Plan.target) then
+                -- A Project chosen for a topic of one's own brings what it says already.
+                ( { model
+                    | projectDetail = Just detail
+                    , purpose =
+                        if model.projectDetail == Nothing then
+                            orElse model.purpose detail.purpose
 
-                                else
-                                    model.desiredOutcome
-                          }
-                        , Cmd.none
-                        )
+                        else
+                            model.purpose
+                    , desiredOutcome =
+                        if model.projectDetail == Nothing then
+                            orElse model.desiredOutcome detail.desiredOutcome
 
-                    else
-                        ( model, Cmd.none )
+                        else
+                            model.desiredOutcome
+                  }
+                    |> followDetail
+                , Cmd.none
+                )
 
-                Nothing ->
-                    ( model, Cmd.none )
+            else
+                ( model, Cmd.none )
 
         Ok (Replied outcome) ->
             let
@@ -1178,22 +1469,44 @@ applySnapshot snapshot model =
                 Just action ->
                     loadProjectDetail { next | session = Just (TaskSession action.id) }
 
-                -- Ideas not saved yet (the Action was changed elsewhere) are set aside with Undo; after a save there are none.
                 Nothing ->
-                    ( { next
-                        | session = Nothing
-                        , setAside = setAside model
-                        , ideas = ""
-                        , purpose = ""
-                        , desiredOutcome = ""
-                        , projectDetail = Nothing
-                        , support = Support.init
-                        , showAllDiary = False
-                        , seconds = sessionSeconds
-                        , timerStarted = False
-                      }
-                    , Cmd.none
-                    )
+                    if model.saving && model.plan /= Nothing then
+                        -- The plan being saved completes its Action before the reply is here.
+                        ( next, Cmd.none )
+
+                    else
+                        ( setAsideFinished next, Cmd.none )
+
+
+{-| Ideas not saved yet (the Action was changed elsewhere) are set aside with Undo; after a save there are none.
+-}
+setAsideFinished : Model -> Model
+setAsideFinished model =
+    let
+        cleared =
+            clearSession model
+    in
+    { cleared | setAside = setAside model }
+
+
+{-| Back to the list of topics, with nothing left of the session.
+-}
+clearSession : Model -> Model
+clearSession model =
+    { model
+        | session = Nothing
+        , topicDraft = ""
+        , ideas = ""
+        , purpose = ""
+        , desiredOutcome = ""
+        , projectDetail = Nothing
+        , support = Support.init
+        , showAllDiary = False
+        , seconds = sessionSeconds
+        , timerStarted = False
+        , page = Ideas
+        , plan = Nothing
+    }
 
 
 finish : Pending -> Decode.Value -> Model -> ( Model, Cmd Msg )
@@ -1212,16 +1525,17 @@ finish pending resultValue model =
                 closed =
                     { model | partner = idlePartner (model.partner.generation + 1) }
             in
-            case model.session of
-                Just (TopicSession _) ->
-                    ( { closed | session = Nothing, topicDraft = "", ideas = "", purpose = "", desiredOutcome = "", seconds = sessionSeconds }, Cmd.none )
+            case ( model.session, model.page ) of
+                -- An Action's session stays until the snapshot shows the Action done.
+                ( Just (TaskSession _), Ideas ) ->
+                    ( { closed | ideas = "", plan = Nothing }, Cmd.none )
 
-                -- The plan is saved; the Project page takes over to organise its ideas.
-                Just (ProjectSession _) ->
-                    ( { closed | session = Nothing, ideas = "", purpose = "", desiredOutcome = "", projectDetail = Nothing, support = Support.init, seconds = sessionSeconds }, Cmd.none )
-
-                _ ->
+                ( Nothing, _ ) ->
                     ( { closed | ideas = "" }, Cmd.none )
+
+                -- Saved; the Project page takes over a plan.
+                _ ->
+                    ( clearSession closed, Cmd.none )
 
         ReadSupport projectId path ->
             case ( currentProject model, Decode.decodeValue Decode.string resultValue ) of
@@ -1312,18 +1626,23 @@ view model =
         available =
             candidates model.snapshot
     in
-    div [ class "dg-view dg-brainstorm-view" ]
+    div [ class "dg-view dg-brainstorm-view", Ui.onModEnter Forward ]
         [ header [ class "dg-view-header" ]
             [ div [ class "dg-view-title" ]
                 [ h2 [] [ text "Brainstorm" ]
                 , span [ class "dg-count" ]
                     [ text (String.fromInt (List.length available)) ]
                 ]
-            , case ( model.session, model.timerStarted ) of
-                ( Just _, False ) ->
+            , if model.session == Nothing then
+                text ""
+
+              else
+                pageSteps model
+            , case ( model.session, model.page == Ideas, model.timerStarted ) of
+                ( Just _, True, False ) ->
                     button [ onClick StartTimer ] [ text "Start five minutes" ]
 
-                ( Just _, True ) ->
+                ( Just _, True, True ) ->
                     span [ classList [ ( "dg-brainstorm-timer", True ), ( "is-done", model.seconds == 0 ) ] ]
                         [ text
                             (if model.seconds == 0 then
@@ -1334,7 +1653,7 @@ view model =
                             )
                         ]
 
-                ( Nothing, _ ) ->
+                _ ->
                     text ""
             ]
         , Ui.maybeView model.error (\message -> div [ class "dg-panel dg-error" ] [ text message ])
@@ -1348,11 +1667,69 @@ view model =
             )
         , case model.session of
             Just session ->
-                viewSession model session
+                case ( model.page, model.plan ) of
+                    ( Organise, Just plan ) ->
+                        Plan.viewOrganise (planConfig model) (planWorld model) plan
+
+                    ( NextActions, Just plan ) ->
+                        Plan.viewActions (planConfig model) (planWorld model) plan
+
+                    _ ->
+                        viewSession model session
 
             Nothing ->
                 viewStart model
         ]
+
+
+{-| The three steps of a session, each a click away.
+-}
+pageSteps : Model -> Html Msg
+pageSteps model =
+    let
+        open =
+            canPlan model
+
+        stepButton page name usable =
+            button
+                ([ classList [ ( "dg-flat-button", True ), ( "is-current", model.page == page ) ]
+                 , disabled (not usable)
+                 , onClick (GoTo page)
+                 ]
+                    ++ (if model.page == page then
+                            [ attribute "aria-current" "step" ]
+
+                        else
+                            []
+                       )
+                )
+                [ text name ]
+    in
+    Html.nav [ class "dg-brainstorm-steps" ]
+        [ stepButton Ideas "Ideas" True
+        , stepButton Organise "Organise" open
+        , stepButton NextActions "Next Actions" open
+        ]
+
+
+planConfig : Model -> Plan.Config Msg
+planConfig model =
+    { toMsg = PlanMsg
+    , purpose = model.purpose
+    , desiredOutcome = model.desiredOutcome
+    , purposeChanged = PurposeChanged
+    , outcomeChanged = OutcomeChanged
+    , back =
+        GoTo
+            (if model.page == NextActions then
+                Organise
+
+             else
+                Ideas
+            )
+    , forward = Forward
+    , saving = model.saving
+    }
 
 
 {-| The start: the Actions that ask to be brainstormed, each one tap from its session, "Surprise me"
@@ -1471,7 +1848,7 @@ viewSession model session =
                 ProjectSession _ ->
                     project |> Maybe.map .title |> Maybe.withDefault "A Project that no longer exists"
     in
-    div [ id "dg-brainstorm-content", class "dg-brainstorm-content" ]
+    div [ id "dg-brainstorm-content", class "dg-brainstorm-content", onPlanKey ]
         [ section [ class "dg-brainstorm-task" ]
             [ div []
                 [ span []
@@ -1495,10 +1872,10 @@ viewSession model session =
                         small []
                             [ text
                                 (if standalone then
-                                    "No source Action — output will return to Inbox"
+                                    "No source Action"
 
                                  else
-                                    "No Project — output will return to Inbox"
+                                    "No Project yet"
                                 )
                             ]
                 ]
@@ -1553,38 +1930,116 @@ viewSession model session =
 
           else
             text ""
-        , div [ class "dg-workflow-footer" ]
-            [ span []
+        , ideasFooter model { planning = planning, standalone = standalone } project
+        ]
+
+
+{-| What to do with the ideas: save them as they are, or plan a Project with them. A Project being planned
+goes on to organise them; saving for later is beside it.
+-}
+ideasFooter : Model -> { planning : Bool, standalone : Bool } -> Maybe Project -> Html Msg
+ideasFooter model { planning, standalone } project =
+    let
+        waiting =
+            Plan.waitingIdeas (planWorld model)
+
+        shortcut onMac elsewhere =
+            Html.kbd [ class "dg-shortcut", attribute "aria-hidden" "true" ]
                 [ text
-                    (case project of
-                        Just item ->
-                            if planning then
-                                "Purpose and outcome go into " ++ item.title ++ ", the ideas into a plan note to organise on its page"
+                    (if model.mac then
+                        "⌘" ++ onMac
 
-                            else
-                                "Saves into " ++ item.title ++ "'s support folder"
-
-                        Nothing ->
-                            "Creates a new Inbox Item"
+                     else
+                        "Ctrl+" ++ elsewhere
                     )
                 ]
-            , button [ class "mod-cta", disabled (not (canSave model) || model.saving), onClick Save ]
-                [ text
+
+        saveButton name keys =
+            button [ disabled (not (canSave model) || model.saving), onClick Save ]
+                (text
                     (if model.saving then
                         "Saving…"
 
-                     else if planning then
-                        "Save and organise"
+                     else
+                        name
+                    )
+                    :: keys
+                )
 
-                     else if standalone then
+        planButton name keys =
+            button [ class "mod-cta", disabled (not (canPlan model) || model.saving), onClick (GoTo Organise) ] [ text name, keys ]
+    in
+    div [ class "dg-workflow-footer" ]
+        [ span []
+            [ text
+                (case project of
+                    Just item ->
+                        if planning then
+                            "Give each idea its place now, or save them and organise later on the page of " ++ item.title ++ "."
+
+                        else
+                            "Save them into " ++ item.title ++ "'s support folder, or plan the Project with them."
+
+                    Nothing ->
+                        "Save them as one new Inbox Item, or turn them into a planned Project."
+                )
+            , if waiting == 0 then
+                text ""
+
+              else
+                text
+                    (if waiting == 1 then
+                        " 1 idea from an earlier plan comes along."
+
+                     else
+                        " " ++ String.fromInt waiting ++ " ideas from earlier plans come along."
+                    )
+            ]
+        , div [ class "dg-brainstorm-ways" ]
+            (if planning then
+                [ saveButton "Save for later" [], planButton "Organise the ideas" (shortcut "↵" "Enter") ]
+
+             else
+                [ saveButton
+                    (if standalone then
                         "Save ideas to Inbox"
 
                      else
                         "Save ideas and complete Action"
                     )
+                    [ shortcut "↵" "Enter" ]
+                , planButton
+                    (if project == Nothing then
+                        "Plan a Project from these"
+
+                     else
+                        "Plan the Project with these"
+                    )
+                    (shortcut "⇧↵" "Shift+Enter")
                 ]
-            ]
+            )
         ]
+
+
+{-| ⌘⇧↵ goes on to plan with the ideas.
+-}
+onPlanKey : Html.Attribute Msg
+onPlanKey =
+    custom "keydown"
+        (Decode.map4 (\key shift meta ctrl -> key == "Enter" && shift && (meta || ctrl))
+            (Decode.field "key" Decode.string)
+            (Decode.field "shiftKey" Decode.bool)
+            (Decode.field "metaKey" Decode.bool)
+            (Decode.field "ctrlKey" Decode.bool)
+            |> Decode.andThen
+                (\pressed ->
+                    if pressed then
+                        Decode.succeed { message = GoTo Organise, stopPropagation = True, preventDefault = True }
+
+                    else
+                        Decode.fail "Another key"
+                )
+        )
 
 
 diaryPreview : Int
@@ -1594,7 +2049,12 @@ diaryPreview =
 
 projectContextView : Model -> Project -> Html Msg
 projectContextView model project =
-    section [ class "dg-brainstorm-context" ]
+    section
+        [ class "dg-brainstorm-context"
+
+        -- ⌘↵ in a note edited here keeps the note, and doesn't go on to save the session.
+        , custom (Ui.cls "mod-enter") (Decode.succeed { message = NoOp, stopPropagation = True, preventDefault = False })
+        ]
         [ div [ class "dg-section-heading" ]
             [ h3 [] [ text "Project material and diary" ]
             , span [ class "dg-count" ] [ text project.title ]
@@ -1888,12 +2348,14 @@ itemAt index items =
 
 flagsDecoder : Decoder Flags
 flagsDecoder =
-    Decode.map5 Flags
+    Decode.map7 Flags
         (Decode.field "snapshot" Data.snapshotDecoder)
         (Decode.field "words" (Decode.list Decode.string))
         (Decode.field "randomIndex" Decode.int)
         (Decode.oneOf [ Decode.field "partner" Decode.bool, Decode.succeed False ])
         (Decode.oneOf [ Decode.field "inspirations" (Decode.list Decode.string), Decode.succeed [] ])
+        (Decode.oneOf [ Decode.field "mac" Decode.bool, Decode.succeed False ])
+        (Decode.oneOf [ Decode.field "touch" Decode.bool, Decode.succeed False ])
 
 
 diaryDecoder : Decoder DiaryEntry
@@ -1905,12 +2367,27 @@ diaryDecoder =
 
 projectDetailDecoder : Decoder ProjectDetail
 projectDetailDecoder =
-    Decode.map5 ProjectDetail
+    Decode.map7 ProjectDetail
         (Decode.field "projectId" Decode.string)
         (Decode.oneOf [ Decode.field "purpose" Decode.string, Decode.succeed "" ])
         (Decode.field "desiredOutcome" Decode.string)
         (Decode.field "diary" (Decode.list diaryDecoder))
         Support.materialDecoder
+        (Decode.oneOf [ Decode.field "ideas" (Decode.list planIdeaDecoder), Decode.succeed [] ])
+        (Decode.oneOf [ Decode.field "steps" (Decode.list planStepDecoder), Decode.succeed [] ])
+
+
+planIdeaDecoder : Decoder Plan.Source
+planIdeaDecoder =
+    Decode.map2 Plan.Source (Decode.field "path" Decode.string) (Decode.field "text" Decode.string)
+
+
+planStepDecoder : Decoder { projectId : ProjectId, path : String, text : String }
+planStepDecoder =
+    Decode.map3 (\projectId path text -> { projectId = projectId, path = path, text = text })
+        (Decode.field "projectId" Decode.string)
+        (Decode.field "path" Decode.string)
+        (Decode.field "text" Decode.string)
 
 
 hostEventDecoder : Decoder HostEvent

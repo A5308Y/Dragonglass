@@ -62,6 +62,12 @@ type alias PlanIdea =
     { path : String, text : String }
 
 
+{-| A later step of a plan, waiting in the plan note of the Project it is for.
+-}
+type alias PlanStep =
+    { projectId : ProjectId, path : String, text : String }
+
+
 type alias ProjectDetail =
     { projectId : ProjectId
     , purpose : String
@@ -69,6 +75,9 @@ type alias ProjectDetail =
     , desiredOutcome : String
     , diary : List DiaryEntry
     , material : Support.Material
+
+    -- The later steps of its plans and its sub-projects', in order.
+    , steps : List PlanStep
     }
 
 
@@ -1723,6 +1732,7 @@ viewPageDetail model project =
                     , div [ class "dg-project-columns" ]
                         [ div [ class "dg-project-work" ]
                             [ viewActionGroups model project
+                            , viewPlanSteps model project
                             , viewPlanIdeas model project
                             , viewSubprojectList model project
                             , viewAgent model project
@@ -2032,6 +2042,9 @@ viewSubprojectRow model project =
 
         open =
             treeOpenActions model project
+
+        planned =
+            plannedNext model project
     in
     article (class "dg-subproject-row" :: subprojectAttributes model project)
         [ subprojectCheckbox project
@@ -2053,9 +2066,20 @@ viewSubprojectRow model project =
                 text ""
             , blockedBy meta.blockers
             , Ui.maybeView meta.actionIssue (\issue -> div [ class "dg-subproject-row-issue" ] [ text issue ])
+            , Ui.maybeView planned viewPlannedNext
             ]
         , if meta.actionIssue /= Nothing && List.isEmpty open then
-            button [ class "dg-subproject-row-add", onClick (Send IgnoreReply (Command.NewActionModal (Just project.id))) ]
+            button
+                [ class "dg-subproject-row-add"
+                , onClick
+                    (case planned of
+                        Just step ->
+                            organisePlanned step "action"
+
+                        Nothing ->
+                            Send IgnoreReply (Command.NewActionModal (Just project.id))
+                    )
+                ]
                 (Ui.iconLabel "Add Action" ("Add an Action to " ++ project.title))
 
           else
@@ -2205,6 +2229,7 @@ viewPhoneDetail model project =
                             [ viewOutcome model project
                             , viewPlanIdeas model project
                             , viewActionsSection model project completedActions
+                            , viewPlanSteps model project
                             , viewSubprojects model project
                             , viewDiary model
                             , viewAgent model project
@@ -2582,6 +2607,69 @@ saveChord model =
 
     else
         "Ctrl+Enter"
+
+
+{-| The steps a plan has for later, in order. Once the Project has no Next Action of its own left, the first
+is offered as the next one; until then they stay off the board.
+-}
+viewPlanSteps : Model -> Project -> Html Msg
+viewPlanSteps model project =
+    let
+        steps =
+            plannedSteps model project
+
+        due =
+            not (List.any (\action -> action.status == ActionStatus.Next) (projectActions model project))
+
+        viewStep index step =
+            div [ class "dg-plan-idea" ]
+                [ span [ class "dg-plan-idea-text" ] [ text step.text ]
+                , div [ class "dg-plan-idea-actions" ]
+                    [ button [ classList [ ( "mod-cta", due && index == 0 ) ], onClick (organisePlanned step "action") ]
+                        [ text "Make it a Next Action", Ui.srOnly (": " ++ step.text) ]
+                    , button [ class "dg-flat-button dg-plan-idea-done", onClick (organisePlanned step "done") ]
+                        (Ui.iconLabel "✓" ("Done with " ++ step.text))
+                    ]
+                ]
+    in
+    if List.isEmpty steps then
+        text ""
+
+    else
+        section [ class "dg-detail-section dg-plan-steps" ]
+            [ sectionHeading "Later in the plan" (List.length steps) []
+            , div [ class "dg-plan-idea-list" ] (List.indexedMap viewStep steps)
+            ]
+
+
+{-| The later steps for a Project itself, in the order of its plan.
+-}
+plannedSteps : Model -> Project -> List PlanStep
+plannedSteps model project =
+    Maybe.map .steps model.detail |> Maybe.withDefault [] |> List.filter (\step -> step.projectId == project.id)
+
+
+{-| A later step becomes an Action through the usual dialog, or is let go; its box is ticked either way.
+-}
+organisePlanned : PlanStep -> String -> Msg
+organisePlanned step as_ =
+    Send IgnoreReply (Command.OrganiseIdea { projectId = step.projectId, path = step.path, text = step.text, as_ = as_ })
+
+
+{-| What a sub-project's plan has next, shown once nothing in it is under way.
+-}
+plannedNext : Model -> Project -> Maybe PlanStep
+plannedNext model project =
+    if (projectMeta project.id model).actionIssue /= Nothing && List.isEmpty (treeOpenActions model project) then
+        List.head (plannedSteps model project)
+
+    else
+        Nothing
+
+
+viewPlannedNext : PlanStep -> Html Msg
+viewPlannedNext step =
+    div [ class "dg-subproject-row-next" ] [ text ("Next in its plan: " ++ step.text) ]
 
 
 {-| A plan's ideas still to organise: each becomes an Action or a Sub-project through the usual dialog,
@@ -3148,6 +3236,13 @@ viewSubprojectCard model project =
             div [ class "dg-project-tags" ] (List.map viewTag project.tags)
         , blockedBy meta.blockers
         , Ui.maybeView meta.actionIssue (\issue -> div [ class "dg-project-health" ] [ text issue ])
+        , Ui.maybeView (plannedNext model project)
+            (\step ->
+                div [ class "dg-subproject-planned" ]
+                    [ viewPlannedNext step
+                    , button [ onClick (organisePlanned step "action") ] (Ui.iconLabel "Add Action" ("Make it a Next Action: " ++ step.text))
+                    ]
+            )
         , if onlyWaiting model project then
             div [] [ waitingOnlyBadge ]
 
@@ -3733,7 +3828,7 @@ diaryDecoder =
 
 projectDetailDecoder : Decoder ProjectDetail
 projectDetailDecoder =
-    Decode.map6 ProjectDetail
+    Decode.map7 ProjectDetail
         (Decode.field "projectId" Decode.string)
         (Decode.oneOf [ Decode.field "purpose" Decode.string, Decode.succeed "" ])
         (Decode.oneOf
@@ -3744,6 +3839,18 @@ projectDetailDecoder =
         (Decode.field "desiredOutcome" Decode.string)
         (Decode.field "diary" (Decode.list diaryDecoder))
         Support.materialDecoder
+        (Decode.oneOf
+            [ Decode.field "steps"
+                (Decode.list
+                    (Decode.map3 PlanStep
+                        (Decode.field "projectId" Decode.string)
+                        (Decode.field "path" Decode.string)
+                        (Decode.field "text" Decode.string)
+                    )
+                )
+            , Decode.succeed []
+            ]
+        )
 
 
 hostEventDecoder : Decoder HostEvent

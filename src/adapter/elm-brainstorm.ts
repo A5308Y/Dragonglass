@@ -18,6 +18,9 @@ const EXCERPT_MIN_AGE_DAYS = 30;
 /** How many notes are read at most to find one with enough prose for an excerpt. */
 const EXCERPT_TRIES = 8;
 
+/** How long a new Project may take to appear in the index before its page is opened anyway. */
+const INDEX_WAIT_MS = 3_000;
+
 export class ElmBrainstormHost extends ElmSurface<ElmBrainstormEvent> {
   constructor(private readonly node: HTMLElement, private readonly services: GtdServices) {
     super("Brainstorm");
@@ -30,6 +33,9 @@ export class ElmBrainstormHost extends ElmSurface<ElmBrainstormEvent> {
         // The partner is the local model on this Mac, which a phone can't reach.
         partner: Platform.isDesktopApp,
         inspirations: this.inspirations(),
+        // How the shortcuts are written: ⌘↵ or Ctrl+Enter.
+        mac: Platform.isMacOS,
+        touch: Platform.isMobile,
       },
     });
     this.connect({
@@ -105,6 +111,13 @@ export class ElmBrainstormHost extends ElmSurface<ElmBrainstormEvent> {
         await this.services.repository.saveStandaloneBrainstorm(command.topic, command.ideas);
         new Notice("Standalone brainstorm captured to Inbox.");
         return;
+      case "save-plan": {
+        const projectId = await this.services.repository.savePlan(command.plan);
+        await this.indexed(projectId);
+        this.services.showProjectDetail(projectId);
+        new Notice(command.plan.projectId ? "Added to the Project." : "Project created from your ideas.");
+        return;
+      }
       case "shuffle-brainstorm-words":
         return pickWords();
       case "brainstorm-material":
@@ -132,6 +145,22 @@ export class ElmBrainstormHost extends ElmSurface<ElmBrainstormEvent> {
         });
     }
     return assertNever(command);
+  }
+
+  /** Waits until the index shows a Project written a moment ago, so its page has something to open; not for long. */
+  private indexed(projectId: string): Promise<void> {
+    const { index } = this.services.repository;
+    const shown = () => index.getSnapshot().projectsById.has(projectId);
+    if (shown()) return Promise.resolve();
+    return new Promise((resolve) => {
+      const finish = () => {
+        window.clearTimeout(timer);
+        unsubscribe();
+        resolve();
+      };
+      const timer = window.setTimeout(finish, INDEX_WAIT_MS);
+      const unsubscribe = index.subscribe(() => { if (shown()) finish(); }, "Brainstorm plan");
+    });
   }
 
   /**

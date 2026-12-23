@@ -19,6 +19,7 @@ import type { TodayLine } from "../domain/already-today";
 import { AWAY_REASONS, SCALE_MAX, type CheckInAnswers } from "../domain/check-in";
 import { TIME_CHOICES, type TimeChoice } from "../domain/commitments";
 import type { Celebration, Progress } from "../domain/progress";
+import type { PlanPart, PlanStep, ProjectPlan } from "../domain/project-plan";
 import { ITEM_KINDS, type ProcessingRequest } from "../domain/processing-partner";
 import {
   MARK_STATES,
@@ -173,6 +174,8 @@ export interface ElmProjectDetailDto {
   desiredOutcome: string;
   /** A plan's ideas still to organise: the open boxes of its plan notes (`src/domain/project-plan.ts`). */
   ideas: Array<{ path: string; text: string }>;
+  /** The later steps of its plans and its sub-projects' plans, in order, each with the Project it is for. */
+  steps: Array<{ projectId: string; path: string; text: string }>;
   diary: ElmDiaryEntryDto[];
   support: ElmSupportDto;
 }
@@ -875,6 +878,8 @@ export type ElmNonMenuCommand =
   | { type: "save-brainstorm"; actionId: string; ideas: string; desiredOutcome?: string; purpose?: string }
   | { type: "save-project-brainstorm"; projectId: string; purpose: string; desiredOutcome: string; ideas: string }
   | { type: "save-standalone-brainstorm"; topic: string; ideas: string }
+  // A whole plan made from a Brainstorm session (`src/domain/project-plan.ts`), for a new Project or an existing one.
+  | { type: "save-plan"; plan: ProjectPlan }
   | { type: "shuffle-brainstorm-words" }
   // Images and a note excerpt for a Brainstorm session, from the Project's material when `projectId` isn't empty.
   | { type: "brainstorm-material"; projectId: string }
@@ -985,7 +990,7 @@ export const SURFACE_COMMANDS = {
     "open-someday-review", "show-project",
   ],
   brainstorm: [
-    "load-project-detail", "save-brainstorm", "save-project-brainstorm", "save-standalone-brainstorm", "shuffle-brainstorm-words", "brainstorm-material",
+    "load-project-detail", "save-brainstorm", "save-project-brainstorm", "save-standalone-brainstorm", "save-plan", "shuffle-brainstorm-words", "brainstorm-material",
     "focus-brainstorm-ideas", "show-project", "suggest-brainstorm-ideas", "open-file", "show-chat", "open-link",
     "create-support-note", "create-support-group", "show-support-menu", "show-support-group-menu", "move-support-item", "move-support-group", "set-support-sort", "read-support-note", "update-support-note",
     "link-project-file", "add-project-link",
@@ -1081,6 +1086,26 @@ function isActionBoardMenuItemCommand(value: unknown): value is Exclude<ElmActio
 
 function isProjectsMenuItemCommand(value: unknown): value is Exclude<ElmProjectsCommand, { type: "show-menu" }> {
   return isSurfaceCommand(value, PROJECTS_MENU_COMMANDS);
+}
+
+function isProjectPlan(value: unknown): value is ProjectPlan {
+  return isRecord(value)
+    && [value.projectId, value.title, value.purpose, value.desiredOutcome, value.actionId, value.ideas].every((text) => typeof text === "string")
+    && [value.later, value.notes, value.someday, value.undecided].every(isStringArray)
+    && Array.isArray(value.next) && value.next.every(isPlanStep)
+    && Array.isArray(value.parts) && value.parts.every(isPlanPart)
+    && Array.isArray(value.taken) && value.taken.every((idea) => isRecord(idea) && typeof idea.path === "string" && typeof idea.text === "string");
+}
+
+function isPlanStep(value: unknown): value is PlanStep {
+  return isRecord(value) && typeof value.text === "string" && typeof value.context === "string";
+}
+
+function isPlanPart(value: unknown): value is PlanPart {
+  return isRecord(value)
+    && [value.key, value.projectId, value.title, value.after].every((text) => typeof text === "string")
+    && Array.isArray(value.next) && value.next.every(isPlanStep)
+    && isStringArray(value.later);
 }
 
 function isProcessingRequest(value: unknown): value is ProcessingRequest {
@@ -1375,6 +1400,8 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
         && typeof value.ideas === "string";
     case "save-standalone-brainstorm":
       return typeof value.topic === "string" && typeof value.ideas === "string";
+    case "save-plan":
+      return isProjectPlan(value.plan);
     case "shuffle-brainstorm-words":
       return true;
     case "brainstorm-material":

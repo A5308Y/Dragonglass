@@ -44,11 +44,12 @@ type Item = ElmSupportItemDto & SupportItem;
  * that lists its sub-projects' material apart; without it, each sub-project's material is a group here.
  */
 export async function projectDetail(services: GtdServices, project: Project, files?: readonly TFile[]): Promise<ElmProjectDetailDto> {
-  const [purpose, desiredOutcome, diary, ideas, support] = await Promise.all([
+  const [purpose, desiredOutcome, diary, ideas, steps, support] = await Promise.all([
     services.repository.readProjectPurpose(project),
     services.repository.readDesiredOutcome(project),
     services.repository.readProjectDiary(project),
     services.repository.planIdeas(project),
+    services.repository.planSteps(project),
     supportMaterial(services, project, files),
   ]);
   return {
@@ -56,6 +57,7 @@ export async function projectDetail(services: GtdServices, project: Project, fil
     purpose,
     desiredOutcome,
     ideas,
+    steps,
     diary: diary.map((entry) => ({ timestamp: entry.timestamp ?? "", text: entry.text })),
     support,
   };

@@ -47,6 +47,10 @@ abstract class GtdView<S extends Surface> extends ElmItemView<S> {
 }
 
 export class GtdBrainstormView extends GtdView<ElmBrainstormHost> {
+  constructor(leaf: WorkspaceLeaf, services: GtdServices) {
+    super(leaf, services, { modEnter: true });
+  }
+
   getViewType(): string { return BRAINSTORM_VIEW_TYPE; }
   getDisplayText(): string { return "Brainstorm"; }
   getIcon(): string { return "lightbulb"; }
