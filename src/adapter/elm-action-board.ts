@@ -70,6 +70,11 @@ export class ElmActionBoardHost extends ElmSurface<ElmActionBoardEvent> {
     this.send({ type: "pin-action", actionId });
   }
 
+  /** For the keyboard: the first card has the focus, so the board's keys work at once. */
+  focusList(): void {
+    this.send({ type: "focus-list" });
+  }
+
   /** Lists the Next Actions lacking a detail in place of the board, until closed there. */
   showMissing(detail: ActionDetail): void {
     this.send({ type: "show-missing", detail });

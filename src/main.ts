@@ -228,7 +228,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     // Uncaught errors from Dragonglass's code show above its views, not only in the console.
     new ErrorBar(this.app, [...Object.values(LINKED_VIEWS), CHAT_VIEW_TYPE, NEXT_MOVE_VIEW_TYPE]).register(this);
     this.register(this.sitting.start(this.addStatusBarItem()));
-    const board = this.addRibbonIcon("list-checks", "Open GTD Action Board", () => void this.activateView(BOARD_VIEW_TYPE));
+    const board = this.addRibbonIcon("list-checks", "Open GTD Action Board", () => void this.openList(BOARD_VIEW_TYPE));
     const inbox = this.addRibbonIcon("inbox", "Open GTD Inbox", () => void this.activateView(INBOX_VIEW_TYPE));
     // On the phone, Obsidian can put one ribbon item on the navigation bar: this one makes capture one tap.
     this.addRibbonIcon("pencil-line", "Quick Capture to Inbox", () => this.quickCapture());
@@ -558,7 +558,7 @@ export default class DragonglassGtdPlugin extends Plugin {
   }
 
   private registerCommands(): void {
-    this.addCommand({ id: "open-action-board", name: "Open Action Board", callback: () => void this.activateView(BOARD_VIEW_TYPE) });
+    this.addCommand({ id: "open-action-board", name: "Open Action Board", callback: () => void this.openList(BOARD_VIEW_TYPE) });
     this.addCommand({ id: "open-inbox", name: "Open Inbox", callback: () => void this.openInbox() });
     this.addCommand({ id: "process-inbox", name: "Process Inbox", callback: () => void this.processInbox() });
     this.addCommand({ id: "open-projects", name: "Open Projects", callback: () => void this.activateView(PROJECTS_VIEW_TYPE) });
@@ -1011,7 +1011,7 @@ export default class DragonglassGtdPlugin extends Plugin {
   /** Opens a list with the focus in it, so its keys work at once. */
   private async openList(type: string): Promise<void> {
     const { view } = await this.activateView(type);
-    if (!Platform.isMobile && view instanceof GtdFeedsView) view.focusList();
+    if (!Platform.isMobile && (view instanceof GtdFeedsView || view instanceof ActionBoardView)) view.focusList();
   }
 
   private async openInbox(): Promise<void> {

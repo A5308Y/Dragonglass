@@ -193,32 +193,7 @@ body:not(.is-phone) .dg-settings .setting-item-control > input[type="text"]:only
 }
 .dg-filter-panel > .dg-panel + .dg-panel { border-top: 0; }
 
-/* The saved-view picker carries its options in a small menu. */
 .dg-view-picker { position: relative; display: flex; flex: 0 0 auto; align-items: center; gap: 2px; }
-.dg-popover {
-  position: absolute;
-  z-index: 20;
-  top: calc(100% + 4px);
-  left: 0;
-  min-width: 200px;
-  display: flex;
-  flex-direction: column;
-  padding: 4px;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-m);
-  background: var(--background-primary);
-  box-shadow: var(--shadow-s);
-}
-.dg-popover > button {
-  justify-content: flex-start;
-  padding: 6px 10px;
-  color: var(--text-normal);
-  text-align: left;
-  white-space: nowrap;
-}
-.dg-popover > button:hover { background: var(--background-modifier-hover) !important; }
-.dg-popover > button.dg-popover-danger { color: var(--text-error); }
-
 .dg-column-picker label {
   display: flex;
   align-items: center;
@@ -4585,6 +4560,98 @@ body.is-tablet button.dg-flat-button:is(.dg-feed-collapse, .dg-next-move-word, .
 body.is-tablet button.dg-flat-button:is(.dg-chat-list-item, .dg-next-move-option-button) { padding: var(--dg-space-2); }
 body.is-tablet :is(.dg-workflow-footer button.dg-review-delete, button.dg-flat-button.dg-processing-more, .dg-modal button.dg-modal-more) { padding-inline: 0; }
 body.is-tablet button.dg-next-move-start { height: auto; padding: var(--dg-space-3); }
+
+/* LISTS OF ROWS
+   On the desktop and a tablet a board's column is one outlined box: a grey band with its name, then its cards as rows
+   with a hairline between them, like the lists on a Project's page. The phone has its own version of this ("PHONE:
+   FLAT LISTS"). A card outside a column (picked, a quick win) keeps its frame. */
+body:not(.is-phone) .dg-board-view .dg-column { overflow: hidden; background: var(--background-primary); }
+body:not(.is-phone) .dg-board-view .dg-column-header { min-height: 32px; padding: 5px var(--dg-space-3); }
+body:not(.is-phone) .dg-board-view .dg-column .dg-card-list { gap: 0; padding: 0; }
+body:not(.is-phone) .dg-board-view .dg-column .dg-board-section { gap: 0; margin: 0; }
+body:not(.is-phone) .dg-board-view .dg-column .dg-board-section-heading {
+  padding: 4px var(--dg-space-3);
+  border-bottom: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  letter-spacing: normal;
+  text-transform: none;
+}
+body:not(.is-phone) .dg-board-view .dg-column .dg-card {
+  padding: 7px var(--dg-space-3);
+  border-width: 0 0 1px;
+  border-color: var(--background-modifier-border);
+  border-radius: 0;
+  box-shadow: none;
+}
+body:not(.is-phone) .dg-board-view .dg-column .dg-card.is-drop-before::before { top: -1px; }
+body:not(.is-phone) .dg-board-view .dg-column .dg-card-list > .dg-card:last-child,
+body:not(.is-phone) .dg-board-view .dg-column .dg-card-list > .dg-board-section:last-child > .dg-card:last-child { border-bottom: 0; }
+body:not(.is-phone) .dg-board-view .dg-column .dg-card.is-follow-up-due { box-shadow: inset 3px 0 0 var(--color-orange); }
+.dg-board-view > .dg-key-legend { grid-template-columns: repeat(auto-fill, minmax(104px, max-content)); margin: 0 12px var(--dg-space-2); }
+
+/* What only the wide board below has. */
+.dg-card-due-end,
+.dg-today-inside,
+.dg-column-fold { display: none; }
+.dg-board-aside { display: contents; }
+.dg-card-schedule:is(.is-soon, .is-now, .is-earlier) { color: var(--text-accent) !important; font-weight: var(--font-semibold); }
+
+/* THE WIDE ACTION BOARD
+   Next is the main list, its rows two lines high; Calendar (with today's in it), Waiting and Done stand beside it. The
+   side is a box of its own only here: narrower, its columns follow Next's as before (`ActionBoard.elm` asks for the
+   side's width to know which it is). */
+@container dg-pane (max-width: 899.98px) {
+  .dg-board-aside > .dg-key-legend { display: none; }
+}
+@container dg-pane (min-width: 900px) {
+  .dg-board-view.has-today-inside > .dg-today { display: none; }
+  .dg-board.is-work-first {
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(320px, 30%, 420px);
+    gap: var(--dg-space-5);
+    padding: 12px;
+    overflow: hidden;
+  }
+  .dg-board.is-work-first .dg-board-aside { align-self: stretch; display: flex; flex-direction: column; gap: var(--dg-space-4); min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
+  .dg-board.is-work-first .dg-board-aside > .dg-column { flex: none; max-height: none; }
+  .dg-board.is-work-first .dg-board-aside > .dg-column[data-column="scheduled"] { order: -1; }
+  .dg-board.is-work-first .dg-board-aside > .dg-key-legend { position: sticky; z-index: 2; bottom: 0; margin: auto 0 0; padding-bottom: 2px; background: var(--background-primary); }
+  .dg-board.is-work-first .dg-column { width: auto; min-width: 0; border: 0; border-radius: 0; background: none; }
+  .dg-board.is-work-first .dg-column-header { justify-content: flex-start; min-height: 24px; margin-bottom: 6px; padding: 0; border: 0; background: none; font-size: var(--font-ui-medium); }
+  .dg-board.is-work-first .dg-column-counts { flex-direction: row-reverse; color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: var(--font-normal); }
+  .dg-board.is-work-first .dg-card-list { flex: 0 1 auto; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); }
+  .dg-board.is-work-first .dg-card-list:empty { min-height: 40px; }
+  .dg-board.is-work-first .dg-today-inside { display: block; }
+  .dg-board.is-work-first .dg-column-counts .dg-today-inside { display: inline; }
+  .dg-board.is-work-first .dg-beside-today { display: none; }
+
+  /* A row: the title and what stands at its end, then the Project and the details on one line. */
+  .dg-board.is-work-first .dg-card { display: flex; flex-wrap: wrap; column-gap: 0; }
+  .dg-board.is-work-first .dg-card-title-row { flex: 1 0 100%; align-items: center; }
+  .dg-board.is-work-first .dg-card-due-end { display: inline; flex: none; color: var(--text-muted); font-size: var(--font-ui-smaller); white-space: nowrap; }
+  .dg-board.is-work-first .dg-card-due-end .is-overdue { color: var(--text-error); font-weight: var(--font-medium); }
+  .dg-board.is-work-first .dg-card-due { display: none; }
+  .dg-board.is-work-first .dg-card > :is(.dg-project-link, .dg-missing) { flex: 0 1 auto; width: auto; min-width: 0; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dg-board.is-work-first .dg-project-level { display: inline; padding-left: 0; }
+  .dg-board.is-work-first .dg-project-level + .dg-project-level::before { content: " "; }
+  .dg-board.is-work-first .dg-card > .dg-card-meta { flex: 0 1 auto; min-width: 0; max-width: none; }
+  .dg-board.is-work-first .dg-card > :is(.dg-project-link, .dg-missing) + .dg-card-meta:not(:empty) { margin-left: 13px; overflow: visible; }
+  .dg-board.is-work-first .dg-card > :is(.dg-project-link, .dg-missing) + .dg-card-meta > span:first-child::before { content: "·"; position: absolute; left: -8px; }
+  /* Beside it both may need the width: details that don't fit go below the Project, in line with it. */
+  .dg-board-aside .dg-card > :is(.dg-project-link, .dg-missing) { max-width: 100% !important; }
+  .dg-board-aside .dg-card > :is(.dg-project-link, .dg-missing) + .dg-card-meta:not(:empty) { margin-left: 21px !important; }
+  .dg-board-aside .dg-card > :is(.dg-project-link, .dg-missing) + .dg-card-meta > span:first-child::before { content: none !important; }
+  /* Words are enough in a list this wide: the symbols go, and energy is written out. */
+  .dg-board.is-work-first .dg-project-level:first-of-type > [aria-hidden],
+  .dg-board.is-work-first .dg-card-meta :is(.dg-card-context, .dg-card-schedule, .dg-card-mode, .dg-estimate, .dg-energy) > [aria-hidden] { display: none; }
+  .dg-board.is-work-first .dg-energy > .dg-sr-only { position: static !important; width: auto; height: auto; margin: 0; clip: auto; }
+
+  /* Done is one line until opened. */
+  .dg-board.is-work-first .dg-column-header:has(> .dg-column-fold) > span:first-child { display: none; }
+  .dg-board.is-work-first .dg-column-fold { display: inline-flex; gap: 6px; height: auto; min-height: 24px; padding: 0; color: var(--text-muted); font-size: var(--font-ui-small); font-weight: var(--font-semibold); }
+  .dg-board.is-work-first .dg-column.is-folded .dg-card-list { display: none; }
+  .dg-board.is-work-first .dg-column.is-folded .dg-column-header { margin-bottom: 0; }
+}
 
 /* A PROJECT'S PAGE (everywhere but on a phone, whose page is `viewPhoneDetail`)
    One bar with the tabs in it, then what the Project is for beside its cover, then two columns: the work, and the
