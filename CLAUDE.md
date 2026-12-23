@@ -850,7 +850,7 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   something put off says "Enough decided for now" instead. Its picture (`dg-day-picture`, drawn in `src/styles.css`, no
   people in it) shows only then, so seeing it means the same as the words. The age of an Action is no decision (see below).
 - Projects due for a look keep "All clear" away too, by the Project Review's own rule and its own "Not now"
-  (`dueReviews`, `REVIEW_PUT_OFF_KEY`). They are one calm line and a button, not decisions: Decide never asks about them.
+  (`dueReviews`, `readPutOff`). They are one calm line and a button, not decisions: Decide never asks about them.
   Before the vault is read (`read`), Today claims nothing.
 - Every answer must settle its question: what it writes may not leave the same thing asking again at once.
 - Decide has its own Undo, in the page, one decision at a time: the notice of `showUndoNotice` would cover the next
@@ -861,7 +861,7 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - A preview that can't render Markdown (Decide's note, an Item folded among several) comes from
   `repository.readInboxPreview`, never from `readInboxBody` with its line breaks taken out: an email's From, Mailbox and
   link lines then ran together with the text and its marks.
-- "Not now" is kept per device (`dragonglass-decisions-put-off` in `app.saveLocalStorage`).
+- "Not now" is kept per device (`src/state/put-off.ts`, in `app.saveLocalStorage`).
 - Today suggests a Sitting and one other thing, right below the headline (`todaySuggestions` in `src/domain/next-move.ts`).
   What stops the user from starting is deciding what a Sitting is about, so the Action is the intention and "Start" runs it
   at once: don't put a form, a choice or another view before it. In focus comes first; with nothing in focus the rules pick.
@@ -884,7 +884,7 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   Project never reviewed counts from its `created` date. The longest unseen comes first (`projectReviewQueue`).
 - One question per tree, "Still right" as the one answer that stands out; everything else is behind "Sub-projects,
   Diary, files". No clocks, and nothing that holds up the review: "Not now" always goes on, without marking the
-  Project reviewed. It is kept per device until tomorrow (`dragonglass-review-put-off` in `app.saveLocalStorage`).
+  Project reviewed. It is kept per device until tomorrow (`src/state/put-off.ts`, in `app.saveLocalStorage`).
 - A click on an Action opens it for editing, never its note: Andy finds landing on the note unhelpful there.
 - The weekly overview (`src/domain/overview.ts`, `viewOverview`) is a page of this view, not a view of its own. It has
   its own seven days (setting `lastOverview`), sets no dot, doesn't touch "All clear" and never needs the review done

@@ -1,3 +1,4 @@
+import { isDoable } from "./action-status";
 import { actionNeedsAttention } from "./attention";
 import { projectsNeedingAction } from "./project-review";
 import { actionSchedule, isAllDaySchedule } from "./schedule";
@@ -199,7 +200,7 @@ function capturedAt(item: InboxItem): string {
  */
 export function forToday(actions: readonly Action[], today: string): Action[] {
   return actions
-    .filter((action) => action.status === "next" || action.status === "scheduled")
+    .filter((action) => isDoable(action.status))
     .filter((action) => {
       const schedule = action.status === "scheduled" ? actionSchedule(action.scheduledStart, action.durationMinutes) : undefined;
       if (schedule?.kind === "timed") return false;

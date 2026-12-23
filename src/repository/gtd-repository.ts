@@ -6,7 +6,6 @@ import {
   App,
   normalizePath,
   stringifyYaml,
-  TAbstractFile,
   TFile,
   TFolder,
 } from "obsidian";
@@ -1164,10 +1163,6 @@ export class GtdRepository {
     if (!cleanTopic) throw new Error("A brainstorming topic is required.");
     if (!cleanIdeas) throw new Error("Brainstorming notes are required.");
     return this.createInboxItem(`Brainstorm - ${cleanTopic}`, `## Ideas\n\n${cleanIdeas}`);
-  }
-
-  private async createNextActionFile(title: string, context: string, captured: string, project?: Project): Promise<TFile> {
-    return this.createActionFile(title, { title, status: "next", context }, captured, project);
   }
 
   private async createActionFile(title: string, input: ActionInput, captured: string, project?: Project, id = createUlid(), automatic = false): Promise<TFile> {

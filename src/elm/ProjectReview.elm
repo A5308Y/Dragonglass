@@ -17,7 +17,7 @@ import Kit.Date as Date
 import Kit.Host as Host exposing (Requests)
 import Kit.Picker as Picker exposing (Picker)
 import Kit.Ui as Ui
-import Html exposing (Html, button, div, h2, h3, h4, header, img, input, li, node, p, section, span, strong, text, textarea, ul)
+import Html exposing (Html, button, div, h2, h3, h4, img, input, li, node, p, section, span, strong, text, textarea, ul)
 import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, id, placeholder, src, style, tabindex, type_, value)
 import Html.Events exposing (onCheck, onClick, onInput)
 import Json.Decode as Decode exposing (Decoder)
@@ -1244,14 +1244,20 @@ viewSince look =
           else
             ul [ class "dg-look-done" ]
                 (List.map (\title -> li [] [ span [ attribute "aria-hidden" "true" ] [ text "✓" ], span [] [ text (Ui.plainTitle title) ] ]) (List.take doneShown look.done)
-                    ++ (if rest > 0 then
-                            [ li [ class "dg-muted" ] [ text ("and " ++ String.fromInt rest ++ " more") ] ]
-
-                        else
-                            []
-                       )
+                    ++ andMore rest
                 )
         ]
+
+
+{-| The last line of a shortened list.
+-}
+andMore : Int -> List (Html Msg)
+andMore rest =
+    if rest > 0 then
+        [ li [ class "dg-muted" ] [ text ("and " ++ String.fromInt rest ++ " more") ] ]
+
+    else
+        []
 
 
 {-| How many open Actions are listed before "Change the next step" is needed for the rest.
@@ -1283,12 +1289,7 @@ viewNext model root members actions blockers =
           else
             ul [ class "dg-look-next" ]
                 (List.map (viewNextStep model root) (List.take nextShown actions)
-                    ++ (if rest > 0 then
-                            [ li [ class "dg-muted" ] [ text ("and " ++ String.fromInt rest ++ " more") ] ]
-
-                        else
-                            []
-                       )
+                    ++ andMore rest
                 )
         , case blockers of
             [] ->
@@ -1551,7 +1552,6 @@ viewTreeRow model root actions project =
     div []
         [ button
             [ class "dg-flat-button"
-
             , onClick (Send IgnoreReply (Command.ShowProject project.id))
             ]
             [ text (relativeLabel model root project) ]
@@ -1717,7 +1717,6 @@ panelHeading icon heading description =
         [ span [ class "dg-review-panel-icon" ] [ text icon ]
         , div [] [ h3 [] [ text heading ], p [] [ text description ] ]
         ]
-
 
 
 

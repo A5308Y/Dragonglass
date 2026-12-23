@@ -10,7 +10,7 @@ import Gtd.Plan as Plan
 import Gtd.ProjectStatus as ProjectStatus
 import Gtd.Support as Support
 import Kit.Date as Date
-import Kit.Host as Host exposing (RequestId, Requests)
+import Kit.Host as Host exposing (Requests)
 import Kit.Ui as Ui
 import Html exposing (Html, button, div, h2, h3, h4, header, img, input, label, li, p, section, small, span, strong, text, textarea, ul)
 import Html.Attributes exposing (alt, attribute, autofocus, class, classList, disabled, for, id, placeholder, src, title, value)

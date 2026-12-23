@@ -4,7 +4,7 @@ import type { Action, ActionInput, ActionChanges, GtdSnapshot, InboxItem, InboxP
 import { defaultSettings } from "../src/state/defaults";
 import { finishSitting, pauseSitting, recordCompletedAction, resumeSitting, startSitting, emptySittingStore, type SittingStart, type SittingWrapUp } from "../src/domain/sitting";
 import { rememberNote } from "../src/ui/note-restore";
-import { REVIEW_PUT_OFF_KEY } from "../src/domain/weekly-review";
+import { REVIEW_PUT_OFF_KEY } from "../src/state/put-off";
 import { FakeNode, action, drawFrame, inboxItem, loadElm, project as anyProject } from "./fake-elm";
 
 // Its notice needs more of Obsidian than the stub has.

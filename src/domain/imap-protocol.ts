@@ -254,11 +254,6 @@ export function parseStatusCode(text: string, name: string): string {
   return (match?.[1] ?? "").trim();
 }
 
-export function parseExists(text: string): number | null {
-  const match = /^\* (\d+) EXISTS$/i.exec(text.trim());
-  return match ? Number(match[1]) : null;
-}
-
 export function parseCapabilities(text: string): string[] {
   const inline = parseStatusCode(text, "CAPABILITY");
   const listed = /^\* CAPABILITY (.*)$/i.exec(text)?.[1] ?? "";

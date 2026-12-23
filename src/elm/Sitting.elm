@@ -30,9 +30,9 @@ import Kit.Date as Date
 import Kit.Host as Host exposing (Requests)
 import Kit.Picker as Picker exposing (Picker)
 import Kit.Ui as Ui
-import Html exposing (Html, article, button, div, h2, h3, header, input, label, li, p, section, span, strong, text, textarea, ul)
+import Html exposing (Html, article, button, div, h2, h3, header, input, label, p, section, span, strong, text, textarea)
 import Html.Attributes exposing (attribute, checked, class, classList, disabled, for, id, placeholder, rows, style, tabindex, title, type_, value)
-import Html.Events exposing (onBlur, onCheck, onClick, onInput)
+import Html.Events exposing (onBlur, onClick, onInput)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Process

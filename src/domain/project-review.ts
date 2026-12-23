@@ -37,20 +37,9 @@ export function activeProjectsWithoutNextAction(projects: readonly Project[], ac
 }
 
 /**
- * Active Projects that still block marking this review tree as reviewed.
- *
- * An active Project needs a Next, Scheduled or Waiting Action only when it has no
- * active descendants to carry the work, at every level of the tree: a sub-project
- * without Actions is fine as long as its own active descendants have them.
- * Returns the Projects to fix, empty when nothing blocks.
- */
-export function projectsBlockingReview(_root: Project, members: readonly Project[], actions: readonly Action[]): Project[] {
-  return projectsNeedingAction(members, actions);
-}
-
-/**
  * Active Projects that need an Action of their own: none is open, and no active
- * sub-project at any depth carries the work instead. The one rule behind every
+ * sub-project at any depth carries the work instead. Given the members of one review
+ * tree, these are the ones that keep it from being marked reviewed. The one rule behind every
  * missing-Action marker, the Project issues and the review gate alike.
  *
  * An Active Project below an inactive one breaks the tree rule (see
@@ -97,7 +86,7 @@ export function projectReviewHealth(
     blockers: rootIds.flatMap((rootId) => {
       const root = byId.get(rootId);
       if (!root) return [];
-      const blockerIds = projectsBlockingReview(root, projectReviewMembers(root, projects), actions).map((project) => project.id);
+      const blockerIds = projectsNeedingAction(projectReviewMembers(root, projects), actions).map((project) => project.id);
       return [{ projectId: root.id, blockerIds }];
     }),
   };

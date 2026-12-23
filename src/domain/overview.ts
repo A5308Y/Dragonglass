@@ -1,8 +1,10 @@
+import { isDoable } from "./action-status";
 import { projectArea } from "./project-hierarchy";
 import { projectReviewMembers, reviewRoots } from "./project-review";
 import { plainTitle } from "./text";
 import type { Action, GtdSnapshot, Project } from "./types";
 import { reviewedSince } from "./weekly-review";
+import { daysBetween } from "../utils/date";
 
 /**
  * The weekly overview: every active Project on one page, once a week. The Project Review looks at
@@ -68,7 +70,7 @@ export function overview(snapshot: GtdSnapshot, lastOverview: string, today: str
 
 /** What can be done comes before what is only waited for, and what is in focus before the rest. */
 function nextStep(actions: readonly Action[]): string {
-  const doable = actions.filter((action) => action.status === "next" || action.status === "scheduled");
+  const doable = actions.filter((action) => isDoable(action.status));
   const first = doable.find((action) => action.focus) ?? doable[0];
   if (first) return plainTitle(first.title);
   const waiting = actions.find((action) => action.status === "waiting");
@@ -80,7 +82,6 @@ function quietWeeks(root: Project, actions: readonly Action[], today: string): n
     const day = action.status === "done" ? (action.completed ?? "").slice(0, 10) : "";
     return day > latest ? day : latest;
   }, (root.created ?? "").slice(0, 10));
-  const days = (Date.parse(today) - Date.parse(last)) / 86_400_000;
-  const weeks = Number.isNaN(days) ? 0 : Math.floor(days / 7);
+  const weeks = Math.floor(daysBetween(last, today) / 7);
   return weeks >= QUIET_WEEKS ? weeks : 0;
 }

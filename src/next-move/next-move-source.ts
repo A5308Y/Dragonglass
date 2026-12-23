@@ -2,6 +2,7 @@ import { TFile } from "obsidian";
 import type { CalendarReader } from "../calendar/calendar-reader";
 import type { CheckInService } from "../check-ins/check-in-service";
 import type { ChecklistService } from "../checklists/checklist-service";
+import { isDoable } from "../domain/action-status";
 import {
   cleanAnswers, defaultAnswers, recentCheckIn, startedCheckIn, type CheckIn, type CheckInAnswers, type DayHealth,
 } from "../domain/check-in";
@@ -92,8 +93,7 @@ export class NextMoveSource {
   }
 
   isOpen(actionId: string): boolean {
-    const status = this.services.repository.index.getSnapshot().actionsById.get(actionId)?.status;
-    return status === "next" || status === "scheduled";
+    return isDoable(this.services.repository.index.getSnapshot().actionsById.get(actionId)?.status);
   }
 
   commitments(now: Date): Commitments {
