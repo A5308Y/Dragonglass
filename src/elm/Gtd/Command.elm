@@ -177,6 +177,7 @@ type Command
     | PutOffDecision String
     | UndoDecision
     | OpenView String
+    | OpenFirstSuggestion
     | OpenContext String
       -- Review
     | LoadReviewProject ProjectId
@@ -963,6 +964,9 @@ encode command =
 
         OpenView view ->
             object "open-view" [ ( "view", Encode.string view ) ]
+
+        OpenFirstSuggestion ->
+            object "open-first-suggestion" []
 
         OpenContext context ->
             object "open-context" [ ( "context", Encode.string context ) ]

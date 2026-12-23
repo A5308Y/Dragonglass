@@ -13,6 +13,7 @@ type Command
     | PutOff String
     | Undo
     | OpenView String
+    | OpenSuggestion
     | OpenContext String
     | Capture String
     | Finish String
@@ -34,6 +35,9 @@ encode command =
 
             OpenView view ->
                 Base.OpenView view
+
+            OpenSuggestion ->
+                Base.OpenFirstSuggestion
 
             OpenContext context ->
                 Base.OpenContext context

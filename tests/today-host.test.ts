@@ -19,6 +19,10 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
+const suggested = (title: string, started = false) => ({
+  candidate: { title, project: "Garden > Beds", context: "Outside", facts: ["in focus", "due today"] }, minutes: 25, started,
+});
+
 /** A vault of notes that hold their record as JSON, so putting a note back puts the record back. */
 function world(records: { actions?: Action[]; projects?: Project[]; inbox?: InboxItem[] }) {
   const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).buffer as ArrayBuffer;
@@ -80,13 +84,17 @@ function world(records: { actions?: Action[]; projects?: Project[]; inbox?: Inbo
       return parked;
     },
   };
-  const opened = { view: vi.fn(), context: vi.fn(), item: vi.fn(), project: vi.fn() };
+  const heard = new Set<() => void>();
+  let first: unknown = suggested("Prune the roses");
+  const opened = { suggestion: vi.fn(), view: vi.fn(), context: vi.fn(), item: vi.fn(), project: vi.fn() };
   const quiet = () => () => undefined;
   const node = new FakeNode();
   const page = node.appendChild(new FakeNode());
   const host = new ElmTodayHost(page as unknown as HTMLElement, {
     app, repository, getSettings: () => settings, showProjectDetail: opened.project, editAction: vi.fn(),
   } as never, {
+    suggestions: { first: async () => first as never, checkIns: { subscribe: (listener: () => void) => { heard.add(listener); return () => heard.delete(listener); } } },
+    sitting: { subscribe: quiet }, openSuggestion: opened.suggestion,
     calendar: { subscribe: quiet, refresh: async () => undefined, getEvents: () => [], problem: () => "" },
     checklists: { subscribe: quiet }, feeds: { subscribe: quiet },
     attention: () => ({ inbox: false, board: false, projects: false, review: false, feeds: true, checklists: false }),
@@ -100,7 +108,8 @@ function world(records: { actions?: Action[]; projects?: Project[]; inbox?: Inbo
     button.press();
     await settle();
   };
-  return { node, host, tap, settle, snapshot, repository, opened, stored, files };
+  const suggest = async (next: unknown) => { first = next; for (const listener of heard) listener(); await vi.advanceTimersByTimeAsync(500); drawFrame(); };
+  return { suggest, node, host, tap, settle, snapshot, repository, opened, stored, files };
 }
 
 const late = () => action("A1", { title: "Send the meter reading", due: "2026-12-21" });
@@ -121,12 +130,22 @@ describe("Today", () => {
     expect(opened.view).toHaveBeenCalledWith("feeds");
   });
 
-  it("leads to What to do next? above the contexts", async () => {
-    const { node, tap, opened } = world({ actions: [next()], projects: [project("P1")] });
-    expect(node.content.indexOf("What to do next?")).toBeLessThan(node.content.indexOf("What I can do here"));
-    expect(node.content.split("What to do next?")).toHaveLength(2);
-    await tap("Suggest something");
-    expect(opened.view).toHaveBeenCalledWith("next");
+  it("shows the first suggestion above the contexts, and opens What to do next? on it", async () => {
+    const { node, tap, settle, opened } = world({ actions: [next()], projects: [project("P1")] });
+    await settle();
+    expect(node.content.indexOf("Prune the roses")).toBeLessThan(node.content.indexOf("What I can do here"));
+    expect(node.content).toContain("25 min, Garden, Outside, in focus");
+    await tap("Prune the roses");
+    expect(opened.suggestion).toHaveBeenCalled();
+  });
+
+  it("follows what is started, and says when nothing fits", async () => {
+    const { node, settle, suggest } = world({});
+    await settle();
+    await suggest(suggested("Order seeds", true));
+    expect(node.content).toContain("Order seedsStarted, 25 min");
+    await suggest(null);
+    expect(node.content).toContain("Nothing to suggest right now");
   });
 
   it("opens the board on a context", async () => {

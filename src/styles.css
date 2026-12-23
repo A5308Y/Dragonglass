@@ -5293,6 +5293,8 @@ body.is-phone .dg-stat-page { padding-bottom: calc(var(--safe-area-inset-bottom,
   white-space: normal;
 }
 .dg-day-view button.dg-day-link { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--dg-space-3); }
+/* The suggestion comes a moment after the first draw; its room is there from the start. */
+#dg-day-now + .dg-day-link { min-height: 60px; }
 .dg-day-link > .dg-day-arrow { grid-area: 1 / 2 / span 2; align-self: center; color: var(--text-muted); font-size: var(--font-ui-large); }
 .dg-day-link .dg-attention-dot { margin-left: var(--dg-space-2); vertical-align: middle; }
 .dg-day-places { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--dg-space-2); margin-top: var(--dg-space-2); }

@@ -13,6 +13,7 @@ import { attention, type Attention, feedsDue, latestFeedCheck, nextFeedCheck, pa
 import { weeklyReviewFinished } from "./domain/weekly-review";
 import { unreadItems } from "./domain/feed";
 import { parseCodeAgentSettings } from "./domain/delegation";
+import { NextMoveSource } from "./next-move/next-move-source";
 import { RibbonAttention } from "./ui/ribbon-attention";
 import { describeImport, normalizeMailPort } from "./domain/mail";
 import { ATTACHMENT_LIMIT_MB } from "./domain/mail-attachments";
@@ -228,11 +229,14 @@ export default class DragonglassGtdPlugin extends Plugin {
     }));
     this.registerView(STATISTICS_VIEW_TYPE, (leaf) => new GtdStatisticsView(leaf, this.services, this.sitting, this.checkIns));
     this.registerView(TODAY_VIEW_TYPE, (leaf) => new GtdTodayView(leaf, this.services, {
+      suggestions: new NextMoveSource(this.services, this.checkIns, this.sitting, this.checklists, this.feeds, this.calendarReader),
+      sitting: this.sitting,
       calendar: this.calendarReader,
       checklists: this.checklists,
       feeds: this.feeds,
       attention: () => this.attention(),
       openView: (view) => this.openNamedView(view),
+      openSuggestion: () => void this.openNextMove(true),
       openContext: (context) => void this.showContext(context),
       processInboxItem: (itemId) => void this.processInbox(itemId),
     }));
@@ -849,10 +853,10 @@ export default class DragonglassGtdPlugin extends Plugin {
    * ChatGPT's picks need the desktop app. A view already open gathers its quick look again, so
    * coming back to it later doesn't show the suggestions of hours ago.
    */
-  private async openNextMove(): Promise<void> {
+  private async openNextMove(anew = false): Promise<void> {
     const existing = this.app.workspace.getLeavesOfType(NEXT_MOVE_VIEW_TYPE)[0];
     const leaf = await this.activateView(NEXT_MOVE_VIEW_TYPE);
-    if (existing && leaf.view instanceof GtdNextMoveView) leaf.view.freshen();
+    if (existing && leaf.view instanceof GtdNextMoveView) leaf.view.freshen(anew);
   }
 
   /** The view this device opens on start (setting "Open on start"), or a running Sitting instead. */

@@ -886,6 +886,8 @@ export type ElmNonMenuCommand =
   /** Takes back the latest decision, then the one before it. */
   | { type: "undo-decision" }
   | { type: "open-view"; view: ViewLinkName }
+  /** "What to do next?" on the suggestion Today shows. */
+  | { type: "open-first-suggestion" }
   /** The Action board with only this context. */
   | { type: "open-context"; context: string }
   | { type: "load-review-project"; projectId: string }
@@ -1041,7 +1043,7 @@ export const SURFACE_COMMANDS = {
     "open-file",
   ],
   nextMove: ["check-in", "quick-look", "calm", "take-suggestion", "dismiss-suggestion", "finish-suggestion", "open-suggestion", "open-link", "open-note-link", "rank-again", "new-check-in", "back-to-suggestions", "open-fill-in", "dismiss-fill-in"],
-  today: ["decide", "put-off-decision", "undo-decision", "open-view", "open-context", "capture-inbox-item", "set-action-status", "edit-action"],
+  today: ["decide", "put-off-decision", "undo-decision", "open-view", "open-first-suggestion", "open-context", "capture-inbox-item", "set-action-status", "edit-action"],
   modals: [
     "save-new-action", "save-action", "schedule-action", "convert-action-to-subproject", "save-new-project", "save-project",
     "trash-project", "add-project-tags", "set-projects-parent", "set-project-blockers", "parse-import-list",
@@ -1522,6 +1524,7 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
     case "put-off-decision":
       return typeof value.key === "string";
     case "undo-decision":
+    case "open-first-suggestion":
       return true;
     case "open-view":
       return isViewLinkName(value.view);
@@ -1767,6 +1770,8 @@ export interface ElmTodayDto {
   canUndo: boolean;
   forToday: { id: string; title: string; detail: string }[];
   fixed: { time: string; title: string; when: string }[];
+  /** What "What to do next?" opens on: `null` when it has nothing, missing while it is gathered. */
+  suggestion?: { title: string; detail: string; started: boolean } | null;
   /** Why Google Calendar couldn't be read, or empty. */
   calendarProblem: string;
   /** The contexts with Next Actions, the fullest first. */

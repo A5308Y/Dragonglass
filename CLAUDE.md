@@ -843,7 +843,9 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - The host hides a decided question itself (`settling`) until the index has read the write. A new question takes no
   answer for a moment (`ready`), so a double tap can't answer two.
 - "Not now" is kept per device (`dragonglass-decisions-put-off` in `app.saveLocalStorage`).
-- "What to do next?" stands above the contexts, not in the list at the foot: the user wants it near the top.
+- The first suggestion of "What to do next?" stands above the contexts, not in the list at the foot: the user wants it
+  near the top, shown directly. `NextMoveSource` (`src/next-move/next-move-source.ts`) gathers for both views, so a tap
+  opens on the one shown; change what goes into the suggestions there, never in one of the hosts.
 - Today is also the one list of all other views, `VIEW_GUIDE` in `src/domain/view-links.ts`: a new view gets a line there.
 - CSS classes are `dg-day-*` and `dg-decide-*`; `dg-today-*` is the board's Today strip.
 - A context opens the board through `show-context` (`here` in `ActionBoard.elm`), which sets the view's filters and

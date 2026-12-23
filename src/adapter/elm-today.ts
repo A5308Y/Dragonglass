@@ -16,6 +16,8 @@ import type { Action, GtdSnapshot, InboxItem } from "../domain/types";
 import { VIEW_GUIDE, type ViewLinkName } from "../domain/view-links";
 import { reviewWeekStart } from "../domain/weekly-review";
 import type { FeedService } from "../feeds/feed-service";
+import type { NextMoveSource } from "../next-move/next-move-source";
+import type { SittingService } from "../sitting/sitting-service";
 import { rememberNote } from "../ui/note-restore";
 import type { GtdServices } from "../ui/services";
 import { showUndoNotice } from "../ui/undo";
@@ -29,14 +31,23 @@ export const PUT_OFF_KEY = "dragonglass-decisions-put-off";
 /** How much of a captured note stands under its title. */
 const NOTE_LENGTH = 280;
 
+/** How long changes settle before the suggestion is gathered again. */
+const SUGGEST_DELAY_MS = 400;
+/** How often it is gathered again as time passes. */
+const SUGGEST_EVERY_MS = 5 * 60_000;
+
 /** What Today reads and opens beyond the shared services. */
 export interface TodayHooks {
+  suggestions: Pick<NextMoveSource, "first"> & { checkIns: Pick<NextMoveSource["checkIns"], "subscribe"> };
+  sitting: Pick<SittingService, "subscribe">;
   calendar: Pick<CalendarReader, "subscribe" | "refresh" | "getEvents" | "problem">;
   checklists: Pick<ChecklistService, "subscribe">;
   feeds: Pick<FeedService, "subscribe">;
   /** The dots, for the list of views. */
   attention: () => Attention;
   openView: (view: ViewLinkName) => void;
+  /** "What to do next?", on the suggestion shown here. */
+  openSuggestion: () => void;
   openContext: (context: string) => void;
   processInboxItem: (itemId: string) => void;
 }
@@ -57,6 +68,8 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
   private readonly settling = new Set<string>();
   /** The texts of the Items asked about, by path and time of change. */
   private readonly notes = new Map<string, string>();
+  private suggestion: ElmTodayDto["suggestion"];
+  private suggestTimer: number | null = null;
 
   constructor(node: HTMLElement, private readonly services: GtdServices, private readonly hooks: TodayHooks) {
     super("Today");
@@ -67,12 +80,21 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
       commands: { parse: parseTodayCommand, execute: (command) => this.execute(command), failureMessage: "That didn't work." },
     });
     this.listen(services.repository.index.subscribe(() => this.indexChanged(), "Today"));
-    this.listen(hooks.calendar.subscribe(() => this.refresh()));
-    this.listen(hooks.checklists.subscribe(() => this.refresh()));
-    this.listen(hooks.feeds.subscribe(() => this.refresh()));
+    for (const source of [hooks.calendar, hooks.checklists, hooks.feeds, hooks.sitting, hooks.suggestions.checkIns]) {
+      this.listen(source.subscribe(() => {
+        this.refresh();
+        this.suggestSoon();
+      }));
+    }
     // "In 25 min" moves on, and a new day asks again what was put off.
     const timer = window.setInterval(() => this.refresh(), 60_000);
     this.listen(() => window.clearInterval(timer));
+    const suggestAgain = window.setInterval(() => void this.suggest(), SUGGEST_EVERY_MS);
+    this.listen(() => window.clearInterval(suggestAgain));
+    this.listen(() => {
+      if (this.suggestTimer !== null) window.clearTimeout(this.suggestTimer);
+    });
+    void this.suggest();
     void hooks.calendar.refresh();
   }
 
@@ -80,11 +102,38 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
     if (!this.closed) this.send({ type: "today", today: this.today() });
   }
 
+  private suggestSoon(): void {
+    if (this.suggestTimer !== null) window.clearTimeout(this.suggestTimer);
+    this.suggestTimer = window.setTimeout(() => {
+      this.suggestTimer = null;
+      void this.suggest();
+    }, SUGGEST_DELAY_MS);
+  }
+
+  /** The one suggestion "What to do next?" would open on now. */
+  private suggest(): Promise<void> {
+    return this.latest(async () => {
+      const first = await this.hooks.suggestions.first();
+      if (!first) return null;
+      const { candidate, minutes, started } = first;
+      const project = candidate.project?.split(" > ")[0] ?? "";
+      return {
+        title: plainTitle(candidate.title),
+        detail: [`${minutes} min`, project, candidate.context ?? "", candidate.facts[0] ?? ""].filter(Boolean).join(", "),
+        started,
+      };
+    }, (suggestion) => {
+      this.suggestion = suggestion;
+      this.refresh();
+    }).catch((error: unknown) => console.error(error));
+  }
+
   private indexChanged(): void {
     // Once the index has read a decision, the same question may be asked again later on.
     const asked = new Set(decisions(this.snapshot(), localDate()).map((decision) => decision.key));
     for (const key of this.settling) if (!asked.has(key)) this.settling.delete(key);
     this.refresh();
+    this.suggestSoon();
   }
 
   private snapshot(): GtdSnapshot {
@@ -123,6 +172,7 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
       fixed: upcomingToday(snapshot.actions, this.hooks.calendar.getEvents(), now).map((entry) => ({
         time: clock(entry.start), title: entry.title, when: whenText(entry, now),
       })),
+      ...(this.suggestion === undefined ? {} : { suggestion: this.suggestion }),
       calendarProblem: this.hooks.calendar.problem(),
       contexts: contextCounts(snapshot.actions, snapshot.projectsById, settings.feeds.readingContext.trim() || "Read/Review"),
       review: { done: total - projectReviewQueue(snapshot, since).length, total },
@@ -187,6 +237,8 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
         return this.undo();
       case "open-view":
         return this.hooks.openView(command.view);
+      case "open-first-suggestion":
+        return this.hooks.openSuggestion();
       case "open-context":
         return this.hooks.openContext(command.context);
       case "capture-inbox-item":

@@ -15,13 +15,12 @@ import {
   QUICK_ENERGY,
   RECENT_CHECK_IN_MINUTES,
   recentCheckIn,
-  startedCheckIn,
   type CheckIn,
   type CheckInAnswers,
   type CheckInPick,
   type DayHealth,
 } from "../domain/check-in";
-import { availableFor, clock, commitments, freeTime, type Commitments, type TimeChoice, type TimeSource } from "../domain/commitments";
+import { availableFor, clock, commitments, type TimeChoice, type TimeSource } from "../domain/commitments";
 import { alreadyToday, type TodayLine } from "../domain/already-today";
 import { isBrainstormTopic } from "../domain/brainstorm-topics";
 import {
@@ -29,22 +28,16 @@ import {
   candidates,
   keepOrder,
   capacityLevel,
-  minutesWithoutBreak,
   contextsInUse,
   modesInUse,
-  ruleRank,
   sameKey,
   sliceMinutes,
   type Candidate,
-  type NextMoveInput,
-  type SittingFacts,
 } from "../domain/next-move";
 import { actionLacks, fillInFor, type ActionDetail, type FillIn, type MissingDetail } from "../domain/missing-details";
 import { recentForRanking, type Ranking } from "../domain/next-move-ranking";
-import { unreadItems } from "../domain/feed";
-import { focusedSeconds } from "../domain/sitting";
-import { projectBreadcrumbs } from "../domain/project-hierarchy";
-import { isListNote, readDayHealth, readListNotes } from "../next-move/day-context";
+import { isListNote } from "../next-move/day-context";
+import { NextMoveSource, type Asked } from "../next-move/next-move-source";
 import { rankWithPlan } from "../next-move/ranker";
 import { openWebLink } from "../ui/open-link";
 import { showUndoNotice } from "../ui/undo";
@@ -62,8 +55,6 @@ import {
   type ElmSuggestionDto,
 } from "./protocol";
 
-/** Set-asides younger than this make a suggestion sink in the next check-in. */
-const DISMISSED_HOURS = 3;
 /** How long changes elsewhere settle before the suggestions are gathered again, so typing in a note doesn't regather on every key. */
 const REGATHER_DELAY_MS = 400;
 
@@ -86,9 +77,7 @@ export interface NextMoveHooks {
 }
 
 /** One check-in's suggestions while the view shows them. */
-interface Session {
-  /** Empty while a quick look isn't recorded: nothing was taken or set aside yet. */
-  checkInId: string;
+interface Session extends Asked {
   /** A quick look: energy and time only, the view's opening screen. */
   quick: boolean;
   /** When the suggestions were gathered, so a quick look left open for hours is gathered again. */
@@ -126,6 +115,7 @@ interface Session {
  * Check-ins are kept by `CheckInService`; the suggestions live only while the view is open.
  */
 export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
+  private readonly source: NextMoveSource;
   private session: Session | null = null;
   /** What was on screen before the full check-in, for its Back button. */
   private previous: Session | null = null;
@@ -144,11 +134,12 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
     private readonly plan: ChatGptPlan,
     private readonly sitting: SittingService,
     private readonly checklists: ChecklistService,
-    private readonly feeds: FeedService,
+    feeds: FeedService,
     private readonly calendar: CalendarReader,
     private readonly hooks: NextMoveHooks,
   ) {
     super("What to do next?");
+    this.source = new NextMoveSource(services, checkIns, sitting, checklists, feeds, calendar);
     this.listen(checkIns.subscribe(() => this.refresh()));
     this.listen(plan.subscribe(() => this.refresh()));
     // "Already today" and the suggestions follow what happens elsewhere: an Action done on the board,
@@ -200,11 +191,11 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
   private async regather(): Promise<void> {
     const session = this.session;
     if (!session || this.closed) return;
-    const fresh = ruleRank(candidates(await this.input(session)));
+    const fresh = await this.source.ranked(session);
     if (this.session !== session || this.closed) return;
     session.ruled = keepOrder(session.ruled, fresh);
     if (session.calm) {
-      const focusReset = this.checklistNote(this.services.getSettings().checklists.focusReset);
+      const focusReset = this.source.checklistNote(this.services.getSettings().checklists.focusReset);
       const focusResetId = focusReset ? `checklists:${focusReset.path}` : "";
       const byKey = new Map(session.ruled.map((candidate) => [sameKey(candidate), candidate]));
       // "Too much" keeps its few, less what was finished; its Focus Reset isn't among the rules' own.
@@ -218,14 +209,15 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
 
   /**
    * Opened again: a quick look nobody acted on, or whose Action is finished, is asked anew once it is
-   * older than a recent check-in. Any other keeps its order, less what no longer fits the time left.
+   * older than a recent check-in, or at once with `anew`, from Today's suggestion, so the view opens
+   * on the same one. Any other keeps its order, less what no longer fits the time left.
    */
-  freshen(): void {
+  freshen(anew = false): void {
     const session = this.session;
     if (!session) return;
     void this.calendar.refresh();
     const old = Date.now() - session.gatheredAt >= RECENT_CHECK_IN_MINUTES * 60_000;
-    if (old && session.quick && (!session.checkInId || this.finishedItsAction(session))) {
+    if ((old || anew) && session.quick && (!session.checkInId || this.finishedItsAction(session))) {
       void this.startQuick().then(() => this.refresh());
     } else {
       void this.regather();
@@ -235,28 +227,12 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
   /** Whether the last thing started from this session was an Action that is no longer open. */
   private finishedItsAction(session: Session): boolean {
     const chosen = this.checkIns.find(session.checkInId)?.chosen;
-    return !!chosen && ACTION_BUCKETS.has(chosen.bucket) && !this.isOpen(chosen.ref);
-  }
-
-  private isOpen(actionId: string): boolean {
-    const status = this.services.repository.index.getSnapshot().actionsById.get(actionId)?.status;
-    return status === "next" || status === "scheduled";
-  }
-
-  private commitments(now: Date): Commitments {
-    return commitments(this.services.repository.index.getSnapshot().actions, this.calendar.getEvents(), now);
-  }
-
-  /** The minutes there are in a session, and when the next commitment ends them, if one does. */
-  private time(session: Pick<Session, "time" | "answers">, now = new Date()): { minutes: number; until: string } {
-    const { next } = this.commitments(now);
-    const { minutes, untilNext } = freeTime(session.time, session.answers.available, next, now);
-    return { minutes, until: untilNext && next ? clock(next.start) : "" };
+    return !!chosen && ACTION_BUCKETS.has(chosen.bucket) && !this.source.isOpen(chosen.ref);
   }
 
   /** Answers as the view shows them, the time as "until the next commitment" where that is what it is. */
   private shownAnswers(answers: CheckInAnswers, time: TimeSource): ElmCheckInAnswers {
-    return { ...cleanAnswers(answers), available: this.time({ answers, time }).until ? "next" : answers.available };
+    return { ...cleanAnswers(answers), available: this.source.time({ answers, time }).until ? "next" : answers.available };
   }
 
   private async mount(): Promise<void> {
@@ -284,9 +260,9 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
     const session = this.session;
     const checkIn = session ? this.checkIns.find(session.checkInId) : undefined;
     const now = new Date();
-    const { current, next } = this.commitments(now);
+    const { current, next } = this.source.commitments(now);
     const snapshot = this.services.repository.index.getSnapshot();
-    const minutes = session ? this.time(session, now).minutes : 0;
+    const minutes = session ? this.source.time(session, now).minutes : 0;
     return {
       today: this.alreadyToday(),
       recent: recent ? { answers: this.shownAnswers(recent, "auto"), minutesAgo: Math.max(0, Math.round((Date.now() - Date.parse(recent.at)) / 60_000)) } : null,
@@ -394,7 +370,7 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
         const session = this.session;
         if (!session) return;
         const settings = this.services.getSettings();
-        session.calm = command.on ? calmRank(session.ruled, this.checklistNote(settings.checklists.focusReset)) : null;
+        session.calm = command.on ? calmRank(session.ruled, this.source.checklistNote(settings.checklists.focusReset)) : null;
         return this.refresh();
       }
       case "rank-again":
@@ -441,7 +417,7 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
   }
 
   private async checkIn(shown: ElmCheckInAnswers): Promise<void> {
-    const health = readDayHealth(this.services.app, this.services.getSettings().nextMove, localDate());
+    const health = this.source.health();
     const { answers, time } = this.answered(shown, this.previous?.answers.available);
     const checkIn = await this.checkIns.record(this.forRecord(answers, time), health);
     const session = await this.gather({ ...cleanAnswers(checkIn), available: answers.available }, time, checkIn.health, checkIn.id, false);
@@ -458,16 +434,13 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
 
   /** The answers as the check-in keeps them: the time there really was, by the calendar too. */
   private forRecord(answers: CheckInAnswers, time: TimeSource): CheckInAnswers {
-    return { ...answers, available: availableFor(this.time({ answers, time }).minutes) };
+    return { ...answers, available: availableFor(this.source.time({ answers, time }).minutes) };
   }
 
   /** The opening quick look: the last recent check-in's answers without its note, or the middle. */
   private async startQuick(): Promise<void> {
-    const now = new Date();
     // An Action started here and still open is what the view goes on with, in the check-in it was started from.
-    const started = startedCheckIn(this.checkIns.getStore(), now, (id) => this.isOpen(id));
-    const recent = started ?? recentCheckIn(this.checkIns.getStore(), now);
-    const answers = recent ? { ...cleanAnswers(recent), note: "", away: [] } : defaultAnswers();
+    const { answers, started } = this.source.opening();
     await this.gatherQuick(answers, "auto", started);
   }
 
@@ -483,7 +456,7 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
   }
 
   private async gatherQuick(answers: CheckInAnswers, time: TimeSource, started?: CheckIn): Promise<void> {
-    const health = readDayHealth(this.services.app, this.services.getSettings().nextMove, localDate());
+    const health = this.source.health();
     const session = await this.gather(answers, time, health, started?.id ?? "", true);
     if (this.session !== session) return;
     // Not asked by itself: the view may open on every start. "Ask ChatGPT" asks; elsewhere the column stays away.
@@ -507,7 +480,7 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
       model: null,
     };
     this.session = session;
-    const ruled = ruleRank(candidates(await this.input(session)));
+    const ruled = await this.source.ranked(session);
     if (this.session === session) session.ruled = ruled;
     return session;
   }
@@ -562,7 +535,7 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
     this.asking = controller;
     const settings = this.services.getSettings();
     const now = new Date();
-    const { minutes, until } = this.time(session, now);
+    const { minutes, until } = this.source.time(session, now);
     try {
       const ranking = await rankWithPlan(this.plan, settings.nextMove.model || settings.chat.model, {
         now,
@@ -597,69 +570,6 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
     this.generation += 1;
     this.asking?.abort();
     this.asking = null;
-  }
-
-  private async input(session: Session): Promise<NextMoveInput> {
-    const { answers, health, checkInId } = session;
-    const settings = this.services.getSettings();
-    const snapshot = this.services.repository.index.getSnapshot();
-    const now = new Date();
-    const today = localDate(now);
-    const oldest = snapshot.inboxItems
-      .map((item) => Date.parse(item.createdAt ?? item.created))
-      .filter((time) => !Number.isNaN(time))
-      .reduce((least, time) => Math.min(least, time), Number.POSITIVE_INFINITY);
-    const checklistNote = (path: string) => this.checklistNote(path);
-    const since = now.getTime() - DISMISSED_HOURS * 3_600_000;
-    const recentlyDismissed = new Set(this.checkIns.getStore().entries
-      .filter((entry) => !entry.deleted && entry.id !== checkInId && Date.parse(entry.at) >= since)
-      .flatMap((entry) => entry.dismissed.map((pick) => `${pick.bucket}:${pick.ref}`)));
-    return {
-      now,
-      today,
-      answers,
-      minutes: this.time(session, now).minutes,
-      health,
-      actions: snapshot.actions,
-      projectsById: snapshot.projectsById,
-      breadcrumbs: projectBreadcrumbs(snapshot.projects),
-      inbox: {
-        count: snapshot.inboxItems.length,
-        oldestDays: Number.isFinite(oldest) ? Math.floor((now.getTime() - oldest) / 86_400_000) : 0,
-      },
-      feedsUnread: settings.feeds.enabled ? unreadItems(this.feeds.getStore()).length : 0,
-      readingContext: settings.feeds.readingContext,
-      sitting: this.sittingFacts(now),
-      dailyChecklist: this.checklists.dailyDue(today) ? checklistNote(settings.checklists.daily) : null,
-      focusReset: checklistNote(settings.checklists.focusReset),
-      lists: await readListNotes(this.services.app, settings.nextMove),
-      recentlyDismissed,
-      startedActionId: this.checkIns.find(checkInId)?.chosen?.ref ?? "",
-    };
-  }
-
-  /** A checklist named in the settings, if its note is there. */
-  private checklistNote(path: string): { path: string; title: string } | null {
-    if (!path || !(this.services.app.vault.getAbstractFileByPath(path) instanceof TFile)) return null;
-    return { path, title: path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "") };
-  }
-
-  private sittingFacts(now: Date): SittingFacts {
-    const store = this.sitting.getStore();
-    const active = store.active;
-    const last = store.sessions[0];
-    const lastAgo = last ? (now.getTime() - Date.parse(last.endedAt)) / 60_000 : Number.POSITIVE_INFINITY;
-    return {
-      running: active ? { projectId: active.projectId, title: active.projectTitle } : null,
-      minutesWithoutBreak: minutesWithoutBreak(
-        store.sessions.filter((session) => !session.manual),
-        active ? { startedAt: active.startedAt, focusedSeconds: focusedSeconds(active, now) } : null,
-        now,
-      ),
-      recent: last && lastAgo <= 120
-        ? { title: last.projectTitle, stoppedEarly: last.status === "stopped", minutesAgo: Math.round(lastAgo) }
-        : null,
-    };
   }
 
   /** The suggestion as the check-in remembers it. */

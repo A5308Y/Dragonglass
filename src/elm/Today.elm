@@ -52,6 +52,12 @@ type alias View =
     { view : String, name : String, about : String, dot : Bool }
 
 
+type Suggested
+    = Gathering
+    | NothingFits
+    | Suggested { title : String, detail : String, started : Bool }
+
+
 type alias State =
     { decisions : List Decision
     , minutes : Int
@@ -61,6 +67,7 @@ type alias State =
     , canUndo : Bool
     , forToday : List Entry
     , fixed : List Fixed
+    , suggestion : Suggested
     , calendarProblem : String
     , contexts : List ( String, Int )
     , review : { done : Int, total : Int }
@@ -155,6 +162,7 @@ emptyState =
     , canUndo = False
     , forToday = []
     , fixed = []
+    , suggestion = Gathering
     , calendarProblem = ""
     , contexts = []
     , review = { done = 0, total = 0 }
@@ -367,14 +375,7 @@ todayScreen model =
 
           else
             p [ class "dg-day-problem" ] [ text ("Google Calendar: " ++ state.calendarProblem) ]
-        , section [ attribute "aria-labelledby" "dg-day-now" ]
-            [ h3 [ id "dg-day-now", class "dg-day-heading" ] [ text "What to do next?" ]
-            , button [ class "dg-flat-button dg-day-link", onClick (Send (Command.OpenView "next")) ]
-                [ span [ class "dg-day-title" ] [ text "Suggest something" ]
-                , aboutLine "One thing that fits your time and energy"
-                , arrow
-                ]
-            ]
+        , suggestionView state.suggestion
         , part "What I can do here" "dg-day-here" state.contexts (div [ class "dg-day-places" ] (List.map placeButton state.contexts))
         , if state.review.total == 0 then
             text ""
@@ -467,6 +468,35 @@ placeButton ( name, count ) =
     button [ class "dg-day-place", onClick (Send (Command.OpenContext name)) ]
         [ span [ class "dg-day-title" ] [ text name ]
         , span [ class "dg-day-about" ] [ text (Ui.plural count "Action") ]
+        ]
+
+
+{-| The one suggestion "What to do next?" opens on, and the way there.
+-}
+suggestionView : Suggested -> Html Msg
+suggestionView suggested =
+    let
+        ( title, detail ) =
+            case suggested of
+                Gathering ->
+                    ( "Looking for something that fits…", "" )
+
+                NothingFits ->
+                    ( "Nothing to suggest right now", "Say how you are, and look again" )
+
+                Suggested suggestion ->
+                    ( suggestion.title
+                    , if suggestion.started then
+                        "Started, " ++ suggestion.detail
+
+                      else
+                        suggestion.detail
+                    )
+    in
+    section [ attribute "aria-labelledby" "dg-day-now" ]
+        [ h3 [ id "dg-day-now", class "dg-day-heading" ] [ text "What to do next?" ]
+        , button [ class "dg-flat-button dg-day-link", onClick (Send Command.OpenSuggestion) ]
+            [ span [ class "dg-day-title" ] [ text title ], aboutLine detail, arrow ]
         ]
 
 
@@ -761,10 +791,32 @@ stateDecoder =
         |> with "canUndo" Decode.bool
         |> with "forToday" (Decode.list (Decode.map3 Entry (Decode.field "id" Decode.string) (Decode.field "title" Decode.string) (Decode.field "detail" Decode.string)))
         |> with "fixed" (Decode.list (Decode.map3 Fixed (Decode.field "time" Decode.string) (Decode.field "title" Decode.string) (Decode.field "when" Decode.string)))
+        |> Decode.map2 (|>) suggestedDecoder
         |> with "calendarProblem" Decode.string
         |> with "contexts" (pair "name" "count" Decode.int)
         |> with "review" (Decode.map2 (\done total -> { done = done, total = total }) (Decode.field "done" Decode.int) (Decode.field "total" Decode.int))
         |> with "guide" (pair "question" "views" (Decode.list viewDecoder))
+
+
+suggestedDecoder : Decoder Suggested
+suggestedDecoder =
+    let
+        suggestion =
+            Decode.map3 (\title detail started -> Suggested { title = title, detail = detail, started = started })
+                (Decode.field "title" Decode.string)
+                (Decode.field "detail" Decode.string)
+                (Decode.field "started" Decode.bool)
+    in
+    Decode.maybe (Decode.field "suggestion" Decode.value)
+        |> Decode.andThen
+            (\sent ->
+                case sent of
+                    Nothing ->
+                        Decode.succeed Gathering
+
+                    Just _ ->
+                        Decode.field "suggestion" (Decode.oneOf [ Decode.null NothingFits, suggestion ])
+            )
 
 
 decisionDecoder : Decoder Decision
