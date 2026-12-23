@@ -193,17 +193,25 @@ export class ElmChatHost extends ElmSurface<ElmChatEvent> {
         return this.refresh();
       case "send-chat": {
         const projectId = command.path ? null : this.pendingProjectId;
-        await this.chat.send(command.path || null, command.text, command.model, {
-          effort: this.services.getSettings().chat.effort,
-          attached: this.pendingAttached,
-          ...(projectId ? { folder: () => this.services.repository.projectSupportFolder(projectId) } : {}),
-          onCreated: (path) => {
-            this.currentPath = path;
-            this.pendingAttached = [];
-            this.pendingProjectId = null;
-            void this.refresh();
-          },
-        });
+        let saved = false;
+        try {
+          await this.chat.send(command.path || null, command.text, command.model, {
+            effort: this.services.getSettings().chat.effort,
+            attached: this.pendingAttached,
+            ...(projectId ? { folder: () => this.services.repository.projectSupportFolder(projectId) } : {}),
+            onSaved: () => { saved = true; },
+            onCreated: (path) => {
+              this.currentPath = path;
+              this.pendingAttached = [];
+              this.pendingProjectId = null;
+              void this.refresh();
+            },
+          });
+        } catch (error) {
+          // Once the note holds the question it stays there, to be asked again; put back too, it would be sent twice.
+          if (!saved) this.send({ type: "chat-unsent", text: command.text });
+          throw error;
+        }
         return;
       }
       case "attach-chat-note":
