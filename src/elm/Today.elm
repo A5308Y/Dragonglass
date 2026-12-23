@@ -79,7 +79,8 @@ type alias State =
     , decisions : List Decision
     , minutes : Int
     , putOff : Int
-    , note : String
+    , note : { from : String, text : String }
+    , mailItemId : String
     , log : List ( String, String )
     , canUndo : Bool
     , forToday : List Entry
@@ -206,7 +207,8 @@ emptyState =
     , decisions = []
     , minutes = 0
     , putOff = 0
-    , note = ""
+    , note = { from = "", text = "" }
+    , mailItemId = ""
     , log = []
     , canUndo = False
     , forToday = []
@@ -977,15 +979,25 @@ progress made left =
 
 question : Model -> Decision -> Html Msg
 question model decision =
+    let
+        optional name words =
+            if words == "" then
+                text ""
+
+            else
+                p [ class name ] [ text words ]
+    in
     div [ class "dg-decide-question" ]
         [ div [ class "dg-decide-card" ]
             [ p [ class "dg-decide-source" ] [ text decision.source ]
             , h2 [ id "dg-decide-title", attribute "tabindex" "-1" ] [ text decision.title ]
-            , if model.state.note == "" then
-                text ""
+            , optional "dg-decide-from" model.state.note.from
+            , optional "dg-decide-note" model.state.note.text
+            , if model.state.mailItemId /= "" then
+                button [ class "dg-flat-button dg-decide-mail", onClick (Send (Command.OpenMail model.state.mailItemId)) ] [ text "✉ Open in Mail" ]
 
               else
-                p [ class "dg-decide-note" ] [ text model.state.note ]
+                text ""
             ]
         , errorView model
         , case model.wording of
@@ -1143,7 +1155,8 @@ stateDecoder =
         |> with "decisions" (Decode.list decisionDecoder)
         |> with "minutes" Decode.int
         |> with "putOff" Decode.int
-        |> with "note" Decode.string
+        |> with "note" (Decode.map2 (\from words -> { from = from, text = words }) (Decode.field "from" Decode.string) (Decode.field "text" Decode.string))
+        |> with "mailItemId" Decode.string
         |> with "log" (pair "title" "result" Decode.string)
         |> with "canUndo" Decode.bool
         |> with "forToday" (Decode.list (Decode.map3 Entry (Decode.field "id" Decode.string) (Decode.field "title" Decode.string) (Decode.field "detail" Decode.string)))

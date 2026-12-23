@@ -1,9 +1,9 @@
 import { Notice, Platform, TFile, normalizePath } from "obsidian";
 import { showUndoNotice, trashWithUndo } from "../ui/undo";
-import { appleMailLink } from "../domain/mail-note";
+import { openInMail } from "../ui/open-mail";
 import { findPullRequest, linksPullRequest, pullRequestLabel, reviewActionTitle } from "../domain/pull-request";
 import { findNewsletter, linksNewsletter, readActionTitle } from "../domain/newsletter";
-import { plainTitle } from "../domain/text";
+import { cutAtWord, plainTitle } from "../domain/text";
 import { projectsWithIssues } from "../domain/attention";
 import { askProcessingPartner, processingPartnerAvailable, type PartnerKeys } from "../inbox/processing-partner";
 import { ElmSurface } from "obsidian-elm-kit";
@@ -13,6 +13,9 @@ import type { GtdServices } from "../ui/services";
 import { localDate, parseDateOnly } from "../utils/date";
 import { assertNever } from "./elm-host";
 import { elmSnapshot, parseInboxCommand, type ElmInboxCommand, type ElmInboxEvent, type ElmScheduleInput, type ElmSnapshotDto, type InboxOperation } from "./protocol";
+
+/** How much of a folded Item's text stands under its title when several are processed. */
+const PREVIEW_LENGTH = 300;
 
 export class ElmInboxHost extends ElmSurface<ElmInboxEvent> {
   constructor(node: HTMLElement, private readonly services: GtdServices, initialProcessing: boolean) {
@@ -94,9 +97,11 @@ export class ElmInboxHost extends ElmSurface<ElmInboxEvent> {
       }
       case "read-inbox-body": {
         // The pull request or newsletter issue it links, if any, names the processor's + Review or + Read button.
-        const text = await this.services.repository.readInboxBody(this.item(command.itemId));
+        const item = this.item(command.itemId);
+        const text = await this.services.repository.readInboxBody(item);
+        const { from, text: words } = await this.services.repository.readInboxPreview(item);
         const pr = findPullRequest(text);
-        return { text, pullRequest: pr ? pullRequestLabel(pr) : null, newsletter: findNewsletter(text)?.source ?? null };
+        return { text, preview: cutAtWord([from, words].filter(Boolean).join(" · "), PREVIEW_LENGTH), pullRequest: pr ? pullRequestLabel(pr) : null, newsletter: findNewsletter(text)?.source ?? null };
       }
       case "show-project-issues":
         this.services.showProjectIssues();
@@ -127,10 +132,7 @@ export class ElmInboxHost extends ElmSurface<ElmInboxEvent> {
       case "trash-inbox-items":
         return this.trashInboxItems(command.itemIds);
       case "open-mail": {
-        const link = appleMailLink(this.item(command.itemId).messageId ?? "");
-        if (!link) throw new Error("This Inbox Item was not imported from email.");
-        // Obsidian hands a `message:` link to macOS, which opens it in Apple Mail.
-        window.open(link);
+        openInMail(this.item(command.itemId));
         return;
       }
       case "process-inbox": {

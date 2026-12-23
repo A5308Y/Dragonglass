@@ -35,6 +35,17 @@ const NAMED_ENTITIES: Record<string, string> = {
   euro: "€",
   pound: "£",
   times: "×",
+  auml: "ä",
+  ouml: "ö",
+  uuml: "ü",
+  Auml: "Ä",
+  Ouml: "Ö",
+  Uuml: "Ü",
+  szlig: "ß",
+  // Padding many emails put behind their preview text.
+  zwnj: "",
+  zwj: "",
+  shy: "",
 };
 
 export function decodeEntities(value: string): string {
@@ -42,7 +53,7 @@ export function decodeEntities(value: string): string {
   return value.replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);/g, (match, entity: string) => {
     if (entity.startsWith("#x") || entity.startsWith("#X")) return codePoint(parseInt(entity.slice(2), 16), match);
     if (entity.startsWith("#")) return codePoint(parseInt(entity.slice(1), 10), match);
-    return NAMED_ENTITIES[entity.toLowerCase()] ?? match;
+    return NAMED_ENTITIES[entity] ?? NAMED_ENTITIES[entity.toLowerCase()] ?? match;
   });
 }
 
@@ -108,4 +119,41 @@ export function escapeVaultText(value: string): string {
     .replace(/(^|\s)#(?=[^\s#])/g, "$1\\#")
     .replace(/^(\s*)([-*+>])\s/gm, "$1\\$2 ")
     .replace(/^(\s*)(\d{1,9})([.)])\s/gm, "$1$2\\$3 ");
+}
+
+/**
+ * A note's Markdown as running plain text, for a preview that can't render it: marks go,
+ * links keep their label, a bare address becomes its site, and escaped characters read as
+ * themselves instead of showing their backslash.
+ */
+export function plainMarkdown(markdown: string): string {
+  // Escaped characters step aside, so that none is taken for the syntax it was escaped from.
+  const text = markdown
+    .replace(/[\ue000-\ue07f]/g, "")
+    .replace(/\\([!-/:-@[-`{-~])/g, (_match, character: string) => String.fromCharCode(0xe000 + character.charCodeAt(0)))
+    .split(/\r?\n/)
+    .map((line) => line
+      .replace(/^\s*(?:>\s?)+/, "")
+      .replace(/^\s*\[![^\]]*\][+-]?\s*/, "")
+      .replace(/^\s*(?:#{1,6}\s+|(?:[-*+]|\d+[.)])\s+(?:\[.\]\s+)?)/, "")
+      .replace(/^\s*(?:(?:[-*_=]\s*){3,}|(?:```|~~~).*)$/, ""))
+    .join(" ")
+    .replace(/!\[\[[^\]]*\]\]|!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]+)\]\((?:[^()\s]|\([^()]*\))*\)/g, "$1");
+  return decodeEntities(plainTitle(text))
+    .replace(/https?:\/\/(?:www\.)?([^\s/?#<>()[\]"']+)[^\s<>()[\]"']*/gi, "$1")
+    .replace(/(\*\*|__|~~|==)(?=\S)(.*?\S)\1/g, "$2")
+    .replace(/(^|[^\w*])([*_`])(?=\S)([^*_`]*[^\s*_`])\2(?!\w)/g, "$1$3")
+    .replace(/[\ue000-\ue07f]/g, (character) => String.fromCharCode(character.charCodeAt(0) - 0xe000))
+    .replace(/[\u00ad\u034f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Text cut at a word near `max` characters, with an ellipsis when something is missing. */
+export function cutAtWord(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > max / 2 ? cut.slice(0, space) : cut).replace(/[\s,.;:–-]+$/, "")}…`;
 }

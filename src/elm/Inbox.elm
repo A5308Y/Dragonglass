@@ -2598,19 +2598,20 @@ receiveHost value model =
 issue it links is from, which offers + Read.
 -}
 type alias LoadedBody =
-    { itemId : InboxItemId, text : String, pullRequest : Maybe String, newsletter : Maybe String }
+    { itemId : InboxItemId, text : String, preview : String, pullRequest : Maybe String, newsletter : Maybe String }
 
 
 loadedBody : InboxItemId -> Decode.Value -> LoadedBody
 loadedBody itemId value =
     Decode.decodeValue
-        (Decode.map3 (LoadedBody itemId)
+        (Decode.map4 (LoadedBody itemId)
             (Decode.field "text" Decode.string)
+            (Decode.oneOf [ Decode.field "preview" Decode.string, Decode.field "text" (Decode.map (String.left 300) Decode.string) ])
             (Decode.field "pullRequest" (Decode.nullable Decode.string))
             (Decode.oneOf [ Decode.field "newsletter" (Decode.nullable Decode.string), Decode.succeed Nothing ])
         )
         value
-        |> Result.withDefault { itemId = itemId, text = "", pullRequest = Nothing, newsletter = Nothing }
+        |> Result.withDefault { itemId = itemId, text = "", preview = "", pullRequest = Nothing, newsletter = Nothing }
 
 
 
@@ -3090,14 +3091,14 @@ severalView model items =
 foldedItem : Model -> InboxItem -> List (Html Msg)
 foldedItem model item =
     let
-        body =
-            Dict.get item.id model.bodies |> Maybe.map .text |> Maybe.withDefault ""
+        preview =
+            Dict.get item.id model.bodies |> Maybe.map .preview |> Maybe.withDefault ""
 
         open =
             Set.member item.id model.expanded
 
         hasMore =
-            not (isNote item) || not (String.isEmpty body)
+            not (isNote item) || not (String.isEmpty preview)
     in
     [ if hasMore then
         button
@@ -3123,7 +3124,7 @@ foldedItem model item =
         itemBody model item
 
       else if isNote item && hasMore then
-        p [ class "dg-inbox-stacked-start" ] [ text (String.left 300 body) ]
+        p [ class "dg-inbox-stacked-start" ] [ text preview ]
 
       else
         text ""
@@ -3591,7 +3592,16 @@ itemText model item =
     in
     div [ classList [ ( "dg-inbox-text", True ), ( "is-long", long ) ] ]
         [ div [ class "dg-processor-heading" ]
-            [ div [] [ h3 [] [ text item.title ], span [] [ text (itemMeta item) ] ]
+            [ div []
+                (h3 [] [ text item.title ]
+                    -- An email's text starts with who sent it and when, which is the date that matters.
+                    :: (if item.messageId == Nothing then
+                            [ span [] [ text (itemMeta item) ] ]
+
+                        else
+                            []
+                       )
+                )
             , div [ class "dg-processor-heading-actions" ]
                 (partnerButton model item
                     :: mailButton item
@@ -3644,7 +3654,15 @@ itemBody model item =
                 div [ class "dg-inbox-preview is-empty" ] [ text "No additional notes." ]
 
             Just body ->
-                markdownView "dg-inbox-preview" body item
+                markdownView
+                    (if item.messageId == Nothing then
+                        "dg-inbox-preview"
+
+                     else
+                        "dg-inbox-preview is-mail"
+                    )
+                    body
+                    item
 
 
 {-| The decision for one Item, or for several made into one: what it is, then only what

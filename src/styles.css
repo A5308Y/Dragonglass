@@ -1283,6 +1283,13 @@ body.is-mobile .dg-action-row-title { white-space: normal; overflow-wrap: anywhe
   cursor: text;
 }
 .dg-inbox-preview a { cursor: pointer; }
+/* An email starts with one line saying who sent it and when (`mailProcessingBody`), quieter than its text. */
+.dg-inbox-preview.is-mail > p:first-child,
+.dg-inbox-preview.is-mail > p:first-child a {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.dg-inbox-preview.is-mail > p:first-child a { padding: 0; background: none; text-decoration: none; }
 /* Images, an image Item's own or those its note embeds, fit the pane instead of running past it. */
 .dg-inbox-preview img {
   max-width: 100%;
@@ -5242,6 +5249,8 @@ body.is-phone .dg-stat-page { padding-bottom: calc(var(--safe-area-inset-bottom,
 .dg-decide-card h2 { overflow-wrap: anywhere; }
 .dg-decide-source { margin: 0 0 var(--dg-space-2); color: var(--text-muted); font-size: var(--font-ui-small); }
 .dg-decide-note { margin: var(--dg-space-3) 0 0; color: var(--text-muted); overflow-wrap: anywhere; }
+.dg-decide-from { margin: var(--dg-space-2) 0 0; color: var(--text-muted); font-size: var(--font-ui-small); overflow-wrap: anywhere; }
+.dg-day-view button.dg-decide-mail { align-self: center; height: auto; margin-top: var(--dg-space-2); padding: var(--dg-space-2); color: var(--text-accent); font-size: var(--font-ui-small); }
 .dg-decide-answers { flex: 0 0 auto; display: flex; flex-direction: column; gap: var(--dg-space-2); }
 .dg-decide-answers input[type="text"] { width: 100%; height: 44px; }
 .dg-decide-ask { margin: 0; font-weight: var(--font-semibold); }
