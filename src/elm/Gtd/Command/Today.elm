@@ -22,6 +22,7 @@ type Command
     | Capture String
     | Finish String
     | EditAction String
+    | OpenMail String
 
 
 encode : Command -> Encode.Value
@@ -66,4 +67,7 @@ encode command =
 
             EditAction actionId ->
                 Base.EditActionModal actionId
+
+            OpenMail itemId ->
+                Base.OpenMail itemId
         )

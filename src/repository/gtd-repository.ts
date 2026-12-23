@@ -26,14 +26,14 @@ import type {
 import { isProjectSupportMaterialPath, normalizeProjectTags, projectSupportFileCounts, projectSupportFiles, wouldCreateProjectDependencyCycle } from "../domain/project-board";
 import { ranksForOrder } from "../domain/ranking";
 import { externalLinksInNote, formatExternalLink, parseExternalLink } from "../domain/external-links";
-import { mailProcessingBody } from "../domain/mail-note";
+import { mailPreview, mailProcessingBody, type NotePreview } from "../domain/mail-note";
+import { plainMarkdown, plainTitle } from "../domain/text";
 import { actionKeepsContext, actionKeepsFocus, actionRequiresContext, followUpFor, waitingSinceFor } from "../domain/action-status";
 import { parseProjectPath, projectBreadcrumb, projectHierarchyIssue, wouldCreateProjectCycle } from "../domain/project-hierarchy";
 import { ancestorsToActivate, finishedAncestors, projectDescendants, projectStatusLabel, projectsReopenedByOpenAction, statusChangeProblem } from "../domain/project-tree";
 import { withGroupRenamed, type SupportLayout } from "../domain/support-material";
 import { linkedFileEntry, normalizeScheduledStart, supportLayout } from "../domain/validation";
 import { isAllDaySchedule } from "../domain/schedule";
-import { plainTitle } from "../domain/text";
 import type { GtdChange } from "../domain/usage-log";
 import { displayDate, localDate, parseDateOnly } from "../utils/date";
 import { diaryEntryMarkdown, noteBody, parseDiaryEntries, prependMarkdownSectionLine, readMarkdownSection, cachedSectionHasText, replaceNoteBody, setMarkdownSection, setMarkdownSectionBefore, type DiaryEntry } from "../utils/markdown";
@@ -917,8 +917,25 @@ export class GtdRepository {
 
   async readInboxBody(item: InboxItem): Promise<string> {
     if (item.file.extension !== "md") return `${item.file.name}\n\nOpen the file to inspect it before processing.`;
-    const body = noteBody(await this.app.vault.cachedRead(item.file), item.title);
-    return item.messageId ? mailProcessingBody(body) : body;
+    const { body, isMail } = await this.inboxNote(item);
+    return isMail ? mailProcessingBody(body) : body;
+  }
+
+  /** The Item in plain words, for a preview; an email's sender is apart from its text. */
+  async readInboxPreview(item: InboxItem): Promise<NotePreview> {
+    if (item.file.extension !== "md") return { from: "", text: await this.readInboxBody(item) };
+    const { body, isMail } = await this.inboxNote(item);
+    return isMail ? mailPreview(body, item.title) : { from: "", text: plainMarkdown(body) };
+  }
+
+  /**
+   * Whether it is an email is read from the note too: one just written is in the index as a
+   * plain file at first, and a sender's text must not be rendered as your own even then.
+   */
+  private async inboxNote(item: InboxItem): Promise<{ body: string; isMail: boolean }> {
+    const content = await this.app.vault.cachedRead(item.file);
+    const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(content)?.[1] ?? "";
+    return { body: noteBody(content, item.title), isMail: Boolean(item.messageId) || /^message_id:/m.test(frontmatter) };
   }
 
   async readProjectDiary(project: Project): Promise<DiaryEntry[]> {

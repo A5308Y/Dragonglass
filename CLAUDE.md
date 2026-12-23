@@ -400,6 +400,12 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - Settings: `mail.importAttachments` (off: only listed). `MAX_LITERAL_BYTES` must stay above the largest
   limit as base64, or a fetch fails the whole mailbox.
 
+## What a sender wrote
+
+- Mail text is rendered as Markdown, so `withoutActiveMarkup` (`src/domain/mail-safety.ts`, tested in `tests/mail.test.ts`)
+  makes callouts, images, comments, code blocks and links other than web and mail ones plain text, on import and again in
+  the processor for older notes. Anything new that renders or runs from Markdown belongs in its list.
+
 ## Exporting a Project tree for reading
 
 - "Export for reading…" (Project menus, command "Export Project tree for reading…") writes one self-contained
@@ -852,6 +858,9 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   refuses when it was edited since.
 - The host hides a decided question itself (`settling`) until the index has read the write. A new question takes no
   answer for a moment (`ready`), so a double tap can't answer two.
+- A preview that can't render Markdown (Decide's note, an Item folded among several) comes from
+  `repository.readInboxPreview`, never from `readInboxBody` with its line breaks taken out: an email's From, Mailbox and
+  link lines then ran together with the text and its marks.
 - "Not now" is kept per device (`dragonglass-decisions-put-off` in `app.saveLocalStorage`).
 - Today suggests a Sitting and one other thing, right below the headline (`todaySuggestions` in `src/domain/next-move.ts`).
   What stops the user from starting is deciding what a Sitting is about, so the Action is the intention and "Start" runs it

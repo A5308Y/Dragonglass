@@ -1,3 +1,4 @@
+import type { NotePreview } from "../domain/mail-note";
 import { DECISION_CHOICES, type Decision, type DecisionChoice } from "../domain/decisions";
 import { isViewLinkName, type ViewLinkName } from "../domain/view-links";
 import {
@@ -1064,7 +1065,7 @@ export const SURFACE_COMMANDS = {
     "open-file",
   ],
   nextMove: ["check-in", "quick-look", "calm", "take-suggestion", "dismiss-suggestion", "finish-suggestion", "open-suggestion", "open-link", "open-note-link", "rank-again", "new-check-in", "back-to-suggestions", "open-fill-in", "dismiss-fill-in"],
-  today: ["decide", "put-off-decision", "undo-decision", "open-view", "open-today-suggestion", "start-action-sitting", "finish-action-sitting", "pause-sitting", "resume-sitting", "open-context", "capture-inbox-item", "set-action-status", "edit-action"],
+  today: ["decide", "put-off-decision", "undo-decision", "open-view", "open-today-suggestion", "start-action-sitting", "finish-action-sitting", "pause-sitting", "resume-sitting", "open-context", "capture-inbox-item", "set-action-status", "edit-action", "open-mail"],
   modals: [
     "save-new-action", "save-action", "schedule-action", "convert-action-to-subproject", "save-new-project", "save-project",
     "trash-project", "add-project-tags", "set-projects-parent", "set-project-blockers", "parse-import-list",
@@ -1813,8 +1814,10 @@ export interface ElmTodayDto {
   minutes: number;
   /** How many were put off to a later day, Projects put off in the Project Review among them. */
   putOff: number;
-  /** The text of the note behind the first decision, once it is read. */
-  note: string;
+  /** What the note behind the first decision says, in plain words, once it is read. */
+  note: NotePreview;
+  /** That note's Item when it is an email, which Mail can open; empty otherwise. */
+  mailItemId: string;
   /** The decisions made today since the view opened, the oldest first. */
   log: { title: string; result: string }[];
   /** Whether the latest can be taken back. */

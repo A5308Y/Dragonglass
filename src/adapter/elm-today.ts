@@ -13,7 +13,9 @@ import { reviewRoots } from "../domain/project-review";
 import { projectBreadcrumb } from "../domain/project-hierarchy";
 import { isAllDaySchedule } from "../domain/schedule";
 import { endsAt, FOCUS_SESSION_TITLE, type ActiveSitting } from "../domain/sitting";
-import { plainTitle } from "../domain/text";
+import { cutAtWord, plainTitle } from "../domain/text";
+import type { NotePreview } from "../domain/mail-note";
+import { openInMail } from "../ui/open-mail";
 import type { Action, GtdSnapshot, InboxItem } from "../domain/types";
 import { VIEW_GUIDE, type ViewLinkName } from "../domain/view-links";
 import { dueReviews, REVIEW_PUT_OFF_KEY } from "../domain/weekly-review";
@@ -33,6 +35,7 @@ export const PUT_OFF_KEY = "dragonglass-decisions-put-off";
 
 /** How much of a captured note stands under its title. */
 const NOTE_LENGTH = 280;
+const NO_NOTE: NotePreview = { from: "", text: "" };
 
 /** How long changes settle before the suggestion is gathered again. */
 const SUGGEST_DELAY_MS = 400;
@@ -70,7 +73,7 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
   /** Decided a moment ago, while the index still shows them as they were. */
   private readonly settling = new Set<string>();
   /** The texts of the Items asked about, by path and time of change. */
-  private readonly notes = new Map<string, string>();
+  private readonly notes = new Map<string, NotePreview>();
   private suggestions: ElmTodayDto["suggestions"];
   /** The Sitting being filed: its Action is done a moment before the Sitting is over. */
   private finishing = false;
@@ -177,6 +180,7 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
       minutes: decisionMinutes(open.length),
       putOff: putOff + reviews.later.length,
       note: this.note(open[0]),
+      mailItemId: this.mailItemId(open[0]),
       log: this.made.map(({ title, result }) => ({ title, result })),
       canUndo: this.made.length > 0,
       // What is suggested stands above already.
@@ -278,21 +282,25 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
   }
 
   /** The text of the captured note asked about now; read once, then sent with the next state. */
-  private note(decision: Decision | undefined): string {
-    if (!decision) return "";
-    if (decision.kind !== "inbox") return this.belongsTo(decision);
+  private note(decision: Decision | undefined): NotePreview {
+    if (!decision) return NO_NOTE;
+    if (decision.kind !== "inbox") return { from: "", text: this.belongsTo(decision) };
     const item = this.snapshot().inboxItemsById.get(decision.id);
-    if (!item) return "";
+    if (!item) return NO_NOTE;
     const key = `${item.file.path}\n${item.file.stat?.mtime ?? 0}`;
     const known = this.notes.get(key);
     if (known !== undefined) return known;
-    this.notes.set(key, "");
-    void this.services.repository.readInboxBody(item).then((body) => {
-      const text = plainTitle(body.replace(/\s+/g, " ").trim());
-      this.notes.set(key, text.length > NOTE_LENGTH ? `${text.slice(0, NOTE_LENGTH).trimEnd()}…` : text);
+    this.notes.set(key, NO_NOTE);
+    void this.services.repository.readInboxPreview(item).then(({ from, text }) => {
+      this.notes.set(key, { from, text: cutAtWord(text, NOTE_LENGTH) });
       this.refresh();
     }).catch((error: unknown) => console.error(error));
-    return "";
+    return NO_NOTE;
+  }
+
+  private mailItemId(decision: Decision | undefined): string {
+    const item = decision?.kind === "inbox" ? this.snapshot().inboxItemsById.get(decision.id) : undefined;
+    return item?.messageId ? item.id : "";
   }
 
   /** The Project a decision's Action is in, or the one above a stuck sub-project. */
@@ -341,6 +349,9 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
         return this.finishAction(this.action(command.actionId));
       case "edit-action":
         this.services.editAction(command.actionId);
+        return;
+      case "open-mail":
+        openInMail(this.snapshot().inboxItemsById.get(command.itemId));
         return;
       default:
         return assertNever(command);

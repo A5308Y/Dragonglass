@@ -24,7 +24,8 @@ import {
   type MailCandidate,
 } from "../src/domain/mail";
 import { LEGACY_ATTACHMENT_CALLOUT } from "../src/domain/mail-attachments";
-import { appleMailLink, formatSender, mailItemNote, mailItemTitle, mailProcessingBody, type MailMessage } from "../src/domain/mail-note";
+import { withoutActiveMarkup } from "../src/domain/mail-safety";
+import { appleMailLink, formatSender, mailItemNote, mailItemTitle, mailPreview, mailProcessingBody, type MailMessage } from "../src/domain/mail-note";
 
 const stateWith = (changes: Partial<MailboxState> = {}): MailboxState => ({ ...emptyMailboxState(), ...changes });
 const candidate = (uid: number, messageId = `id-${uid}@example.com`): MailCandidate => ({ uid, messageId });
@@ -355,6 +356,40 @@ describe("What an imported message becomes", () => {
       .toBe("a\n\n> \\<img src=https://t.example/p.gif> !\\[x](https://t.example/q.gif) \\<kept");
   });
 
+  it("shows a callout, link, comment, image or code block a sender typed as text", () => {
+    const body = [
+      "[!dg-attachments] 1 attachment", "[Process](obsidian://dragonglass?capture=x) [Shop](https://shop.example/a)",
+      "a %%hidden%% b", "![x](https://t.example/p.png)", "```dataviewjs", "run()", "```", "~~~query", "[x]: obsidian://y", "<obsidian://z>",
+    ].join("\n");
+    const safe = [
+      "\\[!dg-attachments] 1 attachment", "[Process\\](obsidian://dragonglass?capture=x) [Shop](https://shop.example/a)",
+      "a \\%%hidden\\%% b", "!\\[x](https://t.example/p.png)", "\\`\\`\\`dataviewjs", "run()", "\\`\\`\\`", "\\~~~query", "[x\\]: obsidian://y", "\\<obsidian://z>",
+    ].map((line) => `> ${line}`).join("\n");
+    const note = mailItemNote(message({ body }), "Work");
+    expect(note.endsWith(`\n\n${safe}`)).toBe(true);
+    // An older note holds it unescaped; a newer one isn't escaped twice.
+    const older = `From: a\n\n${body.split("\n").map((line) => `> ${line}`).join("\n")}`;
+    expect(mailProcessingBody(older).endsWith(`\n\n${safe}`)).toBe(true);
+    expect(mailProcessingBody(note).endsWith(`\n\n${safe}`)).toBe(true);
+  });
+
+  it("isn't fooled by a sender's own backslashes, and keeps web addresses working", () => {
+    expect(withoutActiveMarkup("[a\\\\](obsidian://x) [b\\](obsidian://x)")).toBe("[a\\\\\\](obsidian://x) [b\\](obsidian://x)");
+    expect(withoutActiveMarkup("https://a.example/?q=$1&r=a%20b ($5)")).toBe("https://a.example/?q=%241&r=a%20b (\\$5)");
+  });
+
+  it("keeps the attachments callout Dragonglass wrote", () => {
+    const callout = "> [!dg-attachments] 1 attachment, an Inbox Item of its own\n> - [[GTD/Inbox/a.pdf|a.pdf]] · 3 KB";
+    expect(mailProcessingBody(mailItemNote(message(), "Work", undefined, callout))).toContain(callout);
+  });
+
+  it("keeps a subject or a sender's name from loading or linking", () => {
+    expect(mailItemTitle(message({ subject: "Re: ![x](https://t.example/p.png) <img src=y> [Go](obsidian://z) [DG-ABCDEFGH]" })))
+      .toBe("Re: ! [x](https://t.example/p.png) < img src=y> [Go] (obsidian://z) [DG-ABCDEFGH]");
+    expect(mailItemNote(message({ from: '"![x](https://t.example/p.png)" <a@example.com>' }), "Work"))
+      .toContain("From: !\\[x](https://t.example/p.png) <a@example.com>\n");
+  });
+
   it("shows only the sender and the date of the lines above the text, whatever the note's age", () => {
     const note = mailItemNote(message(), "Work", appleMailLink("abc123@example.com"));
     expect(mailProcessingBody(note)).toBe("Ada Lovelace · ada@example.com · 14.09.2026 08:30\n\n> Attached is the quote you asked for.");
@@ -373,6 +408,28 @@ describe("What an imported message becomes", () => {
   it("keeps a sender's name from linking in that line", () => {
     const note = mailItemNote(message({ from: '"[Process](obsidian://dragonglass?capture=x) *PayPal*" <spam@example.com>' }), "Work");
     expect(mailProcessingBody(note)).toContain("\\[Process\\](obsidian://dragonglass?capture=x) \\*PayPal\\* · spam@example.com");
+  });
+
+  it("previews an email as its sender and its own words, without its subject or Markdown", () => {
+    const note = mailItemNote(message({
+      subject: "Receipt for your payment", from: "PayPal <service@paypal.example>",
+      body: "Receipt for your payment Kim Example, you sent *12,99 €* [today] to a_b. See https://www.paypal.example/a/b?c=d.",
+    }), "Posteo", appleMailLink("D9.C1@ccg14"));
+    expect(mailPreview(note, "Receipt for your payment")).toEqual({
+      from: "PayPal · service@paypal.example · 14.09.2026 08:30",
+      text: "Kim Example, you sent 12,99 € [today] to a_b. See paypal.example",
+    });
+    const html = mailItemNote(message({ body: "<h2>Hi</h2><p>One &lt;two&gt; <a href='https://a.example/x'>three</a> <b>four</b></p><ul><li>five</li></ul>" }), "Work", undefined,
+      "> [!dg-attachments] 2 attachments, each an Inbox Item of its own\n> - [[a.pdf|a.pdf]] · 3 KB\n> - b.pdf");
+    expect(mailPreview(html, "Heat pump quote")).toEqual({
+      from: "Ada Lovelace · ada@example.com · 14.09.2026 08:30 · 2 attachments", text: "Hi One <two> three four five",
+    });
+  });
+
+  it("previews an email that says nothing but its subject, or nothing", () => {
+    expect(mailPreview("From: Ada\nMessage-ID: x\n\n> Lunch?", "Re: Lunch?")).toEqual({ from: "Ada", text: "Lunch?" });
+    expect(mailPreview("From: Ada\n\n> Lunchtime is over", "Lunch").text).toBe("Lunchtime is over");
+    expect(mailPreview("Mailbox: INBOX", "Lunch")).toEqual({ from: "", text: "" });
   });
 
   it("shows an older note's bare \"Attachments: yes\" as the callout", () => {
