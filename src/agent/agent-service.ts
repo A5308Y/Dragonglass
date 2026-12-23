@@ -195,6 +195,7 @@ export class AgentService {
   /** Partner questions to Codex wait for the one before them. */
   private partnerQueue: Promise<unknown> = Promise.resolve();
   private partnerAsking = false;
+  private readonly imageProjects = new Set<string>();
   private timer: number | null = null;
   private scanning: Promise<void> | null = null;
 
@@ -312,6 +313,46 @@ export class AgentService {
 
   private async askCodexNow(prompt: string, schema: object): Promise<string> {
     const node = requireNode();
+    const runDir = await this.codexOnce("ask", { "prompt.md": prompt, "schema.json": JSON.stringify(schema) }, 5, "Codex didn't answer");
+    return node.fs.readFile(node.path.join(runDir, "exchange", "answer.md"), "utf8");
+  }
+
+  /** The Projects an image is being created for, or waits its turn. */
+  creatingImages(): string[] {
+    return [...this.imageProjects];
+  }
+
+  /**
+   * Has Codex create one picture on the ChatGPT plan, in its container (`run.mjs image`), and hands
+   * back the file's data. It waits its turn like a partner's question, since they share the sign-in.
+   */
+  async createImage(projectId: string, prompt: string): Promise<Uint8Array> {
+    if (!this.available()) throw new Error("Creating an image needs the Obsidian desktop app on macOS.");
+    if (this.imageProjects.has(projectId)) throw new Error("An image for this Project is already being created.");
+    this.imageProjects.add(projectId);
+    this.notify();
+    const created = this.partnerQueue.then(async () => {
+      const node = requireNode();
+      const runDir = await this.codexOnce("image", { "prompt.md": prompt }, 10, "Codex couldn't create the image");
+      const outbox = node.path.join(runDir, "outbox");
+      const name = (await node.fs.readdir(outbox)).find((file) => file.startsWith("image."));
+      if (!name) throw new Error("Codex ended without creating an image.");
+      const data = await node.fs.readFile(node.path.join(outbox, name));
+      await node.fs.rm(node.path.join(outbox, name), { force: true });
+      return new Uint8Array(data);
+    });
+    this.partnerQueue = created.catch(() => undefined);
+    try {
+      return await created;
+    } finally {
+      this.imageProjects.delete(projectId);
+      this.notify();
+    }
+  }
+
+  /** Runs the Codex container once in one of its small modes, with these input files, and returns its run folder. */
+  private async codexOnce(mode: "ask" | "image", input: Record<string, string>, minutes: number, failure: string): Promise<string> {
+    const node = requireNode();
     if (!(await this.codexSignedIn())) {
       throw new Error("Sign in to ChatGPT for Codex first: Settings → Agent delegation → Sign in to ChatGPT.");
     }
@@ -320,27 +361,25 @@ export class AgentService {
     }
     const composeFile = await this.composeFile();
     const docker = await this.dockerPath();
-    // Compose needs a run folder for the service's mounts; the question is its only input.
-    const runDir = node.path.join(this.runsDirectory(), "codex-partner");
+    // Compose needs a run folder for the service's mounts; these files are its only input.
+    const runDir = node.path.join(this.runsDirectory(), mode === "ask" ? "codex-partner" : "codex-image");
     for (const folder of ["input", "outbox", "exchange", "logs"]) await node.fs.mkdir(node.path.join(runDir, folder), { recursive: true });
-    await node.fs.writeFile(node.path.join(runDir, "input", "prompt.md"), prompt);
-    await node.fs.writeFile(node.path.join(runDir, "input", "schema.json"), JSON.stringify(schema));
-    const answer = node.path.join(runDir, "exchange", "answer.md");
-    await node.fs.rm(answer, { force: true });
+    for (const [name, text] of Object.entries(input)) await node.fs.writeFile(node.path.join(runDir, "input", name), text);
+    await node.fs.rm(node.path.join(runDir, "exchange", "answer.md"), { force: true });
     const path = [node.path.dirname(docker), "/usr/local/bin", "/opt/homebrew/bin", "/Applications/Docker.app/Contents/Resources/bin", process.env.PATH ?? ""].join(":");
     this.partnerAsking = true;
     try {
       await new Promise<void>((resolve, reject) => {
         // Built like a run's, so a changed runner is picked up (cached, it takes a moment). The proxy
         // stays up between questions, so the next one starts sooner; the cleanup pass removes it later.
-        const child = node.child.spawn(docker, ["compose", "-f", composeFile, "-p", PARTNER_PROJECT, "run", "--rm", "--build", "-T", "agent-codex", "ask"], {
+        const child = node.child.spawn(docker, ["compose", "-f", composeFile, "-p", PARTNER_PROJECT, "run", "--rm", "--build", "-T", "agent-codex", mode], {
           env: {
             ...process.env,
             PATH: path,
             RUN_DIR: runDir,
             CODEX_HOME_DIR: this.codexHome(),
             CODEX_MODEL: this.getSettings().codexModel,
-            AGENT_MAX_MINUTES: "5",
+            AGENT_MAX_MINUTES: String(minutes),
             AGENT_OFFLINE: "0",
           },
         });
@@ -348,7 +387,7 @@ export class AgentService {
         child.stderr.on("data", (chunk: Buffer) => {
           errors = (errors + chunk.toString()).slice(-1_000);
         });
-        const timer = setTimeout(() => child.kill("SIGTERM"), 6 * 60_000);
+        const timer = setTimeout(() => child.kill("SIGTERM"), (minutes + 1) * 60_000);
         child.on("error", (error) => {
           clearTimeout(timer);
           reject(new Error(`Docker couldn't start Codex: ${error.message}`));
@@ -356,10 +395,10 @@ export class AgentService {
         child.on("close", (code) => {
           clearTimeout(timer);
           if (code === 0) resolve();
-          else reject(new Error(`Codex didn't answer${errors.trim() ? `: ${lastLine(errors)}` : "."}`));
+          else reject(new Error(`${failure}${errors.trim() ? `: ${lastLine(errors)}` : "."}`));
         });
       });
-      return await node.fs.readFile(answer, "utf8");
+      return runDir;
     } finally {
       this.partnerAsking = false;
     }

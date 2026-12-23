@@ -31,6 +31,8 @@ if (process.argv[2] === "login") {
   login.on("exit", (code) => process.exit(code ?? 1));
 } else if (process.argv[2] === "ask") {
   await ask();
+} else if (process.argv[2] === "image") {
+  await image();
 } else {
   await run();
 }
@@ -76,6 +78,67 @@ async function ask() {
   clearTimeout(timer);
   const written = await fs.access(answer).then(() => true, () => false);
   process.exit(code === 0 && written ? 0 : 1);
+}
+
+// `node run.mjs image` creates one picture on the plan: input/prompt.md says what it shows, and it
+// goes to outbox/image.<ext>. As locked down as `ask`. Codex's image tool can only save under
+// CODEX_HOME/generated_images, so the picture is moved from there and nothing stays behind.
+async function image() {
+  const prompt = await fs.readFile(path.join(INPUT, "prompt.md"), "utf8").catch(() => "");
+  if (!prompt.trim()) {
+    console.error("No description: put it in input/prompt.md.");
+    process.exit(2);
+  }
+  const generated = path.join(process.env.CODEX_HOME || "/codex", "generated_images");
+  const before = new Set(await imageFiles(generated));
+  for (const old of await imageFiles(OUTBOX)) await fs.rm(old, { force: true });
+  const answer = path.join(EXCHANGE, "answer.md");
+  await fs.rm(answer, { force: true });
+  const empty = await fs.mkdtemp(path.join("/tmp", "image-"));
+  const codex = spawn(CODEX, [
+    "exec", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config",
+    "--sandbox", "read-only",
+    "--enable", "image_generation",
+    "--config", 'approval_policy="never"',
+    "--cd", empty,
+    "--output-last-message", answer,
+    "--config", 'web_search="disabled"',
+    "--config", 'model_reasoning_effort="low"',
+    "--config", "analytics.enabled=false",
+    "--config", "check_for_update_on_startup=false",
+    ...(MODEL ? ["--model", MODEL] : []),
+    "-",
+  ], { stdio: ["pipe", "ignore", "inherit"], env: process.env });
+  const exited = new Promise((resolve) => codex.on("close", resolve));
+  codex.stdin.end(prompt);
+  const timer = setTimeout(() => codex.kill("SIGTERM"), Math.min(MAX_MINUTES, 10) * 60_000);
+  const code = await exited;
+  clearTimeout(timer);
+
+  const created = (await imageFiles(generated)).filter((file) => !before.has(file));
+  const picture = created.at(-1);
+  if (picture) await fs.copyFile(picture, path.join(OUTBOX, `image${path.extname(picture).toLowerCase()}`));
+  for (const file of created) {
+    await fs.rm(file, { force: true });
+    // The folder of this one conversation; one that still holds something stays.
+    if (path.dirname(file) !== generated) await fs.rmdir(path.dirname(file)).catch(() => undefined);
+  }
+  if (picture) process.exit(0);
+  // The caller shows the last line: Codex's own reason when it gave one.
+  const reason = (await fs.readFile(answer, "utf8").catch(() => "")).replace(/\s+/g, " ").trim();
+  if (reason) console.error(reason.slice(0, 400));
+  else if (code === 0) console.error("Codex ended without creating an image.");
+  process.exit(1);
+}
+
+/** The pictures below a folder, oldest first; none when it doesn't exist. */
+async function imageFiles(folder) {
+  const entries = await fs.readdir(folder, { recursive: true, withFileTypes: true }).catch(() => []);
+  const files = entries
+    .filter((entry) => entry.isFile() && /\.(png|jpe?g|webp)$/i.test(entry.name))
+    .map((entry) => path.join(entry.parentPath, entry.name));
+  const dated = await Promise.all(files.map(async (file) => ({ file, at: (await fs.stat(file)).mtimeMs })));
+  return dated.sort((left, right) => left.at - right.at).map(({ file }) => file);
 }
 
 async function run() {

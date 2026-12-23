@@ -118,6 +118,7 @@ type Command
     | UpdateCodeRun String
     | PlanProject String
     | ChatAboutProject String
+    | CreateProjectImage ProjectId
     | OrganiseIdea { projectId : String, path : String, text : String, as_ : String }
     | DeleteAgentRun String
       -- Sitting
@@ -745,6 +746,9 @@ encode command =
 
         ChatAboutProject projectId ->
             object "chat-about-project" [ ( "projectId", Encode.string projectId ) ]
+
+        CreateProjectImage projectId ->
+            object "create-project-image" [ ( "projectId", Encode.string projectId ) ]
 
         OrganiseIdea idea ->
             object "organise-idea"

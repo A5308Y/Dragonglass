@@ -137,6 +137,8 @@ export interface ElmDiaryEntryDto {
 export interface ElmAgentDto {
   /** Whether this device can delegate at all: the desktop app on macOS. */
   available: boolean;
+  /** The Projects a main image is being created for. */
+  creatingImages: string[];
   runs: Array<{
     id: string;
     projectId: string;
@@ -809,6 +811,8 @@ export type ElmNonMenuCommand =
   | { type: "plan-project"; projectId: string }
   // A new chat about a Project: the Chat view with it attached, saved in its support folder.
   | { type: "chat-about-project"; projectId: string }
+  /** Has Codex draw the Project's main image, on the ChatGPT plan. */
+  | { type: "create-project-image"; projectId: string }
   // Turns one of a plan's ideas into an Action, a Sub-project or Someday, or ticks it off.
   | { type: "organise-idea"; projectId: string; path: string; text: string; as: "action" | "subproject" | "someday" | "done" }
   | { type: "delete-agent-run"; runId: string }
@@ -973,7 +977,7 @@ export const SURFACE_COMMANDS = {
     "link-project-file", "add-project-link", "open-link",
     "set-desired-outcome", "add-diary-entry", "create-support-note", "create-support-group", "show-support-menu", "show-support-group-menu", "move-support-item", "move-support-group", "set-support-sort", "read-support-note",
     "update-support-note", "save-project-preferences", "open-file", "show-chat", "open-someday-review", "open-sitting", "show-menu",
-    "delegate-project", "export-project", "answer-agent-question", "stop-agent-run", "rerun-agent-run", "update-code-run", "delete-agent-run", "plan-project", "chat-about-project", "organise-idea",
+    "delegate-project", "export-project", "answer-agent-question", "stop-agent-run", "rerun-agent-run", "update-code-run", "delete-agent-run", "plan-project", "chat-about-project", "create-project-image", "organise-idea",
     "open-note-link",
   ],
   inbox: [
@@ -1212,6 +1216,7 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
       return typeof value.runId === "string" && typeof value.questionId === "string" && typeof value.answer === "string";
     case "plan-project":
     case "chat-about-project":
+    case "create-project-image":
       return typeof value.projectId === "string";
     case "organise-idea":
       return typeof value.projectId === "string"

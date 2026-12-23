@@ -210,6 +210,10 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   on the line itself: they are long, and the user got only snippets.
 - A Project's cover (`projectImageUrl` in `src/ui/image-input.ts`: its image or the default) stands beside the title on
   the Project page (on a phone it is a banner over both tabs), faint behind the running Sitting, and the thumbnail of its chat chip.
+- "Create image" (`src/ui/create-project-image.ts`, prompt in `src/domain/project-image.ts`) draws the main image with
+  Codex in its container (`AgentService.createImage`, `run.mjs image`), never through Chat's sign-in: OpenAI doesn't
+  offer images there. Send only the title and the Desired outcome. It must not cost anything beyond the plan, so no
+  API key fallback.
 - Motion only where something finishes, and never when the system asks for reduced motion: a Done card fades out,
   nothing more (the user disliked an edge, lift and shrink) (`startFinishing` / `finishDelay` in `ActionBoard.elm`, `dg-card-settle` in the styles; keep the two lengths equal)
   before it moves, and the Project page's bar (`progressBar`, on a phone `progressRing`: share of the tree's Actions done, count beside it)
