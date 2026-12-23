@@ -1710,6 +1710,7 @@ viewPageDetail model project =
                     , button [ onClick (Send IgnoreReply (Command.ChatAboutProject project.id)) ] [ text "Chat…" ]
                     , button [ onClick (Send IgnoreReply (Command.ImportActionsModal project.id)) ] [ text "Import Actions…" ]
                     , button [ onClick (Send IgnoreReply (Command.ImportSubprojectsModal project.id)) ] [ text "Import sub-projects…" ]
+                    , newImageButton model project
                     ]
                 ]
 
@@ -1826,47 +1827,72 @@ viewHero model project =
                                 ]
                             ]
                        )
-                    ++ createImageButton model project
                 )
             ]
-        , if String.isEmpty meta.imageUrl then
-            text ""
-
-          else
-            div [ class "dg-project-cover" ] [ img [ src meta.imageUrl, alt ("Main image for " ++ project.title) ] [] ]
+        , viewCover model project
         ]
 
 
-{-| Draws the Project's main image from its title and outcome, on the ChatGPT plan. Only the Mac can,
-so nowhere else shows it. It takes a minute or more, and the button says so until the image is there.
+{-| The Project's picture. Without one of its own it shows the default image, muted, with "Create image"
+on top; while one is being created, the same spot says so. Replacing a picture waits under More
+(`newImageButton`), out of the way of a stray click.
 -}
-createImageButton : Model -> Project -> List (Html Msg)
-createImageButton model project =
+viewCover : Model -> Project -> Html Msg
+viewCover model project =
     let
+        imageUrl =
+            (projectMeta project.id model).imageUrl
+
         creating =
             List.member project.id model.agent.creatingImages
+
+        overlay =
+            if creating then
+                Just
+                    (div [ class "dg-project-cover-note", attribute "role" "status" ]
+                        [ span [] [ text "Creating image…" ], span [ class "dg-muted" ] [ text "Takes a minute or more" ] ]
+                    )
+
+            else if model.agent.available && not (hasOwnImage model project) then
+                Just (button [ onClick (Send IgnoreReply (Command.CreateProjectImage project.id)) ] [ text "Create image" ])
+
+            else
+                Nothing
     in
-    if model.agent.available then
-        [ button
-            [ class "dg-quiet-button dg-flat-button"
-            , disabled creating
-            , onClick (Send IgnoreReply (Command.CreateProjectImage project.id))
-            ]
-            [ text
-                (if creating then
-                    "Creating image…"
-
-                 else if project.image == Nothing then
-                    "Create image"
-
-                 else
-                    "Create new image"
-                )
-            ]
-        ]
+    if String.isEmpty imageUrl && overlay == Nothing then
+        text ""
 
     else
-        []
+        div [ classList [ ( "dg-project-cover", True ), ( "is-muted", overlay /= Nothing ) ] ]
+            [ if String.isEmpty imageUrl then
+                text ""
+
+              else
+                img [ src imageUrl, alt ("Main image for " ++ project.title) ] []
+            , Maybe.withDefault (text "") overlay
+            ]
+
+
+{-| Whether the picture shown is the Project's own: not the default image, nor a file that is gone.
+-}
+hasOwnImage : Model -> Project -> Bool
+hasOwnImage model project =
+    project.image /= Nothing && not (String.isEmpty (projectMeta project.id model).imageUrl)
+
+
+{-| Draws a new picture for a Project that has one. Only the Mac can, so nowhere else shows it.
+-}
+newImageButton : Model -> Project -> Html Msg
+newImageButton model project =
+    if model.agent.available && hasOwnImage model project then
+        button
+            [ disabled (List.member project.id model.agent.creatingImages)
+            , onClick (Send IgnoreReply (Command.CreateProjectImage project.id))
+            ]
+            [ text "Create a new image" ]
+
+    else
+        text ""
 
 
 {-| A section's title with its count, and what can be done there on the right.

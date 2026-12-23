@@ -34,8 +34,8 @@ describe("the Project page's Action rows", () => {
 });
 
 describe("the Project page's image button", () => {
-  const page = (fields: Partial<Project>, creatingImages: string[] = [], available = true) => {
-    const view = start(elm.Projects!, { snapshot: snapshotOf([], [project("P1", fields)]), projectMeta: [], isMac: true, initialProjectId: "P1" });
+  const page = (fields: Partial<Project>, creatingImages: string[] = [], available = true, imageUrl = "app://image.png") => {
+    const view = start(elm.Projects!, { snapshot: snapshotOf([], [project("P1", fields)]), projectMeta: [{ id: "P1", breadcrumb: "P1", activeSubprojects: 0, supportFiles: 0, imageUrl, actionIssue: null, blockers: [] }], isMac: true, initialProjectId: "P1" });
     const commands: unknown[] = [];
     view.ports.projectsToHost!.subscribe((value) => commands.push(value));
     view.ports.projectsFromHost!.send({ type: "agent", agent: { available, creatingImages, runs: [], costs: [] } });
@@ -43,18 +43,40 @@ describe("the Project page's image button", () => {
     return { page: view.page, commands };
   };
 
-  it("asks for an image, and for a new one once there is one", async () => {
-    const { page: first, commands } = page({});
-    first.click("Create image");
+  const cover = (view: ReturnType<typeof page>) => view.page.withClass("dg-project-cover");
+
+  it("is on the default image, or on an empty cover without one", async () => {
+    const view = page({});
+    expect(cover(view)[0]!.className).toContain("is-muted");
+    expect(cover(view)[0]!.buttons("Create image")).toHaveLength(1);
+    view.page.click("Create image");
     // Elm hands commands out a moment after the event.
     await new Promise((resolve) => setTimeout(resolve, 5));
-    expect(JSON.stringify(commands.at(-1))).toContain('"create-project-image"');
-    expect(page({ image: "Images/shed.png" }).page.buttons("Create new image")).toHaveLength(1);
+    expect(JSON.stringify(view.commands.at(-1))).toContain('"create-project-image"');
+    expect(cover(page({}, [], true, ""))[0]!.buttons("Create image")).toHaveLength(1);
   });
 
-  it("waits while one is created, and isn't there without the Mac app", () => {
-    expect(page({}, ["P1"]).page.buttons("Creating image…")[0]!.disabled).toBe(true);
-    expect(page({}, [], false).page.buttons("Create image")).toHaveLength(0);
+  it("leaves the Project's own picture alone, with a new one under More", () => {
+    const view = page({ image: "Images/shed.png" });
+    expect(cover(view)[0]!.className).not.toContain("is-muted");
+    expect(cover(view)[0]!.content).toBe("");
+    expect(view.page.withClass("dg-more-controls")[0]!.buttons("Create a new image")).toHaveLength(1);
+    // The file is gone, so there is no picture to replace.
+    expect(cover(page({ image: "Images/gone.png" }, [], true, ""))[0]!.buttons("Create image")).toHaveLength(1);
+  });
+
+  it("says on the picture that one is being created", () => {
+    expect(cover(page({}, ["P1"]))[0]!.content).toContain("Creating image…");
+    expect(page({}, ["P1"]).page.buttons("Create image")).toHaveLength(0);
+    const replacing = page({ image: "Images/shed.png" }, ["P1"]);
+    expect(cover(replacing)[0]!.content).toContain("Creating image…");
+    expect(replacing.page.buttons("Create a new image")[0]!.disabled).toBe(true);
+  });
+
+  it("isn't there without the Mac app", () => {
+    expect(cover(page({}, [], false))[0]!.content).toBe("");
+    expect(cover(page({}, [], false, ""))).toHaveLength(0);
+    expect(page({ image: "Images/shed.png" }, [], false).page.buttons("Create a new image")).toHaveLength(0);
   });
 });
 
