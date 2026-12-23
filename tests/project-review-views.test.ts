@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { elmSnapshot } from "../src/adapter/protocol";
 import type { Action, GtdSnapshot, Project } from "../src/domain/types";
 import { defaultSettings } from "../src/state/defaults";
-import { action, loadElm, project, start } from "./fake-elm";
+import { action, drawFrame, loadElm, project, start } from "./fake-elm";
 
 let elm: Awaited<ReturnType<typeof loadElm>>;
 beforeAll(async () => { elm = await loadElm(); });
@@ -30,6 +30,31 @@ describe("the Project page's Action rows", () => {
   it("keep Focus and Edit beside a menu", () => {
     const [row] = rows([action("A1")]);
     expect(row!.withClass("dg-action-row-actions")[0]!.childNodes.map((node) => node.content)).toEqual(["Focus", "Edit", expect.stringContaining("•••")]);
+  });
+});
+
+describe("the Project page's image button", () => {
+  const page = (fields: Partial<Project>, creatingImages: string[] = [], available = true) => {
+    const view = start(elm.Projects!, { snapshot: snapshotOf([], [project("P1", fields)]), projectMeta: [], isMac: true, initialProjectId: "P1" });
+    const commands: unknown[] = [];
+    view.ports.projectsToHost!.subscribe((value) => commands.push(value));
+    view.ports.projectsFromHost!.send({ type: "agent", agent: { available, creatingImages, runs: [], costs: [] } });
+    drawFrame();
+    return { page: view.page, commands };
+  };
+
+  it("asks for an image, and for a new one once there is one", async () => {
+    const { page: first, commands } = page({});
+    first.click("Create image");
+    // Elm hands commands out a moment after the event.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(JSON.stringify(commands.at(-1))).toContain('"create-project-image"');
+    expect(page({ image: "Images/shed.png" }).page.buttons("Create new image")).toHaveLength(1);
+  });
+
+  it("waits while one is created, and isn't there without the Mac app", () => {
+    expect(page({}, ["P1"]).page.buttons("Creating image…")[0]!.disabled).toBe(true);
+    expect(page({}, [], false).page.buttons("Create image")).toHaveLength(0);
   });
 });
 

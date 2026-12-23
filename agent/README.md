@@ -242,6 +242,10 @@ an empty folder with Codex's read-only sandbox, no approvals, no web search and 
 and stops after five minutes. Dragonglass asks one at a time, in the Compose project
 `dg-codex-partner`, and not while a Codex run works.
 
+`agent-codex image` creates one picture for a Project's cover: `input/prompt.md` in,
+`outbox/image.png` out, as locked down as `ask` and stopped after ten minutes. Codex saves pictures
+under `CODEX_HOME/generated_images`; the runner moves the new one out and removes it there.
+
 ## The contract, for other agents later
 
 Dragonglass only relies on the folder layout above: `input/brief.md` plus read-only

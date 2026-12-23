@@ -10,6 +10,7 @@ import { activeProjectBlockers, projectActionIssue } from "../domain/project-boa
 import type { Project } from "../domain/types";
 import { moveProject, setProjectStatus } from "../ui/project-moves";
 import { confirmDeleteProject, confirmDeleteProjects } from "../ui/delete-project";
+import { createProjectImage } from "../ui/create-project-image";
 import { projectImageUrl } from "../ui/image-input";
 import { ElmModal } from "./elm-modals";
 import { executeSupportCommand, isSupportCommand, projectDetail } from "./project-detail";
@@ -129,6 +130,7 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
       type: "agent",
       agent: {
         available: agent.available(),
+        creatingImages: agent.creatingImages(),
         runs: agent.views().map((run) => ({
           id: run.id,
           projectId: run.projectId,
@@ -271,6 +273,8 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
         return this.services.planProject(command.projectId);
       case "chat-about-project":
         return this.services.chatAboutProject(command.projectId);
+      case "create-project-image":
+        return createProjectImage(this.services, command.projectId);
       case "organise-idea":
         return this.organiseIdea(command);
       case "update-code-run": {

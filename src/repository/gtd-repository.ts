@@ -34,6 +34,7 @@ import { plainTitle } from "../domain/text";
 import type { GtdChange } from "../domain/usage-log";
 import { displayDate, localDate, parseDateOnly } from "../utils/date";
 import { diaryEntryMarkdown, noteBody, parseDiaryEntries, prependMarkdownSectionLine, readMarkdownSection, cachedSectionHasText, replaceNoteBody, setMarkdownSection, setMarkdownSectionBefore, type DiaryEntry } from "../utils/markdown";
+import { PROJECT_IMAGES_DIRECTORY, imageExtension } from "../domain/project-image";
 import { baseName, generatedFolderNames, normalizeVaultPath, parentPath, rawInboxId, safeName } from "../utils/path";
 import { createUlid } from "../utils/ulid";
 import { GtdIndex } from "./gtd-index";
@@ -868,6 +869,22 @@ export class GtdRepository {
       project.file,
       (content) => setMarkdownSection(content, "Desired outcome", desiredOutcome),
     ));
+  }
+
+  /** Saves a created picture under a name of its own and makes it the Project's main image; returns its path. */
+  async setProjectImage(projectId: string, data: Uint8Array): Promise<string> {
+    const project = this.requireProject(projectId);
+    const extension = imageExtension(data);
+    if (!extension) throw new Error("What came back isn't an image Dragonglass can show.");
+    const directory = await this.ensureFolder(PROJECT_IMAGES_DIRECTORY);
+    const stem = safeName(project.title);
+    let path = normalizePath(`${directory}/${stem}.${extension}`);
+    for (let counter = 2; this.app.vault.getAbstractFileByPath(path); counter += 1) {
+      path = normalizePath(`${directory}/${stem} ${counter}.${extension}`);
+    }
+    await this.app.vault.createBinary(path, data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer);
+    await this.updateProject(projectId, { image: path });
+    return path;
   }
 
   /** Why the Project exists: the `## Purpose` section planning writes, or `""`. */

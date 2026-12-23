@@ -63,6 +63,7 @@ type Command
     | UpdateCodeRun String
     | PlanProject String
     | ChatAboutProject String
+    | CreateProjectImage ProjectId
     | OrganiseIdea { projectId : String, path : String, text : String, as_ : String }
     | DeleteAgentRun String
     | OpenFile String
@@ -221,6 +222,9 @@ toBase command =
 
         ChatAboutProject projectId ->
             Base.ChatAboutProject projectId
+
+        CreateProjectImage projectId ->
+            Base.CreateProjectImage projectId
 
         OrganiseIdea idea ->
             Base.OrganiseIdea idea

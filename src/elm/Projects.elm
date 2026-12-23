@@ -155,6 +155,7 @@ type alias Model =
 -}
 type alias AgentState =
     { available : Bool
+    , creatingImages : List ProjectId
     , runs : List AgentRun
     , costs : Dict ProjectId { own : Float, tree : Float }
     }
@@ -196,7 +197,7 @@ type alias AgentQuestion =
 
 emptyAgent : AgentState
 emptyAgent =
-    { available = False, runs = [], costs = Dict.empty }
+    { available = False, creatingImages = [], runs = [], costs = Dict.empty }
 
 
 type Msg
@@ -1815,6 +1816,7 @@ viewHero model project =
                                 ]
                             ]
                        )
+                    ++ createImageButton model project
                 )
             ]
         , if String.isEmpty meta.imageUrl then
@@ -1823,6 +1825,38 @@ viewHero model project =
           else
             div [ class "dg-project-cover" ] [ img [ src meta.imageUrl, alt ("Main image for " ++ project.title) ] [] ]
         ]
+
+
+{-| Draws the Project's main image from its title and outcome, on the ChatGPT plan. Only the Mac can,
+so nowhere else shows it. It takes a minute or more, and the button says so until the image is there.
+-}
+createImageButton : Model -> Project -> List (Html Msg)
+createImageButton model project =
+    let
+        creating =
+            List.member project.id model.agent.creatingImages
+    in
+    if model.agent.available then
+        [ button
+            [ class "dg-quiet-button dg-flat-button"
+            , disabled creating
+            , onClick (Send IgnoreReply (Command.CreateProjectImage project.id))
+            ]
+            [ text
+                (if creating then
+                    "Creating image…"
+
+                 else if project.image == Nothing then
+                    "Create image"
+
+                 else
+                    "Create new image"
+                )
+            ]
+        ]
+
+    else
+        []
 
 
 {-| A section's title with its count, and what can be done there on the right.
@@ -3647,8 +3681,9 @@ flagsDecoder =
 
 agentDecoder : Decoder AgentState
 agentDecoder =
-    Decode.map3 AgentState
+    Decode.map4 AgentState
         (Decode.field "available" Decode.bool)
+        (Decode.field "creatingImages" (Decode.list Decode.string))
         (Decode.field "runs" (Decode.list agentRunDecoder))
         (Decode.field "costs"
             (Decode.list
