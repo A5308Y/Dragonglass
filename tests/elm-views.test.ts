@@ -123,9 +123,9 @@ describe("the board's Done today line", () => {
   });
 });
 
-describe("a Projects column", () => {
+describe("a Projects column on a phone", () => {
   const heading = (projects: Project[], actions: Action[], projectMeta: object[]) =>
-    draw("Projects", projects, actions, { initialProjectId: null, projectMeta }).withClass("dg-project-column-counts")[0]!.content;
+    draw("Projects", projects, actions, { initialProjectId: null, projectMeta, isPhone: true }).withClass("dg-project-column-counts")[0]!.content;
   const meta = (id: string, actionIssue: string | null) =>
     ({ id, breadcrumb: id, activeSubprojects: 0, supportFiles: 1, imageUrl: "", actionIssue, blockers: [] });
 
@@ -135,10 +135,10 @@ describe("a Projects column", () => {
   });
 });
 
-describe("a Project's card", () => {
+describe("a Project's card on a phone", () => {
   const card = (actions: Action[], meta: object = {}) =>
     draw("Projects", [project("P1")], actions, {
-      initialProjectId: null,
+      initialProjectId: null, isPhone: true,
       projectMeta: [{ id: "P1", breadcrumb: "P1", activeSubprojects: 0, supportFiles: 0, imageUrl: "", actionIssue: null, blockers: [], ...meta }],
     });
   const next = (actions: Action[]) => texts(card(actions).withClass("dg-project-next"));

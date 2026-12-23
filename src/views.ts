@@ -310,6 +310,8 @@ export class GtdProjectsView extends GtdView<ElmProjectsHost> {
     else this.refresh();
   }
 
+  focusList(): void { this.surface?.focusList(); }
+
   /** The board with only the Projects that have an issue. */
   showIssues(): void {
     this.projectId = null;

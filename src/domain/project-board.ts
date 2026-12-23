@@ -20,17 +20,22 @@ export function projectActionIssue(
   projects: readonly Project[],
   actions: readonly Action[],
 ): string | null {
-  if (project.status !== "active") return null;
-  // A stranded Project, Active below an inactive one, counts as parked; the index reports it.
-  if (strandedProjects(projects).some((entry) => entry.project.id === project.id)) return null;
-  // Every open Action status keeps a Project moving, so a blocker has none left.
-  const blockers = projectsBlockingReview(project, projectReviewMembers(project, projects), actions);
+  const blockers = projectsWithoutActions(project, projects, actions);
   if (!blockers.length) return null;
   const others = blockers.filter((blocker) => blocker.id !== project.id).map((blocker) => blocker.title);
   if (!others.length) return "No open Actions";
   return others.length === 1
     ? `No open Actions in sub-project: ${others[0]}`
     : `No open Actions in ${others.length} sub-projects: ${others.join(", ")}`;
+}
+
+/** The Projects in an Active Project's tree, itself included, that need an Action to move again. */
+export function projectsWithoutActions(project: Project, projects: readonly Project[], actions: readonly Action[]): Project[] {
+  if (project.status !== "active") return [];
+  // A stranded Project, Active below an inactive one, counts as parked; the index reports it.
+  if (strandedProjects(projects).some((entry) => entry.project.id === project.id)) return [];
+  // Every open Action status keeps a Project moving, so a blocker has none left.
+  return projectsBlockingReview(project, projectReviewMembers(project, projects), actions);
 }
 
 /** Whether a file or folder belongs anywhere in a Project's full support-material subtree. */
