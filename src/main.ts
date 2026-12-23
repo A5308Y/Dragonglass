@@ -236,7 +236,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       feeds: this.feeds,
       attention: () => this.attention(),
       openView: (view) => this.openNamedView(view),
-      openSuggestion: () => void this.openNextMove(true),
+      openSuggestion: (id) => void this.openNextMove(id),
       openContext: (context) => void this.showContext(context),
       processInboxItem: (itemId) => void this.processInbox(itemId),
     }));
@@ -851,20 +851,21 @@ export default class DragonglassGtdPlugin extends Plugin {
   /**
    * "What to do next?", on every device: the rules' column needs nothing but the vault, and only
    * ChatGPT's picks need the desktop app. A view already open gathers its quick look again, so
-   * coming back to it later doesn't show the suggestions of hours ago.
+   * coming back to it later doesn't show the suggestions of hours ago. `lead` is the suggestion to
+   * open on, tapped on Today.
    */
-  private async openNextMove(anew = false): Promise<void> {
+  private async openNextMove(lead = ""): Promise<void> {
     const existing = this.app.workspace.getLeavesOfType(NEXT_MOVE_VIEW_TYPE)[0];
     const leaf = await this.activateView(NEXT_MOVE_VIEW_TYPE);
-    if (existing && leaf.view instanceof GtdNextMoveView) leaf.view.freshen(anew);
+    if ((existing || lead) && leaf.view instanceof GtdNextMoveView) leaf.view.freshen(lead);
   }
 
-  /** The view this device opens on start (setting "Open on start"), or a running Sitting instead. */
+  /** The view this device opens on start (setting "Open on start"), or a running Sitting instead, which Today shows itself. */
   private async openStartView(): Promise<void> {
     const view = startViewOn(this.app.loadLocalStorage(START_VIEW_KEY), Platform.isPhone);
     if (!view) return;
     await this.sitting.load();
-    if (this.sitting.getStore().active) return this.openSitting();
+    if (this.sitting.getStore().active && view !== "today") return this.openSitting();
     if (view === "next") return this.openNextMove();
     await this.activateView(LINKED_VIEWS[view]);
   }

@@ -17,6 +17,7 @@ import type { FeedStoreData } from "../domain/feed";
 import { SITTING_OUTCOMES, type SittingOutcome, type SittingStore } from "../domain/sitting";
 import { isSavedView } from "../domain/saved-views";
 import { isChatEffort, type ChatEffort } from "../domain/chat";
+import type { TodaySuggestions } from "../domain/next-move";
 import type { TodayLine } from "../domain/already-today";
 import { AWAY_REASONS, SCALE_MAX, type CheckInAnswers } from "../domain/check-in";
 import { TIME_CHOICES, type TimeChoice } from "../domain/commitments";
@@ -886,8 +887,12 @@ export type ElmNonMenuCommand =
   /** Takes back the latest decision, then the one before it. */
   | { type: "undo-decision" }
   | { type: "open-view"; view: ViewLinkName }
-  /** "What to do next?" on the suggestion Today shows. */
-  | { type: "open-first-suggestion" }
+  /** "What to do next?" on the suggestion tapped on Today, or on its own first one when `id` is empty. */
+  | { type: "open-today-suggestion"; id: string }
+  /** Starts the Sitting suggested on Today: the Action is what it is about. */
+  | { type: "start-action-sitting"; actionId: string; minutes: number }
+  /** Files the Sitting on one Action, and marks the Action done if it is. */
+  | { type: "finish-action-sitting"; done: boolean }
   /** The Action board with only this context. */
   | { type: "open-context"; context: string }
   | { type: "load-review-project"; projectId: string }
@@ -1043,7 +1048,7 @@ export const SURFACE_COMMANDS = {
     "open-file",
   ],
   nextMove: ["check-in", "quick-look", "calm", "take-suggestion", "dismiss-suggestion", "finish-suggestion", "open-suggestion", "open-link", "open-note-link", "rank-again", "new-check-in", "back-to-suggestions", "open-fill-in", "dismiss-fill-in"],
-  today: ["decide", "put-off-decision", "undo-decision", "open-view", "open-first-suggestion", "open-context", "capture-inbox-item", "set-action-status", "edit-action"],
+  today: ["decide", "put-off-decision", "undo-decision", "open-view", "open-today-suggestion", "start-action-sitting", "finish-action-sitting", "pause-sitting", "resume-sitting", "open-context", "capture-inbox-item", "set-action-status", "edit-action"],
   modals: [
     "save-new-action", "save-action", "schedule-action", "convert-action-to-subproject", "save-new-project", "save-project",
     "trash-project", "add-project-tags", "set-projects-parent", "set-project-blockers", "parse-import-list",
@@ -1524,8 +1529,13 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
     case "put-off-decision":
       return typeof value.key === "string";
     case "undo-decision":
-    case "open-first-suggestion":
       return true;
+    case "open-today-suggestion":
+      return typeof value.id === "string";
+    case "start-action-sitting":
+      return typeof value.actionId === "string" && Number.isInteger(value.minutes) && Number(value.minutes) >= 1 && Number(value.minutes) <= 180;
+    case "finish-action-sitting":
+      return typeof value.done === "boolean";
     case "open-view":
       return isViewLinkName(value.view);
     case "open-context":
@@ -1755,6 +1765,26 @@ export type ElmSittingEvent =
   | { type: "session-support"; projects: ElmProjectDetailDto[] }
   | { type: "work-balance"; balance: ElmWorkBalanceDto }
   | ElmCommandResultEvent;
+export interface ElmTodaySuggestionsDto {
+  sitting: { id: string; actionId: string; title: string; detail: string; minutes: number } | null;
+  /** `actionId` is empty for anything but an Action, which can't be ticked off here. */
+  other: { id: string; actionId: string; title: string; detail: string; kind: TodaySuggestions["otherKind"] } | null;
+}
+
+export interface ElmTodaySittingDto {
+  title: string;
+  project: string;
+  /** Whether it is on one Action, which is finished here; any other is wrapped up in the Sitting view. */
+  onAction: boolean;
+  plannedMinutes: number;
+  /** Seconds focused before the current stretch, which began at `resumedAtMs`; `null` while paused. */
+  focusedBefore: number;
+  resumedAtMs: number | null;
+  nowMs: number;
+  /** When it ends, or empty while paused. */
+  until: string;
+}
+
 /** What Today and Decide show; built in `src/adapter/elm-today.ts`. */
 export interface ElmTodayDto {
   /** The open decisions, the one asked now first. */
@@ -1770,8 +1800,10 @@ export interface ElmTodayDto {
   canUndo: boolean;
   forToday: { id: string; title: string; detail: string }[];
   fixed: { time: string; title: string; when: string }[];
-  /** What "What to do next?" opens on: `null` when it has nothing, missing while it is gathered. */
-  suggestion?: { title: string; detail: string; started: boolean } | null;
+  /** Something to sit down to and something else, each `null` when there is nothing; missing while they are gathered. */
+  suggestions?: ElmTodaySuggestionsDto;
+  /** The running Sitting, which takes the place of the rest. */
+  sitting: ElmTodaySittingDto | null;
   /** Why Google Calendar couldn't be read, or empty. */
   calendarProblem: string;
   /** The contexts with Next Actions, the fullest first. */

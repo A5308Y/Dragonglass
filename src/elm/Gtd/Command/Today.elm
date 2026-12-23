@@ -13,7 +13,11 @@ type Command
     | PutOff String
     | Undo
     | OpenView String
-    | OpenSuggestion
+    | OpenSuggestion String
+    | StartSitting { actionId : String, minutes : Int }
+    | PauseSitting
+    | ResumeSitting
+    | FinishSitting Bool
     | OpenContext String
     | Capture String
     | Finish String
@@ -36,8 +40,20 @@ encode command =
             OpenView view ->
                 Base.OpenView view
 
-            OpenSuggestion ->
-                Base.OpenFirstSuggestion
+            OpenSuggestion id ->
+                Base.OpenTodaySuggestion id
+
+            StartSitting fields ->
+                Base.StartActionSitting fields
+
+            PauseSitting ->
+                Base.PauseSitting
+
+            ResumeSitting ->
+                Base.ResumeSitting
+
+            FinishSitting done ->
+                Base.FinishActionSitting done
 
             OpenContext context ->
                 Base.OpenContext context

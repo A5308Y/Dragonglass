@@ -1,7 +1,8 @@
 port module Today exposing (main)
 
 {-| Where things stand: whether anything waits for a decision, what is meant for today, what can be
-done where, and every other view with what it is for. "Decide now" asks the open decisions one at a
+done where, and every other view with what it is for. A Sitting starts here with one tap, on the
+Action suggested for it, and stands in place of the rest until it is over. "Decide now" asks the open decisions one at a
 time, each answered with one tap; once they are through, everything has its place and Today says so.
 The host finds the decisions (`src/domain/decisions.ts`) and carries them out; this only asks.
 -}
@@ -20,6 +21,7 @@ import Kit.Host as Host exposing (Requests)
 import Kit.Ui as Ui
 import Process
 import Task
+import Time
 
 
 port todayToHost : Encode.Value -> Cmd msg
@@ -52,10 +54,24 @@ type alias View =
     { view : String, name : String, about : String, dot : Bool }
 
 
-type Suggested
-    = Gathering
-    | NothingFits
-    | Suggested { title : String, detail : String, started : Bool }
+{-| Missing altogether while they are gathered.
+-}
+type alias Suggestions =
+    { sitting : Maybe { id : String, actionId : String, title : String, detail : String, minutes : Int }
+    , other : Maybe { id : String, actionId : String, title : String, detail : String, kind : String }
+    }
+
+
+type alias Sitting =
+    { title : String
+    , project : String
+    , onAction : Bool
+    , plannedMinutes : Int
+    , focusedBefore : Float
+    , resumedAtMs : Maybe Int
+    , nowMs : Int
+    , until : String
+    }
 
 
 type alias State =
@@ -67,7 +83,8 @@ type alias State =
     , canUndo : Bool
     , forToday : List Entry
     , fixed : List Fixed
-    , suggestion : Suggested
+    , suggestions : Maybe Suggestions
+    , sitting : Maybe Sitting
     , calendarProblem : String
     , contexts : List ( String, Int )
     , review : { done : Int, total : Int }
@@ -104,6 +121,12 @@ type alias Model =
     -- A new question takes no answer for a moment, so a double tap can't answer two.
     , ready : Bool
     , asked : Int
+
+    -- For the running Sitting: the clock, whether it is being stopped early, and whether the rest of Today is shown.
+    , nowMs : Int
+    , stopping : Bool
+    , aside : Bool
+    , closed : Bool
     , requests : Requests Pending
     , error : Maybe String
     }
@@ -112,6 +135,8 @@ type alias Model =
 type Pending
     = Deciding
     | Capturing
+    | Starting
+    | Finishing
     | Other
 
 
@@ -128,6 +153,12 @@ type Msg
     | SetDraft String
     | Capture
     | Send Command
+    | StartSitting { actionId : String, minutes : Int }
+    | FinishSitting Bool
+    | StopSitting
+    | KeepGoing
+    | SetAside Bool
+    | Tick Time.Posix
     | Ready Int
     | NoOp
 
@@ -135,14 +166,30 @@ type Msg
 main : Program Decode.Value Model Msg
 main =
     Browser.element
-        { init = init, update = update, subscriptions = \_ -> todayFromHost GotHost, view = view }
+        { init = init, update = update, subscriptions = subscriptions, view = view }
+
+
+subscriptions : Model -> Sub Msg
+subscriptions model =
+    if model.closed then
+        Sub.none
+
+    else
+        Sub.batch
+            [ todayFromHost GotHost
+            , if Maybe.andThen .resumedAtMs model.state.sitting == Nothing then
+                Sub.none
+
+              else
+                Time.every 1000 Tick
+            ]
 
 
 init : Decode.Value -> ( Model, Cmd Msg )
 init flags =
     let
         model state error =
-            { state = state, screen = Today, wording = Nothing, draft = "", ready = True, asked = 0, requests = Host.noRequests, error = error }
+            { state = state, screen = Today, wording = Nothing, draft = "", ready = True, asked = 0, nowMs = sittingNow 0 state, stopping = False, aside = False, closed = False, requests = Host.noRequests, error = error }
     in
     case Decode.decodeValue stateDecoder flags of
         Ok state ->
@@ -162,7 +209,8 @@ emptyState =
     , canUndo = False
     , forToday = []
     , fixed = []
-    , suggestion = Gathering
+    , suggestions = Nothing
+    , sitting = Nothing
     , calendarProblem = ""
     , contexts = []
     , review = { done = 0, total = 0 }
@@ -254,6 +302,40 @@ update msg model =
         Send command ->
             send Other command model
 
+        StartSitting fields ->
+            if model.ready && not (List.member Starting (Host.pending model.requests)) then
+                send Starting (Command.StartSitting fields) model
+
+            else
+                ( model, Cmd.none )
+
+        FinishSitting done ->
+            if model.ready && not (List.member Finishing (Host.pending model.requests)) then
+                send Finishing (Command.FinishSitting done) model
+
+            else
+                ( model, Cmd.none )
+
+        StopSitting ->
+            ( { model | stopping = True }, focus "dg-day-sitting" )
+
+        KeepGoing ->
+            send Other Command.ResumeSitting { model | stopping = False }
+
+        SetAside aside ->
+            ( { model | aside = aside }
+            , focus
+                (if aside then
+                    "dg-day-headline"
+
+                 else
+                    "dg-day-sitting"
+                )
+            )
+
+        Tick now ->
+            ( { model | nowMs = Time.posixToMillis now }, Cmd.none )
+
         Ready asked ->
             ( { model | ready = model.ready || asked == model.asked }, Cmd.none )
 
@@ -282,12 +364,17 @@ type HostEvent
     | Replied Host.Outcome
 
 
-{-| Nothing here runs on its own, so a closing tab needs nothing stopped.
+sittingNow : Int -> State -> Int
+sittingNow before state =
+    state.sitting |> Maybe.map .nowMs |> Maybe.withDefault before
+
+
+{-| Only the clock runs on its own, so a closing tab stops that.
 -}
 receiveHost : Decode.Value -> Model -> ( Model, Cmd Msg )
 receiveHost value model =
     if Host.isClosing value then
-        ( model, Cmd.none )
+        ( { model | closed = True }, Cmd.none )
 
     else
         case Decode.decodeValue hostEventDecoder value of
@@ -295,12 +382,33 @@ receiveHost value model =
                 let
                     first =
                         List.head >> Maybe.map .key
+
+                    running =
+                        state.sitting /= Nothing
+
+                    began =
+                        running /= (model.state.sitting /= Nothing)
+
+                    next =
+                        { model
+                            | state = state
+                            , nowMs = sittingNow model.nowMs state
+                            , stopping = model.stopping && running
+                            , aside = model.aside && running
+                        }
                 in
                 if first state.decisions == first model.state.decisions then
-                    ( { model | state = state }, Cmd.none )
+                    if began then
+                        -- Another screen stands where the finger is, so it takes no answer for a moment either.
+                        ( { next | ready = False, asked = model.asked + 1 }
+                        , Process.sleep 350 |> Task.perform (\_ -> Ready (model.asked + 1))
+                        )
+
+                    else
+                        ( next, Cmd.none )
 
                 else
-                    ( { model | state = state, wording = Nothing, ready = False, asked = model.asked + 1 }
+                    ( { next | wording = Nothing, ready = False, asked = model.asked + 1 }
                     , Cmd.batch
                         [ Process.sleep 350 |> Task.perform (\_ -> Ready (model.asked + 1))
                         , if model.screen == Decide then
@@ -327,6 +435,12 @@ receiveHost value model =
                         if pending == Just Capturing then
                             ( { next | draft = "" }, Cmd.none )
 
+                        else if pending == Just Starting then
+                            ( next, focus "dg-day-sitting" )
+
+                        else if pending == Just Finishing then
+                            ( next, focus "dg-day-headline" )
+
                         else if pending == Just Deciding then
                             -- An answer that leads elsewhere, such as "Open the Project", leaves the question as it was.
                             ( next, Process.sleep 350 |> Task.perform (\_ -> Ready model.asked) )
@@ -347,7 +461,14 @@ view model =
     div [ class "dg-view dg-day-view" ]
         (case model.screen of
             Today ->
-                [ todayScreen model, captureBar model ]
+                [ case ( model.state.sitting, model.aside ) of
+                    ( Just sitting, False ) ->
+                        sittingScreen model sitting
+
+                    _ ->
+                        todayScreen model
+                , captureBar model
+                ]
 
             Decide ->
                 [ decideScreen model ]
@@ -368,6 +489,12 @@ todayScreen model =
     div [ class "dg-day-page" ]
         [ standing state
         , errorView model
+        , case state.sitting of
+            Just sitting ->
+                runningRow sitting
+
+            Nothing ->
+                suggestionsView state.suggestions
         , part "For today" "dg-day-for" state.forToday (ul [ class "dg-day-rows" ] (List.map entryRow state.forToday))
         , part "Fixed today" "dg-day-fixed" state.fixed (ul [ class "dg-day-rows" ] (List.map fixedRow state.fixed))
         , if state.calendarProblem == "" then
@@ -375,7 +502,6 @@ todayScreen model =
 
           else
             p [ class "dg-day-problem" ] [ text ("Google Calendar: " ++ state.calendarProblem) ]
-        , suggestionView state.suggestion
         , part "What I can do here" "dg-day-here" state.contexts (div [ class "dg-day-places" ] (List.map placeButton state.contexts))
         , if state.review.total == 0 then
             text ""
@@ -419,7 +545,9 @@ standing state =
         [ h2 [ id "dg-day-headline", attribute "tabindex" "-1" ] [ text headline ]
         , p [] [ text line ]
         , if count > 0 then
-            button [ class "mod-cta dg-day-decide", onClick (Show Decide) ] [ text "Decide now" ]
+            -- One main button at a time: with a Sitting to start, that is it. Plain until that is known, so it doesn't change colour.
+            button [ classList [ ( "dg-day-decide", True ), ( "mod-cta", state.sitting == Nothing && (Maybe.map (.sitting >> (==) Nothing) state.suggestions |> Maybe.withDefault False) ) ], onClick (Show Decide) ]
+                [ text "Decide now" ]
 
           else
             text ""
@@ -438,11 +566,16 @@ part title name entries content =
 entryRow : Entry -> Html Msg
 entryRow entry =
     li [ class "dg-day-row" ]
-        [ button [ class "dg-flat-button dg-day-tick", onClick (Send (Command.Finish entry.id)) ]
-            [ span [ class "dg-day-box", attribute "aria-hidden" "true" ] [], Ui.srOnly ("Mark “" ++ entry.title ++ "” done") ]
+        [ tick entry.id entry.title
         , button [ class "dg-flat-button dg-day-main", onClick (Send (Command.EditAction entry.id)) ]
             [ span [ class "dg-day-title" ] [ text entry.title ], aboutLine entry.detail ]
         ]
+
+
+tick : String -> String -> Html Msg
+tick actionId title =
+    button [ class "dg-flat-button dg-day-tick", onClick (Send (Command.Finish actionId)) ]
+        [ span [ class "dg-day-box", attribute "aria-hidden" "true" ] [], Ui.srOnly ("Mark “" ++ title ++ "” done") ]
 
 
 aboutLine : String -> Html Msg
@@ -471,32 +604,196 @@ placeButton ( name, count ) =
         ]
 
 
-{-| The one suggestion "What to do next?" opens on, and the way there.
+{-| Something to sit down to, which starts from here, and something else for a few minutes. A tap on
+either, beside its button or box, opens "What to do next?" on it.
 -}
-suggestionView : Suggested -> Html Msg
-suggestionView suggested =
+suggestionsView : Maybe Suggestions -> Html Msg
+suggestionsView gathered =
+    section [ attribute "aria-labelledby" "dg-day-now" ]
+        (h3 [ id "dg-day-now", class "dg-day-heading" ] [ text "What to do next?" ]
+            :: (case gathered of
+                    Nothing ->
+                        [ suggestionRow "" "" "Looking for something that fits…" "" ]
+
+                    Just suggestions ->
+                        case ( suggestions.sitting, suggestions.other ) of
+                            ( Nothing, Nothing ) ->
+                                [ suggestionRow "" "" "Nothing to suggest right now" "Say how you are, and look again" ]
+
+                            ( sitting, other ) ->
+                                [ Ui.maybeView sitting
+                                    (\entry ->
+                                        div [ class "dg-day-sitting-card" ]
+                                            [ button [ class "dg-flat-button dg-day-main", onClick (Send (Command.OpenSuggestion entry.id)) ]
+                                                [ span [ class "dg-day-about" ] [ text "Sitting" ]
+                                                , strong [ class "dg-day-sitting-title" ] [ text entry.title ]
+                                                , aboutLine entry.detail
+                                                ]
+                                            , button [ class "mod-cta dg-day-start", onClick (StartSitting { actionId = entry.actionId, minutes = entry.minutes }) ]
+                                                [ text ("Start " ++ Ui.plural entry.minutes "minute") ]
+                                            ]
+                                    )
+                                , Ui.maybeView other
+                                    (\entry ->
+                                        div []
+                                            [ if sitting == Nothing then
+                                                text ""
+
+                                              else
+                                                p [ class "dg-day-question" ] [ text (otherwise entry.kind) ]
+                                            , suggestionRow entry.id entry.actionId entry.title entry.detail
+                                            ]
+                                    )
+                                ]
+               )
+        )
+
+
+otherwise : String -> String
+otherwise kind =
+    case kind of
+        "started" ->
+            "Or go on with"
+
+        "break" ->
+            "Or take a break"
+
+        "short" ->
+            "Or something short"
+
+        _ ->
+            "Or something else"
+
+
+suggestionRow : String -> String -> String -> String -> Html Msg
+suggestionRow suggestionId actionId title detail =
+    div [ class "dg-day-row" ]
+        [ if actionId == "" then
+            text ""
+
+          else
+            tick actionId title
+        , button [ class "dg-flat-button dg-day-link", onClick (Send (Command.OpenSuggestion suggestionId)) ]
+            [ span [ class "dg-day-title" ] [ text title ], aboutLine detail, arrow ]
+        ]
+
+
+remaining : Int -> Sitting -> Int
+remaining nowMs sitting =
     let
-        ( title, detail ) =
-            case suggested of
-                Gathering ->
-                    ( "Looking for something that fits…", "" )
+        stretch =
+            case sitting.resumedAtMs of
+                Just resumedAt ->
+                    toFloat (max 0 (nowMs - resumedAt)) / 1000
 
-                NothingFits ->
-                    ( "Nothing to suggest right now", "Say how you are, and look again" )
+                Nothing ->
+                    0
+    in
+    max 0 (sitting.plannedMinutes * 60 - floor (sitting.focusedBefore + stretch))
 
-                Suggested suggestion ->
-                    ( suggestion.title
-                    , if suggestion.started then
-                        "Started, " ++ suggestion.detail
+
+{-| The running Sitting instead of everything else on Today, then whether its Action is done.
+-}
+sittingScreen : Model -> Sitting -> Html Msg
+sittingScreen model sitting =
+    let
+        left =
+            remaining model.nowMs sitting
+
+        paused =
+            sitting.resumedAtMs == Nothing
+
+        over =
+            left == 0 || (model.stopping && paused)
+
+        openSitting =
+            Send (Command.OpenView "sitting")
+    in
+    div [ class "dg-day-page dg-day-focus" ]
+        [ if sitting.project == "" then
+            text ""
+
+          else
+            p [ class "dg-day-about" ] [ text sitting.project ]
+        , h2 [ id "dg-day-sitting", attribute "tabindex" "-1" ] [ text sitting.title ]
+        , errorView model
+        , if over then
+            if sitting.onAction then
+                div [ class "dg-day-over" ]
+                    [ p [ class "dg-decide-ask", id "dg-day-over" ] [ text "Is it done?" ]
+                    , div [ class "dg-day-pair", attribute "role" "group", attribute "aria-labelledby" "dg-day-over" ]
+                        [ button [ onClick (FinishSitting True) ] [ text "✓ Done" ]
+                        , button [ onClick (FinishSitting False) ] [ text "Not yet" ]
+                        ]
+                    , p [ class "dg-day-about" ] [ text "“Not yet” leaves it open for another time." ]
+                    , if left > 0 then
+                        button [ class "dg-flat-button dg-decide-later", onClick KeepGoing ] [ text "Keep going" ]
 
                       else
-                        suggestion.detail
-                    )
-    in
+                        text ""
+                    ]
+
+            else
+                div [ class "dg-day-over" ]
+                    [ p [ class "dg-decide-ask" ] [ text "The time is up." ]
+                    , button [ class "mod-cta dg-day-start", onClick openSitting ] [ text "Finish the Sitting" ]
+                    ]
+
+          else
+            div [ class "dg-day-running" ]
+                [ div [ classList [ ( "dg-day-clock", True ), ( "is-paused", paused ) ], attribute "role" "timer", attribute "aria-live" "off" ]
+                    [ text (Ui.timer left) ]
+                , p [ class "dg-day-about" ]
+                    [ text
+                        (if paused then
+                            "Paused"
+
+                         else
+                            "Until " ++ sitting.until
+                        )
+                    ]
+                , if sitting.onAction then
+                    button [ class "mod-cta dg-day-start", onClick (FinishSitting True) ] [ text "✓ Done" ]
+
+                  else
+                    text ""
+                , div [ class "dg-day-pair" ]
+                    [ if paused then
+                        button [ onClick (Send Command.ResumeSitting) ] [ text "Resume" ]
+
+                      else
+                        button [ onClick (Send Command.PauseSitting) ] [ text "Pause" ]
+                    , if paused && sitting.onAction then
+                        button [ onClick StopSitting ] [ text "Stop here" ]
+
+                      else
+                        button [ onClick openSitting ] [ text "Notes and files" ]
+                    ]
+                ]
+        , button [ class "dg-flat-button dg-decide-later", onClick (SetAside True) ] [ text "Show the rest of Today" ]
+        ]
+
+
+{-| The way back to the running Sitting, while the rest of Today is shown.
+-}
+runningRow : Sitting -> Html Msg
+runningRow sitting =
     section [ attribute "aria-labelledby" "dg-day-now" ]
-        [ h3 [ id "dg-day-now", class "dg-day-heading" ] [ text "What to do next?" ]
-        , button [ class "dg-flat-button dg-day-link", onClick (Send Command.OpenSuggestion) ]
-            [ span [ class "dg-day-title" ] [ text title ], aboutLine detail, arrow ]
+        [ h3 [ id "dg-day-now", class "dg-day-heading" ] [ text "Your Sitting" ]
+        , button [ class "dg-flat-button dg-day-link", onClick (SetAside False) ]
+            [ span [ class "dg-day-title" ] [ text sitting.title ]
+            , aboutLine
+                (if sitting.resumedAtMs == Nothing then
+                    "Paused"
+
+                 else if sitting.until == "" then
+                    ""
+
+                 else
+                    "Until " ++ sitting.until
+                )
+            , arrow
+            ]
         ]
 
 
@@ -791,32 +1088,53 @@ stateDecoder =
         |> with "canUndo" Decode.bool
         |> with "forToday" (Decode.list (Decode.map3 Entry (Decode.field "id" Decode.string) (Decode.field "title" Decode.string) (Decode.field "detail" Decode.string)))
         |> with "fixed" (Decode.list (Decode.map3 Fixed (Decode.field "time" Decode.string) (Decode.field "title" Decode.string) (Decode.field "when" Decode.string)))
-        |> Decode.map2 (|>) suggestedDecoder
+        |> Decode.map2 (|>) suggestionsDecoder
+        |> with "sitting" (Decode.nullable sittingDecoder)
         |> with "calendarProblem" Decode.string
         |> with "contexts" (pair "name" "count" Decode.int)
         |> with "review" (Decode.map2 (\done total -> { done = done, total = total }) (Decode.field "done" Decode.int) (Decode.field "total" Decode.int))
         |> with "guide" (pair "question" "views" (Decode.list viewDecoder))
 
 
-suggestedDecoder : Decoder Suggested
-suggestedDecoder =
+suggestionsDecoder : Decoder (Maybe Suggestions)
+suggestionsDecoder =
     let
-        suggestion =
-            Decode.map3 (\title detail started -> Suggested { title = title, detail = detail, started = started })
+        entry build name decoder =
+            Decode.map5 build
+                (Decode.field "id" Decode.string)
+                (Decode.field "actionId" Decode.string)
                 (Decode.field "title" Decode.string)
                 (Decode.field "detail" Decode.string)
-                (Decode.field "started" Decode.bool)
+                (Decode.field name decoder)
     in
-    Decode.maybe (Decode.field "suggestion" Decode.value)
+    Decode.maybe (Decode.field "suggestions" Decode.value)
         |> Decode.andThen
             (\sent ->
-                case sent of
-                    Nothing ->
-                        Decode.succeed Gathering
+                if sent == Nothing then
+                    Decode.succeed Nothing
 
-                    Just _ ->
-                        Decode.field "suggestion" (Decode.oneOf [ Decode.null NothingFits, suggestion ])
+                else
+                    Decode.map2 (\sitting other -> Just { sitting = sitting, other = other })
+                        (Decode.at [ "suggestions", "sitting" ]
+                            (Decode.nullable (entry (\id_ actionId title detail minutes -> { id = id_, actionId = actionId, title = title, detail = detail, minutes = minutes }) "minutes" Decode.int))
+                        )
+                        (Decode.at [ "suggestions", "other" ]
+                            (Decode.nullable (entry (\id_ actionId title detail kind -> { id = id_, actionId = actionId, title = title, detail = detail, kind = kind }) "kind" Decode.string))
+                        )
             )
+
+
+sittingDecoder : Decoder Sitting
+sittingDecoder =
+    Decode.map8 Sitting
+        (Decode.field "title" Decode.string)
+        (Decode.field "project" Decode.string)
+        (Decode.field "onAction" Decode.bool)
+        (Decode.field "plannedMinutes" Decode.int)
+        (Decode.field "focusedBefore" Decode.float)
+        (Decode.field "resumedAtMs" (Decode.nullable Decode.int))
+        (Decode.field "nowMs" Decode.int)
+        (Decode.field "until" Decode.string)
 
 
 decisionDecoder : Decoder Decision

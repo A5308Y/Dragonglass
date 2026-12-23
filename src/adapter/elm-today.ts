@@ -8,9 +8,11 @@ import {
   anotherWeekChanges, askedToday, decisionMinutes, decisions, doTodayChanges, forToday, parsePutOff, putOffUntilTomorrow,
   type Decision, type DecisionChoice,
 } from "../domain/decisions";
-import { contextCounts } from "../domain/next-move";
+import { contextCounts, type Candidate } from "../domain/next-move";
 import { projectReviewQueue } from "../domain/project-review";
+import { projectBreadcrumb } from "../domain/project-hierarchy";
 import { isAllDaySchedule } from "../domain/schedule";
+import { endsAt, FOCUS_SESSION_TITLE, type ActiveSitting } from "../domain/sitting";
 import { plainTitle } from "../domain/text";
 import type { Action, GtdSnapshot, InboxItem } from "../domain/types";
 import { VIEW_GUIDE, type ViewLinkName } from "../domain/view-links";
@@ -22,6 +24,7 @@ import { rememberNote } from "../ui/note-restore";
 import type { GtdServices } from "../ui/services";
 import { showUndoNotice } from "../ui/undo";
 import { displayDate, localDate } from "../utils/date";
+import { createUlid } from "../utils/ulid";
 import { assertNever } from "./elm-host";
 import { parseTodayCommand, type ElmTodayCommand, type ElmTodayDto, type ElmTodayEvent } from "./protocol";
 
@@ -38,16 +41,16 @@ const SUGGEST_EVERY_MS = 5 * 60_000;
 
 /** What Today reads and opens beyond the shared services. */
 export interface TodayHooks {
-  suggestions: Pick<NextMoveSource, "first"> & { checkIns: Pick<NextMoveSource["checkIns"], "subscribe"> };
-  sitting: Pick<SittingService, "subscribe">;
+  suggestions: Pick<NextMoveSource, "forToday"> & { checkIns: Pick<NextMoveSource["checkIns"], "subscribe"> };
+  sitting: Pick<SittingService, "subscribe" | "getStore" | "begin" | "pause" | "resume" | "recordAction" | "finish">;
   calendar: Pick<CalendarReader, "subscribe" | "refresh" | "getEvents" | "problem">;
   checklists: Pick<ChecklistService, "subscribe">;
   feeds: Pick<FeedService, "subscribe">;
   /** The dots, for the list of views. */
   attention: () => Attention;
   openView: (view: ViewLinkName) => void;
-  /** "What to do next?", on the suggestion shown here. */
-  openSuggestion: () => void;
+  /** "What to do next?", on a suggestion shown here. */
+  openSuggestion: (id: string) => void;
   openContext: (context: string) => void;
   processInboxItem: (itemId: string) => void;
 }
@@ -68,7 +71,9 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
   private readonly settling = new Set<string>();
   /** The texts of the Items asked about, by path and time of change. */
   private readonly notes = new Map<string, string>();
-  private suggestion: ElmTodayDto["suggestion"];
+  private suggestions: ElmTodayDto["suggestions"];
+  /** The Sitting being filed: its Action is done a moment before the Sitting is over. */
+  private finishing = false;
   private suggestTimer: number | null = null;
 
   constructor(node: HTMLElement, private readonly services: GtdServices, private readonly hooks: TodayHooks) {
@@ -110,20 +115,25 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
     }, SUGGEST_DELAY_MS);
   }
 
-  /** The one suggestion "What to do next?" would open on now. */
+  /** What to sit down to now, and what else there is. */
   private suggest(): Promise<void> {
     return this.latest(async () => {
-      const first = await this.hooks.suggestions.first();
-      if (!first) return null;
-      const { candidate, minutes, started } = first;
-      const project = candidate.project?.split(" > ")[0] ?? "";
-      return {
+      const { sitting, other, startedId } = await this.hooks.suggestions.forToday();
+      const shown = (candidate: Candidate, minutes: string) => ({
+        id: candidate.id,
+        actionId: candidate.act.kind === "open-action" ? candidate.act.actionId : "",
         title: plainTitle(candidate.title),
-        detail: [`${minutes} min`, project, candidate.context ?? "", candidate.facts[0] ?? ""].filter(Boolean).join(", "),
-        started,
+        detail: [
+          candidate.id === startedId ? "Started" : "", minutes, candidate.project?.split(" > ")[0] ?? "", candidate.context ?? "", candidate.facts[0] ?? "",
+        ].filter(Boolean).join(", "),
+      });
+      return {
+        // Its minutes stand on the button.
+        sitting: sitting && { ...shown(sitting.candidate, ""), minutes: sitting.minutes },
+        other: other && { ...shown(other.candidate, `${other.minutes} min`), kind: other.kind },
       };
-    }, (suggestion) => {
-      this.suggestion = suggestion;
+    }, (suggestions) => {
+      this.suggestions = suggestions;
       this.refresh();
     }).catch((error: unknown) => console.error(error));
   }
@@ -159,6 +169,8 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
     // Every tree is due before a day that never comes, so this counts them all.
     const total = projectReviewQueue(snapshot, "9999-12-31").length;
     const dots = this.hooks.attention();
+    const suggestions = this.stillOpen(snapshot);
+    const suggested = new Set([suggestions?.sitting?.actionId, suggestions?.other?.actionId]);
     return {
       decisions: open,
       minutes: decisionMinutes(open.length),
@@ -166,13 +178,15 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
       note: this.note(open[0]),
       log: this.made.map(({ title, result }) => ({ title, result })),
       canUndo: this.made.length > 0,
-      forToday: forToday(snapshot.actions, today).map((action) => ({
+      // What is suggested stands above already.
+      forToday: forToday(snapshot.actions, today).filter((action) => !suggested.has(action.id)).map((action) => ({
         id: action.id, title: plainTitle(action.title), detail: this.detail(action, today, snapshot),
       })),
       fixed: upcomingToday(snapshot.actions, this.hooks.calendar.getEvents(), now).map((entry) => ({
         time: clock(entry.start), title: entry.title, when: whenText(entry, now),
       })),
-      ...(this.suggestion === undefined ? {} : { suggestion: this.suggestion }),
+      ...(suggestions ? { suggestions } : {}),
+      sitting: this.running(snapshot, now),
       calendarProblem: this.hooks.calendar.problem(),
       contexts: contextCounts(snapshot.actions, snapshot.projectsById, settings.feeds.readingContext.trim() || "Read/Review"),
       review: { done: total - projectReviewQueue(snapshot, since).length, total },
@@ -181,6 +195,75 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
         views: views.map((entry) => ({ ...entry, dot: (dots as Partial<Record<ViewLinkName, boolean>>)[entry.view] === true })),
       })),
     };
+  }
+
+  /** The suggestions less an Action finished since they were gathered. */
+  private stillOpen(snapshot: GtdSnapshot): ElmTodayDto["suggestions"] {
+    if (!this.suggestions) return undefined;
+    const open = <T extends { actionId: string }>(entry: T | null): T | null =>
+      entry && (!entry.actionId || isOpen(snapshot.actionsById.get(entry.actionId))) ? entry : null;
+    return { sitting: open(this.suggestions.sitting), other: open(this.suggestions.other) };
+  }
+
+  private running(snapshot: GtdSnapshot, now: Date): ElmTodayDto["sitting"] {
+    const active = this.hooks.sitting.getStore().active;
+    if (!active) return null;
+    const action = sittingAction(active, snapshot);
+    const end = endsAt(active, now);
+    return {
+      title: plainTitle(active.intention),
+      project: active.projectId ? plainTitle(active.projectTitle) : "",
+      onAction: action !== undefined && (this.finishing || isOpen(action)),
+      plannedMinutes: active.plannedMinutes,
+      focusedBefore: active.focusedBefore,
+      resumedAtMs: active.resumedAt ? Date.parse(active.resumedAt) : null,
+      nowMs: now.getTime(),
+      until: end ? clock(end) : "",
+    };
+  }
+
+  private async startSitting(action: Action, minutes: number): Promise<void> {
+    if (!isOpen(action)) throw new Error("This Action is no longer open.");
+    const { projectsById } = this.snapshot();
+    const project = action.projectId ? projectsById.get(action.projectId) : undefined;
+    await this.hooks.sitting.begin({
+      id: createUlid(),
+      // Without a Project it counts as one on the Actions in focus, as in the Sitting view.
+      ...(project
+        ? { projectId: project.id, projectTitle: project.title, projectPath: projectBreadcrumb(project, projectsById) }
+        : { projectId: "", projectTitle: FOCUS_SESSION_TITLE, projectPath: "", inFocus: true as const }),
+      intention: plainTitle(action.title),
+      focusActionIds: [action.id],
+      plannedMinutes: minutes,
+    });
+  }
+
+  private async finishSitting(done: boolean): Promise<void> {
+    if (this.finishing) return;
+    const { sitting } = this.hooks;
+    const active = sitting.getStore().active;
+    if (!active) throw new Error("This Sitting is already over.");
+    const action = sittingAction(active, this.snapshot());
+    this.finishing = true;
+    try {
+      if (done) {
+        if (!action) throw new Error("This Action no longer exists.");
+        await this.finishAction(action);
+        await sitting.recordAction(action.id);
+      }
+      // The notes written meanwhile are its reflection, as in the Sitting view.
+      await sitting.finish({ outcome: done ? "achieved" : "partly", reflection: active.notes });
+    } finally {
+      this.finishing = false;
+      this.refresh();
+    }
+  }
+
+  private async finishAction(action: Action): Promise<void> {
+    const note = await rememberNote(this.services.app, action.file);
+    await this.services.repository.setActionStatus(action.id, "done");
+    await note.changed();
+    showUndoNotice(`Done: “${plainTitle(action.title)}”.`, () => note.restore());
   }
 
   private detail(action: Action, today: string, snapshot: GtdSnapshot): string {
@@ -237,21 +320,24 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
         return this.undo();
       case "open-view":
         return this.hooks.openView(command.view);
-      case "open-first-suggestion":
-        return this.hooks.openSuggestion();
+      case "open-today-suggestion":
+        return this.hooks.openSuggestion(command.id);
+      case "start-action-sitting":
+        return this.startSitting(this.action(command.actionId), command.minutes);
+      case "finish-action-sitting":
+        return this.finishSitting(command.done);
+      case "pause-sitting":
+        return this.hooks.sitting.pause();
+      case "resume-sitting":
+        return this.hooks.sitting.resume();
       case "open-context":
         return this.hooks.openContext(command.context);
       case "capture-inbox-item":
         await repository.createInboxItem(command.title);
         return;
-      case "set-action-status": {
-        const action = this.action(command.actionId);
-        const note = await rememberNote(this.services.app, action.file);
-        await repository.setActionStatus(action.id, command.status);
-        await note.changed();
-        showUndoNotice(`Done: “${plainTitle(action.title)}”.`, () => note.restore());
-        return;
-      }
+      case "set-action-status":
+        if (command.status !== "done") throw new Error("Today only marks Actions done.");
+        return this.finishAction(this.action(command.actionId));
       case "edit-action":
         this.services.editAction(command.actionId);
         return;
@@ -405,6 +491,15 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
     if (!item) throw new Error("This Inbox Item no longer exists.");
     return item;
   }
+}
+
+function isOpen(action: Action | undefined): boolean {
+  return action?.status === "next" || action?.status === "scheduled";
+}
+
+/** The one Action a Sitting is on, if it is on one. */
+function sittingAction(active: ActiveSitting, snapshot: GtdSnapshot): Action | undefined {
+  return active.focusActionIds.length === 1 && !active.checklist ? snapshot.actionsById.get(active.focusActionIds[0]!) : undefined;
 }
 
 function whenText(entry: Commitment, now: Date): string {

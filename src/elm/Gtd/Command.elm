@@ -177,7 +177,9 @@ type Command
     | PutOffDecision String
     | UndoDecision
     | OpenView String
-    | OpenFirstSuggestion
+    | OpenTodaySuggestion String
+    | StartActionSitting { actionId : String, minutes : Int }
+    | FinishActionSitting Bool
     | OpenContext String
       -- Review
     | LoadReviewProject ProjectId
@@ -965,8 +967,14 @@ encode command =
         OpenView view ->
             object "open-view" [ ( "view", Encode.string view ) ]
 
-        OpenFirstSuggestion ->
-            object "open-first-suggestion" []
+        OpenTodaySuggestion id ->
+            object "open-today-suggestion" [ ( "id", Encode.string id ) ]
+
+        StartActionSitting fields ->
+            object "start-action-sitting" [ ( "actionId", Encode.string fields.actionId ), ( "minutes", Encode.int fields.minutes ) ]
+
+        FinishActionSitting done ->
+            object "finish-action-sitting" [ ( "done", Encode.bool done ) ]
 
         OpenContext context ->
             object "open-context" [ ( "context", Encode.string context ) ]

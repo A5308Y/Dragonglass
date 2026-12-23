@@ -192,8 +192,8 @@ export class GtdNextMoveView extends GtdView<ElmNextMoveHost> {
   }
 
   /** Opened again from a ribbon, command or link: an old quick look is gathered again. */
-  freshen(anew = false): void {
-    this.surface?.freshen(anew);
+  freshen(lead = ""): void {
+    this.surface?.freshen(lead);
   }
 }
 

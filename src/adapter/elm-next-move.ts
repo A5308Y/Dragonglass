@@ -117,6 +117,9 @@ interface Session extends Asked {
 export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
   private readonly source: NextMoveSource;
   private session: Session | null = null;
+  /** The suggestion tapped on Today while this view was still opening. */
+  private lead = "";
+  private mounted = false;
   /** What was on screen before the full check-in, for its Back button. */
   private previous: Session | null = null;
   /** Bumped for every question to the model, so a late answer to an earlier one is ignored. */
@@ -194,6 +197,10 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
     const fresh = await this.source.ranked(session);
     if (this.session !== session || this.closed) return;
     session.ruled = keepOrder(session.ruled, fresh);
+    if (session.lead) {
+      const lead = fresh.find((candidate) => candidate.id === session.lead);
+      if (lead) session.ruled = [lead, ...session.ruled.filter((candidate) => candidate.id !== lead.id)];
+    }
     if (session.calm) {
       const focusReset = this.source.checklistNote(this.services.getSettings().checklists.focusReset);
       const focusResetId = focusReset ? `checklists:${focusReset.path}` : "";
@@ -209,17 +216,22 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
 
   /**
    * Opened again: a quick look nobody acted on, or whose Action is finished, is asked anew once it is
-   * older than a recent check-in, or at once with `anew`, from Today's suggestion, so the view opens
-   * on the same one. Any other keeps its order, less what no longer fits the time left.
+   * older than a recent check-in, or at once with `lead`, a suggestion tapped on Today, which then
+   * comes first. Any other keeps its order, less what no longer fits the time left.
    */
-  freshen(anew = false): void {
+  freshen(lead = ""): void {
+    if (!this.mounted) {
+      this.lead = lead;
+      return;
+    }
     const session = this.session;
     if (!session) return;
     void this.calendar.refresh();
     const old = Date.now() - session.gatheredAt >= RECENT_CHECK_IN_MINUTES * 60_000;
-    if ((old || anew) && session.quick && (!session.checkInId || this.finishedItsAction(session))) {
-      void this.startQuick().then(() => this.refresh());
+    if ((old || lead) && session.quick && (!session.checkInId || this.finishedItsAction(session))) {
+      void this.startQuick(lead).then(() => this.refresh());
     } else {
+      if (lead) session.lead = lead;
       void this.regather();
     }
   }
@@ -241,8 +253,11 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
     // Not waited for: the bridge takes a second or two, and the suggestions adjust when it answers.
     void this.calendar.refresh();
     // Drawn with its suggestions: gathering them reads only the index and a few notes.
-    await this.startQuick();
+    await this.startQuick(this.lead);
+    // Tapped on Today meanwhile.
+    if (this.lead && this.session?.lead !== this.lead) await this.startQuick(this.lead);
     if (this.closed) return;
+    this.mounted = true;
     const app = Elm.NextMove.init({ node: this.node, flags: this.state() });
     this.connect({
       fromHost: app.ports.nextMoveFromHost,
@@ -438,10 +453,10 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
   }
 
   /** The opening quick look: the last recent check-in's answers without its note, or the middle. */
-  private async startQuick(): Promise<void> {
+  private async startQuick(lead = ""): Promise<void> {
     // An Action started here and still open is what the view goes on with, in the check-in it was started from.
     const { answers, started } = this.source.opening();
-    await this.gatherQuick(answers, "auto", started);
+    await this.gatherQuick(answers, "auto", started, lead);
   }
 
   /** The quick look again with another energy level, time, mode or contexts; the rest stays as it was. */
@@ -455,16 +470,16 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
     await this.gatherQuick(picked.answers, picked.time);
   }
 
-  private async gatherQuick(answers: CheckInAnswers, time: TimeSource, started?: CheckIn): Promise<void> {
+  private async gatherQuick(answers: CheckInAnswers, time: TimeSource, started?: CheckIn, lead = ""): Promise<void> {
     const health = this.source.health();
-    const session = await this.gather(answers, time, health, started?.id ?? "", true);
+    const session = await this.gather(answers, time, health, started?.id ?? "", true, lead);
     if (this.session !== session) return;
     // Not asked by itself: the view may open on every start. "Ask ChatGPT" asks; elsewhere the column stays away.
     session.rankingNote = "";
   }
 
   /** A new session with the rules' column gathered; the model's column is empty until asked. */
-  private async gather(answers: CheckInAnswers, time: TimeSource, health: DayHealth, checkInId: string, quick: boolean): Promise<Session> {
+  private async gather(answers: CheckInAnswers, time: TimeSource, health: DayHealth, checkInId: string, quick: boolean, lead = ""): Promise<Session> {
     this.stopAsking();
     const session: Session = {
       checkInId,
@@ -478,6 +493,7 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
       ranking: "none",
       rankingNote: "",
       model: null,
+      ...(lead ? { lead } : {}),
     };
     this.session = session;
     const ruled = await this.source.ranked(session);

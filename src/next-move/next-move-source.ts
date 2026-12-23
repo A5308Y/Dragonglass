@@ -8,7 +8,8 @@ import {
 import { clock, commitments, freeTime, type Commitments, type TimeSource } from "../domain/commitments";
 import { unreadItems } from "../domain/feed";
 import {
-  candidates, minutesWithoutBreak, ruleRank, sliceMinutes, type Candidate, type NextMoveInput, type SittingFacts,
+  candidates, leadWith, minutesWithoutBreak, ruleRank, sliceMinutes, todaySuggestions, type Candidate, type NextMoveInput, type SittingFacts,
+  type TodaySuggestions,
 } from "../domain/next-move";
 import { projectBreadcrumbs } from "../domain/project-hierarchy";
 import { focusedSeconds } from "../domain/sitting";
@@ -27,12 +28,22 @@ export interface Asked {
   answers: CheckInAnswers;
   time: TimeSource;
   health: DayHealth;
+  /** The suggestion tapped on Today, which comes first. */
+  lead?: string;
+}
+
+/** What Today shows, with the minutes to give each. */
+export interface ForToday {
+  sitting: { candidate: Candidate; minutes: number } | null;
+  other: { candidate: Candidate; minutes: number; kind: TodaySuggestions["otherKind"] } | null;
+  /** The Action being done from "What to do next?", or empty. */
+  startedId: string;
 }
 
 /**
  * Where "What to do next?" gets its suggestions from: the vault, the check-ins, the Sittings, the
- * checklists, the feeds and the calendar. The view and Today share it, so the suggestion Today
- * shows is the one the view opens on.
+ * checklists, the feeds and the calendar. The view and Today share it, so what Today suggests is
+ * among the view's own, and a tap opens the view on it.
  */
 export class NextMoveSource {
   constructor(
@@ -57,20 +68,27 @@ export class NextMoveSource {
 
   /** The rules' order for these answers. */
   async ranked(asked: Asked): Promise<Candidate[]> {
-    return ruleRank(candidates(await this.input(asked)));
+    const input = await this.input(asked);
+    const ruled = ruleRank(candidates(input));
+    return asked.lead ? leadWith(ruled, input, asked.lead) : ruled;
   }
 
-  /** The large card the view would open on now: the Action being done, else the first suggestion not set aside. */
-  async first(): Promise<{ candidate: Candidate; minutes: number; started: boolean } | null> {
+  /** A Sitting and something else for now, by the answers the view would open with. */
+  async forToday(): Promise<ForToday> {
     await this.checkIns.load();
     const { answers, started } = this.opening();
     const asked: Asked = { checkInId: started?.id ?? "", answers, time: "auto", health: this.health() };
-    const ranked = await this.ranked(asked);
-    const chosen = started?.chosen;
-    const doing = chosen && ranked.find((candidate) => candidate.bucket === chosen.bucket && candidate.ref === chosen.ref);
+    const input = await this.input(asked);
+    const startedId = started?.chosen ? `${started.chosen.bucket}:${started.chosen.ref}` : "";
     const aside = new Set(started?.dismissed.map((pick) => `${pick.bucket}:${pick.ref}`));
-    const candidate = doing ?? ranked.find((entry) => !aside.has(entry.id));
-    return candidate ? { candidate, minutes: sliceMinutes(candidate, answers, this.time(asked).minutes), started: Boolean(doing) } : null;
+    const { sitting, other, otherKind } = todaySuggestions(input, ruleRank(candidates(input)), startedId, aside);
+    // As long as a new Sitting is in the settings, unless something comes sooner.
+    const length = Math.min(this.services.getSettings().sitting.focusMinutes, input.minutes);
+    return {
+      sitting: sitting && { candidate: sitting, minutes: Math.max(1, Math.floor(length)) },
+      other: other && { candidate: other, minutes: sliceMinutes(other, answers, input.minutes), kind: otherKind },
+      startedId,
+    };
   }
 
   isOpen(actionId: string): boolean {
