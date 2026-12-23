@@ -90,6 +90,7 @@ type alias State =
     , calendarProblem : String
     , contexts : List ( String, Int )
     , review : { due : Int, done : Int, total : Int }
+    , overview : { due : Bool, daysAgo : Int }
     , guide : List ( String, List View )
     }
 
@@ -218,6 +219,7 @@ emptyState =
     , calendarProblem = ""
     , contexts = []
     , review = { due = 0, done = 0, total = 0 }
+    , overview = { due = False, daysAgo = -1 }
     , guide = []
     }
 
@@ -507,11 +509,11 @@ todayScreen model =
           else
             p [ class "dg-day-problem" ] [ text ("Google Calendar: " ++ state.calendarProblem) ]
         , part "What I can do here" "dg-day-here" state.contexts (div [ class "dg-day-places" ] (List.map placeButton state.contexts))
-        , if state.review.total == 0 || reviewLeads state then
+        , if state.review.total == 0 then
             text ""
 
           else
-            reviewRow state.review
+            thisWeek state
         , section [ class "dg-day-guide", attribute "aria-labelledby" "dg-day-guide" ]
             (h3 [ id "dg-day-guide", class "dg-day-heading" ] [ text "Other views" ] :: List.map guideGroup state.guide)
         ]
@@ -858,18 +860,43 @@ runningRow sitting =
         ]
 
 
-reviewRow : { due : Int, done : Int, total : Int } -> Html Msg
-reviewRow review =
+thisWeek : State -> Html Msg
+thisWeek state =
     section [ attribute "aria-labelledby" "dg-day-review" ]
         [ h3 [ id "dg-day-review", class "dg-day-heading" ] [ text "This week" ]
-        , button [ class "dg-flat-button dg-day-link", onClick (Send (Command.OpenView "review")) ]
-            [ span [ class "dg-day-title" ] [ text "Weekly Review" ]
+        , if reviewLeads state then
+            text ""
+
+          else
+            button [ class "dg-flat-button dg-day-link", onClick (Send (Command.OpenView "review")) ]
+                [ span [ class "dg-day-title" ] [ text "Project Review" ]
+                , aboutLine
+                    (if state.review.done >= state.review.total then
+                        "Nothing is due"
+
+                     else
+                        String.fromInt state.review.done ++ " of " ++ Ui.plural state.review.total "Project" ++ " up to date"
+                    )
+                , arrow
+                ]
+        , button [ class "dg-flat-button dg-day-link", onClick (Send Command.OpenOverview) ]
+            [ span [ class "dg-day-title" ] [ text "Overview" ]
             , aboutLine
-                (if review.done >= review.total then
-                    "Nothing is due"
+                (if state.overview.daysAgo < 0 then
+                    "All your Projects on one page, once a week"
+
+                 else if state.overview.daysAgo == 0 then
+                    "You saw all your Projects today"
 
                  else
-                    String.fromInt review.done ++ " of " ++ Ui.plural review.total "Project" ++ " up to date"
+                    (if state.overview.due then
+                        "You last saw all your Projects "
+
+                     else
+                        "You saw all your Projects "
+                    )
+                        ++ Ui.plural state.overview.daysAgo "day"
+                        ++ " ago"
                 )
             , arrow
             ]
@@ -1166,6 +1193,7 @@ stateDecoder =
         |> with "calendarProblem" Decode.string
         |> with "contexts" (pair "name" "count" Decode.int)
         |> with "review" (Decode.map3 (\due done total -> { due = due, done = done, total = total }) (Decode.field "due" Decode.int) (Decode.field "done" Decode.int) (Decode.field "total" Decode.int))
+        |> with "overview" (Decode.map2 (\due daysAgo -> { due = due, daysAgo = daysAgo }) (Decode.field "due" Decode.bool) (Decode.field "daysAgo" Decode.int))
         |> with "guide" (pair "question" "views" (Decode.list viewDecoder))
 
 

@@ -10,6 +10,7 @@ import {
 } from "../domain/decisions";
 import { contextCounts, type Candidate } from "../domain/next-move";
 import { reviewRoots } from "../domain/project-review";
+import { overviewDue } from "../domain/overview";
 import { projectBreadcrumb } from "../domain/project-hierarchy";
 import { isAllDaySchedule } from "../domain/schedule";
 import { endsAt, FOCUS_SESSION_TITLE, type ActiveSitting } from "../domain/sitting";
@@ -25,7 +26,7 @@ import type { SittingService } from "../sitting/sitting-service";
 import { rememberNote } from "../ui/note-restore";
 import type { GtdServices } from "../ui/services";
 import { showUndoNotice } from "../ui/undo";
-import { displayDate, localDate } from "../utils/date";
+import { daysBetween, displayDate, localDate } from "../utils/date";
 import { createUlid } from "../utils/ulid";
 import { assertNever } from "./elm-host";
 import { parseTodayCommand, type ElmTodayCommand, type ElmTodayDto, type ElmTodayEvent } from "./protocol";
@@ -52,6 +53,8 @@ export interface TodayHooks {
   /** The dots, for the list of views. */
   attention: () => Attention;
   openView: (view: ViewLinkName) => void;
+  /** All active Projects on one page, in the Project Review. */
+  openOverview: () => void;
   /** "What to do next?", on a suggestion shown here. */
   openSuggestion: (id: string) => void;
   openContext: (context: string) => void;
@@ -195,6 +198,7 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
       calendarProblem: this.hooks.calendar.problem(),
       contexts: contextCounts(snapshot.actions, snapshot.projectsById, settings.feeds.readingContext.trim() || "Read/Review"),
       review: { due: reviews.due.length, done: total - reviews.due.length - reviews.later.length, total },
+      overview: { due: overviewDue(settings.lastOverview, today), daysAgo: settings.lastOverview ? daysBetween(settings.lastOverview, today) : -1 },
       guide: VIEW_GUIDE.map(({ question, views }) => ({
         question,
         views: views.map((entry) => ({ ...entry, dot: (dots as Partial<Record<ViewLinkName, boolean>>)[entry.view] === true })),
@@ -329,6 +333,8 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
         return this.undo();
       case "open-view":
         return this.hooks.openView(command.view);
+      case "open-overview":
+        return this.hooks.openOverview();
       case "open-today-suggestion":
         return this.hooks.openSuggestion(command.id);
       case "start-action-sitting":

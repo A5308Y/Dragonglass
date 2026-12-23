@@ -32,6 +32,11 @@ type Command
     | OpenSomedayReview
       -- Back to Today.
     | LeaveReview
+      -- The overview: moving a whole tree to Someday/Maybe and back, what is missing, and its end.
+    | ParkProject ProjectId
+    | UnparkProject ProjectId
+    | CaptureInboxItem String
+    | FinishOverview
 
 
 encode : Command -> Encode.Value
@@ -85,6 +90,18 @@ encode command =
 
             LeaveReview ->
                 Base.LeaveReview
+
+            ParkProject projectId ->
+                Base.ParkProject projectId
+
+            UnparkProject projectId ->
+                Base.UnparkProject projectId
+
+            CaptureInboxItem title ->
+                Base.CaptureInboxItem title
+
+            FinishOverview ->
+                Base.FinishOverview
 
             OpenSomedayReview ->
                 Base.OpenSomedayReview

@@ -13,6 +13,8 @@ type Command
     | PutOff String
     | Undo
     | OpenView String
+      -- All active Projects on one page.
+    | OpenOverview
     | OpenSuggestion String
     | StartSitting { actionId : String, minutes : Int }
     | PauseSitting
@@ -40,6 +42,9 @@ encode command =
 
             OpenView view ->
                 Base.OpenView view
+
+            OpenOverview ->
+                Base.OpenOverview
 
             OpenSuggestion id ->
                 Base.OpenTodaySuggestion id

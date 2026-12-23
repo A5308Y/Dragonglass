@@ -185,6 +185,10 @@ type Command
     | LoadReviewProject ProjectId
     | PutOffReview ProjectId
     | LeaveReview
+    | OpenOverview
+    | FinishOverview
+    | ParkProject ProjectId
+    | UnparkProject ProjectId
     | CreateReviewAction { title : String, projectId : ProjectId, context : String, mode : String }
     | CompleteProjectReview ProjectId (Maybe String) (List ProjectId)
     | MoveReviewToSomeday ProjectId (Maybe String) (List ProjectId)
@@ -986,6 +990,18 @@ encode command =
 
         LeaveReview ->
             object "leave-review" []
+
+        OpenOverview ->
+            object "open-overview" []
+
+        FinishOverview ->
+            object "finish-overview" []
+
+        ParkProject projectId ->
+            object "park-project" [ ( "projectId", Encode.string projectId ) ]
+
+        UnparkProject projectId ->
+            object "unpark-project" [ ( "projectId", Encode.string projectId ) ]
 
         LoadReviewProject projectId ->
             object "load-review-project" [ ( "projectId", Encode.string projectId ) ]

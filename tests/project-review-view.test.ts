@@ -24,7 +24,7 @@ const old = (id: string, reviewed: string, fields: Partial<Project> = {}) => pro
 const next = (id: string, projectId: string, fields: Partial<Action> = {}) => action(id, { projectId, ...fields });
 
 /** The review over a vault in memory, with its compiled view. */
-function open(records: { projects: Project[]; actions?: Action[] }, options: { read?: boolean; stored?: Map<string, unknown> } = {}) {
+function open(records: { projects: Project[]; actions?: Action[] }, options: { read?: boolean; stored?: Map<string, unknown>; lastOverview?: string } = {}) {
   let projects = records.projects;
   let actions = records.actions ?? [];
   let revision = options.read === false ? 0 : 1;
@@ -50,11 +50,15 @@ function open(records: { projects: Project[]; actions?: Action[] }, options: { r
     setDesiredOutcome: vi.fn(async () => undefined),
     updateProject: vi.fn(update),
     markProjectsReviewed: vi.fn(async (ids: string[]) => { for (const id of ids) await update(id, { reviewed: "2026-12-23" }); }),
+    createInboxItem: vi.fn(async () => undefined),
     createAction: vi.fn(async (input: ActionInput) => {
       actions = [...actions, next(`new${actions.length}`, input.projectId!, { title: input.title, context: input.context })];
       tell();
     }),
   };
+  // Seen this week, unless a test says otherwise.
+  let settings = { ...defaultSettings(), lastOverview: options.lastOverview ?? "2026-12-22" };
+  const saveSettings = vi.fn(async (next: typeof settings) => { settings = next; });
   const app = {
     loadLocalStorage: (key: string) => stored.get(key) ?? null,
     saveLocalStorage: (key: string, value: unknown) => { stored.set(key, value); },
@@ -65,10 +69,10 @@ function open(records: { projects: Project[]; actions?: Action[] }, options: { r
   const exits = { someday: vi.fn(), today: vi.fn() };
   const parent = new FakeNode();
   const node = parent.appendChild(new FakeNode());
-  const host = new ElmProjectReviewHost(node as unknown as HTMLElement, { app, repository, getSettings: defaultSettings, editAction } as never, exits);
+  const host = new ElmProjectReviewHost(node as unknown as HTMLElement, { app, repository, getSettings: () => settings, saveSettings, editAction } as never, exits);
   const settle = async (milliseconds = 20) => { for (let turn = 0; turn < 10; turn++) await vi.advanceTimersByTimeAsync(milliseconds / 10); drawFrame(); };
   return {
-    repository, exits, editAction, stored, host, page: parent, settle,
+    repository, exits, editAction, settings: () => settings, stored, host, page: parent, settle,
     /** Shows the Project and lets it take an answer. */
     ready: () => settle(400),
     title: () => parent.withClass("dg-look-title")[0]?.content,
@@ -252,4 +256,85 @@ describe("a Project Review decision", () => {
       expect(ready.repository.setDesiredOutcome).toHaveBeenCalledWith("P1", "Booked.");
     });
   }
+});
+
+describe("the weekly overview", () => {
+  const two = () => ({
+    projects: [old("P1", "2026-12-20", { area: "Work", created: "2026-12-01" }), old("P2", "2026-12-20", { area: "Home" })],
+    actions: [next("A1", "P1", { title: "Call the adviser" }), next("A2", "P2")],
+  });
+
+  it("comes at the end of the review once a week, and then the review ends", async () => {
+    const review = open(two(), { lastOverview: "2026-12-16" });
+    await review.ready();
+    expect(review.title()).toBe("2 active Projects");
+    expect(review.page.content).toContain("Call the adviser");
+    expect(review.page.content.indexOf("Home")).toBeLessThan(review.page.content.indexOf("Work"));
+    await review.click("That’s all of it");
+    expect(review.settings().lastOverview).toBe("2026-12-23");
+    expect(review.title()).toBe("All Projects reviewed");
+    expect(review.exits.today).not.toHaveBeenCalled();
+  });
+
+  it("stays away for the rest of the week, and while a Project is still due", async () => {
+    const seen = open(two(), { lastOverview: "2026-12-17" });
+    await seen.ready();
+    expect(seen.title()).toBe("All Projects reviewed");
+    const due = open({ projects: [old("P1", "2026-12-01")], actions: [next("A1", "P1")] }, { lastOverview: "" });
+    await due.ready();
+    expect(due.title()).toBe("Project P1");
+    await due.click("Not now");
+    expect(due.title()).toBe("1 active Project");
+  });
+
+  it("opens from Today whatever is due, and leads back there", async () => {
+    const review = open({ projects: [old("P1", "2026-12-01")], actions: [next("A1", "P1")] });
+    await review.ready();
+    review.host.showOverview(true);
+    await review.settle();
+    expect(review.title()).toBe("1 active Project");
+    review.host.showOverview(false);
+    await review.ready();
+    expect(review.title()).toBe("Project P1");
+    review.host.showOverview(true);
+    await review.settle();
+    await review.click("That’s all of it");
+    expect(review.exits.today).toHaveBeenCalledTimes(1);
+  });
+
+  it("moves a whole tree to Someday/Maybe from the bottom up, and Undo puts it back", async () => {
+    const review = open({
+      projects: [old("P1", "2026-12-20"), old("P2", "2026-12-20", { parentProjectId: "P1" }), old("P3", "2026-12-20")],
+      actions: [next("A1", "P2"), next("A2", "P3")],
+    }, { lastOverview: "" });
+    await review.ready();
+    await review.click("Someday: Project P1");
+    expect(review.repository.updateProject.mock.calls.map(([id, changes]) => [id, changes.status])).toEqual([["P2", "someday"], ["P1", "someday"]]);
+    expect(review.title()).toBe("1 active Project");
+    expect(review.page.content).toContain("Moved to Someday/Maybe");
+    review.repository.updateProject.mockClear();
+    await review.click("Undo: Project P1");
+    expect(review.repository.updateProject.mock.calls.map(([id, changes]) => [id, changes.status])).toEqual([["P1", "active"], ["P2", "active"]]);
+    expect(review.title()).toBe("2 active Projects");
+  });
+
+  it("keeps a Project it couldn't move, and says why", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const review = open(two(), { lastOverview: "" });
+    await review.ready();
+    review.repository.updateProject.mockRejectedValueOnce(new Error("Disk full"));
+    await review.click("Someday: Project P1");
+    await review.settle();
+    expect(review.title()).toBe("2 active Projects");
+    expect(review.page.withClass("dg-error")).toHaveLength(1);
+  });
+
+  it("puts what is missing into the Inbox", async () => {
+    const review = open(two(), { lastOverview: "" });
+    await review.ready();
+    await review.type("dg-look-missing", "Find a new flat");
+    await review.click("Add to Inbox");
+    expect(review.repository.createInboxItem).toHaveBeenCalledWith("Find a new flat");
+    expect(review.page.content).toContain("“Find a new flat” is in your Inbox.");
+  });
 });

@@ -320,6 +320,8 @@ export interface GtdSettings {
   usageLog: UsageLogSettings;
   /** The last day no active Project was left to review, or `""` before the first one. */
   lastWeeklyReview: string;
+  /** The last day all active Projects were seen together in the weekly overview, or `""`. */
+  lastOverview: string;
   /** Writes how long clicks, index updates and redraws take to the developer console. */
   logTimings: boolean;
   schemaVersion: number;
