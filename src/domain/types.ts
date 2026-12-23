@@ -318,9 +318,7 @@ export interface GtdSettings {
   agent: AgentSettings;
   /** Which views are used and what is changed from them, for Life Atlas; see `usage-log.ts`. */
   usageLog: UsageLogSettings;
-  /** The weekday the Weekly Review falls due, as `Date.getDay()` counts: 0 is Sunday. */
-  weeklyReviewDay: number;
-  /** The day the last Weekly Review was finished, or `""` before the first one. */
+  /** The last day no active Project was left to review, or `""` before the first one. */
   lastWeeklyReview: string;
   /** Writes how long clicks, index updates and redraws take to the developer console. */
   logTimings: boolean;

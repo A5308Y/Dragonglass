@@ -180,6 +180,8 @@ type Command
     | OpenContext String
       -- Review
     | LoadReviewProject ProjectId
+    | PutOffReview ProjectId
+    | LeaveReview
     | CreateReviewAction { title : String, projectId : ProjectId, context : String, mode : String }
     | CompleteProjectReview ProjectId (Maybe String) (List ProjectId)
     | MoveReviewToSomeday ProjectId (Maybe String) (List ProjectId)
@@ -966,6 +968,12 @@ encode command =
 
         OpenContext context ->
             object "open-context" [ ( "context", Encode.string context ) ]
+
+        PutOffReview projectId ->
+            object "put-off-review" [ ( "projectId", Encode.string projectId ) ]
+
+        LeaveReview ->
+            object "leave-review" []
 
         LoadReviewProject projectId ->
             object "load-review-project" [ ( "projectId", Encode.string projectId ) ]

@@ -5,6 +5,7 @@ import {
   projectReviewHealth,
   projectReviewMembers,
   projectReviewQueue,
+  reviewLook,
   projectsBlockingReview,
 } from "../src/domain/project-review";
 import type { Action, GtdSnapshot, Project } from "../src/domain/types";
@@ -48,6 +49,25 @@ describe("combined Project Review", () => {
     ]);
     current.projects = [...current.projectsById.values()];
     expect(projectReviewQueue(current, "2026-09-18")).toEqual(["P1"]);
+  });
+
+  it("asks first for the Project not looked at for longest, stuck or not", () => {
+    const current = snapshot();
+    current.projects = [{ ...root, reviewed: "2026-09-10" }, { ...child, reviewed: "2026-09-10" }, { ...other, reviewed: "2026-09-12" }];
+    current.projectsById = new Map(current.projects.map((project) => [project.id, project]));
+    expect(projectReviewQueue(current, "2026-09-18")).toEqual(["P1", "P4"]);
+    current.projects[2]!.reviewed = "2026-09-03";
+    expect(projectReviewQueue(current, "2026-09-18")).toEqual(["P4", "P1"]);
+  });
+
+  it("names what got done in the whole tree since the last review, the latest first", () => {
+    const done = (id: string, projectId: string, completed: string): Action =>
+      ({ type: "gtd-action", id, title: id, status: "done", projectId, completed, created: "2026-09-01", file: file(`${id}.md`) });
+    const current = snapshot();
+    current.actions = [done("before", "P1", "2026-09-09"), done("root", "P1", "2026-09-11"), done("deep", "P3", "2026-09-14"), done("elsewhere", "P4", "2026-09-14"),
+      { ...done("cancelled", "P1", "2026-09-14"), status: "cancelled" }];
+    expect(reviewLook({ ...root, reviewed: "2026-09-10" }, current)).toEqual({ projectId: "P1", reviewed: "2026-09-10", done: ["deep", "root"] });
+    expect(reviewLook(root, current)).toEqual({ projectId: "P1", reviewed: "", done: ["deep", "root", "before"] });
   });
 
   it("requires a Next Action for each active Project, not backlog Projects", () => {

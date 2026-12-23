@@ -59,8 +59,7 @@ describe("the hint in the views", () => {
   });
 
   it("asks for no attention, so it holds up no review", () => {
-    const settings = { ...defaultSettings(), lastWeeklyReview: TODAY };
-    expect(attention(vault([since("2025-01-01")]), false, settings, TODAY, false)).toMatchObject({ board: false, projects: false, review: false });
+    expect(attention(vault([since("2025-01-01")]), false, TODAY, false)).toMatchObject({ board: false, projects: false, review: false });
     expect(board([since("2025-01-01")])).not.toContain("Needs attention:");
   });
 });

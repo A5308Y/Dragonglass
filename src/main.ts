@@ -274,7 +274,6 @@ export default class DragonglassGtdPlugin extends Plugin {
     return attention(
       this.index.getSnapshot(),
       feedsDue(unreadItems(this.feeds.getStore()).length, this.settings.feeds.lastViewed, this.settings.feeds.checkTimes),
-      this.settings,
       localDate(),
       this.checklists.dailyDue(),
     );
@@ -318,9 +317,6 @@ export default class DragonglassGtdPlugin extends Plugin {
       projectBoardSections: saved?.projectBoardSections === "area" || saved?.projectBoardSections === "status"
         ? saved.projectBoardSections
         : (saved as { groupProjectBoardByArea?: unknown } | null)?.groupProjectBoardByArea === true ? "area" : "none",
-      weeklyReviewDay: Number.isInteger(saved?.weeklyReviewDay) && saved!.weeklyReviewDay! >= 0 && saved!.weeklyReviewDay! <= 6
-        ? saved!.weeklyReviewDay!
-        : defaults.weeklyReviewDay,
       lastWeeklyReview: typeof saved?.lastWeeklyReview === "string" ? saved.lastWeeklyReview : defaults.lastWeeklyReview,
       logTimings: saved?.logTimings === true,
       doneSound: saved?.doneSound === true,
@@ -973,13 +969,12 @@ export default class DragonglassGtdPlugin extends Plugin {
   }
 
   /**
-   * Records the week's review as finished once no Project tree is left in it, so a
-   * Project added later in the week waits for the next review instead of reopening it.
+   * Records the day the last due Project was reviewed, for "What to do next?" to say so.
    * Only a read vault counts: before the first index pass everything looks reviewed.
    */
   private async recordFinishedWeeklyReview(): Promise<void> {
     const snapshot = this.index.getSnapshot();
-    if (snapshot.revision === 0 || !weeklyReviewFinished(snapshot, this.settings)) return;
+    if (snapshot.revision === 0 || !weeklyReviewFinished(snapshot, this.settings.lastWeeklyReview)) return;
     this.settings.lastWeeklyReview = localDate();
     await this.saveSettings(false);
     this.ribbonAttention.schedule();
@@ -1015,6 +1010,8 @@ export default class DragonglassGtdPlugin extends Plugin {
     }
     await this.app.workspace.revealLeaf(leaf);
     if (type === FEEDS_VIEW_TYPE) await this.markFeedsViewed();
+    // A review left open for days asks for what is due today.
+    if (leaf.view instanceof GtdProjectReviewView) leaf.view.refresh();
     return leaf;
   }
 

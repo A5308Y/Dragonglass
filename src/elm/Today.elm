@@ -470,10 +470,10 @@ reviewRow review =
             [ span [ class "dg-day-title" ] [ text "Weekly Review" ]
             , aboutLine
                 (if review.done >= review.total then
-                    "Done for this week"
+                    "Nothing is due"
 
                  else
-                    String.fromInt review.done ++ " of " ++ Ui.plural review.total "Project" ++ " reviewed"
+                    String.fromInt review.done ++ " of " ++ Ui.plural review.total "Project" ++ " up to date"
                 )
             , arrow
             ]

@@ -27,7 +27,11 @@ type Command
     | EditActionModal ActionId
     | SetActionStatus ActionId ActionStatus
     | TrashAction ActionId
+      -- "Not now": the Project stays unreviewed and asks again tomorrow.
+    | PutOffReview ProjectId
     | OpenSomedayReview
+      -- Back to Today.
+    | LeaveReview
 
 
 encode : Command -> Encode.Value
@@ -75,6 +79,12 @@ encode command =
 
             TrashAction actionId ->
                 Base.TrashAction actionId
+
+            PutOffReview projectId ->
+                Base.PutOffReview projectId
+
+            LeaveReview ->
+                Base.LeaveReview
 
             OpenSomedayReview ->
                 Base.OpenSomedayReview

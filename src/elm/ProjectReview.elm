@@ -1,6 +1,7 @@
 port module ProjectReview exposing (main)
 
 import Browser
+import Browser.Dom as Dom
 import Dict exposing (Dict)
 import Gtd.ActionStatus as ActionStatus
 import Gtd.Command.ProjectReview as Command exposing (Command)
@@ -16,26 +17,20 @@ import Kit.Date as Date
 import Kit.Host as Host exposing (Requests)
 import Kit.Picker as Picker exposing (Picker)
 import Kit.Ui as Ui
-import Html exposing (Html, button, div, h2, h3, h4, header, input, label, p, section, span, strong, text, textarea)
-import Html.Attributes exposing (attribute, checked, class, classList, disabled, placeholder, style, title, type_, value)
+import Html exposing (Html, button, div, h2, h3, h4, header, img, input, li, node, p, section, span, strong, text, textarea, ul)
+import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, id, placeholder, src, style, tabindex, type_, value)
 import Html.Events exposing (onCheck, onClick, onInput)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Set exposing (Set)
-import Time
+import Process
+import Task
 
 
 port reviewToHost : Encode.Value -> Cmd msg
 
 
 port reviewFromHost : (Decode.Value -> msg) -> Sub msg
-
-
-{-| One hour of attention, split evenly across the trees waiting for review.
--}
-sessionBudgetSeconds : Int
-sessionBudgetSeconds =
-    3600
 
 
 type alias DiaryEntry =
@@ -54,7 +49,15 @@ type Pending
     -- Deleting or completing the tree, which the host may decline after asking; moves on only once done.
     | AdvanceIfDone ProjectId
     | AppendDiary
-    | ClearCapture
+    | ClearCapture ProjectId
+    -- The Next Action the tree was missing: once it is there, the tree is reviewed.
+    | AddedLastStep
+
+
+{-| What happened in a tree since it was last reviewed.
+-}
+type alias Look =
+    { reviewed : String, daysAgo : Int, done : List String, imageUrl : String }
 
 
 {-| Which Projects need an Action, and which block each review root. The host
@@ -69,7 +72,15 @@ type alias Health =
 type alias Model =
     { snapshot : Snapshot
     , queue : List ProjectId
+
+    -- Put off with "Not now", today or earlier: unreviewed still, and asked again tomorrow.
+    , later : List ProjectId
+
+    -- Every active tree, due or not.
     , total : Int
+    , looks : Dict ProjectId Look
+    , nextDue : String
+    , isMobile : Bool
     , health : Health
     , supportCounts : Dict ProjectId Int
     , reviewData : Maybe ReviewData
@@ -79,23 +90,34 @@ type alias Model =
     , project : Picker Project
     , context : Picker String
     , mode : Picker String
-    , sessionSeconds : Int
-    , projectSeconds : Int
+
+    -- The next step is being changed: every open Action with its controls, and the field for a new one.
+    , changing : Bool
+    , showDetails : Bool
+    , showLoose : Bool
+    , editingOutcome : Bool
+
+    -- A new Project takes no answer for a moment, so a double tap can't answer two.
+    , ready : Bool
+    , asked : Int
     , requests : Requests Pending
     , saving : Bool
     , error : Maybe String
 
     -- The tree's Completed sub-projects, folded away at the bottom until opened; closed for each new tree.
     , showCompleted : Bool
-
-    -- The tab was closed: timers off (see `Host.isClosing`).
-    , closed : Bool
     }
 
 
 type Msg
     = GotHost Decode.Value
-    | Tick Time.Posix
+    | Ready Int
+    | NotNow
+    | ShowLater
+    | ChangeNextStep
+    | EditOutcome
+    | ToggleDetails
+    | ToggleLoose
     | OutcomeChanged String
     | DiaryChanged String
     | AddDiaryText String
@@ -118,13 +140,7 @@ main =
     Browser.element
         { init = init
         , update = update
-        , subscriptions =
-            \model ->
-                if model.closed then
-                    Sub.none
-
-                else
-                    Sub.batch [ reviewFromHost GotHost, Time.every 1000 Tick ]
+        , subscriptions = \_ -> reviewFromHost GotHost
         , view = view
         }
 
@@ -134,37 +150,40 @@ type alias SupportCount =
 
 
 type alias Flags =
-    { snapshot : Snapshot, queue : List ProjectId, health : Health, supportCounts : List SupportCount }
+    { snapshot : Snapshot, queue : Queue, health : Health, looks : Looks, supportCounts : List SupportCount, isMobile : Bool }
+
+
+type alias Queue =
+    { queue : List ProjectId, later : List ProjectId, total : Int }
+
+
+type alias Looks =
+    { looks : Dict ProjectId Look, nextDue : String }
 
 
 init : Decode.Value -> ( Model, Cmd Msg )
 init flags =
     case Decode.decodeValue flagsDecoder flags of
         Ok decoded ->
+            let
+                empty =
+                    emptyModel Nothing
+            in
             loadCurrent
-                { snapshot = decoded.snapshot
-                , queue = decoded.queue
-                , total = List.length decoded.queue
-                , health = decoded.health
-                , supportCounts = countsDict decoded.supportCounts
-                , reviewData = Nothing
-                , desiredOutcome = ""
-                , diaryInput = ""
-                , actionTitle = ""
-                , project = Picker.init "" Nothing
-                , context = Picker.init "" Nothing
-                , mode = Picker.init "" Nothing
-                , sessionSeconds = 0
-                , projectSeconds = budget (List.length decoded.queue)
-                , requests = Host.noRequests
-                , saving = False
-                , error = Nothing
-                , showCompleted = False
-                , closed = False
+                { empty
+                    | snapshot = decoded.snapshot
+                    , queue = decoded.queue.queue
+                    , later = decoded.queue.later
+                    , total = decoded.queue.total
+                    , health = decoded.health
+                    , looks = decoded.looks.looks
+                    , nextDue = decoded.looks.nextDue
+                    , supportCounts = countsDict decoded.supportCounts
+                    , isMobile = decoded.isMobile
                 }
 
         Err error ->
-            ( emptyModel (Decode.errorToString error), Cmd.none )
+            ( emptyModel (Just (Decode.errorToString error)), Cmd.none )
 
 
 countsDict : List SupportCount -> Dict ProjectId Int
@@ -176,14 +195,40 @@ update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
     case msg of
         GotHost value ->
-            if Host.isClosing value then
-                ( { model | closed = True }, Cmd.none )
+            receiveHost value model
 
-            else
-                receiveHost value model
+        Ready asked ->
+            ( { model | ready = model.ready || asked == model.asked }, Cmd.none )
 
-        Tick _ ->
-            ( { model | sessionSeconds = model.sessionSeconds + 1, projectSeconds = model.projectSeconds - 1 }, Cmd.none )
+        NotNow ->
+            case ( model.ready, currentProject model ) of
+                ( True, Just project ) ->
+                    let
+                        ( sent, sendCmd ) =
+                            send IgnoreReply (Command.PutOffReview project.id) { model | later = model.later ++ [ project.id ] }
+
+                        ( moved, loadCmd ) =
+                            advance project.id sent
+                    in
+                    ( moved, Cmd.batch [ sendCmd, loadCmd ] )
+
+                _ ->
+                    ( model, Cmd.none )
+
+        ShowLater ->
+            loadCurrent { model | queue = model.later, later = [] }
+
+        ChangeNextStep ->
+            ( { model | changing = True }, focus "dg-look-step" )
+
+        EditOutcome ->
+            ( { model | editingOutcome = True }, focus "dg-look-outcome" )
+
+        ToggleDetails ->
+            ( { model | showDetails = not model.showDetails }, Cmd.none )
+
+        ToggleLoose ->
+            ( { model | showLoose = not model.showLoose }, Cmd.none )
 
         OutcomeChanged outcome ->
             ( { model | desiredOutcome = outcome }, Cmd.none )
@@ -212,39 +257,48 @@ update msg model =
             ( { model | mode = Picker.update pickerMsg (modeSuggestions model) identity model.mode }, Cmd.none )
 
         AddActionNow ->
-            case capture model of
-                Just fields ->
-                    send ClearCapture (Command.CreateReviewAction fields) { model | saving = True }
+            case ( model.saving, capture model ) of
+                ( False, Just fields ) ->
+                    send
+                        (if List.map .id (blockingProjects model) == [ fields.projectId ] then
+                            AddedLastStep
 
-                Nothing ->
-                    ( model, Cmd.none )
+                         else
+                            ClearCapture fields.projectId
+                        )
+                        (Command.CreateReviewAction fields)
+                        model
+
+                _ ->
+                    ( model
+                    , if needsContext model then
+                        focus "dg-look-context"
+
+                      else
+                        Cmd.none
+                    )
 
         CompleteReview ->
-            case currentProject model of
-                Just project ->
-                    if List.isEmpty (blockingProjects model) then
-                        sendAndAdvance project.id (Command.CompleteProjectReview project.id (loadedOutcome project model) (activeProjectIds model)) model
+            if model.ready && List.isEmpty (blockingProjects model) then
+                reviewed model
 
-                    else
-                        ( { model | error = Just "Add a Next Action or move this Project to Someday/Maybe before continuing." }, Cmd.none )
-
-                Nothing ->
-                    ( model, Cmd.none )
+            else
+                ( model, Cmd.none )
 
         MoveToSomeday ->
-            case currentProject model of
-                Just project ->
+            case ( model.ready, currentProject model ) of
+                ( True, Just project ) ->
                     sendAndAdvance project.id (Command.MoveReviewToSomeday project.id (loadedOutcome project model) (activeProjectIds model)) model
 
-                Nothing ->
+                _ ->
                     ( model, Cmd.none )
 
         CompleteProject ->
-            case currentProject model of
-                Just project ->
+            case ( model.ready, currentProject model ) of
+                ( True, Just project ) ->
                     send (AdvanceIfDone project.id) (Command.CompleteReviewProject project.id (loadedOutcome project model)) { model | saving = True }
 
-                Nothing ->
+                _ ->
                     ( model, Cmd.none )
 
         DeleteProject ->
@@ -263,6 +317,33 @@ update msg model =
 
         NoOp ->
             ( model, Cmd.none )
+
+
+{-| Marks the current tree reviewed and goes on to the next.
+-}
+reviewed : Model -> ( Model, Cmd Msg )
+reviewed model =
+    case currentProject model of
+        Just project ->
+            sendAndAdvance project.id (Command.CompleteProjectReview project.id (loadedOutcome project model) (activeProjectIds model)) model
+
+        Nothing ->
+            ( model, Cmd.none )
+
+
+{-| Focuses in the next Project, whose page may still be scrolled to where the one before it was left.
+-}
+fromTheTop : String -> Cmd Msg
+fromTheTop target =
+    Dom.setViewportOf "dg-look-page" 0 0
+        |> Task.onError (\_ -> Task.succeed ())
+        |> Task.andThen (\_ -> Dom.focus target)
+        |> Task.attempt (\_ -> NoOp)
+
+
+focus : String -> Cmd Msg
+focus target =
+    Dom.focus target |> Task.attempt (\_ -> NoOp)
 
 
 send : Pending -> Command -> Model -> ( Model, Cmd Msg )
@@ -288,7 +369,10 @@ hasSavingRequest requests =
                     AdvanceIfDone _ ->
                         True
 
-                    ClearCapture ->
+                    ClearCapture _ ->
+                        True
+
+                    AddedLastStep ->
                         True
 
                     AppendDiary ->
@@ -315,61 +399,49 @@ sendAndAdvance projectId command model =
     ( moved, Cmd.batch [ sendCmd, loadCmd ] )
 
 
-{-| Once every tree is reviewed and saved, the Someday/Maybe Review takes this view's
-place. It waits for the last save, so a failure can still bring its tree back here,
-and for the Actions without a Project, which are reviewed here last.
--}
-continueWhenDone : Model -> ( Model, Cmd Msg )
-continueWhenDone model =
-    let
-        saving =
-            Host.pending model.requests
-                |> List.any
-                    (\pending ->
-                        case pending of
-                            Reviewed _ ->
-                                True
-
-                            AdvanceIfDone _ ->
-                                True
-
-                            _ ->
-                                False
-                    )
-    in
-    if model.total > 0 && currentProject model == Nothing && not saving && List.isEmpty (looseActions model) then
-        send IgnoreReply Command.OpenSomedayReview model
-
-    else
-        ( model, Cmd.none )
-
-
-andThen : (Model -> ( Model, Cmd Msg )) -> ( Model, Cmd Msg ) -> ( Model, Cmd Msg )
-andThen next ( model, cmd ) =
-    let
-        ( nextModel, nextCmd ) =
-            next model
-    in
-    ( nextModel, Cmd.batch [ cmd, nextCmd ] )
-
-
 advance : ProjectId -> Model -> ( Model, Cmd Msg )
 advance projectId model =
     loadCurrent
         { model
             | queue = List.filter ((/=) projectId) model.queue
-            , projectSeconds = budget model.total
         }
 
 
 loadCurrent : Model -> ( Model, Cmd Msg )
-loadCurrent model =
+loadCurrent old =
+    let
+        model =
+            { old | ready = False, asked = old.asked + 1 }
+
+        soon =
+            Process.sleep 350 |> Task.perform (\_ -> Ready model.asked)
+    in
     case currentProject model of
         Just project ->
-            send IgnoreReply (Command.LoadReviewProject project.id) (resetProjectForm model)
+            let
+                ( sent, cmd ) =
+                    send IgnoreReply (Command.LoadReviewProject project.id) (resetProjectForm model)
+            in
+            ( sent
+            , Cmd.batch
+                [ cmd
+                , soon
+                , fromTheTop
+                    (if List.isEmpty (blockingProjects model) then
+                        "dg-look-main"
+
+                     else if model.isMobile then
+                        -- The keyboard would cover what the step is for.
+                        "dg-look-title"
+
+                     else
+                        "dg-look-step"
+                    )
+                ]
+            )
 
         Nothing ->
-            ( resetProjectForm model, Cmd.none )
+            ( resetProjectForm model, Cmd.batch [ soon, focus "dg-look-end" ] )
 
 
 {-| A fresh capture form, aimed at the first Project in the tree that still needs
@@ -407,6 +479,9 @@ resetProjectForm model =
         , mode = Picker.init "" Nothing
         , error = Nothing
         , showCompleted = False
+        , changing = False
+        , showDetails = False
+        , editingOutcome = False
     }
 
 
@@ -419,7 +494,8 @@ type HostEvent
     | ReviewDataEvent ReviewData
     | SupportCountsEvent (List SupportCount)
     | HealthEvent Health
-    | QueueEvent (List ProjectId)
+    | LooksEvent Looks
+    | QueueEvent Queue
     | Replied Host.Outcome
 
 
@@ -434,8 +510,11 @@ receiveHost value model =
                 ids =
                     Set.fromList (List.map .id snapshot.projects)
 
+                known projectId =
+                    Set.member projectId ids
+
                 next =
-                    { model | snapshot = snapshot, queue = List.filter (\id -> Set.member id ids) model.queue }
+                    { model | snapshot = snapshot, queue = List.filter known model.queue, later = List.filter known model.later }
             in
             if Maybe.map .id (currentProject next) == Maybe.map .id (currentProject model) then
                 ( next, Cmd.none )
@@ -443,7 +522,7 @@ receiveHost value model =
             else
                 -- Another tree is in front: the queue came before its Projects, or the tree was deleted
                 -- elsewhere. Its outcome and diary have to be read, not taken from the tree before it.
-                loadCurrent { next | projectSeconds = budget next.total }
+                loadCurrent next
 
         Ok (SupportCountsEvent counts) ->
             ( { model | supportCounts = countsDict counts }, Cmd.none )
@@ -451,14 +530,20 @@ receiveHost value model =
         Ok (HealthEvent health) ->
             ( { model | health = health }, Cmd.none )
 
-        Ok (QueueEvent queue) ->
-            -- The review opened before the vault was read; this is the queue it should have had.
-            loadCurrent
-                { model
-                    | queue = queue
-                    , total = List.length queue
-                    , projectSeconds = budget (List.length queue)
-                }
+        Ok (LooksEvent looks) ->
+            ( { model | looks = looks.looks, nextDue = looks.nextDue }, Cmd.none )
+
+        Ok (QueueEvent { queue, later, total }) ->
+            -- The review opened before the vault was read, or on an earlier day; this is what is due now.
+            let
+                next =
+                    { model | queue = queue, later = later, total = total }
+            in
+            if List.head queue == List.head model.queue && currentProject model /= Nothing then
+                ( next, Cmd.none )
+
+            else
+                loadCurrent next
 
         Ok (ReviewDataEvent data) ->
             if List.head model.queue == Just data.projectId && Maybe.map .projectId model.reviewData /= Just data.projectId then
@@ -478,10 +563,15 @@ receiveHost value model =
             case ( outcome.result, pending ) of
                 ( Err message, Just (Reviewed projectId) ) ->
                     -- The tree was already left behind; bring it back so nothing is lost.
-                    loadCurrent { next | queue = projectId :: List.filter ((/=) projectId) next.queue, error = Just message }
+                    loadCurrent { next | queue = projectId :: List.filter ((/=) projectId) next.queue }
+                        |> Tuple.mapFirst (\back -> { back | error = Just message })
 
                 ( Err message, _ ) ->
                     ( { next | error = Just message }, Cmd.none )
+
+                ( Ok _, Just IgnoreReply ) ->
+                    -- Reading the Project brought back must not wipe out why it is back.
+                    ( next, Cmd.none )
 
                 ( Ok resultValue, _ ) ->
                     finish (Maybe.withDefault IgnoreReply pending)
@@ -493,12 +583,15 @@ finish : Pending -> Decode.Value -> Model -> ( Model, Cmd Msg )
 finish pending resultValue model =
     case pending of
         Reviewed _ ->
-            continueWhenDone model
+            ( model, Cmd.none )
+
+        AddedLastStep ->
+            reviewed model
 
         AdvanceIfDone projectId ->
             case Decode.decodeValue Decode.bool resultValue of
                 Ok True ->
-                    advance projectId model |> andThen continueWhenDone
+                    advance projectId model
 
                 _ ->
                     ( model, Cmd.none )
@@ -516,8 +609,22 @@ finish pending resultValue model =
                 Err _ ->
                     ( model, Cmd.none )
 
-        ClearCapture ->
-            ( { model | actionTitle = "", context = Picker.init "" Nothing, mode = Picker.init "" Nothing }, Cmd.none )
+        ClearCapture addedTo ->
+            ( { model
+                | actionTitle = ""
+                , context = Picker.init "" Nothing
+                , mode = Picker.init "" Nothing
+                , project =
+                    -- On to the next Project without a step; the index may not have read this one's yet.
+                    case List.filter (\project -> project.id /= addedTo) (blockingProjects model) of
+                        next :: _ ->
+                            Picker.init (projectLabel model next) (Just next)
+
+                        [] ->
+                            model.project
+              }
+            , focus "dg-look-step"
+            )
 
         IgnoreReply ->
             ( model, Cmd.none )
@@ -529,140 +636,476 @@ finish pending resultValue model =
 
 view : Model -> Html Msg
 view model =
-    case ( currentProject model, looseActions model ) of
-        ( Nothing, (_ :: _) as loose ) ->
-            viewLooseActions model loose
+    div [ class "dg-view dg-review-view" ]
+        [ -- The tab already shows the name.
+          h2 [] [ Ui.srOnly "Project Review" ]
+        , case currentProject model of
+            Just project ->
+                viewProject model project
 
-        ( Nothing, [] ) ->
-            div [ class "dg-view dg-review-view" ]
-                [ h2 [] [ Ui.srOnly "Project Review" ]
-                , div [ class "dg-workflow-complete" ]
-                    [ div [ class "dg-empty-art is-calm", attribute "aria-hidden" "true" ] []
-                    , h3 [] [ text "Review complete" ]
-                    , p []
+            Nothing ->
+                viewEnd model
+        ]
+
+
+{-| Nothing left to ask. Someday/Maybe and the Actions without a Project are offered here, not put in the way.
+-}
+viewEnd : Model -> Html Msg
+viewEnd model =
+    let
+        putOff =
+            List.length model.later
+
+        loose =
+            looseActions model
+
+        ( headline, line ) =
+            if model.snapshot.revision == 0 && model.error == Nothing then
+                ( "Reading your Projects…", "" )
+
+            else if putOff > 0 then
+                ( "Enough reviewed for now"
+                , Ui.plural putOff "Project"
+                    ++ (if putOff == 1 then
+                            " you put off asks again tomorrow."
+
+                        else
+                            " you put off ask again tomorrow."
+                       )
+                )
+
+            else if model.total == 0 then
+                ( "No active Projects", "" )
+
+            else
+                ( "All Projects reviewed"
+                , if model.nextDue == "" then
+                    "Each one asks again in a week."
+
+                  else
+                    "The next one is due on " ++ Date.display model.nextDue ++ "."
+                )
+    in
+    div [ class "dg-look" ]
+        [ div [ class "dg-look-page dg-look-end" ]
+            [ viewError model
+            , if putOff > 0 then
+                text ""
+
+              else
+                div [ class "dg-empty-art is-calm", attribute "aria-hidden" "true" ] []
+            , h3 [ id "dg-look-end", class "dg-look-title", tabindex -1 ] [ text headline ]
+            , if line == "" then
+                text ""
+
+              else
+                p [ class "dg-muted" ] [ text line ]
+            , div [ class "dg-look-end-steps" ]
+                [ button [ class "mod-cta", onClick (Send IgnoreReply Command.LeaveReview) ] [ text "Back to Today" ]
+                , if putOff > 0 then
+                    button [ onClick ShowLater ]
                         [ text
-                            (if model.total > 0 then
-                                "All " ++ String.fromInt model.total ++ " Project trees were reviewed."
+                            (if putOff == 1 then
+                                "Look at it now"
 
                              else
-                                "No Project trees are left to review this week."
+                                "Look at them now"
                             )
                         ]
-                    , button [ class "mod-cta", onClick (Send IgnoreReply Command.OpenSomedayReview) ]
-                        [ text "Continue to Someday/Maybe Review" ]
-                    ]
-                ]
 
-        ( Just project, _ ) ->
-            viewProject model project
-
-
-{-| The last step: open Actions that belong to no Project, or to one that no longer
-exists. No Project tree shows them, so without this step they would go unreviewed.
--}
-viewLooseActions : Model -> List Action -> Html Msg
-viewLooseActions model actions =
-    div [ class "dg-view dg-review-view" ]
-        [ header [ class "dg-view-header dg-review-header" ]
-            [ -- The tab already shows the name.
-              h2 [] [ Ui.srOnly "Project Review" ]
-            , div [ class "dg-review-timers" ]
-                [ div [] [ span [] [ text "Session" ], strong [] [ text (Ui.timer model.sessionSeconds) ] ] ]
-            ]
-        , div [ class "dg-progress-track" ] [ span [ style "width" "100%" ] [] ]
-        , Ui.maybeView model.error (\message -> div [ class "dg-panel dg-error" ] [ text message ])
-        , div [ class "dg-review-content" ]
-            [ section [ class "dg-review-panel dg-review-actions-panel" ]
-                [ div [ class "dg-review-panel-heading dg-review-panel-heading-row" ]
-                    [ span [ class "dg-review-panel-icon" ] [ text "→" ]
-                    , div []
-                        [ h3 [] [ text "Actions without a Project" ]
-                        , p [] [ text "Give each one a Project with Edit, mark it done, or delete it. An Action that stands on its own can stay." ]
-                        ]
-                    , span [ class "dg-review-count" ] [ text (String.fromInt (List.length actions)) ]
-                    ]
-                , div [ class "dg-action-rows" ] (List.map (viewActionRow model) actions)
+                  else
+                    text ""
+                , button [ onClick (Send IgnoreReply Command.OpenSomedayReview) ] [ text "Look at Someday/Maybe" ]
                 ]
-            , div [ class "dg-workflow-footer" ]
-                [ div [] [ strong [] [ text "Ready to move on?" ] ]
-                , div [ class "dg-review-footer-actions" ]
-                    [ button [ class "mod-cta", onClick (Send IgnoreReply Command.OpenSomedayReview) ]
-                        [ text "Continue to Someday/Maybe Review →" ]
-                    ]
-                ]
+            , if List.isEmpty loose then
+                text ""
+
+              else
+                viewLooseActions model loose
             ]
         ]
 
 
+{-| Open Actions that belong to no Project, or to one that no longer exists. No Project
+shows them, so they are offered at the end.
+-}
+viewLooseActions : Model -> List Action -> Html Msg
+viewLooseActions model actions =
+    section [ class "dg-look-more" ]
+        [ disclosure model.showLoose ToggleLoose (Ui.plural (List.length actions) "Action" ++ " without a Project")
+        , if model.showLoose then
+            div [ class "dg-look-details" ]
+                [ p [ class "dg-muted" ] [ text "Give one a Project with Edit, tick it off, or delete it. An Action that stands on its own can stay." ]
+                , div [ class "dg-action-rows" ] (List.map (viewActionRow model) actions)
+                ]
+
+          else
+            text ""
+        ]
+
+
+disclosure : Bool -> Msg -> String -> Html Msg
+disclosure open msg name =
+    button [ class "dg-look-disclosure dg-flat-button", attribute "aria-expanded" (Ui.boolAttribute open), onClick msg ]
+        [ span [] [ text name ]
+        , span [ attribute "aria-hidden" "true" ]
+            [ text
+                (if open then
+                    "▾"
+
+                 else
+                    "▸"
+                )
+            ]
+        ]
+
+
+viewError : Model -> Html Msg
+viewError model =
+    Ui.maybeView model.error (\message -> div [ class "dg-panel dg-error", attribute "role" "alert" ] [ text message ])
+
+
+{-| One Project, one question: is it still right? Its outcome, what got done since the last
+review and what happens next come first; everything else is folded away.
+-}
 viewProject : Model -> Project -> Html Msg
 viewProject model project =
     let
         members =
             reviewMembers model
 
-        subprojects =
-            List.filter (\item -> item.id /= project.id) members
-
-        actions =
-            reviewActions model
-
         openActions =
-            List.filter (\action -> ActionStatus.isOpen action.status) actions |> Data.focusFirst
-
-        nextActions =
-            List.filter (\action -> action.status == ActionStatus.Next) openActions
-
-        doneActions =
-            List.filter (\action -> action.status == ActionStatus.Done) actions
+            -- What can be done comes before what is only waited for.
+            List.filter (\action -> ActionStatus.isOpen action.status) (reviewActions model)
+                |> List.partition (\action -> action.status /= ActionStatus.Waiting)
+                |> (\( doable, waiting ) -> Data.focusFirst doable ++ waiting)
 
         blockers =
             blockingProjects model
 
-        supportFiles =
-            members |> List.map (\item -> Dict.get item.id model.supportCounts |> Maybe.withDefault 0) |> List.sum
+        look =
+            Dict.get project.id model.looks |> Maybe.withDefault { reviewed = "", daysAgo = 0, done = [], imageUrl = "" }
 
-        progress =
-            if model.total == 0 then
-                100
-
-            else
-                toFloat (model.total - List.length model.queue) / toFloat model.total * 100
+        done =
+            model.total - List.length model.queue - List.length model.later |> max 0
     in
-    div [ class "dg-view dg-review-view" ]
-        [ header [ class "dg-view-header dg-review-header" ]
-            [ -- The tab already shows the name.
-              h2 [] [ Ui.srOnly "Project Review" ]
-            , div [ class "dg-review-timers" ]
-                [ div [] [ span [] [ text "Session" ], strong [] [ text (Ui.timer model.sessionSeconds) ] ]
-                , div [ classList [ ( "is-overdue", model.projectSeconds <= 30 ) ] ] [ span [] [ text "Project budget" ], strong [] [ text (Ui.timer model.projectSeconds) ] ]
-                ]
+    div [ class "dg-look" ]
+        [ div [ class "dg-look-bar" ]
+            [ span [ class "dg-look-count" ] [ text (String.fromInt done ++ " of " ++ String.fromInt model.total ++ " reviewed") ]
+            , span [ class "dg-decide-progress", attribute "aria-hidden" "true" ]
+                [ span [ class "dg-look-progress", style "width" (String.fromFloat (toFloat done / toFloat (max 1 model.total) * 100) ++ "%") ] [] ]
+            , button [ class "dg-flat-button", onClick (Send IgnoreReply Command.LeaveReview) ] [ text "Enough for now" ]
             ]
-        , div [ class "dg-progress-track" ] [ span [ style "width" (String.fromFloat progress ++ "%") ] [] ]
-        , Ui.maybeView model.error (\message -> div [ class "dg-panel dg-error" ] [ text message ])
-        , div [ class "dg-review-content" ]
-            [ section [ class "dg-review-hero" ]
-                [ div [ class "dg-review-hero-copy" ]
-                    [ span [ class "dg-review-eyebrow" ]
-                        [ text ("Project tree " ++ String.fromInt (model.total - List.length model.queue + 1) ++ " of " ++ String.fromInt model.total) ]
-                    , button [ class "dg-project-title dg-flat-button", onClick (Send IgnoreReply (Command.ShowProject project.id)) ] [ text project.title ]
-                    , div [ class "dg-review-project-meta" ]
-                        [ span [ class "dg-status" ] [ text (Maybe.withDefault (ProjectStatus.label project.status) project.area) ]
-                        , span [] [ text (Ui.plural (List.length members) "Project") ]
-                        , span [] [ text (String.fromInt (List.length openActions) ++ " open") ]
-                        , span [] [ text (String.fromInt (List.length nextActions) ++ " next") ]
-                        ]
-                    ]
-                , if List.isEmpty blockers then
-                    text ""
+        , div [ id "dg-look-page", class "dg-look-page" ]
+            [ viewError model
+            , if look.imageUrl == "" then
+                text ""
+
+              else
+                img [ class "dg-look-cover", src look.imageUrl, alt "" ] []
+            , h3 [ id "dg-look-title", class "dg-look-title", tabindex -1 ] [ text (Ui.plainTitle project.title) ]
+            , viewOutcome model project
+            , viewSince look
+            , viewNext model project members openActions blockers
+            , section [ class "dg-look-more" ]
+                [ disclosure model.showDetails ToggleDetails "Sub-projects, Diary, files"
+                , if model.showDetails then
+                    viewDetails model project members
 
                   else
-                    span [ class "dg-no-next" ] [ text (String.fromInt (List.length blockers) ++ " without Next Action") ]
+                    text ""
                 ]
-            , viewTree model project subprojects actions
-            , section [ class "dg-review-grid" ] [ viewOutcome model, viewPulse model ]
-            , viewActions model openActions
-            , section [ class "dg-review-grid" ] [ viewDiary model, viewStats doneActions supportFiles ]
-            , viewFooter model blockers
+            ]
+        , viewAnswers model blockers
+        ]
+
+
+viewOutcome : Model -> Project -> Html Msg
+viewOutcome model project =
+    if model.editingOutcome then
+        div [ class "dg-look-outcome" ]
+            [ Ui.labelled "Desired outcome"
+                (textarea
+                    [ id "dg-look-outcome"
+                    , value model.desiredOutcome
+                    , placeholder "What will be true when this Project is complete?"
+                    , onInput OutcomeChanged
+                    ]
+                    []
+                )
+            , p [ class "dg-muted" ] [ text "Saved with your answer below. “Not now” leaves it as it was." ]
+            ]
+
+    else if model.reviewData == Nothing then
+        text ""
+
+    else if String.isEmpty (String.trim model.desiredOutcome) then
+        div [ class "dg-look-outcome" ]
+            [ span [ class "dg-muted" ] [ text "No desired outcome yet." ]
+            , button [ class "dg-flat-button dg-look-link", onClick EditOutcome ] [ text "Add one" ]
+            ]
+
+    else
+        div [ class "dg-look-outcome" ]
+            [ Ui.srOnly "Desired outcome: "
+            , node "dg-markdown"
+                [ class "dg-outcome markdown-rendered"
+                , attribute "data-markdown" model.desiredOutcome
+                , attribute "data-source-path" project.file.path
+                ]
+                []
+            , button [ class "dg-flat-button dg-look-link", onClick EditOutcome ] [ text "Edit", Ui.srOnly " the desired outcome" ]
+            ]
+
+
+{-| How many finished Actions are named before the rest is only counted.
+-}
+doneShown : Int
+doneShown =
+    5
+
+
+viewSince : Look -> Html Msg
+viewSince look =
+    let
+        rest =
+            List.length look.done - doneShown
+    in
+    section []
+        [ h4 []
+            [ text
+                (if look.reviewed == "" then
+                    "Your first look at it"
+
+                 else if look.daysAgo == 0 then
+                    "Since you looked earlier today"
+
+                 else
+                    "Since you last looked, " ++ Ui.plural look.daysAgo "day" ++ " ago"
+                )
+            ]
+        , if List.isEmpty look.done then
+            p [ class "dg-muted" ]
+                [ text
+                    (if look.reviewed == "" then
+                        "Nothing is done yet."
+
+                     else
+                        "Nothing got done."
+                    )
+                ]
+
+          else
+            ul [ class "dg-look-done" ]
+                (List.map (\title -> li [] [ span [ attribute "aria-hidden" "true" ] [ text "✓" ], span [] [ text (Ui.plainTitle title) ] ]) (List.take doneShown look.done)
+                    ++ (if rest > 0 then
+                            [ li [ class "dg-muted" ] [ text ("and " ++ String.fromInt rest ++ " more") ] ]
+
+                        else
+                            []
+                       )
+                )
+        ]
+
+
+{-| How many open Actions are listed before "Change the next step" is needed for the rest.
+-}
+nextShown : Int
+nextShown =
+    5
+
+
+viewNext : Model -> Project -> List Project -> List Action -> List Project -> Html Msg
+viewNext model root members actions blockers =
+    let
+        rest =
+            List.length actions - nextShown
+    in
+    section []
+        [ h4 []
+            [ text
+                (if List.isEmpty blockers then
+                    "What happens next"
+
+                 else
+                    "What happens next?"
+                )
+            ]
+        , if model.changing then
+            div [ class "dg-action-rows" ] (List.map (viewActionRow model) actions)
+
+          else
+            ul [ class "dg-look-next" ]
+                (List.map (viewNextStep model root) (List.take nextShown actions)
+                    ++ (if rest > 0 then
+                            [ li [ class "dg-muted" ] [ text ("and " ++ String.fromInt rest ++ " more") ] ]
+
+                        else
+                            []
+                       )
+                )
+        , case blockers of
+            [] ->
+                if List.isEmpty actions && not model.changing then
+                    p [ class "dg-muted" ] [ text "Nothing is open." ]
+
+                else
+                    text ""
+
+            [ only ] ->
+                p [ class "dg-muted" ]
+                    [ text
+                        (if only.id == root.id then
+                            "Nothing is planned. What is the smallest step?"
+
+                         else
+                            "Nothing is planned for “" ++ Ui.plainTitle (relativeLabel model root only) ++ "”. What is the smallest step?"
+                        )
+                    ]
+
+            _ ->
+                p [ class "dg-muted" ]
+                    [ text ("Nothing is planned for " ++ String.join ", " (List.map (\project -> "“" ++ Ui.plainTitle (relativeLabel model root project) ++ "”") blockers) ++ ". What is the smallest step for each?") ]
+        , if model.changing || not (List.isEmpty blockers) then
+            viewCapture model members
+
+          else
+            text ""
+        ]
+
+
+viewNextStep : Model -> Project -> Action -> Html Msg
+viewNextStep model root action =
+    let
+        place =
+            action.projectId
+                |> Maybe.andThen (\projectId -> Data.findProject projectId model.snapshot.projects)
+                |> Maybe.andThen
+                    (\project ->
+                        if project.id == root.id then
+                            Nothing
+
+                        else
+                            Just (Ui.plainTitle (relativeLabel model root project))
+                    )
+
+        waiting =
+            if action.status == ActionStatus.Waiting then
+                Just
+                    (case action.waitingSince of
+                        Just since ->
+                            "Waiting since " ++ Date.display since
+
+                        Nothing ->
+                            "Waiting"
+                    )
+
+            else
+                Nothing
+
+        facts =
+            List.filterMap identity
+                [ waiting
+                , Data.scheduleText model.snapshot.today action
+                , action.context
+                , Maybe.map (\due -> "Due " ++ Date.display due) action.due
+                , Ui.openFor { suggest = True } action
+                , place
+                ]
+    in
+    li []
+        [ button [ class "dg-flat-button", onClick (Send IgnoreReply (Command.OpenFile action.file.path)) ] [ text (Ui.plainTitle action.title) ]
+        , span [ class "dg-look-facts" ] [ text (String.join ", " facts) ]
+        ]
+
+
+viewCapture : Model -> List Project -> Html Msg
+viewCapture model members =
+    div [ class "dg-look-capture" ]
+        [ Ui.labelled "Next step"
+            (input
+                [ id "dg-look-step"
+                , type_ "text"
+                , value model.actionTitle
+                , placeholder "Something you can do in one go"
+                , onInput ActionTitleChanged
+                , Ui.onEnter { enter = AddActionNow, ignore = NoOp }
+                ]
+                []
+            )
+        , if List.length members > 1 then
+            Picker.view (projectPicker model) (projectSuggestions model) model.project
+
+          else
+            text ""
+        , Picker.view (contextPicker model) (contextSuggestions model) model.context
+        , if model.changing then
+            Picker.view modePicker (modeSuggestions model) model.mode
+
+          else
+            text ""
+        , if model.changing && List.isEmpty (blockingProjects model) then
+            button [ disabled (capture model == Nothing || model.saving), onClick AddActionNow ] [ text "Add" ]
+
+          else
+            text ""
+        ]
+
+
+viewAnswers : Model -> List Project -> Html Msg
+viewAnswers model blockers =
+    div [ class "dg-look-answers" ]
+        [ if List.isEmpty blockers then
+            button [ id "dg-look-main", class "mod-cta", disabled model.saving, onClick CompleteReview ] [ text "Still right" ]
+
+          else
+            button [ id "dg-look-main", class "mod-cta", disabled ((capture model == Nothing && not (needsContext model)) || model.saving), onClick AddActionNow ]
+                [ text
+                    (if needsContext model then
+                        "Choose a context"
+
+                     else if List.length blockers == 1 then
+                        "Add it and continue"
+
+                     else
+                        "Add it"
+                    )
+                ]
+        , if model.changing || not (List.isEmpty blockers) then
+            text ""
+
+          else
+            button [ disabled model.saving, onClick ChangeNextStep ] [ text "Change the next step" ]
+        , div [ class "dg-look-others" ]
+            [ button [ disabled model.saving, onClick MoveToSomeday ] [ text "Someday/Maybe" ]
+            , button [ disabled model.saving, onClick CompleteProject ] [ text "Completed" ]
+            , button [ disabled model.saving, onClick NotNow ] [ text "Not now" ]
+            ]
+        ]
+
+
+{-| What the review rarely needs: the tree, the pulse and Diary, the files, and deleting.
+-}
+viewDetails : Model -> Project -> List Project -> Html Msg
+viewDetails model project members =
+    let
+        actions =
+            reviewActions model
+
+        doneActions =
+            List.filter (\action -> action.status == ActionStatus.Done) actions
+
+        supportFiles =
+            members |> List.map (\item -> Dict.get item.id model.supportCounts |> Maybe.withDefault 0) |> List.sum
+    in
+    div [ class "dg-look-details" ]
+        [ viewTree model project (List.filter (\item -> item.id /= project.id) members) actions
+        , viewPulse model
+        , viewDiary model
+        , viewStats doneActions supportFiles
+        , div [ class "dg-look-detail-steps" ]
+            [ button [ onClick (Send IgnoreReply (Command.ShowProject project.id)) ] [ text "Open the Project page" ]
+            , button [ class "dg-flat-button dg-quiet-danger", disabled model.saving, onClick DeleteProject ] [ text "Delete Project…" ]
             ]
         ]
 
@@ -797,20 +1240,6 @@ viewTreeRow model root actions project =
         ]
 
 
-viewOutcome : Model -> Html Msg
-viewOutcome model =
-    div [ class "dg-review-panel dg-review-outcome-panel" ]
-        [ panelHeading "◎" "Desired outcome" "Reconnect with what done looks like."
-        , textarea
-            [ value model.desiredOutcome
-            , placeholder "What will be true when this Project is complete?"
-            , disabled (model.reviewData == Nothing)
-            , onInput OutcomeChanged
-            ]
-            []
-        ]
-
-
 viewPulse : Model -> Html Msg
 viewPulse model =
     let
@@ -844,31 +1273,6 @@ viewPulse model =
                 ]
                 []
             , button [ disabled (String.isEmpty (String.trim model.diaryInput)), onClick (AddDiaryText model.diaryInput) ] [ text "Add" ]
-            ]
-        ]
-
-
-viewActions : Model -> List Action -> Html Msg
-viewActions model actions =
-    section [ class "dg-review-panel dg-review-actions-panel" ]
-        [ div [ class "dg-review-panel-heading dg-review-panel-heading-row" ]
-            [ span [ class "dg-review-panel-icon" ] [ text "→" ]
-            , div [] [ h3 [] [ text "Open Actions" ], p [] [ text "Confirm that the next visible step is concrete." ] ]
-            , span [ class "dg-review-count" ] [ text (String.fromInt (List.length actions)) ]
-            ]
-        , div [ class "dg-action-rows" ] (List.map (viewActionRow model) actions)
-        , div [ class "dg-action-capture" ]
-            [ input
-                [ value model.actionTitle
-                , placeholder "Define the next physical Action…"
-                , onInput ActionTitleChanged
-                , Ui.onEnter { enter = AddActionNow, ignore = NoOp }
-                ]
-                []
-            , Picker.view (projectPicker model) (projectSuggestions model) model.project
-            , Picker.view (contextPicker model) (contextSuggestions model) model.context
-            , Picker.view modePicker (modeSuggestions model) model.mode
-            , button [ class "mod-cta", disabled (capture model == Nothing || model.saving), onClick AddActionNow ] [ text "Add" ]
             ]
         ]
 
@@ -961,39 +1365,6 @@ viewStats doneActions supportFiles =
         ]
 
 
-viewFooter : Model -> List Project -> Html Msg
-viewFooter model blockers =
-    div [ class "dg-workflow-footer" ]
-        [ div []
-            [ strong []
-                [ text
-                    (if List.isEmpty blockers then
-                        "Ready to move on?"
-
-                     else
-                        missingNextSentence (List.length blockers)
-                    )
-                ]
-            , if List.isEmpty blockers then
-                text ""
-
-              else
-                span [] [ text "Add the missing Next Actions above or move the root Project to Someday/Maybe." ]
-            , button [ class "dg-review-delete dg-flat-button", disabled model.saving, onClick DeleteProject ] [ text "Delete Project…" ]
-            ]
-        , div [ class "dg-review-footer-actions" ]
-            [ button [ disabled model.saving, onClick MoveToSomeday ] [ text "Move to Someday/Maybe" ]
-            , button [ disabled model.saving, onClick CompleteProject ] [ text "✓ Complete Project" ]
-            , button
-                [ class "mod-cta"
-                , disabled (model.saving || not (List.isEmpty blockers))
-                , onClick CompleteReview
-                ]
-                [ text "Mark reviewed and continue →" ]
-            ]
-        ]
-
-
 panelHeading : String -> String -> String -> Html Msg
 panelHeading icon heading description =
     div [ class "dg-review-panel-heading" ]
@@ -1001,18 +1372,6 @@ panelHeading icon heading description =
         , div [] [ h3 [] [ text heading ], p [] [ text description ] ]
         ]
 
-
-missingNextSentence : Int -> String
-missingNextSentence count =
-    String.fromInt count
-        ++ " active Project"
-        ++ (if count == 1 then
-                " needs"
-
-            else
-                "s need"
-           )
-        ++ " a Next Action."
 
 
 
@@ -1037,6 +1396,7 @@ contextPicker _ =
         , hint = always Nothing
         , tag = ContextPicker
         }
+        |> Picker.withInputId "dg-look-context"
 
 
 modePicker : Picker.Config String Msg
@@ -1102,6 +1462,14 @@ capture model =
 
         ( actionTitle, Just project, context ) ->
             Just { title = actionTitle, projectId = project.id, context = context, mode = String.trim (Picker.query model.mode) }
+
+
+{-| A step that only lacks its context. On a phone that field can be out of sight, so the
+button leads there instead of staying dead.
+-}
+needsContext : Model -> Bool
+needsContext model =
+    not model.saving && String.trim model.actionTitle /= "" && Picker.selection model.project /= Nothing && Picker.query model.context == ""
 
 
 {-| Open Actions without a Project, including those whose Project is gone.
@@ -1206,14 +1574,6 @@ activeProjectIds model =
     reviewMembers model |> List.filter (\project -> project.status == ProjectStatus.Active) |> List.map .id
 
 
-budget : Int -> Int
-budget total =
-    if total > 0 then
-        sessionBudgetSeconds // total
-
-    else
-        0
-
 
 
 -- DECODING
@@ -1221,11 +1581,41 @@ budget total =
 
 flagsDecoder : Decoder Flags
 flagsDecoder =
-    Decode.map4 Flags
+    Decode.map6 Flags
         (Decode.field "snapshot" Data.snapshotDecoder)
-        (Decode.field "queue" (Decode.list Decode.string))
+        queueDecoder
         (Decode.field "health" healthDecoder)
+        looksDecoder
         (Decode.field "supportCounts" (Decode.list supportCountDecoder))
+        (Decode.field "isMobile" Decode.bool)
+
+
+queueDecoder : Decoder Queue
+queueDecoder =
+    Decode.map3 Queue
+        (Decode.field "queue" (Decode.list Decode.string))
+        (Decode.field "later" (Decode.list Decode.string))
+        (Decode.field "total" Decode.int)
+
+
+looksDecoder : Decoder Looks
+looksDecoder =
+    Decode.map2 Looks
+        (Decode.field "looks"
+            (Decode.list
+                (Decode.map2 Tuple.pair
+                    (Decode.field "projectId" Decode.string)
+                    (Decode.map4 Look
+                        (Decode.field "reviewed" Decode.string)
+                        (Decode.field "daysAgo" Decode.int)
+                        (Decode.field "done" (Decode.list Decode.string))
+                        (Decode.field "imageUrl" Decode.string)
+                    )
+                )
+            )
+            |> Decode.map Dict.fromList
+        )
+        (Decode.field "nextDue" Decode.string)
 
 
 healthDecoder : Decoder Health
@@ -1282,7 +1672,10 @@ hostEventDecoder =
                         Decode.map HealthEvent (Decode.field "health" healthDecoder)
 
                     "review-queue" ->
-                        Decode.map QueueEvent (Decode.field "queue" (Decode.list Decode.string))
+                        Decode.map QueueEvent queueDecoder
+
+                    "review-looks" ->
+                        Decode.map LooksEvent looksDecoder
 
                     "command-result" ->
                         Decode.map Replied Host.outcomeDecoder
@@ -1292,11 +1685,15 @@ hostEventDecoder =
             )
 
 
-emptyModel : String -> Model
-emptyModel message =
+emptyModel : Maybe String -> Model
+emptyModel error =
     { snapshot = Data.empty
     , queue = []
+    , later = []
     , total = 0
+    , looks = Dict.empty
+    , nextDue = ""
+    , isMobile = False
     , health = { needsAction = Set.empty, blockers = Dict.empty }
     , supportCounts = Dict.empty
     , reviewData = Nothing
@@ -1306,11 +1703,14 @@ emptyModel message =
     , project = Picker.init "" Nothing
     , context = Picker.init "" Nothing
     , mode = Picker.init "" Nothing
-    , sessionSeconds = 0
-    , projectSeconds = 0
+    , changing = False
+    , showDetails = False
+    , showLoose = False
+    , editingOutcome = False
+    , ready = True
+    , asked = 0
     , requests = Host.noRequests
     , saving = False
-    , error = Just message
+    , error = error
     , showCompleted = False
-    , closed = False
     }

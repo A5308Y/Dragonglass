@@ -2,7 +2,7 @@ import { projectActionIssue } from "./project-board";
 import { isAllDaySchedule } from "./schedule";
 import type { Action, GtdSnapshot } from "./types";
 import { localDate } from "../utils/date";
-import { weeklyReviewDue, type WeeklyReviewSettings } from "./weekly-review";
+import { weeklyReviewDue } from "./weekly-review";
 
 /** Which views have something waiting to be done, for the dots on their ribbon icons. */
 export interface Attention {
@@ -12,7 +12,7 @@ export interface Attention {
   board: boolean;
   /** Active Projects with an issue, such as no open Action. */
   projects: boolean;
-  /** This week's review is due and not finished yet (see `weeklyReviewDue`). */
+  /** Some active Project is due for a look (see `weeklyReviewDue`). */
   review: boolean;
   /** Unread feed Items left since the last feed check time (see `feedsDue`). */
   feeds: boolean;
@@ -23,7 +23,6 @@ export interface Attention {
 export function attention(
   snapshot: GtdSnapshot,
   feedsWaiting: boolean,
-  review: WeeklyReviewSettings,
   today = localDate(),
   dailyChecklistDue = false,
 ): Attention {
@@ -31,7 +30,7 @@ export function attention(
     inbox: snapshot.inboxItems.length > 0,
     board: snapshot.actions.some((action) => actionNeedsAttention(action, today)),
     projects: projectsWithIssues(snapshot) > 0,
-    review: weeklyReviewDue(snapshot, review, today),
+    review: weeklyReviewDue(snapshot, today),
     feeds: feedsWaiting,
     checklists: dailyChecklistDue,
   };

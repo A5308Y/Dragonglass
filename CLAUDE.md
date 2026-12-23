@@ -301,7 +301,7 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - The Focus Reset checklist (setting `checklists.focusReset`) is for a moment, not a
   schedule: the Sitting start screen offers it in one line, and more plainly right after
   a session stopped early. No dot, no notice. The Weekly Review keeps every checklist in
-  mind instead: the Someday/Maybe Review, its last step, ends by listing them with their
+  mind instead: the Someday/Maybe Review, offered at its end, ends by listing them with their
   last run (`checklistOverview`).
 
 ## JSON stores shared between devices
@@ -847,6 +847,16 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - CSS classes are `dg-day-*` and `dg-decide-*`; `dg-today-*` is the board's Today strip.
 - A context opens the board through `show-context` (`here` in `ActionBoard.elm`), which sets the view's filters and
   switches aside and brings them back with "Show all"; nothing is saved.
+
+## Project Review
+
+- A look lasts seven days per Project tree (`src/domain/weekly-review.ts`); there is no review day and no setting. A
+  Project never reviewed counts from its `created` date. The longest unseen comes first (`projectReviewQueue`).
+- One question per tree, "Still right" as the one answer that stands out; everything else is behind "Sub-projects,
+  Diary, files". No clocks, and nothing that holds up the review: "Not now" always goes on, without marking the
+  Project reviewed. It is kept per device until tomorrow (`dragonglass-review-put-off` in `app.saveLocalStorage`).
+- It ends. The Someday/Maybe Review is offered there and never opens by itself.
+- CSS classes are `dg-look-*`; the details still use the `dg-review-*` panels.
 
 ## The age of an Action
 
