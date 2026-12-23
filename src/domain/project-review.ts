@@ -1,4 +1,5 @@
 import type { Action, GtdSnapshot, Project } from "./types";
+import { localDayOf } from "./progress";
 import { projectDescendantIds } from "./project-hierarchy";
 import { strandedProjects } from "./project-tree";
 
@@ -153,7 +154,7 @@ export function reviewLook(root: Project, snapshot: GtdSnapshot): ReviewLook {
     // The day of the review counts as well: better to name something twice than never.
     done: snapshot.actions
       .filter((action) => action.status === "done" && action.projectId && ids.has(action.projectId)
-        && (action.completed ?? "").slice(0, 10) >= reviewed.slice(0, 10))
+        && (localDayOf(action.completed ?? "") ?? "") >= reviewed.slice(0, 10))
       .sort((left, right) => (right.completed ?? "").localeCompare(left.completed ?? "") || left.title.localeCompare(right.title))
       .map((action) => action.title),
   };

@@ -1,4 +1,5 @@
 import { projectArea } from "./project-hierarchy";
+import { localDayOf } from "./progress";
 import { projectReviewMembers, reviewRoots } from "./project-review";
 import { plainTitle } from "./text";
 import type { Action, GtdSnapshot, Project } from "./types";
@@ -62,7 +63,7 @@ export function overview(snapshot: GtdSnapshot, lastOverview: string, today: str
   return {
     projects,
     added: top.filter((project) => project.status === "active" && (project.created ?? "").slice(0, 10) > lastOverview).length,
-    completed: top.filter((project) => project.status === "completed" && (project.completed ?? "").slice(0, 10) > lastOverview).length,
+    completed: top.filter((project) => project.status === "completed" && (localDayOf(project.completed ?? "") ?? "") > lastOverview).length,
   };
 }
 
@@ -77,7 +78,7 @@ function nextStep(actions: readonly Action[]): string {
 
 function quietWeeks(root: Project, actions: readonly Action[], today: string): number {
   const last = actions.reduce((latest, action) => {
-    const day = action.status === "done" ? (action.completed ?? "").slice(0, 10) : "";
+    const day = action.status === "done" ? localDayOf(action.completed ?? "") ?? "" : "";
     return day > latest ? day : latest;
   }, (root.created ?? "").slice(0, 10));
   const days = (Date.parse(today) - Date.parse(last)) / 86_400_000;
