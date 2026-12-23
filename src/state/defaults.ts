@@ -61,6 +61,7 @@ export function defaultSettings(): GtdSettings {
     projectsDirectory: "GTD/Projects",
     actionsDirectory: "GTD/Actions",
     defaultProjectImage: "",
+    projectImageStyle: "",
     showProjectBoardImages: true,
     projectBoardColumnsBy: "status",
     projectBoardSections: "none",

@@ -286,6 +286,8 @@ export interface GtdSettings {
   projectsDirectory: string;
   actionsDirectory: string;
   defaultProjectImage: string;
+  /** How created Project images should look, in the user's words (`project-image.ts`); empty for the usual look. */
+  projectImageStyle: string;
   showProjectBoardImages: boolean;
   projectBoardColumnsBy: ProjectBoardColumnsBy;
   projectBoardSections: ProjectBoardSections;

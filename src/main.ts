@@ -292,6 +292,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       defaultProjectImage: typeof saved?.defaultProjectImage === "string"
         ? normalizeVaultPath(saved.defaultProjectImage)
         : defaults.defaultProjectImage,
+      projectImageStyle: typeof saved?.projectImageStyle === "string" ? saved.projectImageStyle : defaults.projectImageStyle,
       savedViews: Array.isArray(saved?.savedViews) ? migrateSavedViews(saved.savedViews) : defaults.savedViews,
       activeSavedViewId: typeof saved?.activeSavedViewId === "string" ? saved.activeSavedViewId : null,
       defaultActionStatus: isActionStatus(saved?.defaultActionStatus) ? saved.defaultActionStatus : defaults.defaultActionStatus,
