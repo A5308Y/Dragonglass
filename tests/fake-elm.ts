@@ -12,15 +12,21 @@ export class FakeNode {
   attributes: Record<string, string> = {};
   className = "";
   disabled = false;
+  isFragment = false;
   style = {};
   private readonly listeners = new Map<string, (event: unknown) => void>();
   constructor(public text = "") {}
   insertBefore(child: FakeNode, next: FakeNode | null): FakeNode {
-    child.parentNode = this;
-    this.childNodes.splice(next ? this.childNodes.indexOf(next) : this.childNodes.length, 0, child);
+    // A fragment hands over its children, and a node moves rather than being in two places.
+    const added = child.isFragment ? child.childNodes.splice(0) : [child];
+    for (const node of added) {
+      if (!child.isFragment) node.parentNode?.removeChild(node);
+      node.parentNode = this;
+    }
+    this.childNodes.splice(next ? this.childNodes.indexOf(next) : this.childNodes.length, 0, ...added);
     return child;
   }
-  appendChild(child: FakeNode): FakeNode { child.parentNode = this; this.childNodes.push(child); return child; }
+  appendChild(child: FakeNode): FakeNode { return this.insertBefore(child, null); }
   replaceChild(child: FakeNode, old: FakeNode): FakeNode { child.parentNode = this; this.childNodes = this.childNodes.map((node) => node === old ? child : node); return old; }
   removeChild(child: FakeNode): FakeNode { child.parentNode = null; this.childNodes = this.childNodes.filter((node) => node !== child); return child; }
   /** How Elm changes a text node. */
@@ -29,6 +35,7 @@ export class FakeNode {
   setAttribute(name: string, value: string): void { this.attributes[name] = value; }
   removeAttribute(name: string): void { delete this.attributes[name]; }
   addEventListener(name: string, listener: (event: unknown) => void): void { this.listeners.set(name, listener); }
+  removeEventListener(name: string): void { this.listeners.delete(name); }
   get content(): string { return this.text + this.childNodes.map((child) => child.content).join(""); }
   all(): FakeNode[] { return [this, ...this.childNodes.flatMap((child) => child.all())]; }
   withClass(name: string): FakeNode[] {
@@ -41,6 +48,8 @@ export class FakeNode {
     if (!button) throw new Error(`No button '${label}'.`);
     button.press();
   }
+  /** Any other event; a key press or typing needs the fields its handler reads. */
+  fire(name: string, event: unknown): void { this.listeners.get(name)?.(event); }
   press(): void { this.listeners.get("click")!({}); }
 }
 
@@ -60,7 +69,7 @@ export function drawFrame(): void {
 /** The compiled programs, once the fake document is in place; call from `beforeAll`. */
 export async function loadElm(): Promise<Record<string, Program>> {
   const create = () => new FakeNode();
-  vi.stubGlobal("document", { createElement: create, getElementById: () => null, createElementNS: create, createTextNode: (text: string) => new FakeNode(text), createDocumentFragment: create });
+  vi.stubGlobal("document", { createElement: create, getElementById: () => null, createElementNS: create, createTextNode: (text: string) => new FakeNode(text), createDocumentFragment: () => Object.assign(create(), { isFragment: true }) });
   vi.stubGlobal("requestAnimationFrame", (draw: () => void) => frames.push(draw));
   vi.stubGlobal("cancelAnimationFrame", () => undefined);
   return (await import("../.generated/elm-runtime.js")).Elm as unknown as Record<string, Program>;

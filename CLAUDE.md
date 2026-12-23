@@ -80,8 +80,7 @@ button [ class "dg-foo dg-flat-button", onClick ... ] [ ... ]
   (`Ui.moreToggle`, with `is-controls-open` on the view's root) and on the right the main step (`.dg-bar-end` starts
   that side, `.dg-bar-new` is the list's "new"). Everything used less often sits in `.dg-more-controls`, a second
   row under More; a new control belongs there unless it is used all the time. Obsidian names the view, so a title
-  goes in a `.dg-view-title`, which is hidden, except on the desktop in RSS Feeds (its unread count) and while
-  processing the Inbox. On a phone the bar keeps only the search (or the way back) and More,
+  goes in a `.dg-view-title`, which is hidden, except on the desktop in RSS Feeds (its unread count). On a phone the bar keeps only the search (or the way back) and More,
   and a list's "new" is the floating `.dg-fab`.
 
 ## No tooltips; accessible names as hidden text
@@ -496,14 +495,14 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 
 ## Processing partner
 
-- While processing, "Ask partner about this Item" asks a model what the Item could become and judges
+- While processing, "Ask partner" (beside the Item's title) asks a model what the Item could become and judges
   the Action in the form: small enough for one sitting, and progress, not "open the file". Rules and
   prompt: `src/domain/processing-partner.ts` (tested in `tests/processing-partner.test.ts`); the call:
   `src/inbox/processing-partner.ts` over `src/ai/chat-model.ts`, which the Brainstorm partner shares.
 - It sees only the processing page: the Item, the form, and the names of the Projects (not finished
   ones), contexts and modes the pickers search. It suggests a mode only from those in use. `partnerRequest` in `Inbox.elm` builds that from what the view
   shows. It only suggests; "Use" fills the form, and nothing is written until the person processes.
-- It is off for every Item until asked, asks only then and on "Check again", and `resetCurrent` drops
+- It is off for every Item until asked, asks only then and on "Check again", and `openForm` drops
   it (with a new generation, so a late reply is ignored), so the next Item starts without it.
 - Providers (`settings.processingPartner`): the local model server (this Mac only), Codex on the ChatGPT
   plan, or OpenAI's API. Codex is asked in its container (`AgentService.askCodex`, `run.mjs ask`): one
@@ -635,11 +634,35 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   brainstorm opens Brainstorm, and starting anything else opens what it points at: the Sitting view, the Inbox processor,
   the feeds, a checklist run. Only list notes open as notes, since they have no view. Body suggestions only record it.
 
-## Processing form
+## Processing the Inbox
 
-- Project and Action both start empty, with "(Use title)" beside each. Don't prefill the Project from the Item's
+- The list and the decision (`.dg-processor`) are one screen in a pane of 900px or more; from 1500px the Item's text
+  gets a column of its own. A narrower pane or a phone shows one of the two, by `processing` (`.is-processing`).
+  A click or the arrows select the Item to decide; after each decision the next one opens by itself.
+- The outcome comes first (`Outcome`, ⌥1 to ⌥7, Next is preselected), and `decisionForm` shows only what that one
+  needs. The footer says what Process will make and what is missing (`disposition`). Every decision stays the
+  person's: suggestions are offered as chips or in a list, never preselected.
+- `settle` runs after every message: when another Item is shown than before, its form is opened and the one left is
+  kept in `drafts`, so a draft also survives a write that fails. Only what the outcome asks for is sent
+  (`processingInput`).
+- `Gtd.Suggest` offers the contexts used most and the open Projects that share distinctive words with the Item (its
+  title before its text), and then the Project last filed into. It only compares words in the view; no model is asked.
+- `@context` and `+Project` in the Action's line are chosen with Enter, move to their fields and leave the text.
+- Project and Action both start empty, with "Use title" (⌥T) beside each. Don't prefill the Project from the Item's
   title again: every processed Item then made a Project of that name, "Voice memo.wav" included. An Item that is
-  a file (not a note) gets no "(Use title)" for the Project, and parking it needs a typed name.
+  a file (not a note) gets no "Use title" for the Project, and parking it needs a typed name.
+- Several Items (two or more picked): "Make one Action" (`combine-inbox-items`: the note holds every Item's text) or
+  "Decide for each" (`process-inbox-items`: Action, idea, note or delete, all in one Project or none). Nothing is
+  processed while one is undecided. Parked without an Action, the notes stay as the Project's support material.
+- The keyboard alone must be enough, with as few keys as the mouse has clicks (`tests/inbox-view.test.ts`):
+  - Tab stops once per field. Chips, "Use title" and the unchosen outcomes are `tabindex -1`, since the field's own
+    list, ⌥T and the arrows or ⌥1 to ⌥7 do the same. The list of Items is one stop too.
+  - Enter goes on: from the Action to the next field, and after choosing a context to the Project. ⌘↵ processes from
+    anywhere, or goes to the first thing missing (`missingFieldId`). ⌥↓ and ⌥↑ go to another Item, Esc to the list.
+  - A new shortcut is shown on its button (`keyHint`), in the keys below the list (`shortcutLegend`) and in
+    `aria-keyshortcuts`. Read ⌥ keys by `code`: on a Mac they type other characters. Avoid ⌥E, I, N, U and `, which
+    start an accent there.
+  - Elm keeps one handler per event and element, so two `keydown` attributes on one element silently drop the first.
 
 ## Transcribing voice memos
 

@@ -323,6 +323,13 @@ describe("Elm adapter protocol", () => {
     }))?.command.type).toBe("process-inbox");
     expect(parseInboxCommand(envelope({ type: "open-mail", itemId: "I1" }))?.command.type).toBe("open-mail");
     expect(parseInboxCommand(envelope({ type: "open-mail" }))).toBeNull();
+    const combine = { type: "combine-inbox-items", itemIds: ["I1", "I2"], operation: "next-action", input: { nextAction: "Call", context: "phone", fileOriginal: false } };
+    expect(parseInboxCommand(envelope(combine))?.command.type).toBe("combine-inbox-items");
+    expect(parseInboxCommand(envelope({ ...combine, itemIds: ["I1"] }))).toBeNull();
+    const each = { type: "process-inbox-items", project: { fileOriginal: false }, decisions: [{ itemId: "I1", role: "action", action: "Call", context: "phone" }, { itemId: "I2", role: "delete" }] };
+    expect(parseInboxCommand(envelope(each))?.command.type).toBe("process-inbox-items");
+    expect(parseInboxCommand(envelope({ ...each, decisions: [{ itemId: "I1", role: "action" }] }))).toBeNull();
+    expect(parseInboxCommand(envelope({ ...each, decisions: [{ itemId: "I1", role: "burn" }] }))).toBeNull();
 
     expect(parseActionBoardCommand(envelope({ type: "set-action-priorities", actionIds: ["A2", "A1"] }))?.command.type)
       .toBe("set-action-priorities");

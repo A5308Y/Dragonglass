@@ -174,6 +174,14 @@ export interface InboxProcessingInput {
   fileOriginal?: boolean;
 }
 
+/** What one of several Inbox Items processed together becomes. */
+export type InboxItemDecision =
+  | { itemId: string; role: "action"; action: string; context: string }
+  /** An idea still to organise on the Project page; needs a Project. */
+  | { itemId: string; role: "idea" }
+  /** The Project's support material, or General Reference without a Project. */
+  | { itemId: string; role: "note" };
+
 export type ActionChanges = Partial<
   Pick<Action, "title" | "status" | "projectId" | "context" | "mode" | "focus" | "due" | "waitingSince" | "followUp" | "scheduledStart" | "durationMinutes">
 > & {

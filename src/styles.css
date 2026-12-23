@@ -41,16 +41,13 @@ body.is-phone .workspace-leaf-content[data-type^="dragonglass-"] .view-content {
 .dg-board-view,
 .dg-projects-view { --dg-bar-inset: 10px; }
 .dg-inbox-view { --dg-bar-inset: 12px; }
-.dg-inbox-view.is-processing,
 .dg-brainstorm-view { --dg-bar-inset: calc(max(0px, (100% - 980px) / 2) + 14px); }
 .dg-review-view { --dg-bar-inset: calc(max(0px, (100% - 1080px) / 2) + 20px); }
 .dg-project-detail { --dg-bar-inset: max(16px, calc((100% - 1080px) / 2)); }
 
 .dg-project-detail > .dg-view-header,
 .dg-review-view > .dg-view-header,
-.dg-brainstorm-view > .dg-view-header,
-.dg-inbox-view.is-processing > .dg-view-header,
-.dg-inbox-view.is-processing > .dg-warning {
+.dg-brainstorm-view > .dg-view-header {
   overflow: hidden;
   scrollbar-gutter: stable;
 }
@@ -127,19 +124,6 @@ body:not(.is-phone) .dg-settings .setting-item-control > input[type="text"]:only
   font-size: var(--font-ui-smaller);
   font-variant-numeric: tabular-nums;
 }
-
-.dg-inbox-view .dg-count {
-  min-width: 26px;
-  height: 24px;
-  padding: 0 7px;
-  display: inline-grid;
-  place-items: center;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: 999px;
-  background: var(--background-modifier-hover);
-  line-height: 1;
-}
-
 
 /* Flat buttons (`.dg-flat-button`), the shared button hover, Elm modals, the undo
    notice, hidden names, title links and the error bar are styled by
@@ -609,23 +593,58 @@ button.dg-project-link:hover { color: var(--text-accent); }
 }
 
 .dg-projects-view,
-.dg-inbox-view,
 .dg-project-detail { overflow: auto; }
-/* Like a mail client: the list scrolls on top, the selected Item reads below it. */
-.dg-inbox-view:not(.is-processing) { overflow: hidden; }
-.dg-inbox-mail {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-.dg-inbox-mail > .dg-inbox-list {
-  flex: 0 1 40%;
+/* THE INBOX
+   The list and, beside it, the decision (`.dg-processor`): the Item's text, what it is and needs, and what comes of
+   it. A narrow pane shows one of the two, by `.is-processing`. The decision's columns are under "The decision". */
+.dg-inbox-view { overflow: hidden; }
+.dg-inbox-main { flex: 1 1 auto; min-height: 0; display: flex; }
+.dg-inbox-side { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.dg-inbox-side > .dg-inbox-list {
+  flex: 0 1 auto;
   min-height: 96px;
   overflow: auto;
-  /* Tinted like a mail client's message list, so it reads apart from the pane below. */
+  /* Tinted like a mail client's message list, so it reads apart from the decision. */
   background: var(--background-secondary);
 }
+/* The keys, at the foot of the list: the list's own, or the decision's while that has the focus. */
+.dg-inbox-legends { flex: none; margin-top: auto; padding: 0 var(--dg-space-3) var(--dg-space-3); }
+.dg-inbox-legend {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px var(--dg-space-3);
+  margin: 0;
+  padding-top: var(--dg-space-2);
+  border-top: 1px solid var(--background-modifier-border);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.dg-inbox-legend > div { display: flex; align-items: baseline; gap: var(--dg-space-2); min-width: 0; }
+.dg-inbox-legend :is(dt, dd) { margin: 0; }
+.dg-inbox-legend .dg-shortcut { opacity: 1; white-space: nowrap; }
+.dg-inbox-main:has(.dg-processor:focus-within) .dg-inbox-legend.is-list,
+.dg-inbox-main:not(:has(.dg-processor:focus-within)) .dg-inbox-legend.is-decision,
+body.is-mobile .dg-inbox-legends { display: none; }
+.dg-inbox-view.is-processing .dg-inbox-side,
+.dg-inbox-view:not(.is-processing) .dg-processor,
+.dg-inbox-view:not(.is-processing) .dg-inbox-back,
+.dg-inbox-view.is-processing .dg-inbox-toolbar > :is(.dg-inbox-select, .dg-inbox-process, .dg-bar-new, input) { display: none; }
+@container dg-pane (min-width: 900px) {
+  .dg-inbox-main { display: grid; grid-template-columns: 330px minmax(0, 1fr); }
+  .dg-inbox-view.is-processing .dg-inbox-side { display: flex; }
+  .dg-inbox-view .dg-inbox-main > .dg-processor { display: flex; }
+  .dg-inbox-view.is-processing .dg-inbox-toolbar > :is(.dg-bar-new, input) { display: revert; }
+  .dg-inbox-view .dg-inbox-toolbar > :is(.dg-inbox-back, .dg-inbox-select, .dg-inbox-process),
+  .dg-inbox-view .dg-inbox-batch-bar { display: none; }
+}
+/* Picking rows needs no button where ⌘-click and Space do it. */
+body:not(.is-mobile) .dg-inbox-select { display: none; }
+
+.dg-inbox-progress { display: inline-flex; align-items: center; gap: var(--dg-space-2); white-space: nowrap; }
+.dg-inbox-progress,
+.dg-inbox-timer { color: var(--text-muted); font-size: var(--font-ui-small); font-variant-numeric: tabular-nums; }
+.dg-inbox-progress > .dg-progress-track { width: 88px; border-radius: 2px; }
+.dg-inbox-timer > .is-overdue { color: var(--text-error); font-weight: var(--font-semibold); }
 
 .dg-inbox-list {
   margin: 12px;
@@ -654,10 +673,31 @@ button.dg-project-link:hover { color: var(--text-accent); }
 }
 /* Shift-click picks a range of rows, not the text between them. */
 .dg-inbox-row { position: relative; user-select: none; }
-.dg-inbox-batch-bar { margin: 12px 12px 0; }
+.dg-inbox-batch-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--dg-space-2);
+  margin-top: auto;
+  padding: var(--dg-space-2) var(--dg-space-3);
+  border-top: 1px solid var(--background-modifier-border);
+}
+.dg-inbox-batch-bar > .dg-batch-count { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dg-inbox-row:has(.dg-inbox-pick) { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+.dg-inbox-row:has(.dg-inbox-pick):has(.dg-inbox-row-thumb) { grid-template-columns: auto auto minmax(0, 1fr) auto; }
+.dg-inbox-pick {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--text-faint);
+  border-radius: 50%;
+  color: var(--text-on-accent);
+  font-size: var(--font-ui-smaller);
+}
+.dg-inbox-row.is-checked > .dg-inbox-pick { border-color: var(--interactive-accent); background: var(--interactive-accent); }
 .dg-inbox-row.is-selected { background: var(--background-modifier-hover); }
 .dg-inbox-row.is-selected .dg-inbox-row-title { font-weight: var(--font-semibold); }
-/* Rows picked for a batch delete: a tint and a bar on the left edge, also on the selected row. */
+/* Picked rows: a tint and a bar on the left edge, also on the selected row. */
 .dg-inbox-row.is-checked {
   background: color-mix(in srgb, var(--interactive-accent) 12%, transparent);
   box-shadow: inset 4px 0 0 var(--interactive-accent);
@@ -669,32 +709,6 @@ button.dg-project-link:hover { color: var(--text-accent); }
   white-space: nowrap;
 }
 .dg-inbox-row > .dg-inbox-meta { margin-top: 0; white-space: nowrap; }
-.dg-inbox-reading {
-  flex: 1 1 60%;
-  min-height: 0;
-  margin: 0 12px 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-m);
-  overflow: auto;
-}
-.dg-inbox-reading-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px 12px;
-}
-.dg-inbox-reading-heading h3 { margin: 0; overflow-wrap: anywhere; }
-.dg-inbox-reading-body {
-  display: block;
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--background-modifier-border);
-  overflow-wrap: anywhere;
-  line-height: var(--line-height-normal);
-}
-.dg-inbox-reading-body > :first-child,
 dg-markdown.dg-inbox-preview > :first-child { margin-top: 0; }
 /* An imported message's attachments (`attachmentCallout`), in the processor and the note alike. */
 .callout[data-callout="dg-attachments"] {
@@ -702,20 +716,6 @@ dg-markdown.dg-inbox-preview > :first-child { margin-top: 0; }
   --callout-icon: lucide-paperclip;
 }
 .callout[data-callout="dg-attachments"] .callout-title { font-weight: var(--font-semibold); }
-.dg-inbox-reading-body.is-empty { color: var(--text-muted); font-style: italic; }
-.dg-inbox-row-actions { display: flex; align-items: center; gap: 6px; }
-/* With room for both, the list is on the left and the selected Item beside it, each at full height. */
-@container dg-pane (min-width: 900px) {
-  .dg-inbox-mail {
-    display: grid;
-    grid-template-columns: minmax(280px, 38%) minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(0, 1fr);
-  }
-  .dg-inbox-mail > * { grid-column: 1 / -1; }
-  .dg-inbox-mail > :is(.dg-inbox-list, .dg-inbox-reading, .dg-inbox-zero, .dg-empty-state) { grid-row: 3; }
-  .dg-inbox-mail > .dg-inbox-list:not(:last-child) { grid-column: 1; margin-right: 0; }
-  .dg-inbox-mail > .dg-inbox-reading { grid-column: 2; margin-top: 12px; }
-}
 .dg-inbox-meta {
   display: block;
   margin-top: 3px;
@@ -1236,7 +1236,6 @@ body.is-mobile .dg-action-row-title { white-space: normal; overflow-wrap: anywhe
   background: color-mix(in srgb, var(--color-yellow) 10%, transparent);
 }
 
-.dg-processor,
 .dg-review-content,
 .dg-brainstorm-content {
   width: min(980px, 100%);
@@ -1246,7 +1245,6 @@ body.is-mobile .dg-action-row-title { white-space: normal; overflow-wrap: anywhe
   scrollbar-gutter: stable;
 }
 
-.dg-workflow-progress,
 .dg-review-timers,
 .dg-processor-heading,
 .dg-brainstorm-task,
@@ -1257,7 +1255,6 @@ body.is-mobile .dg-action-row-title { white-space: normal; overflow-wrap: anywhe
   gap: 12px;
 }
 
-.dg-workflow-progress,
 .dg-review-timers {
   color: var(--text-muted);
   font-size: var(--font-ui-small);
@@ -1270,7 +1267,6 @@ body.is-mobile .dg-action-row-title { white-space: normal; overflow-wrap: anywhe
   background: var(--background-modifier-border);
 }
 
-.dg-processor > .dg-progress-track { margin: 7px 0 14px; }
 .dg-progress-track > span {
   display: block;
   height: 100%;
@@ -1278,7 +1274,6 @@ body.is-mobile .dg-action-row-title { white-space: normal; overflow-wrap: anywhe
   transition: width 160ms ease-out;
 }
 
-.dg-processor-card,
 .dg-review-panel,
 .dg-brainstorm-task,
 .dg-word-bank,
@@ -1326,7 +1321,7 @@ body.is-mobile .dg-action-row-title { white-space: normal; overflow-wrap: anywhe
 }
 .dg-inbox-preview a { cursor: pointer; }
 /* Images, an image Item's own or those its note embeds, fit the pane instead of running past it. */
-:is(.dg-inbox-preview, .dg-inbox-reading-body) img {
+.dg-inbox-preview img {
   max-width: 100%;
   max-height: 60vh;
   height: auto;
@@ -1339,11 +1334,6 @@ body.is-mobile .dg-action-row-title { white-space: normal; overflow-wrap: anywhe
   cursor: zoom-in;
 }
 .dg-inbox-image img { display: block; border-radius: var(--radius-s); }
-.dg-inbox-file-toggle {
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid var(--background-modifier-border);
-}
 .dg-inbox-audio {
   width: 100%;
   margin-top: 14px;
@@ -1352,19 +1342,39 @@ body.is-mobile .dg-action-row-title { white-space: normal; overflow-wrap: anywhe
   box-sizing: content-box;
 }
 
-.dg-processing-form {
-  margin-top: 12px;
-  padding: 14px;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-m);
-  background: var(--background-secondary);
-}
+.dg-processing-form { display: grid; gap: var(--dg-space-4); }
+.dg-processing-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--dg-space-3); }
+.dg-processing-fields > * { grid-column: 1 / -1; }
+.dg-processing-fields > .dg-processing-field:not(.is-wide, :has(textarea)) { grid-column: auto; }
 
-.dg-processing-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 13px 12px;
+/* What an Item is, its context, its Project: a few choices in sight, the chosen one outlined and tinted. */
+.dg-choices { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.dg-view .dg-choices > .dg-choice {
+  max-width: 100%;
+  height: 32px;
+  gap: 6px;
+  padding: 0 11px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--dg-control-radius);
+  color: var(--text-normal);
+  background: var(--background-primary);
+  box-shadow: none;
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-normal);
 }
+.dg-view .dg-choices > .dg-choice:hover { background: var(--background-modifier-hover); }
+.dg-view .dg-choices > .dg-choice.is-on {
+  border-color: var(--interactive-accent);
+  background: color-mix(in srgb, var(--interactive-accent) 14%, var(--background-primary));
+  box-shadow: inset 0 0 0 1px var(--interactive-accent);
+  font-weight: var(--font-semibold);
+}
+.dg-choices > .dg-choice:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
+.dg-choices > .dg-choice > span:not(.dg-sr-only) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dg-choice-key { padding: 0; background: none; color: var(--text-muted); font-family: var(--font-interface); font-size: var(--font-ui-smaller); font-weight: var(--font-normal); }
+body.is-mobile .dg-choice-key { display: none; }
+.dg-choices > .dg-fuzzy-field { flex: 0 1 200px; }
+.dg-processing-use-title > .dg-choice-key { margin-left: var(--dg-space-1); }
 
 .dg-processing-field {
   display: flex;
@@ -1372,17 +1382,7 @@ body.is-mobile .dg-action-row-title { white-space: normal; overflow-wrap: anywhe
   flex-direction: column;
   gap: 6px;
 }
-.dg-processing-toggle {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  gap: 2px 8px;
-  align-content: center;
-}
-.dg-processing-toggle > span { order: 2; justify-self: start; }
-.dg-processing-toggle > input,
 .dg-processing-inline-toggle > input {
-  order: 1;
   width: 16px;
   min-width: 16px;
   height: 16px;
@@ -1397,7 +1397,6 @@ body.is-mobile .dg-action-row-title { white-space: normal; overflow-wrap: anywhe
   background: var(--background-primary);
   cursor: pointer;
 }
-.dg-processing-toggle > input::before,
 .dg-processing-inline-toggle > input::before {
   width: 4px;
   height: 8px;
@@ -1407,33 +1406,25 @@ body.is-mobile .dg-action-row-title { white-space: normal; overflow-wrap: anywhe
   opacity: 0;
   transform: translateY(-1px) rotate(45deg);
 }
-.dg-processing-toggle > input:checked,
 .dg-processing-inline-toggle > input:checked {
   border-color: var(--interactive-accent);
   background: var(--interactive-accent);
 }
-.dg-processing-toggle > input:checked::before,
 .dg-processing-inline-toggle > input:checked::before { opacity: 1; }
-.dg-processing-toggle > input:focus-visible,
 .dg-processing-inline-toggle > input:focus-visible {
   outline: 2px solid var(--interactive-accent);
   outline-offset: 2px;
 }
-.dg-processing-toggle > small { order: 3; grid-column: 1 / -1; }
 
-.dg-processing-grid > .is-wide { grid-column: 1 / -1; }
 .dg-processing-field > span,
-.dg-processing-field-heading > span,
-.dg-inbox-file-toggle > span {
+.dg-processing-field-heading > :is(span, label) {
   font-size: var(--font-ui-small);
   font-weight: var(--font-semibold);
 }
-.dg-processing-field-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
+.dg-processing-field-heading { display: flex; align-items: baseline; gap: var(--dg-space-2); }
+.dg-processing-field-heading > small { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.dg-processing-field-heading > .dg-processing-token-hint { margin-left: auto; }
+body.is-mobile .dg-processing-token-hint { display: none; }
 .dg-processing-inline-toggle {
   display: flex;
   flex: 0 0 auto;
@@ -1443,17 +1434,11 @@ body.is-mobile .dg-action-row-title { white-space: normal; overflow-wrap: anywhe
   font-size: var(--font-ui-smaller);
   cursor: pointer;
 }
-/* The shared checkbox rule orders itself for the stacked toggles; inline it leads its own label. */
-.dg-processing-inline-toggle > input { order: 0; }
-/* Sitting under a field's input rather than beside its label, it should not span the whole row. */
-.dg-processing-field > .dg-processing-inline-toggle { align-self: flex-start; }
-/* Backlog and Someday/Maybe sit together: both park the Project, and at most one is on. */
-.dg-processing-field > .dg-processing-toggles { display: flex; flex-wrap: wrap; gap: 6px 16px; align-self: flex-start; }
+.dg-processing-inline-toggle.is-wide { justify-self: start; }
 .dg-processor-heading-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-/* "Action (Use title)": the link sits right after the label, smaller and in the accent colour. */
-.dg-processing-label-with-link { display: inline-flex; align-items: baseline; gap: 6px; }
+/* "Action  Use title": the link sits right after the label, smaller and in the accent colour. */
 /* Two classes, to outrank Obsidian's `button:not(.clickable-icon)` size and colour. */
-.dg-processing-label-with-link > .dg-processing-use-title {
+:is(.dg-processing-field-heading, .dg-inbox-outcome-line) > .dg-processing-use-title {
   height: auto;
   padding: 0 !important;
   color: var(--text-accent);
@@ -1463,9 +1448,9 @@ body.is-mobile .dg-action-row-title { white-space: normal; overflow-wrap: anywhe
   cursor: pointer;
 }
 /* On a touch screen it takes taps around it too, up to the field below. */
-body.is-mobile .dg-processing-label-with-link > .dg-processing-use-title { position: relative; overflow: visible; }
+body.is-mobile :is(.dg-processing-field-heading, .dg-inbox-outcome-line) > .dg-processing-use-title { position: relative; overflow: visible; }
 body.is-mobile .dg-processing-use-title::after { content: ""; position: absolute; inset: -14px -12px -6px -6px; }
-.dg-processing-label-with-link > .dg-processing-use-title:hover { color: var(--text-accent-hover); text-decoration: underline; }
+:is(.dg-processing-field-heading, .dg-inbox-outcome-line) > .dg-processing-use-title:hover { color: var(--text-accent-hover); text-decoration: underline; }
 /* Where the Project field points in the tree: crumbs, sub-projects, a problem. */
 .dg-processing-location {
   display: flex;
@@ -1508,12 +1493,6 @@ body.is-mobile .dg-processing-use-title::after { content: ""; position: absolute
 .dg-processing-location .dg-processing-new-sub:hover {
   background: var(--background-modifier-hover) !important;
   color: var(--text-accent-hover);
-}
-.dg-processing-field > small,
-.dg-inbox-file-toggle > small {
-  color: var(--text-faint);
-  font-size: var(--font-ui-smaller);
-  line-height: 1.25;
 }
 .dg-processing-field input:not([type="checkbox"]),
 .dg-processing-field textarea,
@@ -1582,24 +1561,102 @@ body.is-mobile .dg-processing-use-title::after { content: ""; position: absolute
 }
 .dg-fuzzy-results button > small { flex: 0 0 auto; color: var(--text-muted); }
 
-/* A bar at the bottom of the processor, which is the scroll container: the outcome and
-   the buttons stay in sight however long the form gets. The negative offsets reach
-   over the processor's 14px padding, so the bar sits flush with the view's edge. */
+/* The decision: the Item's text above what it is and needs, or beside it in a wide pane, so a long email never
+   pushes the fields out of sight. On a narrow pane all of it scrolls as one, and only the bar stays. */
+.dg-processor { flex: 1 1 auto; min-width: 0; min-height: 0; overflow: auto; }
+.dg-processor-text { padding: var(--dg-space-3) var(--dg-space-4); }
+.dg-processor-decision { padding: var(--dg-space-3) var(--dg-space-4) var(--dg-space-4); border-top: 1px solid var(--background-modifier-border); }
 .dg-processor-action {
   position: sticky;
-  bottom: -14px;
+  bottom: 0;
   z-index: 2;
-  margin: 12px -14px -14px;
-  padding: 10px 14px 14px;
+  padding: var(--dg-space-3) var(--dg-space-4);
   border-top: 1px solid var(--background-modifier-border);
   background: var(--background-primary);
-  box-shadow: 0 -6px 14px -10px rgba(0, 0, 0, 0.35);
 }
+.dg-inbox-text .dg-processor-heading { align-items: flex-start; }
+.dg-inbox-text .dg-inbox-preview > * { max-width: 72ch; }
+@container dg-pane (max-width: 899px) {
+  .dg-processor-text:not(.is-open) > .is-long > .dg-inbox-preview {
+    max-height: 7.5em;
+    overflow: hidden;
+    mask-image: linear-gradient(#000 60%, transparent);
+  }
+}
+.dg-inbox-text > .dg-inbox-show-all { height: auto; padding: var(--dg-space-2) 0; color: var(--text-accent); font-size: var(--font-ui-small); }
+.dg-inbox-text > .dg-inbox-show-all:hover { text-decoration: underline; background: transparent !important; }
+@container dg-pane (min-width: 900px) {
+  .dg-inbox-text > .dg-inbox-show-all { display: none; }
+  .dg-processor {
+    flex-direction: column;
+    margin: 12px 12px 12px 0;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: var(--radius-m);
+    overflow: hidden;
+  }
+  /* The text gives way first: the fields are only cut short once it is down to a few lines. */
+  .dg-processor-text { flex: 0 1000 auto; min-height: 96px; overflow: auto; }
+  .dg-processor-decision { flex: 1 1 auto; min-height: 0; overflow: auto; }
+  .dg-processor-action { position: static; flex: none; }
+  .is-each > .dg-processor-text { min-height: 0; flex: none; }
+  /* The list under a field would be cut off by the scrolling fields: `fixed` without a place lifts it out of them and
+     leaves it at the field. It opens upwards, over the text, since the fields sit at the bottom. */
+  .dg-processor .dg-fuzzy-results {
+    position: fixed;
+    inset: auto;
+    width: max-content;
+    min-width: 240px;
+    max-width: 480px;
+    transform: translateY(calc(-100% - 48px));
+  }
+}
+@container dg-pane (min-width: 1500px) {
+  .dg-inbox-view .dg-inbox-main > .dg-processor:not(.is-each) {
+    display: grid;
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 480px;
+  }
+  .dg-processor:not(.is-each) > .dg-processor-text { grid-row: 1 / -1; padding: var(--dg-space-4) var(--dg-space-5); }
+  .dg-processor:not(.is-each) > .dg-processor-decision { border-top: 0; }
+  .dg-processor:not(.is-each) > :is(.dg-processor-decision, .dg-processor-action) { grid-column: 2; border-left: 1px solid var(--background-modifier-border); }
+  .dg-processor:not(.is-each) .dg-fuzzy-results { transform: translateY(4px); }
+}
+
+/* Several Items: what is decided for each, or what goes into the one. */
+.dg-inbox-stack { margin-top: var(--dg-space-3); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); }
+.dg-inbox-stack > .dg-inbox-stacked { padding: var(--dg-space-2) var(--dg-space-3); }
+.dg-inbox-stack > .dg-inbox-stacked + .dg-inbox-stacked { border-top: 1px solid var(--background-modifier-border); }
+.dg-inbox-stacked { min-width: 0; }
+.dg-view .dg-inbox-stacked-title { display: flex; gap: var(--dg-space-2); max-width: 100%; height: auto; padding: 0; font-weight: var(--font-semibold); text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.dg-inbox-stacked button.dg-inbox-stacked-title:hover { text-decoration: underline; background: transparent !important; }
+.dg-inbox-stacked-mark { flex: 0 0 auto; color: var(--text-muted); }
+.dg-inbox-stacked-start {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin: 2px 0 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+.dg-inbox-stacked .dg-inbox-preview { margin-top: var(--dg-space-2); padding-top: var(--dg-space-2); }
+.dg-processor-heading .dg-inbox-unpick { height: auto; padding: 0; color: var(--text-accent); font-size: var(--font-ui-smaller); }
+.dg-processor-heading .dg-inbox-unpick:hover { text-decoration: underline; background: transparent !important; }
+.dg-inbox-each { margin-top: var(--dg-space-3); }
+.dg-inbox-each-item { display: grid; gap: var(--dg-space-2); padding: var(--dg-space-3) 0; border-top: 1px solid var(--background-modifier-border); }
+.dg-inbox-each-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--dg-space-2) var(--dg-space-4); }
+.dg-inbox-each-heading > .dg-inbox-stacked { flex: 1 1 auto; }
+.dg-inbox-each-heading > .dg-choices { flex: 0 0 auto; border-radius: var(--dg-control-radius); }
+.dg-inbox-each-heading > .dg-choices:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 4px; }
+.dg-inbox-each-action { display: grid; grid-template-columns: minmax(0, 1fr) 180px; gap: var(--dg-space-2); }
+.dg-processor .dg-inbox-each-action .dg-fuzzy-results { min-width: 0; width: 180px; }
+.dg-inbox-each-action input { width: 100%; min-width: 0; min-height: 36px; }
+.dg-inbox-outcome-line { display: flex; align-items: baseline; gap: var(--dg-space-2); margin: 0; color: var(--text-muted); font-size: var(--font-ui-small); }
+
 .dg-processor-outcome {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 10px;
+  gap: 2px 6px;
   margin: 0 0 10px;
   padding: 6px 10px;
   border-left: 3px solid var(--background-modifier-border);
@@ -1608,13 +1665,7 @@ body.is-mobile .dg-processing-use-title::after { content: ""; position: absolute
   font-size: var(--font-ui-medium);
 }
 .dg-processor-outcome.is-ready { border-left-color: var(--interactive-accent); }
-.dg-processor-outcome > span {
-  color: var(--text-muted);
-  font-size: var(--font-ui-smaller);
-  font-weight: var(--font-semibold);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
+.dg-processor-outcome > span { color: var(--text-muted); overflow-wrap: anywhere; }
 .dg-processor-outcome > small { flex-basis: 100%; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .dg-processor-outcome > strong { color: var(--text-normal); overflow-wrap: anywhere; }
 .dg-processor-buttons {
@@ -1622,27 +1673,24 @@ body.is-mobile .dg-processing-use-title::after { content: ""; position: absolute
   grid-template-columns: auto minmax(0, 1fr);
   gap: 8px;
 }
-/* With + Review for a linked pull request between them, Process stays the widest. */
-.dg-processor-buttons:has(> :nth-child(3)) {
-  grid-template-columns: auto minmax(0, 1fr) minmax(0, 2fr);
-}
+.dg-processor-links { display: flex; gap: var(--dg-space-2); margin-bottom: var(--dg-space-2); }
 /* Deleting is easy to undo but not the everyday answer: a plain button, set apart from Process. */
 .dg-processor-action .dg-processor-delete { margin-right: var(--dg-space-3); width: auto; color: var(--text-muted); }
 .dg-processor-action .dg-processor-delete:hover { color: var(--text-error); }
-.dg-processor-action button {
+.dg-processor-buttons > button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   width: 100%;
   min-width: 0;
-  min-height: 44px;
+  min-height: 40px;
   overflow: hidden;
-  padding: 9px 12px;
+  padding: 8px 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.dg-processor-action button > span { overflow: hidden; text-overflow: ellipsis; }
+.dg-processor-buttons > button > span { overflow: hidden; text-overflow: ellipsis; }
 /* The shortcut that presses this button, shown on it; phones have no keyboard to press it with. */
 body.is-phone .dg-shortcut { display: none; }
 .dg-shortcut {
@@ -1681,8 +1729,7 @@ body.is-phone .dg-shortcut { display: none; }
 .dg-review-view,
 .dg-brainstorm-view { overflow: hidden; }
 .dg-review-content,
-.dg-brainstorm-content,
-.dg-inbox-view.is-processing > .dg-processor { flex: 1; min-height: 0; }
+.dg-brainstorm-content { flex: 1; min-height: 0; }
 .dg-review-content {
   width: min(1080px, 100%);
   padding: 20px;
@@ -2269,8 +2316,7 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   .dg-projects-view,
   .dg-project-detail,
   .dg-brainstorm-view,
-  .dg-review-view,
-  .dg-inbox-view.is-processing { --dg-bar-inset: 8px; }
+  .dg-review-view { --dg-bar-inset: 8px; }
   .dg-toolbar { padding-block: 8px; }
   .dg-toolbar button,
   .dg-toolbar select { min-height: 38px; }
@@ -2282,10 +2328,6 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   .dg-project-groups { grid-template-columns: 1fr; padding: 8px; }
   .dg-project-row { grid-template-columns: 1fr; }
   .dg-inbox-row { grid-template-columns: 1fr; }
-  /* Two per row: four buttons (an email's) don't fit side by side, and the last,
-     Delete, would be cut off at the pane's edge. An odd one out takes the full row. */
-  .dg-inbox-row-actions { width: 100%; flex-wrap: wrap; }
-  .dg-inbox-row-actions button { flex: 1 1 40%; min-height: 40px; }
   .dg-feeds-view { --dg-bar-inset: 8px; }
   .dg-feed-sections { padding: 8px; gap: 8px; }
   .dg-feeds-toolbar { overflow-x: hidden; }
@@ -2309,11 +2351,11 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
     font-size: var(--font-ui-smaller);
     white-space: nowrap;
   }
-  .dg-processing-grid { grid-template-columns: 1fr; }
-  .dg-processing-grid > .is-wide { grid-column: auto; }
-  .dg-processor-action button { min-height: 42px; white-space: normal; }
+  .dg-inbox-each-heading { flex-direction: column; }
+  .dg-processor-buttons > button { min-height: 44px; white-space: normal; }
   /* No room for the keys beside the words. */
-  .dg-processor-action .dg-shortcut { display: none; }
+  .dg-processor-action .dg-shortcut,
+  .dg-choice-key { display: none; }
   .dg-row-actions { grid-column: 1; grid-row: auto; }
   .dg-action-row { grid-template-columns: auto minmax(0, 1fr) auto; }
   .dg-project-detail-content { padding: 8px; gap: 8px; }
@@ -2329,10 +2371,8 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   .dg-detail-section { padding: 13px; }
   .dg-action-row { align-items: start; padding: 10px; }
   .dg-action-row-meta { gap: 4px 7px; }
-  .dg-processor,
   .dg-review-content,
   .dg-brainstorm-content { padding: 8px; }
-  .dg-processor-action { bottom: -8px; margin: 12px -8px -8px; padding: 8px; }
   .dg-review-grid { grid-template-columns: 1fr; }
   .dg-review-timers { width: 100%; justify-content: space-between; }
   .dg-review-hero { align-items: flex-start; padding: 14px; }
@@ -3563,7 +3603,7 @@ body.is-phone .dg-pinned-dismiss { min-width: 44px; min-height: 36px; }
 body.is-phone .dg-today-list { max-height: 35vh; overflow-y: auto; }
 
 
-/* Inbox zero, in the list and at the end of processing. The picture is one shape
+/* Inbox zero. The picture is one shape
    used as a mask, so it takes the theme's accent colour in light and dark themes;
    its shades come from the drawing's own transparency. */
 .dg-inbox-zero {
@@ -3690,10 +3730,10 @@ body.is-phone .dg-today-list { max-height: 35vh; overflow-y: auto; }
 }
 .dg-inbox-transcript p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 
-/* The Inbox processor's partner, between the Item and the form: off until asked for
+/* The Inbox processor's partner, above the form: off until asked for
    this Item, then its suggestions, each one click from the form, and its judgement of
    the Action. */
-.dg-inbox-partner { margin-top: 12px; }
+.dg-inbox-partner { margin-bottom: var(--dg-space-3); }
 .dg-inbox-partner.is-off { display: flex; justify-content: flex-end; }
 .dg-inbox-partner:not(.is-off) {
   padding: 14px;
@@ -3811,9 +3851,8 @@ body:not(.is-mobile) .dg-brainstorm-inspiration > img { height: clamp(180px, 32v
 .dg-sitting-subproject > .dg-sitting-hint { padding-left: 16px; }
 
 /* The processor's way to the Projects that still need a next step. */
-.dg-inbox-project-issues {
+.dg-inbox-toolbar > .dg-inbox-project-issues {
   height: auto;
-  margin-left: auto;
   padding: 0 6px;
   color: var(--text-accent);
   font-size: var(--font-ui-smaller);
@@ -4463,8 +4502,8 @@ body.is-mobile .dg-next-move-calm-toggle { min-height: var(--input-height); padd
 .dg-view-header > .dg-view-title,
 .dg-view-header:not(:has(> :not(.dg-view-title))) { display: none; }
 .dg-view-header > .dg-view-title + * { margin-left: auto; }
-/* Two titles say more than Obsidian's: the feeds' has the unread count, and processing is a step inside the Inbox. */
-body:not(.is-phone) :is(.dg-feeds-view, .dg-inbox-view.is-processing) > .dg-view-header > .dg-view-title { display: flex; }
+/* The feeds' title says more than Obsidian's: it has the unread count. */
+body:not(.is-phone) .dg-feeds-view > .dg-view-header > .dg-view-title { display: flex; }
 
 /* An open More is no filter that is on, so it isn't filled like one. The board's search and Filter are in sight here
    and speak for themselves; the count is for the phone. */
@@ -4499,7 +4538,14 @@ body.is-phone .dg-projects-view .dg-project-board { padding-bottom: calc(var(--s
 /* The Inbox: the search and Process, with Capture as the "+". */
 body.is-phone .dg-inbox-view { position: relative; }
 body.is-phone .dg-inbox-toolbar > .dg-bar-new { display: none; }
-body.is-phone .dg-inbox-view.is-processing .dg-header-actions { justify-content: space-between; }
+body.is-phone .dg-inbox-view:not(.is-processing) .dg-inbox-toolbar > :is(.dg-inbox-progress, .dg-inbox-timer, .dg-inbox-project-issues) { display: none; }
+body.is-phone .dg-inbox-view.is-picking .dg-fab { display: none; }
+body.is-mobile .dg-view .dg-choices > .dg-choice { height: 44px; }
+body.is-phone .dg-choices > .dg-choice { flex: 1 1 auto; justify-content: center; }
+body.is-phone .dg-processing-field .dg-choices > .dg-choice { flex: 0 1 auto; }
+body.is-phone .dg-inbox-side > .dg-inbox-list { margin: 0; border-width: 0 0 1px; border-radius: 0; }
+body.is-phone .dg-processor-heading { flex-wrap: wrap; }
+body.is-phone .dg-inbox-row { min-height: 44px; align-items: center; }
 
 /* A Project's page: the way back, Start Sitting and More; the title with its status below. Opened, the other
    buttons come between the two. The header's boxes give way, so all of it lines up in one wrapping row. */
@@ -4524,7 +4570,7 @@ body.is-phone .dg-project-detail .dg-detail-heading > h2 { order: 3; flex: 1 0 1
 body.is-tablet button.dg-flat-button:is(
   .dg-support-summary-row, .dg-list-toggle, .dg-quiet-button, .dg-card-title, .dg-project-title, .dg-action-row-title, .dg-subproject-title, .dg-someday-item-title, .dg-feed-title,
   .dg-disclosure, .dg-issue-file, .dg-sitting-project-link, .dg-checklist-back, .dg-checklists-row-title,
-  .dg-review-checklist-title, .dg-inbox-image-open, .dg-project-column-collapse, .dg-progress-cell,
+  .dg-review-checklist-title, .dg-inbox-image-open, .dg-inbox-stacked-title, .dg-inbox-show-all, .dg-inbox-unpick, .dg-processing-use-title, .dg-project-column-collapse, .dg-progress-cell,
   .dg-next-move-today-strip, .dg-next-move-all-toggle
 ) { padding: 0; }
 body.is-tablet button.dg-flat-button.dg-done-today-title { padding-inline: 0; }

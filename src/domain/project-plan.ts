@@ -27,6 +27,24 @@ export function planNoteBody(title: string, date: string, ideas: readonly string
   return [`# ${title}`, "", `*${displayDate(date)}*`, "", "## Ideas", "", ...ideas.map((idea) => `- [ ] ${idea}`), ""].join("\n");
 }
 
+/** An idea is one line: a longer text stays a note of its own. */
+const IDEA_TEXT_LIMIT = 200;
+
+/** Whether an idea's line has room for all an Inbox Item says. */
+export function ideaHoldsText(text: string): boolean {
+  return oneLine(text).length <= IDEA_TEXT_LIMIT && !/!\[|^```/m.test(text);
+}
+
+/** An Inbox Item as an idea: its title, and its text where that is short. */
+export function inboxIdea(title: string, text: string): string {
+  const details = ideaHoldsText(text) ? oneLine(text) : "";
+  return details ? `${oneLine(title)}: ${details}` : oneLine(title);
+}
+
+function oneLine(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
 /** The ideas of a plan note still to organise: its open boxes, in order. */
 export function openPlanIdeas(content: string): string[] {
   return [...content.matchAll(/^[ \t]*[-*+] \[ \][ \t]+(.+?)[ \t]*$/gm)].map((match) => match[1]!);

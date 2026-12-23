@@ -556,7 +556,7 @@ export default class DragonglassGtdPlugin extends Plugin {
 
   private registerCommands(): void {
     this.addCommand({ id: "open-action-board", name: "Open Action Board", callback: () => void this.activateView(BOARD_VIEW_TYPE) });
-    this.addCommand({ id: "open-inbox", name: "Open Inbox", callback: () => void this.activateView(INBOX_VIEW_TYPE) });
+    this.addCommand({ id: "open-inbox", name: "Open Inbox", callback: () => void this.openInbox() });
     this.addCommand({ id: "process-inbox", name: "Process Inbox", callback: () => void this.processInbox() });
     this.addCommand({ id: "open-projects", name: "Open Projects", callback: () => void this.activateView(PROJECTS_VIEW_TYPE) });
     this.addCommand({
@@ -1002,6 +1002,11 @@ export default class DragonglassGtdPlugin extends Plugin {
     if (detail === "outcome") {
       if (leaf.view instanceof GtdProjectsView) leaf.view.showMissingOutcomes();
     } else if (leaf.view instanceof ActionBoardView) leaf.view.showMissing(detail);
+  }
+
+  private async openInbox(): Promise<void> {
+    const leaf = await this.activateView(INBOX_VIEW_TYPE);
+    if (leaf.view instanceof GtdInboxView) leaf.view.focusList();
   }
 
   private async processInbox(itemId?: string): Promise<void> {

@@ -12,7 +12,7 @@ import type { Action, InboxItem } from "../domain/types";
 import type { GtdServices } from "../ui/services";
 import { localDate, parseDateOnly } from "../utils/date";
 import { assertNever } from "./elm-host";
-import { elmSnapshot, parseInboxCommand, type ElmInboxCommand, type ElmInboxEvent, type ElmScheduleInput, type ElmSnapshotDto } from "./protocol";
+import { elmSnapshot, parseInboxCommand, type ElmInboxCommand, type ElmInboxEvent, type ElmScheduleInput, type ElmSnapshotDto, type InboxOperation } from "./protocol";
 
 export class ElmInboxHost extends ElmSurface<ElmInboxEvent> {
   constructor(node: HTMLElement, private readonly services: GtdServices, initialProcessing: boolean) {
@@ -26,6 +26,7 @@ export class ElmInboxHost extends ElmSurface<ElmInboxEvent> {
         mac: Platform.isMacOS || Platform.isIosApp,
         partner: this.partnerAvailable(),
         transcribe: services.transcriber.available(Platform.isDesktopApp),
+        touch: Platform.isMobile,
       },
     });
     this.connect({
@@ -43,6 +44,10 @@ export class ElmInboxHost extends ElmSurface<ElmInboxEvent> {
       this.send({ type: "snapshot", snapshot: this.snapshot() });
       this.send({ type: "project-issues", count: this.projectIssues() });
     }, "Inbox"));
+  }
+
+  focusList(): void {
+    this.send({ type: "focus-list" });
   }
 
   refresh(startProcessing = false, itemId?: string): void {
@@ -141,7 +146,24 @@ export class ElmInboxHost extends ElmSurface<ElmInboxEvent> {
             ? "Filed as a Backlog Project."
             : command.operation === "file"
             ? command.input.projectId || command.input.projectTitle ? "Filed with Project." : "Filed as General Reference."
-            : `${actionLabel(command.input.status)} created.`);
+            : command.input.status === "done" ? "Filed as done." : `${actionLabel(command.input.status)} created.`);
+        return;
+      }
+      case "combine-inbox-items": {
+        const input = { ...command.input, ...scheduleChanges(command.input.schedule) };
+        await this.services.repository.combineInboxItems(command.itemIds, input, command.operation);
+        new Notice(`${command.itemIds.length} Items became ${combinedInto(command.operation, input.status)}.`);
+        return;
+      }
+      case "process-inbox-items": {
+        const kept = command.decisions.filter((decision) => decision.role !== "delete");
+        if (kept.length) {
+          await this.services.repository.processInboxItems(kept, command.project);
+          new Notice(`Processed ${kept.length} Inbox ${kept.length === 1 ? "Item" : "Items"}.`);
+        }
+        // Last, so nothing is deleted when the rest couldn't be written; with Undo, as everywhere.
+        const deleted = command.decisions.filter((decision) => decision.role === "delete").map((decision) => decision.itemId);
+        if (deleted.length) await this.trashInboxItems(deleted);
         return;
       }
     }
@@ -246,9 +268,17 @@ export class ElmInboxHost extends ElmSurface<ElmInboxEvent> {
   }
 }
 
+function combinedInto(operation: InboxOperation, status: Action["status"] | undefined): string {
+  if (operation === "someday") return "one Someday/Maybe Project";
+  if (operation === "backlog") return "one Backlog Project";
+  if (operation === "file") return "reference";
+  return `one ${actionLabel(status)}`;
+}
+
 function actionLabel(status: Action["status"] | undefined): string {
   if (status === "waiting") return "Waiting Action";
   if (status === "scheduled") return "Calendar Action";
+  if (status === "done") return "finished Action";
   return "Next Action";
 }
 
