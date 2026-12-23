@@ -421,7 +421,8 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 ## Building and deploying
 
 - `npm run build` compiles Elm, writes `styles.css`, type-checks and bundles `main.js`.
-- `npm run deploy` builds and copies the plugin into `Test Vault/` and the vaults in
+- `npm run deploy` first fast-forwards `main` here and in the kit beside it (`scripts/pull-main.mjs`; another
+  branch is deployed as it is), then builds and copies the plugin into `Test Vault/` and the vaults in
   `.dragonglass-vaults.json`; `npm run deploy:vaults` only copies the existing `main.js`,
   `manifest.json` and `styles.css`. `npm run deploy:reload` also reloads the plugin in those
   vaults, through Obsidian's command line tool.
