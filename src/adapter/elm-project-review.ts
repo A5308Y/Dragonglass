@@ -3,8 +3,8 @@ import { ElmSurface } from "obsidian-elm-kit";
 import { trashWithUndo } from "../ui/undo";
 import { Elm } from "../../.generated/elm-runtime.js";
 import { parsePutOff, putOffUntilTomorrow } from "../domain/decisions";
-import { nextReviewDay, reviewedSince } from "../domain/weekly-review";
-import { projectReviewHealth, projectReviewQueue, reviewLook, reviewRoots, type ProjectReviewHealth } from "../domain/project-review";
+import { dueReviews, nextReviewDay, REVIEW_PUT_OFF_KEY, reviewedSince } from "../domain/weekly-review";
+import { projectReviewHealth, reviewLook, reviewRoots, type ProjectReviewHealth } from "../domain/project-review";
 import type { Project } from "../domain/types";
 import { projectImageUrl } from "../ui/image-input";
 import { confirmDeleteProject } from "../ui/delete-project";
@@ -13,9 +13,6 @@ import type { GtdServices } from "../ui/services";
 import { localDate } from "../utils/date";
 import { assertNever } from "./elm-host";
 import { elmSnapshot, parseProjectReviewCommand, type ElmProjectReviewCommand, type ElmProjectReviewEvent, type ElmReviewLookDto, type ElmReviewQueueDto, type ElmSnapshotDto } from "./protocol";
-
-/** Which Projects this device put off with "Not now", by id, until which day. */
-export const REVIEW_PUT_OFF_KEY = "dragonglass-review-put-off";
 
 /** Where the review leads. */
 export interface ProjectReviewExits {
@@ -86,11 +83,8 @@ export class ElmProjectReviewHost extends ElmSurface<ElmProjectReviewEvent> {
   /** The trees due today, those put off until tomorrow apart. */
   private dueToday(): ElmReviewQueueDto {
     const snapshot = this.services.repository.index.getSnapshot();
-    const today = localDate();
-    const putOff = this.putOff();
-    const due = projectReviewQueue(snapshot, reviewedSince(today));
-    const waits = (id: string) => (putOff[id] ?? "") > today;
-    return { queue: due.filter((id) => !waits(id)), later: due.filter(waits), total: reviewRoots(snapshot).length };
+    const { due, later } = dueReviews(snapshot, this.putOff(), localDate());
+    return { queue: due, later, total: reviewRoots(snapshot).length };
   }
 
   private putOff(): Record<string, string> {

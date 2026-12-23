@@ -840,6 +840,9 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - "All clear" is a promise about the whole system, so anything new that needs a decision belongs in `decisions`, and
   something put off says "Enough decided for now" instead. Its picture (`dg-day-picture`, drawn in `src/styles.css`, no
   people in it) shows only then, so seeing it means the same as the words. The age of an Action is no decision (see below).
+- Projects due for a look keep "All clear" away too, by the Project Review's own rule and its own "Not now"
+  (`dueReviews`, `REVIEW_PUT_OFF_KEY`). They are one calm line and a button, not decisions: Decide never asks about them.
+  Before the vault is read (`read`), Today claims nothing.
 - Every answer must settle its question: what it writes may not leave the same thing asking again at once.
 - Decide has its own Undo, in the page, one decision at a time: the notice of `showUndoNotice` would cover the next
   question and takes back a whole run. `rememberNote` (`src/ui/note-restore.ts`) puts a note back byte for byte and

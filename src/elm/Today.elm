@@ -75,7 +75,8 @@ type alias Sitting =
 
 
 type alias State =
-    { decisions : List Decision
+    { read : Bool
+    , decisions : List Decision
     , minutes : Int
     , putOff : Int
     , note : String
@@ -87,7 +88,7 @@ type alias State =
     , sitting : Maybe Sitting
     , calendarProblem : String
     , contexts : List ( String, Int )
-    , review : { done : Int, total : Int }
+    , review : { due : Int, done : Int, total : Int }
     , guide : List ( String, List View )
     }
 
@@ -201,7 +202,8 @@ init flags =
 
 emptyState : State
 emptyState =
-    { decisions = []
+    { read = False
+    , decisions = []
     , minutes = 0
     , putOff = 0
     , note = ""
@@ -213,7 +215,7 @@ emptyState =
     , sitting = Nothing
     , calendarProblem = ""
     , contexts = []
-    , review = { done = 0, total = 0 }
+    , review = { due = 0, done = 0, total = 0 }
     , guide = []
     }
 
@@ -503,7 +505,7 @@ todayScreen model =
           else
             p [ class "dg-day-problem" ] [ text ("Google Calendar: " ++ state.calendarProblem) ]
         , part "What I can do here" "dg-day-here" state.contexts (div [ class "dg-day-places" ] (List.map placeButton state.contexts))
-        , if state.review.total == 0 then
+        , if state.review.total == 0 || reviewLeads state then
             text ""
 
           else
@@ -520,26 +522,59 @@ standing state =
             List.length state.decisions
 
         allClear =
-            count == 0 && state.putOff == 0
+            state.read && count == 0 && state.putOff == 0 && state.review.due == 0
+
+        projectsDue =
+            Ui.plural state.review.due "Project"
+                ++ (if state.review.due == 1 then
+                        " is"
+
+                    else
+                        " are"
+                   )
+                ++ " due for a look."
+
+        putOff =
+            if state.putOff == 1 then
+                "One thing you put off asks again tomorrow."
+
+            else
+                String.fromInt state.putOff ++ " things you put off ask again tomorrow."
 
         ( headline, line ) =
-            if count > 0 then
+            if not state.read then
+                ( "Today", "Reading your notes…" )
+
+            else if count > 0 then
                 ( if count == 1 then
                     "One thing to decide"
 
                   else
                     String.fromInt count ++ " things to decide"
-                , "About " ++ Ui.plural state.minutes "minute" ++ ". Everything else has its place."
+                , "About "
+                    ++ Ui.plural state.minutes "minute"
+                    ++ ". "
+                    ++ (if state.review.due > 0 then
+                            projectsDue
+
+                        else
+                            "Everything else has its place."
+                       )
+                )
+
+            else if state.review.due > 0 then
+                ( "Nothing to decide"
+                , projectsDue
+                    ++ (if state.review.due > 3 then
+                            " A few at a time is fine."
+
+                        else
+                            ""
+                       )
                 )
 
             else if state.putOff > 0 then
-                ( "Enough decided for now"
-                , if state.putOff == 1 then
-                    "One thing you put off asks again tomorrow."
-
-                  else
-                    String.fromInt state.putOff ++ " things you put off ask again tomorrow."
-                )
+                ( "Enough decided for now", putOff )
 
             else
                 ( "All clear", "Every open thing is decided and has its place." )
@@ -553,13 +588,29 @@ standing state =
         , h2 [ id "dg-day-headline", attribute "tabindex" "-1" ] [ text headline ]
         , p [] [ text line ]
         , if count > 0 then
-            -- One main button at a time: with a Sitting to start, that is it. Plain until that is known, so it doesn't change colour.
-            button [ classList [ ( "dg-day-decide", True ), ( "mod-cta", state.sitting == Nothing && (Maybe.map (.sitting >> (==) Nothing) state.suggestions |> Maybe.withDefault False) ) ], onClick (Show Decide) ]
-                [ text "Decide now" ]
+            mainStep state (Show Decide) "Decide now"
+
+          else if reviewLeads state then
+            mainStep state (Send (Command.OpenView "review")) "Look at Projects"
 
           else
             text ""
         ]
+
+
+{-| Whether the way to the Project Review stands under the headline, and so not again further down.
+-}
+reviewLeads : State -> Bool
+reviewLeads state =
+    state.read && List.isEmpty state.decisions && state.review.due > 0
+
+
+{-| One main button at a time: with a Sitting to start, that is it. Plain until that is known, so it doesn't change colour.
+-}
+mainStep : State -> Msg -> String -> Html Msg
+mainStep state msg label =
+    button [ classList [ ( "dg-day-decide", True ), ( "mod-cta", state.sitting == Nothing && (Maybe.map (.sitting >> (==) Nothing) state.suggestions |> Maybe.withDefault False) ) ], onClick msg ]
+        [ text label ]
 
 
 part : String -> String -> List a -> Html Msg -> Html Msg
@@ -805,7 +856,7 @@ runningRow sitting =
         ]
 
 
-reviewRow : { done : Int, total : Int } -> Html Msg
+reviewRow : { due : Int, done : Int, total : Int } -> Html Msg
 reviewRow review =
     section [ attribute "aria-labelledby" "dg-day-review" ]
         [ h3 [ id "dg-day-review", class "dg-day-heading" ] [ text "This week" ]
@@ -1088,6 +1139,7 @@ stateDecoder =
             Decode.list (Decode.map2 Tuple.pair (Decode.field left Decode.string) (Decode.field right decoder))
     in
     Decode.succeed State
+        |> with "read" Decode.bool
         |> with "decisions" (Decode.list decisionDecoder)
         |> with "minutes" Decode.int
         |> with "putOff" Decode.int
@@ -1100,7 +1152,7 @@ stateDecoder =
         |> with "sitting" (Decode.nullable sittingDecoder)
         |> with "calendarProblem" Decode.string
         |> with "contexts" (pair "name" "count" Decode.int)
-        |> with "review" (Decode.map2 (\done total -> { done = done, total = total }) (Decode.field "done" Decode.int) (Decode.field "total" Decode.int))
+        |> with "review" (Decode.map3 (\due done total -> { due = due, done = done, total = total }) (Decode.field "due" Decode.int) (Decode.field "done" Decode.int) (Decode.field "total" Decode.int))
         |> with "guide" (pair "question" "views" (Decode.list viewDecoder))
 
 

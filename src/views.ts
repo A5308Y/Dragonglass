@@ -207,7 +207,11 @@ export class GtdNextMoveView extends GtdView<ElmNextMoveHost> {
 }
 
 export class GtdTodayView extends GtdView<ElmTodayHost> {
-  constructor(leaf: WorkspaceLeaf, services: GtdServices, private readonly hooks: TodayHooks) { super(leaf, services); }
+  constructor(leaf: WorkspaceLeaf, services: GtdServices, private readonly hooks: TodayHooks) {
+    super(leaf, services);
+    // What was put off in the Project Review is in no note, so nothing else tells Today of it.
+    this.registerEvent(this.app.workspace.on("active-leaf-change", (active) => { if (active === this.leaf) this.surface?.refresh(); }));
+  }
   getViewType(): string { return TODAY_VIEW_TYPE; }
   getDisplayText(): string { return "Today"; }
   getIcon(): string { return "sun"; }
