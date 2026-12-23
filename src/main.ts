@@ -30,7 +30,7 @@ import { localDate } from "./utils/date";
 import { normalizeVaultPath } from "./utils/path";
 import { createUlid } from "./utils/ulid";
 import { setTimingLog } from "./utils/timing";
-import { ActionBoardView, BOARD_VIEW_TYPE, BRAINSTORM_VIEW_TYPE, CHAT_VIEW_TYPE, CHECKLISTS_VIEW_TYPE, GtdChatView, GtdNextMoveView, NEXT_MOVE_VIEW_TYPE, FEEDS_VIEW_TYPE, GtdBrainstormView, GtdChecklistsView, GtdFeedsView, GtdInboxView, GtdProjectReviewView, GtdProjectsView, GtdSittingView, GtdSomedayReviewView, INBOX_VIEW_TYPE, SITTING_VIEW_TYPE, PROJECTS_VIEW_TYPE, REVIEW_VIEW_TYPE, SOMEDAY_VIEW_TYPE } from "./views";
+import { ActionBoardView, BOARD_VIEW_TYPE, BRAINSTORM_VIEW_TYPE, CHAT_VIEW_TYPE, CHECKLISTS_VIEW_TYPE, GtdChatView, GtdNextMoveView, NEXT_MOVE_VIEW_TYPE, FEEDS_VIEW_TYPE, GtdBrainstormView, GtdChecklistsView, GtdFeedsView, GtdInboxView, GtdProjectReviewView, GtdProjectsView, GtdSittingView, GtdSomedayReviewView, GtdStatisticsView, STATISTICS_VIEW_TYPE, INBOX_VIEW_TYPE, SITTING_VIEW_TYPE, PROJECTS_VIEW_TYPE, REVIEW_VIEW_TYPE, SOMEDAY_VIEW_TYPE } from "./views";
 import { registerObsidianMarkdown } from "./adapter/obsidian-markdown";
 import { START_VIEW_KEY, VIEW_LINK_ACTION, VIEW_LINK_NAMES, captureRequest, startView, viewLinkName, type ViewLinkName } from "./domain/view-links";
 import { SittingService } from "./sitting/sitting-service";
@@ -70,6 +70,7 @@ const LINKED_VIEWS: Record<ViewLinkName, string> = {
   feeds: FEEDS_VIEW_TYPE,
   checklists: CHECKLISTS_VIEW_TYPE,
   next: NEXT_MOVE_VIEW_TYPE,
+  statistics: STATISTICS_VIEW_TYPE,
 };
 
 export default class DragonglassGtdPlugin extends Plugin {
@@ -223,6 +224,7 @@ export default class DragonglassGtdPlugin extends Plugin {
         openMissing: (detail) => void this.showMissing(detail),
       },
     }));
+    this.registerView(STATISTICS_VIEW_TYPE, (leaf) => new GtdStatisticsView(leaf, this.services, this.sitting, this.checkIns));
     // Uncaught errors from Dragonglass's code show above its views, not only in the console.
     new ErrorBar(this.app, [...Object.values(LINKED_VIEWS), CHAT_VIEW_TYPE, NEXT_MOVE_VIEW_TYPE]).register(this);
     this.register(this.sitting.start(this.addStatusBarItem()));
@@ -238,6 +240,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     const feeds = this.addRibbonIcon("rss", "Open RSS Feeds", () => void this.activateView(FEEDS_VIEW_TYPE));
     this.addRibbonIcon("messages-square", "Open Chat", () => void this.activateView(CHAT_VIEW_TYPE));
     this.addRibbonIcon("compass", "What to do next?", () => void this.openNextMove());
+    this.addRibbonIcon("bar-chart-3", "Open Statistics", () => void this.activateView(STATISTICS_VIEW_TYPE));
     this.ribbonAttention = new RibbonAttention({ board, inbox, projects, review, feeds, checklists }, () =>
       attention(
         this.index.getSnapshot(),
@@ -577,6 +580,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.addCommand({ id: "open-feeds", name: "Open RSS Feeds", callback: () => void this.activateView(FEEDS_VIEW_TYPE) });
     this.addCommand({ id: "open-chat", name: "Open Chat", callback: () => void this.activateView(CHAT_VIEW_TYPE) });
     this.addCommand({ id: "what-to-do-next", name: "What to do next?", callback: () => void this.openNextMove() });
+    this.addCommand({ id: "open-statistics", name: "Open Statistics", callback: () => void this.activateView(STATISTICS_VIEW_TYPE) });
     this.addCommand({ id: "fetch-feeds", name: "Fetch RSS Feeds", callback: () => void this.fetchFeedsWithNotice() });
     this.addCommand({
       id: "limit-reading-list",

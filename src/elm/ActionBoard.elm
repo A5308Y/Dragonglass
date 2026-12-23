@@ -7,6 +7,7 @@ import Gtd.ActionStatus as ActionStatus exposing (ActionStatus)
 import Gtd.Agenda as Agenda
 import Gtd.Command.ActionBoard as Command exposing (Command, MenuEntry(..))
 import Gtd.Data as Data exposing (Action, Project, Snapshot)
+import Gtd.Days as Days exposing (DayProgress)
 import Gtd.Detail as Detail exposing (Detail)
 import Gtd.Energy as Energy exposing (Energy)
 import Gtd.Estimate as Estimate
@@ -118,12 +119,6 @@ means the host has answered, so the next snapshot is authoritative either way.
 -}
 type alias PendingRank =
     { priority : Int, confirmed : Bool }
-
-
-{-| One day's count, as `src/domain/progress.ts` makes it.
--}
-type alias DayProgress =
-    { date : String, done : Int, sittings : Int }
 
 
 type alias Progress =
@@ -2166,7 +2161,7 @@ progressPanel model progress =
             progress.streak
 
         weeks =
-            weeksOf progress.days
+            Days.weeksOf progress.days
                 |> (\all ->
                         if model.progressYear then
                             all
@@ -2215,10 +2210,10 @@ progressPanel model progress =
             ]
         , div [ class "dg-progress-grid" ]
             (List.concatMap
-                (\week -> monthLabel week :: List.map (progressCell model progress.today.date) week)
+                (\week -> Days.monthLabel "dg-progress-month" week :: List.map (progressCell model progress.today.date) week)
                 weeks
             )
-        , p [ class "dg-progress-day", attribute "aria-live" "polite" ] [ text (dayText progress.today.date picked) ]
+        , p [ class "dg-progress-day", attribute "aria-live" "polite" ] [ text (Days.dayText progress.today.date picked) ]
         , if model.progressYear then
             p [ class "dg-progress-year" ]
                 [ text ("In the last year: " ++ Ui.plural yearDone "Action" ++ " done, " ++ Ui.plural yearSittings "Sitting" ++ ".") ]
@@ -2243,144 +2238,19 @@ recentWeeks =
     12
 
 
-{-| Days in weeks from Monday, as the host sends them (the last week may be short).
--}
-weeksOf : List DayProgress -> List (List DayProgress)
-weeksOf days =
-    case days of
-        [] ->
-            []
-
-        _ ->
-            List.take 7 days :: weeksOf (List.drop 7 days)
-
-
-{-| Above a week's column: the month's short name in the week its first days fall in, else nothing.
--}
-monthLabel : List DayProgress -> Html Msg
-monthLabel week =
-    let
-        first =
-            List.head week |> Maybe.map .date |> Maybe.withDefault ""
-
-        dayOfMonth =
-            String.slice 8 10 first |> String.toInt |> Maybe.withDefault 99
-
-        name =
-            case String.slice 5 7 first of
-                "01" ->
-                    "Jan"
-
-                "02" ->
-                    "Feb"
-
-                "03" ->
-                    "Mar"
-
-                "04" ->
-                    "Apr"
-
-                "05" ->
-                    "May"
-
-                "06" ->
-                    "Jun"
-
-                "07" ->
-                    "Jul"
-
-                "08" ->
-                    "Aug"
-
-                "09" ->
-                    "Sep"
-
-                "10" ->
-                    "Oct"
-
-                "11" ->
-                    "Nov"
-
-                _ ->
-                    "Dec"
-    in
-    span [ class "dg-progress-month", attribute "aria-hidden" "true" ]
-        [ text
-            (if dayOfMonth <= 7 then
-                name
-
-             else
-                ""
-            )
-        ]
-
-
 progressCell : Model -> String -> DayProgress -> Html Msg
 progressCell model today day =
-    let
-        total =
-            day.done + day.sittings
-
-        level =
-            if total == 0 then
-                0
-
-            else if total <= 2 then
-                1
-
-            else if total <= 4 then
-                2
-
-            else if total <= 7 then
-                3
-
-            else
-                4
-    in
     button
         [ classList
             [ ( "dg-progress-cell dg-flat-button", True )
-            , ( "is-level-" ++ String.fromInt level, True )
+            , ( "is-level-" ++ String.fromInt (Days.level day), True )
             , ( "is-today", day.date == today )
             , ( "is-picked", model.pickedDay == Just day.date )
             ]
         , attribute "aria-pressed" (Ui.boolAttribute (model.pickedDay == Just day.date))
         , onClick (PickDay day.date)
         ]
-        [ Ui.srOnly (dayText today day) ]
-
-
-dayText : String -> DayProgress -> String
-dayText today day =
-    (if day.date == today then
-        "Today"
-
-     else
-        Date.display day.date
-    )
-        ++ ": "
-        ++ (if day.done == 0 && day.sittings == 0 then
-                if day.date == today then
-                    "nothing done yet"
-
-                else
-                    "nothing done"
-
-            else
-                [ if day.done > 0 then
-                    Ui.plural day.done "Action" ++ " done"
-
-                  else
-                    ""
-                , if day.sittings > 0 then
-                    Ui.plural day.sittings "Sitting"
-
-                  else
-                    ""
-                ]
-                    |> List.filter ((/=) "")
-                    |> String.join ", "
-           )
+        [ Ui.srOnly (Days.dayText today day) ]
 
 
 
@@ -3913,16 +3783,9 @@ hostEventDecoder =
 
 progressDecoder : Decoder Progress
 progressDecoder =
-    let
-        day =
-            Decode.map3 DayProgress
-                (Decode.field "date" Decode.string)
-                (Decode.field "done" Decode.int)
-                (Decode.field "sittings" Decode.int)
-    in
     Decode.map4 Progress
-        (Decode.field "today" day)
-        (Decode.field "days" (Decode.list day))
+        (Decode.field "today" Days.dayDecoder)
+        (Decode.field "days" (Decode.list Days.dayDecoder))
         (Decode.field "streak"
             (Decode.map2 (\days left -> { days = days, restDaysLeft = left })
                 (Decode.field "days" Decode.int)

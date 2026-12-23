@@ -22,6 +22,7 @@ export const VIEW_LINK_NAMES = [
   "feeds",
   "checklists",
   "next",
+  "statistics",
 ] as const;
 
 export type ViewLinkName = (typeof VIEW_LINK_NAMES)[number];
