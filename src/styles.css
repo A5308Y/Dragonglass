@@ -1591,6 +1591,9 @@ body.is-mobile .dg-action-row-title { white-space: normal; overflow-wrap: anywhe
   line-height: inherit;
   cursor: pointer;
 }
+/* On a touch screen it takes taps around it too, up to the field below. */
+body.is-mobile .dg-processing-label-with-link > .dg-processing-use-title { position: relative; overflow: visible; }
+body.is-mobile .dg-processing-use-title::after { content: ""; position: absolute; inset: -14px -12px -6px -6px; }
 .dg-processing-label-with-link > .dg-processing-use-title:hover { color: var(--text-accent-hover); text-decoration: underline; }
 /* Where the Project field points in the tree: crumbs, sub-projects, a problem. */
 .dg-processing-location {
@@ -3458,7 +3461,8 @@ body.is-mobile .dg-fill-in-choice { min-height: 40px; }
   border-radius: var(--radius-s);
 }
 .dg-checklist-item:hover { background: var(--background-modifier-hover); }
-.dg-checklist-item > input { flex: 0 0 auto; margin: 0; }
+.dg-checklist-tick { display: flex; flex: 0 0 auto; }
+.dg-checklist-tick > input { flex: 0 0 auto; margin: 0; }
 .dg-checklist-item-text { display: block; flex: 1 1 auto; min-width: 0; }
 .dg-checklist-item-text p { margin: 0; }
 .dg-checklist-item.is-done .dg-checklist-item-text { color: var(--text-faint); text-decoration: line-through; }
@@ -3476,6 +3480,18 @@ body.is-mobile .dg-fill-in-choice { min-height: 40px; }
 .dg-checklist-removed-label { font-weight: var(--font-semibold); }
 .dg-checklist-removed ul { margin: 4px 0 0; padding-left: 20px; }
 .dg-checklist-removed li > * { display: inline; }
+/* In a narrow pane Skip and "→ Inbox" beside an item left its text a word or two per line, so they go below it,
+   in line with the text (past the tick box and its gap). */
+@container dg-pane (max-width: 600px) {
+  .dg-checklist-item { flex-wrap: wrap; row-gap: 0; }
+  .dg-checklist-item-text { flex-basis: 0; }
+  .dg-checklist-item-actions { flex-basis: 100%; padding-left: calc(var(--checkbox-size) + var(--dg-space-2) - 6px); }
+}
+/* Fingers need more than the line of text: the tick box takes taps around it without moving, the buttons grow. */
+body.is-mobile .dg-checklist-tick { margin: -12px; padding: 12px; }
+body.is-mobile :is(.dg-checklist-skip, .dg-checklist-capture) { min-width: 44px; min-height: 36px; }
+body.is-mobile :is(.dg-checklist-back, .dg-checklists-row-title, .dg-checklists-row-action) { min-width: 44px; min-height: 44px; }
+body.is-mobile :is(.dg-checklist-back, .dg-checklists-row-title) { justify-content: flex-start; }
 
 /* On a phone the Action board opens on what can be done: its one bar (see "ONE BAR PER VIEW"), the Actions and a
    floating "+" for a New Action. Quick Capture (Obsidian's own capture is a swipe away) and Quick wins aren't shown

@@ -23,7 +23,7 @@ items open as they would in the note.
 import Dict exposing (Dict)
 import Gtd.Ui
 import Kit.Ui as Ui
-import Html exposing (Html, button, div, input, li, node, span, text, ul)
+import Html exposing (Html, button, div, input, label, li, node, span, text, ul)
 import Html.Attributes exposing (attribute, checked, class, classList, id, type_)
 import Html.Events exposing (onCheck, onClick)
 import Json.Decode as Decode exposing (Decoder)
@@ -150,23 +150,26 @@ blockView config run index block =
                     ]
                 , Gtd.Ui.cssVariable "--dg-checklist-depth" (String.fromInt item.depth)
                 ]
-                [ input
-                    [ type_ "checkbox"
-                    , checked (state == Done)
-                    , Html.Attributes.disabled (config.readOnly || state == Skipped)
-                    , attribute "aria-labelledby" textId
-                    , onCheck
-                        (\on ->
-                            config.mark item.key
-                                (if on then
-                                    Done
+                [ -- The label only widens what a tap reaches; the item's text names the box.
+                  label [ class "dg-checklist-tick" ]
+                    [ input
+                        [ type_ "checkbox"
+                        , checked (state == Done)
+                        , Html.Attributes.disabled (config.readOnly || state == Skipped)
+                        , attribute "aria-labelledby" textId
+                        , onCheck
+                            (\on ->
+                                config.mark item.key
+                                    (if on then
+                                        Done
 
-                                 else
-                                    Open
-                                )
-                        )
+                                     else
+                                        Open
+                                    )
+                            )
+                        ]
+                        []
                     ]
-                    []
                 , markdownView [ id textId, class "dg-checklist-item-text" ] run.path item.text
                 , if state == Skipped then
                     span [ class "dg-checklist-skipped" ] [ text "Skipped" ]
