@@ -831,20 +831,29 @@ supportRequest projectId request model =
         Support.CreateNoteNamed title ->
             sendFor (OpenNewSupportNote projectId) (Command.CreateSupportNote projectId title) model
 
-        Support.CreateFolderAt path ->
-            send (Command.CreateSupportFolder projectId path) model
+        Support.CreateGroup ->
+            send (Command.CreateSupportGroup projectId) model
+
+        Support.ShowItemMenu itemId x y ->
+            send (Command.ShowSupportMenu projectId itemId x y) model
+
+        Support.ShowGroupMenu group x y ->
+            send (Command.ShowSupportGroupMenu projectId group x y) model
+
+        Support.MoveItem itemId group beforeId ->
+            send (Command.MoveSupportItem projectId itemId group beforeId) model
+
+        Support.MoveGroup group before ->
+            send (Command.MoveSupportGroup projectId group before) model
+
+        Support.RememberSort sort ->
+            send (Command.SetSupportSort sort) model
 
         Support.LinkFile ->
             send (Command.LinkProjectFile projectId) model
 
-        Support.UnlinkFile link ->
-            send (Command.UnlinkProjectFile projectId link) model
-
         Support.AddLinkTo url title ->
             send (Command.AddProjectLink projectId url title) model
-
-        Support.RemoveLink entry ->
-            send (Command.RemoveProjectLink projectId entry) model
 
 
 finish : Pending -> Decode.Value -> Model -> ( Model, Cmd Msg )
@@ -900,7 +909,16 @@ receiveHost value model =
             ( selectChecklist (Just path) model, Cmd.none )
 
         Ok (SessionSupportEvent materials) ->
-            ( { model | sessionSupport = materials }, Cmd.none )
+            let
+                followed before states =
+                    case List.filter (\material -> material.projectId == before.projectId) materials of
+                        after :: _ ->
+                            Dict.update before.projectId (Maybe.map (Support.follow before after)) states
+
+                        [] ->
+                            states
+            in
+            ( { model | sessionSupport = materials, support = List.foldl followed model.support model.sessionSupport }, Cmd.none )
 
         Ok (WorkBalanceEvent balance) ->
             ( { model | workBalance = balance }, Cmd.none )
@@ -1919,40 +1937,15 @@ supportBlock model project material =
                     )
                 ]
             , strong [] [ text project.title ]
-            , span [ class "dg-sitting-hint" ] [ text (supportSummary material) ]
+            , span [ class "dg-sitting-hint" ] [ text (Support.describe material) ]
             ]
         , if open then
             div [ class "dg-sitting-support-body" ]
-                (List.map (Html.map (SupportMsg project.id)) (Support.view project.supportPath material (supportState project.id model)))
+                (List.map (Html.map (SupportMsg project.id)) (Support.view material (supportState project.id model)))
 
           else
             text ""
         ]
-
-
-supportSummary : Support.Material -> String
-supportSummary material =
-    let
-        part n singular pluralWord =
-            if n == 0 then
-                []
-
-            else if n == 1 then
-                [ "1 " ++ singular ]
-
-            else
-                [ String.fromInt n ++ " " ++ pluralWord ]
-
-        parts =
-            part (List.length material.files) "file" "files"
-                ++ part (List.length material.linkedFiles) "linked file" "linked files"
-                ++ part (List.length material.externalLinks) "web link" "web links"
-    in
-    if List.isEmpty parts then
-        "Nothing yet"
-
-    else
-        String.join " · " parts
 
 
 wrapUpView : Model -> Active -> Html Msg

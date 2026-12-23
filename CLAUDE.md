@@ -150,6 +150,13 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   `src/adapter/project-detail.ts`, shared too: change both views there, not in one of them.
   A file is listed under the Project whose support folder holds it most deeply
   (`projectSupportFiles`), so a nested sub-project's folder isn't shown twice.
+- Support Material is pins, then one list by group (`arrangeSupport` in `src/domain/support-material.ts`, pure). A group
+  is a folder in the support folder, never a second kind of grouping; only web links and linked files, which have no place
+  there, keep theirs in the Project note (`support_link_groups`, beside `support_pinned` and `support_groups`). Write these
+  through `updateSupportLayout`, and move or rename support files through the repository (`moveSupportFile`,
+  `renameSupportFile`), which carries the pins along even when Obsidian doesn't update links itself.
+  Every item is named by `supportItemId`; `fileKey` stays the same through a move, so an open note and its draft do too
+  (`Support.follow`). The sort order is kept per device.
 - "Notes" on the running screen is the reflection begun early: one text (`reflection` in
   `Sitting.elm`) that the wrap-up shows to finish. While the session runs it is kept in
   `active.notes` (`setSittingNotes`, saved a second after typing stops), so it survives closing

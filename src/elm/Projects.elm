@@ -838,20 +838,29 @@ supportRequest projectId request model =
         Support.CreateNoteNamed title ->
             send OpenNewSupportNote (Command.CreateSupportNote projectId title) model
 
-        Support.CreateFolderAt path ->
-            send IgnoreReply (Command.CreateSupportFolder projectId path) model
+        Support.CreateGroup ->
+            send IgnoreReply (Command.CreateSupportGroup projectId) model
+
+        Support.ShowItemMenu itemId x y ->
+            send IgnoreReply (Command.ShowSupportMenu projectId itemId x y) model
+
+        Support.ShowGroupMenu group x y ->
+            send IgnoreReply (Command.ShowSupportGroupMenu projectId group x y) model
+
+        Support.MoveItem itemId group beforeId ->
+            send IgnoreReply (Command.MoveSupportItem projectId itemId group beforeId) model
+
+        Support.MoveGroup group before ->
+            send IgnoreReply (Command.MoveSupportGroup projectId group before) model
+
+        Support.RememberSort sort ->
+            send IgnoreReply (Command.SetSupportSort sort) model
 
         Support.LinkFile ->
             send IgnoreReply (Command.LinkProjectFile projectId) model
 
-        Support.UnlinkFile link ->
-            send IgnoreReply (Command.UnlinkProjectFile projectId link) model
-
         Support.AddLinkTo url title ->
             send IgnoreReply (Command.AddProjectLink projectId url title) model
-
-        Support.RemoveLink entry ->
-            send IgnoreReply (Command.RemoveProjectLink projectId entry) model
 
 
 send : Pending -> Command -> Model -> ( Model, Cmd Msg )
@@ -933,6 +942,13 @@ receiveHost value model =
             if model.selectedProjectId == Just detail.projectId then
                 ( { model
                     | detail = Just detail
+                    , support =
+                        case model.detail of
+                            Just before ->
+                                Support.follow before.material detail.material model.support
+
+                            Nothing ->
+                                model.support
                     , outcomeDraft =
                         -- The detail comes again with every change to the vault, which must not undo what is being written.
                         if model.outcomeEditing && model.detail /= Nothing then
@@ -1722,7 +1738,7 @@ viewPageDetail model project =
                 section [ class "dg-project-detail-content", attribute "role" "tabpanel" ]
                     (case model.detail of
                         Just detail ->
-                            List.map (Html.map SupportMsg) (Support.view project.supportPath detail.material model.support)
+                            List.map (Html.map SupportMsg) (Support.view detail.material model.support)
 
                         Nothing ->
                             []
@@ -2119,7 +2135,7 @@ viewAsideSupport model =
         ]
 
 
-{-| A Project on a phone: one column under a header, the diary and files on a tab of their own.
+{-| A Project on a phone: one column under a header, the material on a tab of its own.
 -}
 viewPhoneDetail : Model -> Project -> Html Msg
 viewPhoneDetail model project =
@@ -2172,7 +2188,7 @@ viewPhoneDetail model project =
             (\issue -> div [ class "dg-warning" ] [ text ("Action issue: " ++ issue) ])
         , viewDetailTabs model
             (Just (List.length (treeOpenActions model project)))
-            (Maybe.map (\detail -> List.length detail.diary + Support.count detail.material) model.detail)
+            (Maybe.map (\detail -> Support.count detail.material) model.detail)
         , -- A tag of its own per tab: Elm then draws the other tab as a new element, which starts at
           -- its top, instead of reusing one scrolled to wherever this tab was.
           (case model.detailTab of
@@ -2190,18 +2206,17 @@ viewPhoneDetail model project =
                             , viewPlanIdeas model project
                             , viewActionsSection model project completedActions
                             , viewSubprojects model project
+                            , viewDiary model
                             , viewAgent model project
                             ]
 
                         SupportTab ->
-                            viewDiary model
-                                :: (case model.detail of
-                                        Just detail ->
-                                            List.map (Html.map SupportMsg) (Support.view project.supportPath detail.material model.support)
+                            case model.detail of
+                                Just detail ->
+                                    List.map (Html.map SupportMsg) (Support.view detail.material model.support)
 
-                                        Nothing ->
-                                            []
-                                   )
+                                Nothing ->
+                                    []
                    )
             )
         ]

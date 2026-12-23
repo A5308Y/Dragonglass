@@ -89,11 +89,14 @@ type Command
     | SetDesiredOutcome ProjectId String
     | AddDiaryEntry ProjectId String
     | CreateSupportNote ProjectId String
-    | CreateSupportFolder ProjectId String
+    | CreateSupportGroup ProjectId
+    | ShowSupportMenu ProjectId String Float Float
+    | ShowSupportGroupMenu ProjectId String Float Float
+    | MoveSupportItem ProjectId String String (Maybe String)
+    | MoveSupportGroup ProjectId String (Maybe String)
+    | SetSupportSort String
     | LinkProjectFile ProjectId
-    | UnlinkProjectFile ProjectId String
     | AddProjectLink ProjectId String String
-    | RemoveProjectLink ProjectId String
     | ReadSupportNote ProjectId String
     | UpdateSupportNote ProjectId String String
     | SaveProjectPreferences
@@ -613,22 +616,38 @@ encode command =
             object "create-support-note"
                 [ ( "projectId", Encode.string projectId ), ( "title", Encode.string title ) ]
 
-        CreateSupportFolder projectId path ->
-            object "create-support-folder"
-                [ ( "projectId", Encode.string projectId ), ( "path", Encode.string path ) ]
+        CreateSupportGroup projectId ->
+            object "create-support-group" [ ( "projectId", Encode.string projectId ) ]
+
+        ShowSupportMenu projectId itemId x y ->
+            object "show-support-menu"
+                [ ( "projectId", Encode.string projectId ), ( "itemId", Encode.string itemId ), ( "x", Encode.float x ), ( "y", Encode.float y ) ]
+
+        ShowSupportGroupMenu projectId group x y ->
+            object "show-support-group-menu"
+                [ ( "projectId", Encode.string projectId ), ( "group", Encode.string group ), ( "x", Encode.float x ), ( "y", Encode.float y ) ]
+
+        MoveSupportItem projectId itemId group beforeId ->
+            object "move-support-item"
+                ([ ( "projectId", Encode.string projectId ), ( "itemId", Encode.string itemId ), ( "group", Encode.string group ) ]
+                    ++ maybeIdField "beforeId" beforeId
+                )
+
+        MoveSupportGroup projectId group before ->
+            object "move-support-group"
+                ([ ( "projectId", Encode.string projectId ), ( "group", Encode.string group ) ]
+                    ++ maybeIdField "before" before
+                )
+
+        SetSupportSort sort ->
+            object "set-support-sort" [ ( "sort", Encode.string sort ) ]
 
         LinkProjectFile projectId ->
             object "link-project-file" [ ( "projectId", Encode.string projectId ) ]
 
-        UnlinkProjectFile projectId link ->
-            object "unlink-project-file" [ ( "projectId", Encode.string projectId ), ( "link", Encode.string link ) ]
-
         AddProjectLink projectId url title ->
             object "add-project-link"
                 [ ( "projectId", Encode.string projectId ), ( "url", Encode.string url ), ( "title", Encode.string title ) ]
-
-        RemoveProjectLink projectId entry ->
-            object "remove-project-link" [ ( "projectId", Encode.string projectId ), ( "entry", Encode.string entry ) ]
 
         ReadSupportNote projectId path ->
             object "read-support-note"
