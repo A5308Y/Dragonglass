@@ -1764,6 +1764,8 @@ export type ElmChatEvent =
   | { type: "chat"; chat: ElmChatDto }
   /** All of the reply so far, while it arrives. */
   | { type: "chat-stream"; path: string; text: string }
+  /** A question that failed before its note held it, so the view puts it back in the field; the error follows. */
+  | { type: "chat-unsent"; text: string }
   | ElmCommandResultEvent;
 
 /** A check-in's answers as the view has them: the time can also be `next`, until the next commitment. */

@@ -243,6 +243,7 @@ send command model =
 type HostEvent
     = StateEvent State
     | StreamEvent { path : String, text : String }
+    | UnsentEvent String
     | Replied Host.Outcome
 
 
@@ -272,6 +273,9 @@ receiveHost value model =
         Ok (StreamEvent streaming) ->
             ( { model | streaming = Just streaming }, scrollToEnd )
 
+        Ok (UnsentEvent question) ->
+            ( { model | draft = putBack question model.draft, asked = Nothing }, Cmd.none )
+
         Ok (Replied outcome) ->
             let
                 ( _, requests ) =
@@ -286,6 +290,17 @@ receiveHost value model =
 
         Err problem ->
             ( { model | error = Just (Decode.errorToString problem) }, Cmd.none )
+
+
+{-| A question no note holds goes back into the field, before anything typed since it was sent.
+-}
+putBack : String -> String -> String
+putBack question draft =
+    if String.trim draft == "" then
+        question
+
+    else
+        question ++ "\n\n" ++ draft
 
 
 lastRole : State -> Maybe String
@@ -702,6 +717,9 @@ hostEventDecoder =
                         Decode.map2 (\path streamed -> StreamEvent { path = path, text = streamed })
                             (Decode.field "path" Decode.string)
                             (Decode.field "text" Decode.string)
+
+                    "chat-unsent" ->
+                        Decode.map UnsentEvent (Decode.field "text" Decode.string)
 
                     "command-result" ->
                         Decode.map Replied Host.outcomeDecoder

@@ -61,6 +61,8 @@ export interface NewChat {
   effort?: ChatEffort | "";
   /** Told the note's path as soon as it exists, before the reply. */
   onCreated?: (path: string) => void;
+  /** Told once a note holds the question, new conversation or not: a failure after this keeps it. */
+  onSaved?: () => void;
   /** Link texts for its `attached` property. */
   attached?: readonly string[];
   /** The folder for its note (created on demand, hence a function); the chat folder when absent. */
@@ -243,6 +245,7 @@ export class ChatService {
       file = this.conversationFile(path);
       await this.app.vault.process(file, (content) => `${content.replace(/\s*$/, "\n")}${chatTurnMarkdown(turn)}`);
     }
+    start.onSaved?.();
     await this.reply(file, model, start.effort ?? "");
     return file.path;
   }
