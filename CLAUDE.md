@@ -244,6 +244,21 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   Quick wins, the day's progress, Clear focus, Open Inbox and the card keys. Closing More closes the progress panel.
   Quick wins has a bar of its own without More.
 
+## Statistics
+
+- The view (`Statistics.elm`, host `src/adapter/elm-statistics.ts`) only shows: no commands, no port to the host. The
+  numbers are in `src/domain/statistics.ts` (tested in `tests/statistics.test.ts`), read from the index, the Sitting log
+  and the check-ins. As with the board's progress: no store, no counters.
+- It is there because the graphs are nice to look at, not to push: no streak, no rest days, no goals, and nothing marks a
+  gap or a missed day. A line stops at a week without a check-in instead of guessing one.
+- Quick looks (`quick`) carry the last answers over, so they don't count in the averages. Cancelled Actions carry
+  `completed` too, so filter on the status.
+- The day grid's words, shades and weeks are shared with the board (`src/elm/Gtd/Days.elm`).
+- Graphs are plain HTML, drawn by the styles (`.dg-stat-*`); only the lines are SVG, through `VirtualDom.nodeNS`. No
+  tooltips: a day or week is a button, and the line below the graph says what it held. The area colours
+  (`--dg-series-1` to `4`) were checked for colour vision deficiencies in this order; further areas are added up in
+  "Other", never given a fifth colour. Areas are ranked by the whole year, so they keep their colours.
+
 ## Checklists
 
 - Every note in the checklists folder (setting `checklists.directory`) is a checklist:

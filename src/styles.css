@@ -4970,3 +4970,117 @@ body.is-phone .dg-plan-idea-heading strong { font-size: var(--font-ui-large); }
 body.is-phone .dg-plan-ideas-nav button { min-width: 44px; min-height: 40px; }
 body.is-phone :is(.dg-plan-part > header, .dg-plan-step) > button.dg-flat-button { width: 40px; height: 40px; }
 body.is-phone .dg-plan-footer button { flex: 1 1 auto; min-height: 44px; }
+
+/* Statistics: graphs to look at (`src/elm/Statistics.elm`). The area colours are told apart by people with
+   a colour vision deficiency too, in this order, on each theme's background. */
+.dg-statistics { --dg-series-1: #257de0; --dg-series-2: #f47230; --dg-series-3: #00b894; --dg-series-4: #f2a600; overflow-y: auto; }
+.theme-dark .dg-statistics { --dg-series-1: #338ced; --dg-series-2: #e76624; --dg-series-3: #00a888; --dg-series-4: #d28e05; }
+.dg-stat-page {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px 40px;
+  box-sizing: border-box;
+  width: min(1080px, 100%);
+  margin: 0 auto;
+  padding: 20px 24px 28px;
+}
+.dg-stat-totals,
+.dg-stat-section.is-wide { grid-column: 1 / -1; }
+.dg-stat-totals { display: flex; flex-wrap: wrap; gap: 14px 48px; }
+.dg-stat-total strong { display: block; font-size: 28px; font-weight: var(--font-semibold); line-height: 1.2; }
+.dg-stat-total span { color: var(--text-muted); font-size: var(--font-ui-small); }
+.dg-stat-section { min-width: 0; }
+.dg-stat-section h3 { margin: 0; font-size: var(--font-ui-medium); font-weight: var(--font-semibold); }
+.dg-stat-explanation { margin: 2px 0 var(--dg-space-3); color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.dg-stat-nothing { margin: 0; color: var(--text-muted); font-size: var(--font-ui-small); }
+.dg-stat-readout { margin: var(--dg-space-2) 0 0; font-size: var(--font-ui-small); font-variant-numeric: tabular-nums; }
+.dg-stat-if-narrow { display: none; }
+
+/* The year: a column a week, Monday at the top, as on the Action Board but as wide as the pane. */
+.dg-stat-year { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; }
+.dg-stat-year-week { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.dg-stat-month { width: 0; height: 14px; color: var(--text-muted); font-size: var(--font-ui-smaller); line-height: 12px; white-space: nowrap; }
+.dg-view .dg-stat-year .dg-progress-cell { width: 100%; height: auto; min-width: 0; min-height: 0; aspect-ratio: 1; }
+.dg-stat-year .dg-progress-cell.is-today { outline: 1px solid var(--text-muted); outline-offset: 1px; }
+.dg-stat-year .dg-progress-cell.is-picked { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
+.dg-stat-foot { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--dg-space-4); }
+.dg-stat-foot .dg-progress-legend { margin: 0; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+
+/* The graphs by week: grid lines with their numbers left of the plot, then a button a week over them. */
+.dg-stat-chart { padding: 8px 0 0 30px; }
+.dg-stat-plot { position: relative; height: 150px; }
+.dg-stat-grid-line { position: absolute; right: 0; left: 0; border-top: 1px solid var(--background-modifier-border); }
+.dg-stat-grid-line span {
+  position: absolute;
+  top: 0;
+  right: 100%;
+  margin-right: 6px;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  line-height: 1;
+  transform: translateY(-50%);
+}
+.dg-stat-weeks,
+.dg-stat-week-labels { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.dg-stat-weeks { position: absolute; inset: 0; }
+.dg-view .dg-stat-week {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border-radius: 0;
+}
+.dg-stat-week:hover { background: var(--background-modifier-hover) !important; }
+.dg-stat-week.is-picked { background: var(--background-modifier-active-hover) !important; }
+.dg-stat-bar { flex: 0 1 11px; border-radius: 4px 4px 0 0; }
+.dg-stat-stack { display: flex; flex: 0 1 22px; flex-direction: column-reverse; gap: 2px; overflow: hidden; border-radius: 4px 4px 0 0; }
+.dg-stat-stack > div { flex-basis: 0; min-height: 1px; }
+.dg-stat-week-labels { margin-top: 6px; color: var(--text-muted); font-size: var(--font-ui-smaller); line-height: 1; }
+.dg-stat-week-labels > span { display: flex; justify-content: center; white-space: nowrap; }
+.dg-stat-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: var(--dg-space-1); color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.dg-stat-swatch { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; vertical-align: -1px; }
+.dg-statistics .is-added,
+.dg-statistics .is-rest { background: var(--text-faint); }
+.dg-statistics .is-finished { background: var(--color-green); }
+.dg-statistics .is-series-1 { background: var(--dg-series-1); }
+.dg-statistics .is-series-2 { background: var(--dg-series-2); }
+.dg-statistics .is-series-3 { background: var(--dg-series-3); }
+.dg-statistics .is-series-4 { background: var(--dg-series-4); }
+
+.dg-stat-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 10px; min-height: 28px; font-size: var(--font-ui-small); }
+.dg-stat-row-name { overflow-wrap: anywhere; }
+.dg-stat-row-track { display: flex; align-items: center; gap: var(--dg-space-2); font-variant-numeric: tabular-nums; }
+.dg-stat-row-bar { height: 14px; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--dg-series-1); }
+
+.dg-stat-line { display: grid; grid-template-columns: 48px minmax(0, 1fr) 26px; align-items: center; gap: 24px; padding: 8px 0 12px; font-size: var(--font-ui-small); }
+.dg-stat-line .dg-stat-plot { height: 60px; }
+.dg-stat-line-name { color: var(--text-muted); }
+.dg-stat-line-latest { margin-left: -14px; font-weight: var(--font-semibold); font-variant-numeric: tabular-nums; }
+.dg-stat-polyline { position: absolute; inset: 0; display: block; width: 100%; height: 100%; overflow: visible; }
+.dg-stat-polyline polyline { fill: none; stroke: var(--dg-series-1); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.dg-stat-dot {
+  position: absolute;
+  box-sizing: content-box;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--background-primary);
+  border-radius: 50%;
+  background: var(--dg-series-1);
+  transform: translate(-50%, 50%);
+}
+.dg-stat-dot.is-lone { width: 5px; height: 5px; }
+
+@container dg-pane (max-width: 760px) {
+  .dg-stat-page { grid-template-columns: minmax(0, 1fr); gap: 26px; padding: 16px 14px 24px; }
+  .dg-stat-totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 26px; }
+}
+@container dg-pane (max-width: 600px) {
+  .dg-stat-total strong { font-size: 22px; }
+  .dg-stat-year-week:nth-last-child(n + 21) { display: none; }
+  .dg-stat-if-wide { display: none; }
+  .dg-stat-if-narrow { display: inline; }
+}
+body.is-phone .dg-stat-page { padding-bottom: calc(var(--safe-area-inset-bottom, 0px) + 80px); }

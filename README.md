@@ -123,7 +123,7 @@ Assign any command to an Obsidian hotkey. A plugin's default hotkey is only a su
 
 ## Links to views
 
-A link to `obsidian://dragonglass?view=<name>` opens a Dragonglass view, from any note, a checklist, or outside Obsidian (a calendar event, another app). The names are `inbox`, `board`, `projects`, `review`, `someday`, `brainstorm`, `sitting`, `feeds` and `checklists`. For example, a checklist item can read `- [ ] [Process the Inbox](obsidian://dragonglass?view=inbox)`.
+A link to `obsidian://dragonglass?view=<name>` opens a Dragonglass view, from any note, a checklist, or outside Obsidian (a calendar event, another app). The names are `inbox`, `board`, `projects`, `review`, `someday`, `brainstorm`, `sitting`, `feeds`, `checklists`, `next` and `statistics`. For example, a checklist item can read `- [ ] [Process the Inbox](obsidian://dragonglass?view=inbox)`.
 
 ## Ribbon dots
 
@@ -246,6 +246,19 @@ The Select control turns the board into a batch editor. Cards gain a checkbox, c
 Deleting a Project from its card menu moves its Project note, directly linked Action files, and complete configured support-material folder to Obsidian's trash. A Project with sub-projects cannot be deleted until those children are moved or deleted; a batch delete satisfies that itself by deleting deepest sub-projects first, and keeps any Project whose children stay behind. Batch deletion confirms once, listing what goes to the trash. Dragonglass also refuses deletion when the support folder contains unrelated GTD entities.
 
 When an Action is edited from Project Details, it can be converted into an Active sub-project of its selected Project. The Action title becomes the Project title, its Markdown body is retained in Project Notes, and the original Action is moved to Obsidian's trash only after the new Project is created.
+
+## Statistics
+
+**Open Statistics** (the bar chart in the ribbon, or `obsidian://dragonglass?view=statistics`) draws what got done, to look at:
+
+- **Totals of the last year**: Actions done, days with something done, hours focused in Sittings and Projects completed.
+- **Done, day by day**: the year as a grid, one column a week, each day shaded by its Actions done and Sittings. A narrow pane and the phone show the last 20 weeks.
+- **Added and finished**: the Actions created and done in each of the last twelve weeks.
+- **Focus time by area**: hours in Sittings a week, by the Project's area (a sub-project's is its top-level Project's). The four areas with the most time in the year have a colour; the rest is added up.
+- **Where things get done**: the year's Actions done by context.
+- **Energy and mood**: weekly averages of your check-ins in **What to do next?**. Quick looks are left out, because they repeat the answers from before.
+
+Pick a day or a week to read its numbers below the graph; a picked week is picked in every graph. Everything is read from your Actions, Projects, Sittings and check-ins as they are, so the past is there from the start and nothing new is stored.
 
 ## Processing, review, and brainstorming
 

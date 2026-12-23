@@ -9,6 +9,7 @@ import { ElmProjectReviewHost } from "./adapter/elm-project-review";
 import { ElmSomedayReviewHost } from "./adapter/elm-someday-review";
 import { ElmSittingHost, type SittingSubject } from "./adapter/elm-sitting";
 import { ElmChecklistsHost } from "./adapter/elm-checklists";
+import { ElmStatisticsHost } from "./adapter/elm-statistics";
 import { ElmChatHost, type ChatStart } from "./adapter/elm-chat";
 import type { CalendarReader } from "./calendar/calendar-reader";
 import { ElmNextMoveHost, type NextMoveHooks } from "./adapter/elm-next-move";
@@ -33,6 +34,7 @@ export const SITTING_VIEW_TYPE = "dragonglass-sitting";
 export const CHECKLISTS_VIEW_TYPE = "dragonglass-checklists";
 export const CHAT_VIEW_TYPE = "dragonglass-chat";
 export const NEXT_MOVE_VIEW_TYPE = "dragonglass-next-move";
+export const STATISTICS_VIEW_TYPE = "dragonglass-statistics";
 
 /**
  * A Dragonglass tab: one Elm surface (obsidian-elm-kit's `ElmItemView`), rendered into a
@@ -190,6 +192,23 @@ export class GtdNextMoveView extends GtdView<ElmNextMoveHost> {
   /** Opened again from a ribbon, command or link: an old quick look is gathered again. */
   freshen(): void {
     this.surface?.freshen();
+  }
+}
+
+export class GtdStatisticsView extends GtdView<ElmStatisticsHost> {
+  constructor(
+    leaf: WorkspaceLeaf,
+    services: GtdServices,
+    private readonly sitting: SittingService,
+    private readonly checkIns: CheckInService,
+  ) {
+    super(leaf, services);
+  }
+  getViewType(): string { return STATISTICS_VIEW_TYPE; }
+  getDisplayText(): string { return "Statistics"; }
+  getIcon(): string { return "bar-chart-3"; }
+  protected mount(node: HTMLElement): ElmStatisticsHost {
+    return new ElmStatisticsHost(node, this.services, this.sitting, this.checkIns);
   }
 }
 

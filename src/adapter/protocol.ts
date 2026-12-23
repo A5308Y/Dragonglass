@@ -19,6 +19,7 @@ import type { TodayLine } from "../domain/already-today";
 import { AWAY_REASONS, SCALE_MAX, type CheckInAnswers } from "../domain/check-in";
 import { TIME_CHOICES, type TimeChoice } from "../domain/commitments";
 import type { Celebration, Progress } from "../domain/progress";
+import type { Statistics } from "../domain/statistics";
 import type { PlanPart, PlanStep, ProjectPlan } from "../domain/project-plan";
 import { ITEM_KINDS, type ProcessingRequest } from "../domain/processing-partner";
 import {
@@ -1717,6 +1718,8 @@ export type ElmSittingEvent =
   | { type: "session-support"; projects: ElmProjectDetailDto[] }
   | { type: "work-balance"; balance: ElmWorkBalanceDto }
   | ElmCommandResultEvent;
+/** The Statistics view only shows, so nothing but its numbers is sent. */
+export type ElmStatisticsEvent = { type: "statistics"; statistics: Statistics };
 export type ElmChecklistsEvent = { type: "checklists"; checklists: ElmChecklistsDto } | ElmCommandResultEvent;
 
 /** What the Chat view shows; built in `src/adapter/elm-chat.ts`. */
