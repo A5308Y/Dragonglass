@@ -85,6 +85,9 @@ export class GtdProjectReviewView extends GtdView<ElmProjectReviewHost> {
     });
   }
 
+  /** Shows all active Projects together, or goes back to the review itself. */
+  showOverview(shown: boolean): void { this.surface?.showOverview(shown); }
+
   /** Back to Today, in this tab unless Today is open in another. */
   private async leaveForToday(): Promise<void> {
     const open = this.app.workspace.getLeavesOfType(TODAY_VIEW_TYPE)[0];

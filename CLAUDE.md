@@ -874,6 +874,9 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   Diary, files". No clocks, and nothing that holds up the review: "Not now" always goes on, without marking the
   Project reviewed. It is kept per device until tomorrow (`dragonglass-review-put-off` in `app.saveLocalStorage`).
 - A click on an Action opens it for editing, never its note: Andy finds landing on the note unhelpful there.
+- The weekly overview (`src/domain/overview.ts`, `viewOverview`) is a page of this view, not a view of its own. It has
+  its own seven days (setting `lastOverview`), sets no dot, doesn't touch "All clear" and never needs the review done
+  first. It moves whole trees, bottom up, and its Undo restores them (`parkTree`). CSS classes are `dg-overview-*`.
 - It ends. The Someday/Maybe Review is offered there and never opens by itself.
 - CSS classes are `dg-look-*`; the details still use the `dg-review-*` panels.
 

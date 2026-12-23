@@ -46,6 +46,10 @@ type alias ReviewData =
 type Pending
     = IgnoreReply
     | Reviewed ProjectId
+    | Parked ProjectId
+    | Unparked ProjectId
+    | Captured String
+    | FinishedOverview
     -- Deleting or completing the tree, which the host may decline after asking; moves on only once done.
     | AdvanceIfDone ProjectId
     | AppendDiary
@@ -58,6 +62,16 @@ type Pending
 -}
 type alias Look =
     { reviewed : String, daysAgo : Int, done : List String, imageUrl : String }
+
+
+{-| All active Projects on one page, once a week. The host decides when it is due and what each row says.
+-}
+type alias Overview =
+    { due : Bool, projects : List OverviewProject, added : Int, completed : Int }
+
+
+type alias OverviewProject =
+    { id : ProjectId, title : String, area : String, next : String, quietWeeks : Int, imageUrl : String }
 
 
 {-| Which Projects need an Action, and which block each review root. The host
@@ -106,6 +120,16 @@ type alias Model =
 
     -- The tree's Completed sub-projects, folded away at the bottom until opened; closed for each new tree.
     , showCompleted : Bool
+    , overview : Overview
+
+    -- Opened from Today, whatever is due in the review; leaving it leads back there.
+    , overviewAsked : Bool
+
+    -- Moved to Someday/Maybe here: their rows stay, with "Undo". `moved` also keeps the rows the host no longer has.
+    , parked : Set ProjectId
+    , moved : List OverviewProject
+    , missing : String
+    , captured : String
     }
 
 
@@ -131,6 +155,11 @@ type Msg
     | CompleteProject
     | DeleteProject
     | ToggleCompleted
+    | Park OverviewProject
+    | Unpark ProjectId
+    | MissingChanged String
+    | CaptureMissing
+    | FinishOverview
     | Send Pending Command
     | NoOp
 
@@ -150,7 +179,7 @@ type alias SupportCount =
 
 
 type alias Flags =
-    { snapshot : Snapshot, queue : Queue, health : Health, looks : Looks, supportCounts : List SupportCount, isMobile : Bool }
+    { snapshot : Snapshot, queue : Queue, health : Health, looks : Looks, supportCounts : List SupportCount, isMobile : Bool, overview : Overview }
 
 
 type alias Queue =
@@ -180,6 +209,7 @@ init flags =
                     , nextDue = decoded.looks.nextDue
                     , supportCounts = countsDict decoded.supportCounts
                     , isMobile = decoded.isMobile
+                    , overview = decoded.overview
                 }
 
         Err error ->
@@ -312,6 +342,42 @@ update msg model =
         ToggleCompleted ->
             ( { model | showCompleted = not model.showCompleted }, Cmd.none )
 
+        Park row ->
+            if changingRow row.id model then
+                ( model, Cmd.none )
+
+            else
+                send (Parked row.id)
+                    (Command.ParkProject row.id)
+                    { model
+                        | parked = Set.insert row.id model.parked
+                        , moved = row :: List.filter (\known -> known.id /= row.id) model.moved
+                    }
+
+        Unpark projectId ->
+            if changingRow projectId model then
+                ( model, Cmd.none )
+
+            else
+                send (Unparked projectId) (Command.UnparkProject projectId) { model | parked = Set.remove projectId model.parked }
+
+        MissingChanged typed ->
+            ( { model | missing = typed, captured = "" }, Cmd.none )
+
+        CaptureMissing ->
+            if String.trim model.missing == "" || model.saving then
+                ( model, Cmd.none )
+
+            else
+                send (Captured (String.trim model.missing)) (Command.CaptureInboxItem (String.trim model.missing)) model
+
+        FinishOverview ->
+            if model.ready && not model.saving then
+                send FinishedOverview Command.FinishOverview model
+
+            else
+                ( model, Cmd.none )
+
         Send pending command ->
             send pending command model
 
@@ -377,6 +443,18 @@ hasSavingRequest requests =
 
                     AppendDiary ->
                         False
+
+                    Parked _ ->
+                        True
+
+                    Unparked _ ->
+                        True
+
+                    Captured _ ->
+                        True
+
+                    FinishedOverview ->
+                        True
 
                     IgnoreReply ->
                         False
@@ -495,6 +573,8 @@ type HostEvent
     | SupportCountsEvent (List SupportCount)
     | HealthEvent Health
     | LooksEvent Looks
+    | OverviewEvent Overview
+    | ShowOverviewEvent Bool
     | QueueEvent Queue
     | Replied Host.Outcome
 
@@ -533,6 +613,28 @@ receiveHost value model =
         Ok (LooksEvent looks) ->
             ( { model | looks = looks.looks, nextDue = looks.nextDue }, Cmd.none )
 
+        Ok (OverviewEvent overview) ->
+            let
+                shown =
+                    Set.fromList (List.map .id overview.projects)
+            in
+            ( { model
+                | overview = overview
+                , moved = List.filter (\row -> Set.member row.id model.parked || not (Set.member row.id shown)) model.moved
+              }
+            , Cmd.none
+            )
+
+        Ok (ShowOverviewEvent asked) ->
+            if asked then
+                ( { model | overviewAsked = True }, fromTheTop "dg-look-end" )
+
+            else if model.overviewAsked then
+                loadCurrent { model | overviewAsked = False }
+
+            else
+                ( model, Cmd.none )
+
         Ok (QueueEvent { queue, later, total }) ->
             -- The review opened before the vault was read, or on an earlier day; this is what is due now.
             let
@@ -565,6 +667,12 @@ receiveHost value model =
                     -- The tree was already left behind; bring it back so nothing is lost.
                     loadCurrent { next | queue = projectId :: List.filter ((/=) projectId) next.queue }
                         |> Tuple.mapFirst (\back -> { back | error = Just message })
+
+                ( Err message, Just (Parked projectId) ) ->
+                    ( { next | error = Just message, parked = Set.remove projectId next.parked }, Cmd.none )
+
+                ( Err message, Just (Unparked projectId) ) ->
+                    ( { next | error = Just message, parked = Set.insert projectId next.parked }, Cmd.none )
 
                 ( Err message, _ ) ->
                     ( { next | error = Just message }, Cmd.none )
@@ -626,6 +734,26 @@ finish pending resultValue model =
             , focus "dg-look-step"
             )
 
+        Parked _ ->
+            ( model, Cmd.none )
+
+        Unparked _ ->
+            ( model, Cmd.none )
+
+        Captured title ->
+            ( { model | missing = "", captured = title }, focus "dg-look-missing" )
+
+        FinishedOverview ->
+            if model.overviewAsked then
+                send IgnoreReply Command.LeaveReview model
+
+            else
+                let
+                    overview =
+                        model.overview
+                in
+                loadCurrent { model | overview = { overview | due = False }, parked = Set.empty, moved = [] }
+
         IgnoreReply ->
             ( model, Cmd.none )
 
@@ -639,12 +767,226 @@ view model =
     div [ class "dg-view dg-review-view" ]
         [ -- The tab already shows the name.
           h2 [] [ Ui.srOnly "Project Review" ]
-        , case currentProject model of
-            Just project ->
-                viewProject model project
+        , if showsOverview model then
+            viewOverview model
 
-            Nothing ->
-                viewEnd model
+          else
+            case currentProject model of
+                Just project ->
+                    viewProject model project
+
+                Nothing ->
+                    viewEnd model
+        ]
+
+
+{-| The overview comes once a week, when nothing is left to ask, or whenever Today opens it.
+It never needs every Project reviewed first, and "Enough for now" leaves it for another day.
+-}
+showsOverview : Model -> Bool
+showsOverview model =
+    (model.snapshot.revision /= 0)
+        && (model.overviewAsked || (currentProject model == Nothing && model.overview.due && not (List.isEmpty (overviewRows model))))
+
+
+{-| The active Projects, and those moved to Someday/Maybe here, which keep their place.
+-}
+overviewRows : Model -> List OverviewProject
+overviewRows model =
+    let
+        shown =
+            Set.fromList (List.map .id model.overview.projects)
+    in
+    List.filter (\row -> not (Set.member row.id shown)) model.moved
+        |> List.foldl insertRow model.overview.projects
+
+
+{-| Puts a row back where the host's order (area, then title; no area last) had it.
+-}
+insertRow : OverviewProject -> List OverviewProject -> List OverviewProject
+insertRow row rows =
+    let
+        place entry =
+            ( if entry.area == "" then
+                1
+
+              else
+                0
+            , String.toLower entry.area
+            , String.toLower entry.title
+            )
+
+        ( before, after ) =
+            List.partition (\entry -> place entry < place row) rows
+    in
+    before ++ row :: after
+
+
+{-| A row whose last change is still being written takes no other, so a double tap can't undo it.
+-}
+changingRow : ProjectId -> Model -> Bool
+changingRow projectId model =
+    List.any (\pending -> pending == Parked projectId || pending == Unparked projectId) (Host.pending model.requests)
+
+
+viewOverview : Model -> Html Msg
+viewOverview model =
+    let
+        rows =
+            overviewRows model
+
+        active =
+            List.filter (\row -> not (Set.member row.id model.parked)) rows
+
+        areas =
+            List.foldr
+                (\row known ->
+                    if List.head known == Just row.area then
+                        known
+
+                    else
+                        row.area :: known
+                )
+                []
+                rows
+
+        news =
+            List.filterMap identity
+                [ countOf model.overview.added "new"
+                , countOf model.overview.completed "completed"
+                ]
+    in
+    div [ class "dg-look dg-overview" ]
+        [ div [ class "dg-look-bar" ]
+            [ span [ class "dg-look-count" ] [ text "Weekly overview" ]
+            , button [ class "dg-flat-button", onClick (Send IgnoreReply Command.LeaveReview) ] [ text "Enough for now" ]
+            ]
+        , div [ id "dg-look-page", class "dg-look-page" ]
+            [ viewError model
+            , h3 [ id "dg-look-end", class "dg-look-title", tabindex -1 ] [ text (Ui.plural (List.length active) "active Project") ]
+            , p [ class "dg-muted" ]
+                [ text
+                    ("Is this all of it, and is it too much?"
+                        ++ (if List.isEmpty news then
+                                ""
+
+                            else
+                                " Since last time: " ++ String.join ", " news ++ "."
+                           )
+                    )
+                ]
+            , div [ class "dg-overview-list" ]
+                (List.map
+                    (\area ->
+                        viewOverviewArea model
+                            { name = area, named = area /= "" || List.length areas > 1 }
+                            (List.filter (.area >> (==) area) rows)
+                    )
+                    areas
+                )
+            ]
+        , div [ class "dg-look-answers" ]
+            [ div [ class "dg-overview-missing" ]
+                [ Ui.labelled "Is something missing?"
+                    (input
+                        [ id "dg-look-missing"
+                        , type_ "text"
+                        , value model.missing
+                        , placeholder "Is something missing?"
+                        , onInput MissingChanged
+                        , Ui.onEnter { enter = CaptureMissing, ignore = NoOp }
+                        ]
+                        []
+                    )
+                , button [ disabled (String.trim model.missing == "" || model.saving), onClick CaptureMissing ] [ text "Add to Inbox" ]
+                ]
+            , p [ class "dg-look-facts", attribute "role" "status" ]
+                [ text
+                    (if model.captured == "" then
+                        ""
+
+                     else
+                        "“" ++ model.captured ++ "” is in your Inbox."
+                    )
+                ]
+            , button [ class "mod-cta", disabled model.saving, onClick FinishOverview ] [ text "That’s all of it" ]
+            ]
+        ]
+
+
+{-| An area's rows. A short area stays in one column; a long one may go on in the next, but never
+leaves its heading behind.
+-}
+viewOverviewArea : Model -> { name : String, named : Bool } -> List OverviewProject -> Html Msg
+viewOverviewArea model { name, named } rows =
+    let
+        active =
+            List.filter (\row -> not (Set.member row.id model.parked)) rows
+
+        heading =
+            if named then
+                h4 []
+                    [ text
+                        (if name == "" then
+                            "No area"
+
+                         else
+                            name
+                        )
+                    , span [ class "dg-muted" ] [ text (" " ++ String.fromInt (List.length active)) ]
+                    ]
+
+            else
+                text ""
+
+        lines =
+            List.map (viewOverviewRow model) rows
+    in
+    section [ classList [ ( "is-short", List.length rows <= 8 ) ] ]
+        (div [ class "dg-overview-start" ] (heading :: List.take 1 lines) :: List.drop 1 lines)
+
+
+countOf : Int -> String -> Maybe String
+countOf count name =
+    if count == 0 then
+        Nothing
+
+    else
+        Just (String.fromInt count ++ " " ++ name)
+
+
+viewOverviewRow : Model -> OverviewProject -> Html Msg
+viewOverviewRow model row =
+    let
+        parked =
+            Set.member row.id model.parked
+    in
+    div [ classList [ ( "dg-overview-row", True ), ( "is-parked", parked ) ] ]
+        [ if row.imageUrl == "" then
+            span [ class "dg-overview-image" ] []
+
+          else
+            img [ class "dg-overview-image", src row.imageUrl, alt "" ] []
+        , div [ class "dg-overview-main" ]
+            [ div [ class "dg-overview-title" ] [ text row.title ]
+            , div [ classList [ ( "dg-overview-next", True ), ( "is-quiet", row.quietWeeks > 0 ) ] ]
+                [ text
+                    (if parked then
+                        "Moved to Someday/Maybe"
+
+                     else if row.quietWeeks > 0 then
+                        "Nothing done for " ++ Ui.plural row.quietWeeks "week"
+
+                     else
+                        row.next
+                    )
+                ]
+            ]
+        , if parked then
+            button [ class "dg-flat-button", onClick (Unpark row.id) ] [ text "Undo", Ui.srOnly (": " ++ row.title) ]
+
+          else
+            button [ class "dg-flat-button", onClick (Park row) ] [ text "Someday", Ui.srOnly (": " ++ row.title) ]
         ]
 
 
@@ -1585,13 +1927,34 @@ activeProjectIds model =
 
 flagsDecoder : Decoder Flags
 flagsDecoder =
-    Decode.map6 Flags
+    Decode.map7 Flags
         (Decode.field "snapshot" Data.snapshotDecoder)
         queueDecoder
         (Decode.field "health" healthDecoder)
         looksDecoder
         (Decode.field "supportCounts" (Decode.list supportCountDecoder))
         (Decode.field "isMobile" Decode.bool)
+        (Decode.field "overview" overviewDecoder)
+
+
+overviewDecoder : Decoder Overview
+overviewDecoder =
+    Decode.map4 Overview
+        (Decode.field "due" Decode.bool)
+        (Decode.field "projects"
+            (Decode.list
+                (Decode.map6 OverviewProject
+                    (Decode.field "id" Decode.string)
+                    (Decode.field "title" Decode.string)
+                    (Decode.field "area" Decode.string)
+                    (Decode.field "next" Decode.string)
+                    (Decode.field "quietWeeks" Decode.int)
+                    (Decode.field "imageUrl" Decode.string)
+                )
+            )
+        )
+        (Decode.field "added" Decode.int)
+        (Decode.field "completed" Decode.int)
 
 
 queueDecoder : Decoder Queue
@@ -1681,6 +2044,12 @@ hostEventDecoder =
                     "review-looks" ->
                         Decode.map LooksEvent looksDecoder
 
+                    "review-overview" ->
+                        Decode.map OverviewEvent overviewDecoder
+
+                    "show-overview" ->
+                        Decode.map ShowOverviewEvent (Decode.field "shown" Decode.bool)
+
                     "command-result" ->
                         Decode.map Replied Host.outcomeDecoder
 
@@ -1717,4 +2086,10 @@ emptyModel error =
     , saving = False
     , error = error
     , showCompleted = False
+    , overview = { due = False, projects = [], added = 0, completed = 0 }
+    , overviewAsked = False
+    , parked = Set.empty
+    , moved = []
+    , missing = ""
+    , captured = ""
     }

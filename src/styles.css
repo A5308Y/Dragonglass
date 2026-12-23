@@ -5332,3 +5332,40 @@ body.is-phone .dg-look-end { padding-bottom: calc(var(--safe-area-inset-bottom, 
   .dg-look-head > img.dg-look-cover { max-width: 100%; max-height: clamp(120px, 20vh, 200px); }
 }
 @media (prefers-reduced-motion: reduce) { .dg-look-progress { transition: none; } }
+
+/* The weekly overview: every active Project as one row, in as many columns as there is room for. */
+.dg-overview > .dg-look-bar,
+.dg-overview > .dg-look-answers { max-width: calc(1040px + 2 * var(--dg-space-4)); }
+.dg-overview > .dg-look-bar { justify-content: space-between; }
+.dg-overview > .dg-look-page > * { max-width: 1040px; }
+.dg-overview .dg-look-title { margin-top: var(--dg-space-2); }
+.dg-overview-list { columns: 2; column-gap: 40px; margin-top: var(--dg-space-3); }
+.dg-overview-list h4 { margin: 0; padding-block: var(--dg-space-3) var(--dg-space-1); }
+.dg-overview-list > .is-short,
+.dg-overview-start { break-inside: avoid; }
+.dg-overview-list h4 .dg-muted { font-weight: var(--font-normal); }
+.dg-overview-row { display: flex; align-items: center; gap: var(--dg-space-3); min-height: 42px; break-inside: avoid; }
+.dg-overview-image { flex: 0 0 auto; width: 54px; height: 36px; border-radius: var(--radius-s); background: var(--background-secondary); object-fit: cover; }
+.dg-overview-main { flex: 1 1 0; min-width: 0; line-height: 1.25; }
+.dg-overview-title,
+.dg-overview-next { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dg-overview-title { font-weight: var(--font-medium, 500); }
+.dg-overview-next { color: var(--text-muted); font-size: var(--font-ui-small); }
+.dg-overview-next.is-quiet { color: var(--text-normal); }
+.dg-overview-row.is-parked > :not(button) { opacity: 0.5; }
+.dg-overview-row > button { height: 42px; padding-inline: var(--dg-space-1); color: var(--text-accent); }
+.dg-overview-missing { display: flex; gap: var(--dg-space-2); }
+.dg-overview-missing > label { flex: 1 1 0; min-width: 0; }
+.dg-overview-missing input { width: 100%; height: 44px; }
+.dg-overview .dg-look-answers > p { margin: 0; }
+.dg-overview .dg-look-answers > p:empty { display: none; }
+@container dg-pane (max-width: 760px) {
+  .dg-overview-list { columns: 1; }
+}
+@container dg-pane (max-width: 600px) {
+  .dg-overview-title,
+  .dg-overview-next.is-quiet { white-space: normal; overflow-wrap: anywhere; }
+  .dg-overview-row { gap: var(--dg-space-2); min-height: 52px; }
+  .dg-overview-image { width: 48px; height: 32px; }
+  .dg-overview-row > button { height: 44px; padding-inline: 0; }
+}

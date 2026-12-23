@@ -103,7 +103,7 @@ function world(records: { actions?: Action[]; projects?: Project[]; inbox?: Inbo
   let sittings = emptySittingStore();
   const sat = new Set<() => void>();
   const sit = async (next: typeof sittings) => { sittings = next; for (const listener of sat) listener(); };
-  const opened = { suggestion: vi.fn(), view: vi.fn(), context: vi.fn(), item: vi.fn(), project: vi.fn() };
+  const opened = { suggestion: vi.fn(), view: vi.fn(), overview: vi.fn(), context: vi.fn(), item: vi.fn(), project: vi.fn() };
   const quiet = () => () => undefined;
   const node = new FakeNode();
   const page = node.appendChild(new FakeNode());
@@ -124,7 +124,7 @@ function world(records: { actions?: Action[]; projects?: Project[]; inbox?: Inbo
     calendar: { subscribe: quiet, refresh: async () => undefined, getEvents: () => [], problem: () => "" },
     checklists: { subscribe: quiet }, feeds: { subscribe: quiet },
     attention: () => ({ inbox: false, board: false, projects: false, review: false, feeds: true, checklists: false }),
-    openView: opened.view, openContext: opened.context, processInboxItem: opened.item,
+    openOverview: opened.overview, openView: opened.view, openContext: opened.context, processInboxItem: opened.item,
   });
   const settle = async () => { await vi.advanceTimersByTimeAsync(400); drawFrame(); };
   /** Taps the control whose text starts with `label`. */
@@ -161,6 +161,14 @@ describe("Today", () => {
     expect(node.withClass("dg-day-picture")).toHaveLength(0);
   });
 
+  it("opens the overview of all Projects, due or not, without asking for it", async () => {
+    const { node, tap, opened } = world({ actions: [next()], projects: [project("P1")] });
+    expect(node.content).toContain("All clear");
+    expect(node.content).toContain("All your Projects on one page, once a week");
+    await tap("Overview");
+    expect(opened.overview).toHaveBeenCalled();
+  });
+
   it("isn't all clear while Projects are due for a look, and leads to the Project Review", async () => {
     const { node, tap, settle, opened, stored, host } = world({
       actions: [next(), action("N2", { projectId: "P2" })],
@@ -169,7 +177,7 @@ describe("Today", () => {
     expect(node.content).toContain("Nothing to decide1 Project is due for a look.");
     expect(node.content).not.toContain("All clear");
     expect(node.withClass("dg-day-picture")).toHaveLength(0);
-    expect(node.content).not.toContain("This week");
+    expect(node.content).not.toContain("up to date");
     await tap("Look at Projects");
     expect(opened.view).toHaveBeenCalledWith("review");
 

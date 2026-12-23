@@ -4,15 +4,16 @@ import { trashWithUndo } from "../ui/undo";
 import { Elm } from "../../.generated/elm-runtime.js";
 import { parsePutOff, putOffUntilTomorrow } from "../domain/decisions";
 import { dueReviews, nextReviewDay, REVIEW_PUT_OFF_KEY, reviewedSince } from "../domain/weekly-review";
-import { projectReviewHealth, reviewLook, reviewRoots, type ProjectReviewHealth } from "../domain/project-review";
+import { overview, overviewDue } from "../domain/overview";
+import { projectReviewHealth, projectReviewMembers, reviewLook, reviewRoots, type ProjectReviewHealth } from "../domain/project-review";
 import type { Project } from "../domain/types";
 import { projectImageUrl } from "../ui/image-input";
 import { confirmDeleteProject } from "../ui/delete-project";
 import { setProjectStatus } from "../ui/project-moves";
 import type { GtdServices } from "../ui/services";
-import { localDate } from "../utils/date";
+import { daysBetween, localDate } from "../utils/date";
 import { assertNever } from "./elm-host";
-import { elmSnapshot, parseProjectReviewCommand, type ElmProjectReviewCommand, type ElmProjectReviewEvent, type ElmReviewLookDto, type ElmReviewQueueDto, type ElmSnapshotDto } from "./protocol";
+import { elmSnapshot, parseProjectReviewCommand, type ElmProjectReviewCommand, type ElmProjectReviewEvent, type ElmOverviewDto, type ElmReviewLookDto, type ElmReviewQueueDto, type ElmSnapshotDto } from "./protocol";
 
 /** Where the review leads. */
 export interface ProjectReviewExits {
@@ -32,6 +33,8 @@ export class ElmProjectReviewHost extends ElmSurface<ElmProjectReviewEvent> {
    * would otherwise stand as "complete" for the whole session.
    */
   private queueFromVault: boolean;
+  /** The active Projects of each tree the overview moved to Someday/Maybe, as they were, for its Undo. */
+  private readonly parked = new Map<string, Project[]>();
 
   constructor(node: HTMLElement, private readonly services: GtdServices, private readonly exits: ProjectReviewExits) {
     super("Project Review");
@@ -44,6 +47,7 @@ export class ElmProjectReviewHost extends ElmSurface<ElmProjectReviewEvent> {
         ...this.queue,
         health: this.health(),
         ...this.looks(),
+        overview: this.overview(),
         isMobile: Platform.isMobile,
         supportCounts: [...services.repository.supportFileCounts()].map(([projectId, count]) => ({ projectId, count })),
       },
@@ -72,12 +76,18 @@ export class ElmProjectReviewHost extends ElmSurface<ElmProjectReviewEvent> {
     this.send({ type: "snapshot", snapshot: this.snapshot() });
     this.send({ type: "review-health", health: this.health() });
     this.send({ type: "review-looks", ...this.looks() });
+    this.send({ type: "review-overview", ...this.overview() });
     this.send({
       type: "support-counts",
       counts: [...this.services.repository.supportFileCounts()].map(([projectId, count]) => ({ projectId, count })),
     });
     // After the Projects it names, or the review would open on a tree it can't find yet.
     if (readNow || newDay) this.send({ type: "review-queue", ...this.queue });
+  }
+
+  /** Shows all active Projects together, or goes back to the review itself. */
+  showOverview(shown: boolean): void {
+    this.send({ type: "show-overview", shown });
   }
 
   /** The trees due today, those put off until tomorrow apart. */
@@ -106,6 +116,37 @@ export class ElmProjectReviewHost extends ElmSurface<ElmProjectReviewEvent> {
       }),
       nextDue: next ? nextReviewDay(next) : "",
     };
+  }
+
+  private overview(): ElmOverviewDto {
+    const snapshot = this.services.repository.index.getSnapshot();
+    const { defaultProjectImage, lastOverview } = this.services.getSettings();
+    const today = localDate();
+    const { projects, added, completed } = overview(snapshot, lastOverview, today);
+    return {
+      due: overviewDue(lastOverview, today),
+      projects: projects.map((entry) => ({ ...entry, imageUrl: projectImageUrl(this.services.app, snapshot.projectsById.get(entry.id)!, defaultProjectImage) })),
+      added,
+      completed,
+    };
+  }
+
+  /**
+   * Moves a whole tree to Someday/Maybe, from the bottom up, since nothing below a parked Project may
+   * stay Active. Written as a restore: the rule holds for the tree, but not yet for a half-read index.
+   */
+  private async parkTree(id: string): Promise<void> {
+    const active = projectReviewMembers(this.project(id), this.services.repository.index.getSnapshot().projects)
+      .filter((project) => project.status === "active");
+    this.parked.set(id, active);
+    for (const project of [...active].reverse()) await this.services.repository.updateProject(project.id, { status: "someday" }, { restoring: true });
+  }
+
+  private async unparkTree(id: string): Promise<void> {
+    for (const project of this.parked.get(id) ?? []) {
+      await this.services.repository.updateProject(project.id, { status: "active", activateAt: project.activateAt ?? "" }, { restoring: true });
+    }
+    this.parked.delete(id);
   }
 
   private health(): ProjectReviewHealth {
@@ -170,6 +211,17 @@ export class ElmProjectReviewHost extends ElmSurface<ElmProjectReviewEvent> {
       case "leave-review":
         this.exits.today();
         return;
+      case "park-project":
+        return this.parkTree(command.projectId);
+      case "unpark-project":
+        return this.unparkTree(command.projectId);
+      case "capture-inbox-item":
+        await this.services.repository.createInboxItem(command.title);
+        return;
+      case "finish-overview":
+        await this.services.saveSettings({ ...this.services.getSettings(), lastOverview: localDate() }, false);
+        this.refresh();
+        return;
       case "put-off-review":
         this.services.app.saveLocalStorage(REVIEW_PUT_OFF_KEY, putOffUntilTomorrow(this.putOff(), command.projectId, localDate()));
         return;
@@ -213,9 +265,4 @@ export class ElmProjectReviewHost extends ElmSurface<ElmProjectReviewEvent> {
     if (!project) throw new Error("This Project no longer exists.");
     return project;
   }
-}
-
-function daysBetween(from: string, to: string): number {
-  const [start, end] = [Date.parse(from), Date.parse(to)];
-  return Number.isNaN(start) || Number.isNaN(end) ? 0 : Math.max(0, Math.round((end - start) / 86_400_000));
 }

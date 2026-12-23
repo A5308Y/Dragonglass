@@ -71,6 +71,7 @@ export function defaultSettings(): GtdSettings {
     savedViews: createDefaultViews(),
     activeSavedViewId: null,
     lastWeeklyReview: "",
+    lastOverview: "",
     logTimings: false,
     usageLog: { ...DEFAULT_USAGE_LOG },
     googleCalendar: {

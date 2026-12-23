@@ -236,6 +236,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       feeds: this.feeds,
       attention: () => this.attention(),
       openView: (view) => this.openNamedView(view),
+      openOverview: () => void this.openOverview(),
       openSuggestion: (id) => void this.openNextMove(id),
       openContext: (context) => void this.showContext(context),
       processInboxItem: (itemId) => void this.processInbox(itemId),
@@ -322,6 +323,7 @@ export default class DragonglassGtdPlugin extends Plugin {
         ? saved.projectBoardSections
         : (saved as { groupProjectBoardByArea?: unknown } | null)?.groupProjectBoardByArea === true ? "area" : "none",
       lastWeeklyReview: typeof saved?.lastWeeklyReview === "string" ? saved.lastWeeklyReview : defaults.lastWeeklyReview,
+      lastOverview: typeof saved?.lastOverview === "string" ? saved.lastOverview : defaults.lastOverview,
       logTimings: saved?.logTimings === true,
       doneSound: saved?.doneSound === true,
       projectBoardColumns: Array.isArray(saved?.projectBoardColumns)
@@ -866,6 +868,12 @@ export default class DragonglassGtdPlugin extends Plugin {
     await this.activateView(LINKED_VIEWS[view]);
   }
 
+  /** All active Projects on one page: a page of the Project Review, whatever is due there. */
+  private async openOverview(): Promise<void> {
+    const leaf = await this.activateView(REVIEW_VIEW_TYPE);
+    if (leaf.view instanceof GtdProjectReviewView) leaf.view.showOverview(true);
+  }
+
   private async openChecklistSitting(path: string): Promise<void> {
     const leaf = await this.activateView(SITTING_VIEW_TYPE);
     if (leaf.view instanceof GtdSittingView) leaf.view.select({ kind: "checklist", path });
@@ -1015,8 +1023,11 @@ export default class DragonglassGtdPlugin extends Plugin {
     }
     await this.app.workspace.revealLeaf(leaf);
     if (type === FEEDS_VIEW_TYPE) await this.markFeedsViewed();
-    // A review left open for days asks for what is due today.
-    if (leaf.view instanceof GtdProjectReviewView) leaf.view.refresh();
+    // A review left open for days asks for what is due today, also where the overview was left open.
+    if (leaf.view instanceof GtdProjectReviewView) {
+      leaf.view.showOverview(false);
+      leaf.view.refresh();
+    }
     return leaf;
   }
 
