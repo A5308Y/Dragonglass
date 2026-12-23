@@ -147,7 +147,9 @@ Calendar Actions are suggested from 15 minutes before their start, all day when 
 
 ## Board behavior
 
-Today's open Calendar Actions are listed in a **Today** strip above the columns, whatever the saved view filters, hides or searches for: all-day ones first, then by start time, one per line across the board on a lightly shaded strip. They are left out of the columns so they don't show twice. From an hour before its start an Action reads "In 25 min", then "Now · until 15:00" while it runs, with an accent-coloured edge rather than a warning colour; once it is over it reads "Earlier" and stays marked until it is ticked off or moved.
+On a wide board grouped by status, **Next** is one wide list, a row per Action with its Project and details on one line and the due date at the end. **Calendar**, **Waiting** and **Done** stand beside it; Done holds everything ever finished, so it is one line there until you open it. In a narrow pane, on a phone, and with other columns (Project, context, energy) the columns stand next to or below each other as before.
+
+Today's open Calendar Actions are listed in a **Today** strip above the columns, whatever the saved view filters, hides or searches for: all-day ones first, then by start time, one per line across the board on a lightly shaded strip. They are left out of the columns so they don't show twice. Where Calendar stands beside Next, it lists them itself, under **Today**, and the strip is gone. From an hour before its start an Action reads "In 25 min", then "Now · until 15:00" while it runs, with an accent-coloured edge rather than a warning colour; once it is over it reads "Earlier" and stays marked until it is ticked off or moved.
 
 Links written in an Action's title are clickable on the board, in the Today strip and in Project detail: a web address (`https://…`, shown without its scheme and shortened when long), a Markdown link (`[text](https://…)`, followed by the site it goes to, since titles can come from email subjects) and a note link (`[[Note]]` or `[[Note|shown text]]`). Web links open in the browser, only for `http` and `https`; note links open in Obsidian.
 
@@ -155,7 +157,9 @@ The default board has a column per status. **Columns** picks what the columns ar
 
 On desktop, drag an Action between status columns. Dropping a card onto another card ranks it there; that ranking is the **Manual** sort, and reordering by hand switches the view to it, starting from the order that was on screen. Every other sort field ignores the ranking. On mobile, or whenever drag-and-drop is inconvenient, open the card's menu to change its status or context; the Project is changed in the Action editor. A failed write rolls the optimistic card move back and displays an Obsidian Notice.
 
-Keyboard navigation inside the board uses Up/Down to move between cards and `D` to mark the focused Action done.
+The board works from the keyboard: opening it (command or ribbon) puts the focus on the first card, and the keys are listed at its foot. `↑`/`↓` move through the cards, `←`/`→` to the list beside, back to the card you left there. `/` searches; `Enter`, `↓` or `Esc` leads back to the cards. On a card, `D` marks it done, `N`, `W`, `C` and `X` make it Next, Waiting, Calendar or Cancelled, `F` puts it in focus, `E` or `Enter` edits it and `P` opens its Project. When a card leaves its list, the focus goes on to the next one there.
+
+The options of a saved view (save changes, save as a new view, delete) are under **More**.
 
 Marking an Action done writes `status: done` and an ISO completion timestamp. Reopening through the quick action sets `status: next` and clears `completed`. Action dates never change Action statuses automatically.
 

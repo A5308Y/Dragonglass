@@ -13,6 +13,7 @@ import Gtd.Energy as Energy exposing (Energy)
 import Gtd.Estimate as Estimate
 import Gtd.Hierarchy as Hierarchy
 import Gtd.Id exposing (ActionId, ProjectId)
+import Gtd.Keys as Keys
 import Gtd.Mode as Mode
 import Gtd.ProjectStatus as ProjectStatus exposing (ProjectStatus)
 import Gtd.Settings as Settings
@@ -151,7 +152,6 @@ type alias Model =
     , search : String
     , allProjects : Bool
     , filterOpen : Bool
-    , viewMenuOpen : Bool
 
     -- On a phone, whether everything beyond Quick Capture, the saved view and the
     -- Actions shows; elsewhere it always does.
@@ -185,6 +185,14 @@ type alias Model =
 
     -- The foot's "Done today" lists its titles.
     , doneTodayOpen : Bool
+
+    -- Beside the wide Next list, the Done column is one line until opened.
+    , doneOpen : Bool
+
+    -- For the keyboard: the card each column was left on, by the column's key, and a card to focus
+    -- again once a snapshot has put it in its new place.
+    , places : Dict String ActionId
+    , refocus : Maybe ActionId
 
     -- The moment after an Action is ticked off, until it times out or is dismissed. The
     -- number tells a timer for an earlier one from the timer for this one.
@@ -225,13 +233,15 @@ type Msg
     | ShowMissing (Maybe Detail)
     | ToggleProgress
     | ToggleDoneToday
+    | ToggleDoneColumn
+    | CardFocused String ActionId
+    | SearchKey
     | ShowProgressYear Bool
     | PickDay String
     | DismissCelebration
     | CelebrationOver Int
     | GotZone Time.Zone
     | Tick Time.Posix
-    | ToggleViewMenu
     | SelectSavedView String
     | SetGroupBy GroupBy
     | SetSections (Maybe GroupBy)
@@ -254,7 +264,7 @@ type Msg
     | DragEnded
     | DropOn ActionStatus
     | DropBefore ActionId
-    | CardKey ActionId Key
+    | CardKey ActionId Keys.Key
     | CancelCard ActionId
     | ToggleDone ActionId Bool
     | FinishCard ActionId
@@ -323,7 +333,6 @@ initialModel snapshot active configuration =
     , search = ""
     , allProjects = False
     , filterOpen = False
-    , viewMenuOpen = False
     , controlsOpen = False
     , attentionOnly = False
     , focusOnly = False
@@ -334,6 +343,9 @@ initialModel snapshot active configuration =
     , progress = Nothing
     , progressOpen = False
     , doneTodayOpen = False
+    , doneOpen = False
+    , places = Dict.empty
+    , refocus = Nothing
     , progressYear = False
     , pickedDay = Nothing
     , celebration = Nothing
@@ -406,6 +418,15 @@ update msg model =
         ToggleDoneToday ->
             ( { model | doneTodayOpen = not model.doneTodayOpen }, Cmd.none )
 
+        ToggleDoneColumn ->
+            ( { model | doneOpen = not model.doneOpen }, Cmd.none )
+
+        CardFocused column actionId ->
+            ( { model | places = Dict.insert column actionId model.places }, Cmd.none )
+
+        SearchKey ->
+            ( model, focusList model )
+
         ToggleProgress ->
             ( { model | progressOpen = not model.progressOpen, pickedDay = Nothing }, Cmd.none )
 
@@ -448,9 +469,6 @@ update msg model =
                     Agenda.clock model.zone now |> .day
             in
             ( { model | now = Just now, snapshot = { snapshot | today = day } }, Cmd.none )
-
-        ToggleViewMenu ->
-            ( { model | viewMenuOpen = not model.viewMenuOpen }, Cmd.none )
 
         SelectSavedView savedId ->
             let
@@ -514,22 +532,18 @@ update msg model =
             )
 
         SaveView ->
-            let
-                closed =
-                    { model | viewMenuOpen = False }
-            in
-            case closed.activeViewId of
+            case model.activeViewId of
                 Just _ ->
-                    saveCurrentView closed
+                    saveCurrentView model
 
                 Nothing ->
-                    promptForView False closed
+                    promptForView False model
 
         SaveViewAs ->
-            promptForView True { model | viewMenuOpen = False }
+            promptForView True model
 
         DeleteView ->
-            deleteCurrentView { model | viewMenuOpen = False }
+            deleteCurrentView model
 
         SetFilterField field ->
             let
@@ -693,56 +707,68 @@ update msg model =
 
         FinishCard actionId ->
             if List.member actionId model.finishing then
-                moveAction actionId ActionStatus.Done { model | finishing = List.filter ((/=) actionId) model.finishing }
+                moveOn actionId ActionStatus.Done { model | finishing = List.filter ((/=) actionId) model.finishing }
 
             else
                 ( model, Cmd.none )
 
         CardKey actionId key ->
             case key of
-                Character "d" ->
+                Keys.Plain (Character "d") ->
                     startFinishing actionId model
 
-                Character "n" ->
-                    moveAction actionId ActionStatus.Next model
+                Keys.Plain (Character "n") ->
+                    moveOn actionId ActionStatus.Next model
 
-                Character "w" ->
-                    moveAction actionId ActionStatus.Waiting model
+                Keys.Plain (Character "w") ->
+                    moveOn actionId ActionStatus.Waiting model
 
-                Character "c" ->
-                    moveAction actionId ActionStatus.Scheduled model
+                Keys.Plain (Character "c") ->
+                    moveOn actionId ActionStatus.Scheduled model
 
-                -- Cancelled cards usually leave the board, so the keyboard moves on to the
-                -- next card (the previous at the end) and a list can be gone through with ↓ x.
-                Character "x" ->
-                    let
-                        ( moved, command ) =
-                            moveAction actionId ActionStatus.Cancelled model
-                    in
-                    ( moved, Cmd.batch [ command, focusAfterLeaving actionId model ] )
+                Keys.Plain (Character "x") ->
+                    moveOn actionId ActionStatus.Cancelled model
 
-                Character "e" ->
+                Keys.Plain (Character "e") ->
                     send IgnoreReply (Command.EditActionModal actionId) model
 
-                Character "f" ->
+                Keys.Plain Enter ->
+                    send IgnoreReply (Command.EditActionModal actionId) model
+
+                Keys.Plain (Character "f") ->
                     case Data.findAction actionId model.snapshot.actions of
                         Just action ->
-                            send IgnoreReply (Command.SetActionFocus actionId (not action.focus)) model
+                            -- Those in focus come first: the keyboard follows the card there.
+                            send IgnoreReply (Command.SetActionFocus actionId (not action.focus)) { model | refocus = Just actionId }
 
                         Nothing ->
                             ( model, Cmd.none )
 
-                Enter ->
-                    send IgnoreReply (Command.EditActionModal actionId) model
+                Keys.Plain (Character "p") ->
+                    case Data.findAction actionId model.snapshot.actions |> Maybe.andThen .projectId of
+                        Just projectId ->
+                            send IgnoreReply (Command.ShowProject projectId) model
 
-                ArrowDown ->
+                        Nothing ->
+                            ( model, Cmd.none )
+
+                Keys.Plain (Character "/") ->
+                    ( model, Browser.Dom.focus searchId |> Task.attempt Focused )
+
+                Keys.Plain ArrowDown ->
                     ( model, focusAdjacent 1 actionId model )
 
-                ArrowUp ->
+                Keys.Plain ArrowUp ->
                     ( model, focusAdjacent -1 actionId model )
 
-                _ ->
+                Keys.Plain _ ->
                     ( model, Cmd.none )
+
+                Keys.ArrowLeft ->
+                    ( model, focusBeside -1 actionId model )
+
+                Keys.ArrowRight ->
+                    ( model, focusBeside 1 actionId model )
 
         -- "Skip" on a reading card.
         CancelCard actionId ->
@@ -867,55 +893,195 @@ crossColumnStatus model actionId targetId =
             Nothing
 
 
+{-| A move made with a key. The card leaves its column, so the keyboard goes on to the next card
+there (the previous one at the end) and a list can be gone through. A move that opens an editor
+first leaves the card, and the keyboard, where they are.
+-}
+moveOn : ActionId -> ActionStatus -> Model -> ( Model, Cmd Msg )
+moveOn actionId status model =
+    let
+        ( moved, command ) =
+            moveAction actionId status model
+
+        columnIn board =
+            cardColumns False board |> List.filter (.ids >> List.member actionId) |> List.head
+
+        left =
+            columnIn model |> Maybe.map .ids |> Maybe.withDefault []
+
+        ( after, before ) =
+            ( left |> Keys.dropUntil actionId, left |> List.reverse |> Keys.dropUntil actionId )
+    in
+    if Maybe.map .key (columnIn moved) == Maybe.map .key (columnIn model) then
+        ( moved, command )
+
+    else
+        -- The card now focused may be the same element drawn for another Action, which says nothing of a new focus.
+        ( { moved
+            | places =
+                Maybe.map2 (\column next -> Dict.insert column.key next moved.places) (columnIn model) (List.head (after ++ before))
+                    |> Maybe.withDefault moved.places
+          }
+        , Cmd.batch [ command, focusFirst (after ++ before) ]
+        )
+
+
+{-| The cards by column, in the order the keyboard walks them. `wide` is whether the Next list
+has Calendar and the rest beside it, which only the page knows (`onWide`).
+-}
+cardColumns : Bool -> Model -> List { key : String, ids : List ActionId }
+cardColumns wide model =
+    let
+        pinned =
+            pinnedAction model
+
+        groups =
+            buildGroups model
+
+        column group =
+            { key = groupKeyString group.key
+            , ids = todayInside groups model group ++ group.actions |> List.filter (not << isPinned pinned) |> List.map .id
+            }
+    in
+    (case pinned of
+        Just action ->
+            [ { key = "pinned", ids = [ action.id ] } ]
+
+        Nothing ->
+            []
+    )
+        ++ List.map column
+            (if wide then
+                List.sortBy asideRank groups
+
+             else
+                groups
+            )
+
+
+{-| Beside the Next list, Calendar comes first: a time is a promise.
+-}
+asideRank : Group -> Int
+asideRank group =
+    case group.key of
+        StatusGroup ActionStatus.Next ->
+            0
+
+        StatusGroup ActionStatus.Scheduled ->
+            1
+
+        StatusGroup ActionStatus.Waiting ->
+            2
+
+        StatusGroup ActionStatus.Done ->
+            3
+
+        _ ->
+            4
+
+
+{-| Runs a move with whether the wide layout is on: only there is the side a box of its own.
+-}
+onWide : (Bool -> List ActionId) -> Cmd Msg
+onWide targets =
+    Browser.Dom.getElement asideId
+        |> Task.map (\side -> side.element.width > 0)
+        |> Task.onError (\_ -> Task.succeed False)
+        |> Task.andThen (targets >> List.map cardDomId >> Keys.focusShown)
+        |> Task.attempt Focused
+
+
+focusFirst : List ActionId -> Cmd Msg
+focusFirst ids =
+    ids |> List.map cardDomId |> Keys.focusShown |> Task.attempt Focused
+
+
+{-| The first card of the board, or the one picked in "What to do next?".
+-}
+focusList : Model -> Cmd Msg
+focusList model =
+    onWide (\wide -> cardColumns wide model |> List.concatMap .ids)
+
+
+{-| Up and down go through a column and on into the next one.
+-}
 focusAdjacent : Int -> ActionId -> Model -> Cmd Msg
 focusAdjacent offset actionId model =
-    let
-        ids =
-            buildGroups model |> List.concatMap (.actions >> List.map .id)
+    onWide
+        (\wide ->
+            cardColumns wide model
+                |> List.concatMap .ids
+                |> (if offset > 0 then
+                        identity
 
-        position =
-            ids |> List.indexedMap Tuple.pair |> List.filter (\( _, id ) -> id == actionId) |> List.head |> Maybe.map Tuple.first
-    in
-    case position |> Maybe.andThen (\index -> List.drop (index + offset) ids |> List.head) of
-        Just target ->
-            Browser.Dom.focus (cardDomId target) |> Task.attempt Focused
-
-        Nothing ->
-            Cmd.none
+                    else
+                        List.reverse
+                   )
+                |> Keys.dropUntil actionId
+        )
 
 
-{-| Focus the card after one about to leave the board, or the one before it at the end.
+{-| Left and right go to the nearest column with cards, to the card it was left on. Everything
+beside the Next list is one step to its right.
 -}
-focusAfterLeaving : ActionId -> Model -> Cmd Msg
-focusAfterLeaving actionId model =
+focusBeside : Int -> ActionId -> Model -> Cmd Msg
+focusBeside offset actionId model =
     let
-        ids =
-            buildGroups model |> List.concatMap (.actions >> List.map .id)
+        place column =
+            case Dict.get column.key model.places of
+                Just actionLeft ->
+                    if List.member actionLeft column.ids then
+                        actionLeft :: column.ids
 
-        position =
-            ids |> List.indexedMap Tuple.pair |> List.filter (\( _, id ) -> id == actionId) |> List.head |> Maybe.map Tuple.first
-
-        at index =
-            if index < 0 then
-                Nothing
-
-            else
-                List.drop index ids |> List.head
-
-        neighbour index =
-            case at (index + 1) of
-                Just next ->
-                    Just next
+                    else
+                        column.ids
 
                 Nothing ->
-                    at (index - 1)
-    in
-    case position |> Maybe.andThen neighbour of
-        Just target ->
-            Browser.Dom.focus (cardDomId target) |> Task.attempt Focused
+                    column.ids
 
-        Nothing ->
-            Cmd.none
+        next =
+            ActionStatus.key ActionStatus.Next
+
+        beside wide =
+            let
+                all =
+                    cardColumns wide model |> List.filter (.key >> (/=) "pinned")
+
+                ordered =
+                    if offset > 0 then
+                        all
+
+                    else
+                        List.reverse all
+
+                own =
+                    ordered |> List.filter (.ids >> List.member actionId) |> List.head |> Maybe.map .key
+
+                further =
+                    ordered |> List.map .key |> List.indexedMap Tuple.pair |> List.filter (\( _, key ) -> Just key == own) |> List.head
+
+                reachable =
+                    case further of
+                        Just ( index, _ ) ->
+                            List.drop (index + 1) ordered
+
+                        Nothing ->
+                            all
+            in
+            if wide && isWorkFirst (buildGroups model) then
+                if offset < 0 then
+                    List.filter (.key >> (==) next) reachable
+
+                else if own == Just next || own == Nothing then
+                    reachable
+
+                else
+                    []
+
+            else
+                reachable
+    in
+    onWide (beside >> List.concatMap place)
 
 
 saveCurrentView : Model -> ( Model, Cmd Msg )
@@ -1015,6 +1181,7 @@ type HostEvent
     | ProgressEvent Progress
     | CelebrateEvent Celebration
     | PinActionEvent ActionId
+    | FocusListEvent
     | ShowMissingEvent Detail
     | Replied Host.Outcome
 
@@ -1029,9 +1196,18 @@ receiveHost value model =
                 , optimisticRanks =
                     Dict.filter (\actionId rank -> not rank.confirmed && not (rankLanded actionId rank snapshot)) model.optimisticRanks
                 , fatalError = Nothing
+                , refocus = Nothing
               }
-            , Cmd.none
+            , case model.refocus of
+                Just actionId ->
+                    focusFirst [ actionId ]
+
+                Nothing ->
+                    Cmd.none
             )
+
+        Ok FocusListEvent ->
+            ( model, focusList model )
 
         Ok (ProgressEvent progress) ->
             ( { model | progress = Just progress }, Cmd.none )
@@ -1307,7 +1483,7 @@ boardView model =
             , button [ class "mod-cta dg-bar-new", onClick (Send IgnoreReply (Command.NewActionModal Nothing)) ] [ text "New Action" ]
             ]
     in
-    div [ classList [ ( "dg-view dg-board-view", True ), ( "is-controls-open", model.controlsOpen ), ( "is-quick-wins", model.quickWins ) ] ]
+    div [ classList [ ( "dg-view dg-board-view", True ), ( "is-controls-open", model.controlsOpen ), ( "is-quick-wins", model.quickWins ), ( "has-today-inside", not model.quickWins && List.any (\group -> not (List.isEmpty (todayInside groups model group))) groups ) ] ]
         ([ div [ class "dg-toolbar dg-one-bar" ]
             (if model.quickWins then
                 quickWinsToggle :: occasional ++ always
@@ -1316,11 +1492,11 @@ boardView model =
                 toolbar model
                     ++ always
                     ++ [ div [ class "dg-more-controls" ]
-                            (layoutControls model
+                            (savedViewControls model
+                                ++ layoutControls model
                                 ++ quickWinsToggle
                                 :: button [ onClick (ShowMissing (Just (firstMissing model))) ] [ text "Missing details" ]
                                 :: occasional
-                                ++ [ span [ class "dg-shortcut-hint" ] [ text "On a selected card: ↑↓ move · N Next · W Waiting · C Calendar · D Done · X Cancel · F Focus · E or Enter edit" ] ]
                             )
                        ]
             )
@@ -1345,7 +1521,7 @@ boardView model =
                         ]
                     , pinnedView model pinned
                     , todayView model today
-                    , div [ classList [ ( "dg-board", True ), ( "is-single-column", List.length groups == 1 ) ], attribute "role" "list" ]
+                    , div [ classList [ ( "dg-board", True ), ( "is-single-column", List.length groups == 1 ), ( "is-work-first", isWorkFirst groups ) ], attribute "role" "list" ]
                         (if List.isEmpty groups then
                             [ if model.attentionOnly then
                                 Ui.emptyState Ui.Calm "Nothing needs attention" "Nothing is overdue and no follow-up is due. Enjoy the quiet."
@@ -1360,8 +1536,13 @@ boardView model =
                          else
                             groups
                                 |> List.map (\group -> { group | actions = List.filter (not << isPinned pinned) group.actions })
-                                |> List.map (groupView model)
+                                |> columnsView model
                         )
+                    , if isWorkFirst groups then
+                        text ""
+
+                      else
+                        legend
                     ]
                )
             ++ [ Ui.maybeView model.progress (doneTodayView model)
@@ -1372,6 +1553,68 @@ boardView model =
                     (Ui.iconLabel "+" "New Action")
                ]
         )
+
+
+{-| Whether Next is the main list with the other statuses beside it, where the pane is wide
+enough (`.is-work-first` in the styles). Otherwise every column is as wide as the next.
+-}
+isWorkFirst : List Group -> Bool
+isWorkFirst groups =
+    List.length groups > 1 && List.any (\group -> group.key == StatusGroup ActionStatus.Next) groups
+
+
+columnsView : Model -> List Group -> List (Html Msg)
+columnsView model groups =
+    if isWorkFirst groups then
+        let
+            ( work, beside ) =
+                List.partition (\group -> group.key == StatusGroup ActionStatus.Next) groups
+        in
+        -- Where the pane is narrow, the side is no box of its own and its columns follow Next's.
+        List.map (groupView model groups) work
+            ++ [ div [ class "dg-board-aside", id asideId ] (List.map (groupView model groups) beside ++ [ legend ]) ]
+
+    else
+        List.map (groupView model groups) groups
+
+
+asideId : String
+asideId =
+    "dg-board-aside"
+
+
+searchId : String
+searchId =
+    "dg-board-search"
+
+
+legend : Html msg
+legend =
+    Ui.keyLegend
+        [ ( "↑↓", "Move" )
+        , ( "←→", "Other list" )
+        , ( "/", "Search" )
+        , ( "D", "Done" )
+        , ( "N", "Next" )
+        , ( "W", "Waiting" )
+        , ( "C", "Calendar" )
+        , ( "X", "Cancel" )
+        , ( "F", "Focus" )
+        , ( "E", "Edit" )
+        , ( "P", "Open Project" )
+        ]
+
+
+{-| Today's Calendar Actions as the first cards of the Calendar list, where that stands beside
+Next. In every other layout the strip above the columns has them; the styles show one of the two.
+-}
+todayInside : List Group -> Model -> Group -> List Action
+todayInside groups model group =
+    if group.key == StatusGroup ActionStatus.Scheduled && isWorkFirst groups then
+        todayActions model
+
+    else
+        []
 
 
 {-| A bar switch's text: how many, what it is about, then the rest (what is outside the view,
@@ -1517,19 +1760,8 @@ toolbar model =
                         model.snapshot.settings.savedViews
                 )
             )
-        , button
-            [ classList [ ( "is-active", model.viewMenuOpen ) ]
-            , attribute "aria-expanded" (Ui.boolAttribute model.viewMenuOpen)
-            , onClick ToggleViewMenu
-            ]
-            (Ui.iconLabel "•••" "Saved view options")
-        , if model.viewMenuOpen then
-            viewMenu model
-
-          else
-            text ""
         ]
-    , input [ type_ "search", placeholder "Search Actions or Projects", value model.search, onInput SearchChanged ] []
+    , input [ type_ "search", id searchId, placeholder "Search Actions or Projects", value model.search, onInput SearchChanged, Keys.onSearchKey SearchKey ] []
     , button
         [ classList [ ( "is-active", model.filterOpen ) ]
         , attribute "aria-expanded" (Ui.boolAttribute model.filterOpen)
@@ -1594,28 +1826,24 @@ layoutControls model =
     ]
 
 
-{-| Managing a saved view is occasional, so it sits behind the picker's menu.
-On the unsaved Board, saving always means naming a new view.
+{-| Managing a saved view is occasional, so it is under More. On the unsaved Board, saving
+always means naming a new view.
 -}
-viewMenu : Model -> Html Msg
-viewMenu model =
+savedViewControls : Model -> List (Html Msg)
+savedViewControls model =
     let
-        activeName =
-            model.activeViewId
-                |> Maybe.andThen (Settings.findSavedView model.snapshot.settings.savedViews)
-                |> Maybe.map .name
+        saveAs =
+            button [ onClick SaveViewAs ] [ text "Save as new view…" ]
     in
-    div [ class "dg-popover", attribute "role" "menu" ]
-        (case activeName of
-            Just name ->
-                [ button [ class "dg-flat-button", attribute "role" "menuitem", onClick SaveView ] [ text ("Save changes to “" ++ name ++ "”") ]
-                , button [ class "dg-flat-button", attribute "role" "menuitem", onClick SaveViewAs ] [ text "Save as new view…" ]
-                , button [ class "dg-flat-button dg-popover-danger", attribute "role" "menuitem", onClick DeleteView ] [ text "Delete view" ]
-                ]
+    case model.activeViewId |> Maybe.andThen (Settings.findSavedView model.snapshot.settings.savedViews) of
+        Just saved ->
+            [ button [ onClick SaveView ] [ text ("Save changes to “" ++ saved.name ++ "”") ]
+            , saveAs
+            , button [ class "dg-quiet-danger", onClick DeleteView ] [ text "Delete view" ]
+            ]
 
-            Nothing ->
-                [ button [ class "dg-flat-button", attribute "role" "menuitem", onClick SaveViewAs ] [ text "Save as new view…" ] ]
-        )
+        Nothing ->
+            [ saveAs ]
 
 
 {-| What changes which Actions the board shows beyond search, named for the Filter button.
@@ -1801,9 +2029,25 @@ columnPicker model =
         )
 
 
-groupView : Model -> Group -> Html Msg
-groupView model group =
+groupView : Model -> List Group -> Group -> Html Msg
+groupView model groups group =
     let
+        today =
+            todayInside groups model group
+
+        columnKey =
+            groupKeyString group.key
+
+        count =
+            List.length group.actions
+
+        -- Done holds everything ever finished, so beside Next it is one line until opened.
+        folds =
+            group.key == StatusGroup ActionStatus.Done && isWorkFirst groups
+
+        name =
+            span [] [ text (groupLabel model group.key) ]
+
         dropAttributes =
             case ( model.configuration.groupBy, group.key ) of
                 ( GroupByStatus, StatusGroup status ) ->
@@ -1817,31 +2061,72 @@ groupView model group =
                     []
     in
     section
-        (class "dg-column" :: attribute "data-column" (groupKeyString group.key) :: dropAttributes)
+        (classList [ ( "dg-column", True ), ( "is-folded", folds && not model.doneOpen ) ] :: attribute "data-column" columnKey :: dropAttributes)
         [ header [ class "dg-column-header" ]
-            [ span [] [ text (groupLabel model group.key) ]
+            [ name
+            , if folds then
+                button
+                    [ class "dg-column-fold dg-flat-button"
+                    , attribute "aria-expanded" (Ui.boolAttribute model.doneOpen)
+                    , onClick ToggleDoneColumn
+                    ]
+                    [ span [ attribute "aria-hidden" "true" ]
+                        [ text
+                            (if model.doneOpen then
+                                "▾ "
+
+                             else
+                                "▸ "
+                            )
+                        ]
+                    , name
+                    ]
+
+              else
+                text ""
             , span [ class "dg-column-counts" ]
                 [ readingLimitButton model group.key
                 , case List.length (List.filter (Data.needsAttention model.snapshot.today) group.actions) of
                     0 ->
                         text ""
 
-                    count ->
+                    needing ->
                         span [ class "dg-column-attention" ]
                             [ span [ class "dg-attention-dot", attribute "aria-hidden" "true" ] []
-                            , text (String.fromInt count)
+                            , text (String.fromInt needing)
                             , Ui.srOnly " need attention,"
                             ]
-                , span [] [ text (String.fromInt (List.length group.actions)) ]
+                , if List.isEmpty today then
+                    span [] [ text (String.fromInt count) ]
+
+                  else
+                    span []
+                        [ span [ class "dg-beside-today" ] [ text (String.fromInt count) ]
+                        , span [ class "dg-today-inside" ] [ text (String.fromInt (count + List.length today)) ]
+                        ]
                 ]
             ]
         , div [ class "dg-card-list" ]
-            (case model.configuration.sections of
-                Nothing ->
-                    List.map (cardView model) group.actions
+            ((if List.isEmpty today then
+                []
 
-                Just field ->
-                    List.map (sectionView model) (sectionsOf model field group.actions)
+              else
+                section [ class "dg-board-section dg-today-inside" ]
+                    (sectionHeading "Today" [] (List.length today) :: List.map (cardView model columnKey) today)
+                    :: (if count > 0 && model.configuration.sections == Nothing then
+                            [ div [ class "dg-today-inside" ] [ sectionHeading "Later" [] count ] ]
+
+                        else
+                            []
+                       )
+             )
+                ++ (case model.configuration.sections of
+                        Nothing ->
+                            List.map (cardView model columnKey) group.actions
+
+                        Just field ->
+                            List.map (sectionView model columnKey) (sectionsOf model field group.actions)
+                   )
             )
         ]
 
@@ -1849,16 +2134,18 @@ groupView model group =
 {-| One section of a column: a heading with its count, then its cards in the
 column's order.
 -}
-sectionView : Model -> ( GroupKey, List Action ) -> Html Msg
-sectionView model ( key, actions ) =
+sectionView : Model -> String -> ( GroupKey, List Action ) -> Html Msg
+sectionView model columnKey ( key, actions ) =
     section [ class "dg-board-section" ]
-        (Html.h3 [ class "dg-board-section-heading" ]
-            [ span [] [ text (groupLabel model key) ]
-            , readingLimitButton model key
-            , span [ class "dg-board-section-count" ] [ text (String.fromInt (List.length actions)) ]
-            ]
-            :: List.map (cardView model) actions
+        (sectionHeading (groupLabel model key) [ readingLimitButton model key ] (List.length actions)
+            :: List.map (cardView model columnKey) actions
         )
+
+
+sectionHeading : String -> List (Html Msg) -> Int -> Html Msg
+sectionHeading name controls count =
+    h3 [ class "dg-board-section-heading" ]
+        (span [] [ text name ] :: controls ++ [ span [ class "dg-board-section-count" ] [ text (String.fromInt count) ] ])
 
 
 {-| On the reading list's column or section, once it holds more than `readingListKeep` Next
@@ -1977,8 +2264,8 @@ sectionRank model key =
 
 {-| A card on a column: dragged, and worked with single keys.
 -}
-cardView : Model -> Action -> Html Msg
-cardView model action =
+cardView : Model -> String -> Action -> Html Msg
+cardView model columnKey action =
     article
         [ classList (( "is-drop-before", model.priorityDropTarget == Just action.id ) :: cardClasses model action)
         , attribute "role" "listitem"
@@ -1990,7 +2277,8 @@ cardView model action =
         , on "dragend" (Decode.succeed DragEnded)
         , custom "dragover" (Decode.succeed { message = DragOverCard action.id, stopPropagation = True, preventDefault = True })
         , custom "drop" (Decode.succeed { message = DropBefore action.id, stopPropagation = True, preventDefault = True })
-        , onCardKey action.id
+        , Keys.onRowKey (cardDomId action.id) (CardKey action.id)
+        , Html.Events.onFocus (CardFocused columnKey action.id)
         ]
         (cardContent model action)
 
@@ -2041,6 +2329,13 @@ cardContent model action =
 
         inFocus =
             action.focus && ActionStatus.isOpen action.status
+
+        ( scheduleState, schedule ) =
+            if Agenda.isToday (agendaClock model) action then
+                todayMoment model action |> Tuple.mapSecond Just
+
+            else
+                ( "", Data.scheduleText model.snapshot.today action )
     in
     [ div [ class "dg-card-title-row" ]
         [ Ui.labelled
@@ -2067,6 +2362,19 @@ cardContent model action =
             text ""
         , span [ class "dg-card-title dg-action-card-title" ] (titleLinks action)
         , Ui.focusBadge inFocus
+        , -- In a wide list the due date stands at the end of the row, where dates line up.
+          Ui.maybeView action.due
+            (\due ->
+                span [ class "dg-card-due-end" ]
+                    [ Ui.dueDate overdue
+                        (if due == model.snapshot.today then
+                            "Due today"
+
+                         else
+                            "Due " ++ Date.display due
+                        )
+                    ]
+            )
         , skipButton model action
         , button
             [ class "dg-icon-button dg-flat-button"
@@ -2085,13 +2393,13 @@ cardContent model action =
         ( Nothing, _ ) ->
             text ""
     , div [ class "dg-card-meta" ]
-        [ Ui.maybeView action.context (\context -> span [] (Ui.contextLabel context))
-        , Ui.maybeView (Data.scheduleText model.snapshot.today action) (\schedule -> span [ class "dg-card-schedule" ] [ text ("🗓 " ++ schedule) ])
+        [ Ui.maybeView action.context (\context -> span [ class "dg-card-context" ] (Ui.contextLabel context))
+        , Ui.maybeView schedule (\when -> span [ class ("dg-card-schedule " ++ scheduleState) ] [ span [ attribute "aria-hidden" "true" ] [ text "🗓 " ], text when ])
         , Ui.maybeView action.mode Mode.badge
         , Ui.maybeView action.energy Energy.badge
         , Ui.maybeView action.estimate Estimate.badge
         , Ui.maybeView action.due
-            (\due -> Ui.dueDate overdue (Date.display due))
+            (\due -> span [ class "dg-card-due" ] [ Ui.dueDate overdue (Date.display due) ])
         , if action.status == ActionStatus.Waiting then
             span [] [ text ("Waiting since " ++ (Maybe.map Date.display action.waitingSince |> Maybe.withDefault "—")) ]
 
@@ -2591,7 +2899,7 @@ pinnedView model pinned =
                     [ classList (cardClasses model action)
                     , id (cardDomId action.id)
                     , tabindex 0
-                    , onCardKey action.id
+                    , Keys.onRowKey (cardDomId action.id) (CardKey action.id)
                     ]
                     (cardContent model action)
                 ]
@@ -2636,25 +2944,32 @@ todayView model actions =
             ]
 
 
+{-| When one of today's Actions is, by the clock: a class for its state, and the words.
+-}
+todayMoment : Model -> Action -> ( String, String )
+todayMoment model action =
+    case Agenda.moment (agendaClock model) action of
+        Agenda.AllDay ->
+            ( "", "All day" )
+
+        Agenda.Later from until ->
+            ( "", from ++ "–" ++ until )
+
+        Agenda.Soon minutes from until ->
+            ( "is-soon", "In " ++ String.fromInt minutes ++ " min · " ++ from ++ "–" ++ until )
+
+        Agenda.Now until ->
+            ( "is-now", "Now · until " ++ until )
+
+        Agenda.Earlier from until ->
+            ( "is-earlier", "Earlier · " ++ from ++ "–" ++ until )
+
+
 todayItem : Model -> Action -> Html Msg
 todayItem model action =
     let
         ( state, when ) =
-            case Agenda.moment (agendaClock model) action of
-                Agenda.AllDay ->
-                    ( "", "All day" )
-
-                Agenda.Later from until ->
-                    ( "", from ++ "–" ++ until )
-
-                Agenda.Soon minutes from until ->
-                    ( "is-soon", "In " ++ String.fromInt minutes ++ " min · " ++ from ++ "–" ++ until )
-
-                Agenda.Now until ->
-                    ( "is-now", "Now · until " ++ until )
-
-                Agenda.Earlier from until ->
-                    ( "is-earlier", "Earlier · " ++ from ++ "–" ++ until )
+            todayMoment model action
 
         project =
             action.projectId |> Maybe.andThen (\projectId -> Data.findProject projectId model.snapshot.projects)
@@ -2684,23 +2999,6 @@ titleLinks action =
         , openNote = \link -> Send IgnoreReply (Command.OpenNoteLink link action.file.path)
         }
         action.title
-
-
-{-| Keys pressed on the card itself; a key on its menu or Project link is theirs.
--}
-onCardKey : ActionId -> Html.Attribute Msg
-onCardKey actionId =
-    on "keydown"
-        (Decode.at [ "target", "id" ] Decode.string
-            |> Decode.andThen
-                (\targetId ->
-                    if targetId == cardDomId actionId then
-                        Decode.map (CardKey actionId) Ui.keyDecoder
-
-                    else
-                        Decode.fail "key on a child of the card"
-                )
-        )
 
 
 cardDomId : ActionId -> String
@@ -3769,6 +4067,9 @@ hostEventDecoder =
 
                     "pin-action" ->
                         Decode.map PinActionEvent (Decode.field "actionId" Decode.string)
+
+                    "focus-list" ->
+                        Decode.succeed FocusListEvent
 
                     "show-missing" ->
                         Decode.map ShowMissingEvent (Decode.field "detail" Detail.decoder)

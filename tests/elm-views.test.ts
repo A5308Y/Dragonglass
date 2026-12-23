@@ -75,9 +75,12 @@ describe("overdue Actions", () => {
   const actions = [action("A1", { due: "2026-12-19", energy: "low" }), action("A2", { due: TODAY, energy: "low" })];
 
   it("are marked on the board, in Quick wins and on the Project page, and those due today aren't", () => {
-    expect(texts(draw("ActionBoard", [project("P1")], actions, {}).withClass("is-overdue"))).toEqual(["⚠ 19.12.2026"]);
+    const board = draw("ActionBoard", [project("P1")], actions, {});
+    expect(texts(board.withClass("dg-card-due").flatMap((due) => due.withClass("is-overdue")))).toEqual(["⚠ 19.12.2026"]);
+    // The same date where a wide list shows it, at the end of the row.
+    expect(texts(board.withClass("dg-card-due-end").flatMap((due) => due.withClass("is-overdue")))).toEqual(["⚠ Due 19.12.2026"]);
     const quickWins = draw("ActionBoard", [project("P1")], actions, { quickWins: true }).withClass("dg-quick-win-list")[0]!;
-    expect(texts(quickWins.withClass("is-overdue"))).toEqual(["⚠ 19.12.2026"]);
+    expect(texts(quickWins.withClass("dg-card-due").flatMap((due) => due.withClass("is-overdue")))).toEqual(["⚠ 19.12.2026"]);
     expect(quickWins.content).toContain("21.12.2026");
     const page = draw("Projects", [project("P1")], actions, { initialProjectId: "P1" });
     expect(texts(page.withClass("is-overdue"))).toEqual(["⚠ Due 19.12.2026"]);

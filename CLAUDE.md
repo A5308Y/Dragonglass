@@ -84,6 +84,11 @@ button [ class "dg-foo dg-flat-button", onClick ... ] [ ... ]
   goes in a `.dg-view-title`, which is hidden. On a phone the bar keeps only the search (or the way back) and More,
   and a list's "new" is the floating `.dg-fab`.
 
+- The Action board grouped by status with Next among its columns is "work first" (`isWorkFirst`): Next in a wide list,
+  the others in `.dg-board-aside`. The aside always is in the page but is a box only from 900px on (`display: contents`
+  below), so Elm asks for its width to know which layout the keys walk (`onWide`). Today's Calendar Actions are drawn
+  twice, in the strip and in the Calendar list (`.dg-today-inside`), and the styles show one: a card may be in the page
+  without a size, so focus goes through `focusShown`, never straight to an id.
 - A list that works from the keyboard shows its keys at its foot (`Ui.keyLegend`), takes the focus when it is opened
   (`openList` in `main.ts`), and leaves keys pressed with ⌘, Ctrl or ⌥ alone.
 
