@@ -798,13 +798,17 @@ viewProject model project =
             ]
         , div [ id "dg-look-page", class "dg-look-page" ]
             [ viewError model
-            , if look.imageUrl == "" then
-                text ""
+            , div [ class "dg-look-head" ]
+                [ if look.imageUrl == "" then
+                    text ""
 
-              else
-                img [ class "dg-look-cover", src look.imageUrl, alt "" ] []
-            , h3 [ id "dg-look-title", class "dg-look-title", tabindex -1 ] [ text (Ui.plainTitle project.title) ]
-            , viewOutcome model project
+                  else
+                    img [ class "dg-look-cover", src look.imageUrl, alt "" ] []
+                , div []
+                    [ h3 [ id "dg-look-title", class "dg-look-title", tabindex -1 ] [ text (Ui.plainTitle project.title) ]
+                    , viewOutcome model project
+                    ]
+                ]
             , viewSince look
             , viewNext model project members openActions blockers
             , section [ class "dg-look-more" ]
