@@ -443,10 +443,23 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - "Plan…" (Project page header and menus) starts a Brainstorm session on the Project (`ProjectSession` in
   `Brainstorm.elm`, `GtdBrainstormView.plan`): Purpose, Desired outcome and ideas, with the timer, prompts,
   partner and Support Material as usual. Don't build a separate planning UI; the Brainstorm view is it.
-- Saving (`saveProjectBrainstorm`) writes `## Purpose` (before `## Desired outcome`, `setProjectPurpose`)
+- Any session can go on to a plan, in two more steps of the same view (`src/elm/Gtd/Plan.elm`, shown by `Page` in
+  `Brainstorm.elm`). Organise gives each idea its place with one key: a step of a part (a part is a sub-project), an
+  Action directly in the Project, a support note, Someday/Maybe, or gone. Next Actions picks what can start now and
+  asks for its context. Nothing is written until "Create the Project" / "Add to the Project" (`save-plan`).
+- Only what starts now reaches the board. Later steps wait in order under `## Next steps` in the part's plan note; the
+  Project page offers the first once no Next Action is left ("Later in the plan", and a stuck sub-project's "Add Action").
+- For an existing Project a plan only adds: its Active and Backlog sub-projects are parts already, what is there shows in
+  grey, and nothing is moved or changes status (a new part that starts now makes the Project Active, and the footer says so).
+  Purpose and Desired outcome are the exception, and the Action brainstormed, which is done afterwards.
+- `GtdRepository.savePlan` checks everything first, creates what is new, throws that away again if a write fails, and
+  changes existing notes last. Tests: `tests/project-plan-save.test.ts` and `tests/brainstorm-plan.test.ts`.
+- ⌘↵ in the ideas saves them as before (in a Project's plan it goes on to Organise); ⌘⇧↵ plans. The idea's single keys
+  count only while the idea itself has the focus.
+- "Save for later" (`saveProjectBrainstorm`) writes `## Purpose` (before `## Desired outcome`, `setProjectPurpose`)
   and the outcome into the Project note, and the ideas as open boxes into a plan note in its support
   folder, marked `dragonglass: plan` in its frontmatter. Then the Project page opens.
-- Organising is the Project page: "Ideas to organise" lists the open boxes (`planIdeas`), each one click
+- Ideas not decided yet are organised on the Project page: "Ideas to organise" lists the open boxes (`planIdeas`), each one click
   from an Action or Sub-project (the usual dialogs, prefilled; the box is ticked once saved), a Someday
   Sub-project, or ✓. Everything else (order, blockers, Next Actions) is the page as it is. The plan's state
   is that Markdown task list, so it can be fixed by hand. Rules: `src/domain/project-plan.ts`, tested in

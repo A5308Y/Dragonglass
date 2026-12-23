@@ -10,6 +10,7 @@ module Gtd.Command exposing
     , NewActionInput
     , NewProjectInput
     , ProjectChanges
+    , ProjectPlan
     , ScheduleInput(..)
     , encode
     , noInboxInput
@@ -181,6 +182,8 @@ type Command
     | SaveBrainstorm ActionId String (Maybe String) (Maybe String)
     | SaveProjectBrainstorm { projectId : String, purpose : String, desiredOutcome : String, ideas : String }
     | SaveStandaloneBrainstorm String String
+      -- A whole plan made from a session, for a new Project or an existing one.
+    | SavePlan ProjectPlan
     | ShuffleBrainstormWords
       -- Images and a note excerpt from the vault for a session: the Project's when given (empty: none).
     | BrainstormMaterial String
@@ -365,6 +368,34 @@ type alias ProjectChanges =
     , tags : List String
     , reviewed : String
     , parentProjectId : Maybe ProjectId
+    }
+
+
+{-| Everything a Brainstorm session decided, as the host writes it (`src/domain/project-plan.ts`).
+Empty strings stand for a new Project or part, no Action, and a part that starts now.
+-}
+type alias ProjectPlan =
+    { projectId : String
+    , title : String
+    , purpose : String
+    , desiredOutcome : String
+    , actionId : String
+    , ideas : String
+    , next : List { text : String, context : String }
+    , later : List String
+    , parts :
+        List
+            { key : String
+            , projectId : String
+            , title : String
+            , after : String
+            , next : List { text : String, context : String }
+            , later : List String
+            }
+    , notes : List String
+    , someday : List String
+    , undecided : List String
+    , taken : List { path : String, text : String }
     }
 
 
@@ -946,6 +977,9 @@ encode command =
             object "save-standalone-brainstorm"
                 [ ( "topic", Encode.string topic ), ( "ideas", Encode.string ideas ) ]
 
+        SavePlan plan ->
+            object "save-plan" [ ( "plan", encodePlan plan ) ]
+
         ShuffleBrainstormWords ->
             object "shuffle-brainstorm-words" []
 
@@ -1221,3 +1255,42 @@ presentString name value =
 
     else
         [ ( name, Encode.string value ) ]
+
+
+encodePlan : ProjectPlan -> Encode.Value
+encodePlan plan =
+    let
+        strings =
+            Encode.list Encode.string
+
+        step { text, context } =
+            Encode.object [ ( "text", Encode.string text ), ( "context", Encode.string context ) ]
+
+        part fields =
+            Encode.object
+                [ ( "key", Encode.string fields.key )
+                , ( "projectId", Encode.string fields.projectId )
+                , ( "title", Encode.string fields.title )
+                , ( "after", Encode.string fields.after )
+                , ( "next", Encode.list step fields.next )
+                , ( "later", strings fields.later )
+                ]
+
+        idea { path, text } =
+            Encode.object [ ( "path", Encode.string path ), ( "text", Encode.string text ) ]
+    in
+    Encode.object
+        [ ( "projectId", Encode.string plan.projectId )
+        , ( "title", Encode.string plan.title )
+        , ( "purpose", Encode.string plan.purpose )
+        , ( "desiredOutcome", Encode.string plan.desiredOutcome )
+        , ( "actionId", Encode.string plan.actionId )
+        , ( "ideas", Encode.string plan.ideas )
+        , ( "next", Encode.list step plan.next )
+        , ( "later", strings plan.later )
+        , ( "parts", Encode.list part plan.parts )
+        , ( "notes", strings plan.notes )
+        , ( "someday", strings plan.someday )
+        , ( "undecided", strings plan.undecided )
+        , ( "taken", Encode.list idea plan.taken )
+        ]
