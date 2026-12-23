@@ -16,6 +16,13 @@ export interface TagDialogPorts {
   tagDialogIn: InPort<{ tags: unknown[] } | { saved: true } | { error: string }>;
 }
 
+export type MoodDialogOut = { save: { mood: number; feelings: string[]; note: string } } | { remove: string };
+
+export interface MoodDialogPorts {
+  moodDialogOut: OutPort<MoodDialogOut>;
+  moodDialogIn: InPort<{ moods: unknown[] } | { error: string }>;
+}
+
 export type TimelineOut =
   | { navigate: string }
   | { pan: string }
@@ -41,7 +48,7 @@ export interface TimelinePorts {
           locationPath: string;
           screen: unknown;
           food: unknown;
-          /** Dragonglass's check-ins file and zone; null when off or missing. */
+          /** Dragonglass's check-ins file, the mood check-ins and the zone; null without either. */
           checkIns: unknown;
           /** Calendar month files; null when the calendar is off. */
           calendar: Record<string, string> | null;
@@ -70,6 +77,7 @@ export interface CaloriesPorts {
 export const Elm = compiled as unknown as {
   Core: { init(options?: { flags?: unknown }): ElmApp<CorePorts> };
   TagDialog: { init(options: { node: HTMLElement; flags: unknown }): ElmApp<TagDialogPorts> };
+  MoodDialog: { init(options: { node: HTMLElement; flags: unknown }): ElmApp<MoodDialogPorts> };
   TimelineView: { init(options: { node: HTMLElement; flags: { width: number; touch: boolean } }): ElmApp<TimelinePorts> };
   CaloriesView: { init(options: { node: HTMLElement }): ElmApp<CaloriesPorts> };
 };

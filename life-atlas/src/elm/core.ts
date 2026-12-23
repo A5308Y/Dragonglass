@@ -39,6 +39,26 @@ export interface TagDraft {
   note: string;
 }
 
+/** A mood check-in as stored in moods.json; times are epoch ms. */
+export interface MoodJson {
+  id: string;
+  at: number;
+  /** 1 (low) … 5 (good). */
+  mood: number;
+  /** Words picked in the dialog, lower-case. */
+  feelings: string[];
+  note: string;
+  updatedAt: number;
+  deleted: boolean;
+}
+
+export type MoodEdit = { save: { mood: number; feelings: string[]; note: string } } | { remove: string };
+
+interface MoodsResult {
+  moods: MoodJson[];
+  text: string;
+}
+
 /** A tag worth recording for a day, from Atlas.TagSuggestions; `time` is for reading, e.g. "19:00–22:00". */
 export interface TagSuggestion {
   type: string;
@@ -133,6 +153,33 @@ export interface CoreApi {
     };
     result: string;
   };
+  dayReport: {
+    payload: {
+      months: Record<string, string>;
+      today: string;
+      generated: string;
+      minDays: number;
+      zone: ZoneEras;
+      /** Properties as they are in the notes; an Action that doesn't read is skipped. */
+      actions: {
+        id: unknown;
+        path: string;
+        status: unknown;
+        created: unknown;
+        completed: unknown;
+        context: unknown;
+        mode: unknown;
+        energy: unknown;
+        estimate: unknown;
+      }[];
+      sittings: string;
+      checkIns: string;
+      moods: MoodJson[];
+      usage: string[];
+    };
+    /** The note, and its numbers without titles, contexts or single days. */
+    result: { note: string; summary: string };
+  };
   mergeScreenLog: {
     payload: { existing: string | null; pmset: string; zone: { start: number; offset: number }[]; now: number };
     result: { text: string; changed: boolean };
@@ -165,6 +212,14 @@ export interface CoreApi {
   editTags: {
     payload: { disk: string | null; local: TagJson[]; edit: TagEdit; now: number; newId: string };
     result: TagsResult;
+  };
+  loadMoods: {
+    payload: { disk: string; local: MoodJson[] };
+    result: MoodsResult;
+  };
+  editMoods: {
+    payload: { disk: string | null; local: MoodJson[]; edit: MoodEdit; now: number; newId: string };
+    result: MoodsResult;
   };
   suggestTags: {
     payload: { day: string; tags: TagJson[]; checkInTag: string };

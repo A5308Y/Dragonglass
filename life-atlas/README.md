@@ -1,6 +1,6 @@
 # Life Atlas for Obsidian (POC)
 
-Brings Oura Ring data, a calorie log, tags, daylight and Mac screen time together in the vault: a timeline, daily note properties and a sleep report. Oura data comes from the Oura Cloud API v2 and is stored as monthly JSON files.
+Brings Oura Ring data, a calorie log, tags, daylight and Mac screen time together in the vault: a timeline, daily note properties, a sleep report and a day report. Oura data comes from the Oura Cloud API v2 and is stored as monthly JSON files.
 
 Formerly called "Oura" (plugin id `oura`). On first start, Life Atlas takes over the old plugin's settings and changes paths in `Oura/` to `Life Atlas/`, so move that folder in the vault before you enable it. **Update daily notes** removes the old `oura_*` names of the properties that are now `atlas_*`.
 
@@ -107,13 +107,14 @@ After each import, and whenever you change a tag or log food, the plugin writes 
 | `oura_bedtime` | When the main sleep started, as `HH:MM` |
 | `oura_activity`, `oura_steps` | Activity score and steps for the day |
 | `atlas_tags` | Tag types of the day |
+| `atlas_feelings` | The words picked in the day's mood check-ins |
 | `atlas_outside`, `atlas_daylight_outside` | Minutes away from home that day, and how many of them were between sunrise and sunset (see Location) |
 | `atlas_first_daylight_outside` | When you were first outside in daylight, as `HH:MM` |
 | `atlas_outdoor_light` | Estimated light from time outside, in kilolux-hours (see Weather) |
 | `atlas_screen_mac`, `atlas_screen_after_21`, `atlas_screen_before_bed` | Minutes this Mac's display was on: all day, after 21:00 (until 4:00), and in the hour before bed (see Mac screen time) |
 | `atlas_kcal` | Calories eaten that day, from the calorie log |
 | `atlas_last_meal`, `atlas_last_caffeine` | When the last meal (100 kcal or more) and the last caffeine were, as `HH:MM`, on days where the times are known (see Calorie log) |
-| `atlas_energy`, `atlas_tiredness`, `atlas_mood`, `atlas_stress` | The day's average of the Dragonglass check-ins (1–5, one decimal; see Check-ins) |
+| `atlas_energy`, `atlas_tiredness`, `atlas_mood`, `atlas_stress` | The day's average of the check-ins (1–5, one decimal; see Check-ins and Mood check-ins) |
 
 Sleep values are for the night *before* the day, as in the Oura app. Activity and tags are for the day itself.
 
@@ -136,7 +137,7 @@ Sleep values are for the night *before* the day, as in the Oura app. Activity an
 - **Sync** and **Sleep report:** the arrows and moon icons in the view's header. Sync imports new data, like **Life Atlas: Import Oura data** (the arrows turn while it runs); the sleep report is regenerated and opens in a new tab.
 - **Tagging:** drag across the chart to tag a span, or click to tag a moment. On a phone, press and hold to tag a moment, hold and drag for a span. Click or tap a tag to edit it. Past days without any tag show a **No tags · add** marker in the Tags track.
 - **Calendar:** Google Calendar events in their own track, when turned on (see [Google Calendar](#google-calendar)).
-- **Check-in:** Dragonglass's check-ins, when there is a check-ins file (see [Check-ins](#check-ins)): a bar as tall as the energy and a dot at the height of the mood. The readout gives all four values, the note, hungry/thirsty/restless and what was chosen next.
+- **Check-in:** Dragonglass's check-ins and your mood check-ins, when there are any (see [Check-ins](#check-ins) and [Mood check-ins](#mood-check-ins)): a bar as tall as the energy and a dot at the height of the mood. The readout gives all four values, the note, hungry/thirsty/restless and what was chosen next.
 - **Readout:** the strip above the chart shows heart rate, sleep stage, tags, calendar events and the other tracks at the pointer (on a phone: where you tapped). It stays at the top while you scroll.
 - **Folding tracks:** click or tap a track's name (Calendar, Place, Sky, Screen, Food, Check-in, Activity, the sleep stages, HR) to fold it to a thin dotted row, and again to bring it back. Folded tracks are left out of the readout as well. The timeline remembers them per device.
 - **Keys** (after clicking into the timeline): ← → move through time, `[` `]` previous and next day, `+` `−` zoom, `0` the whole day, `T` today, `N` add a tag.
@@ -151,6 +152,18 @@ Dragonglass's **What to do next?** starts with a short check-in: energy, tiredne
 - **Daily notes:** `atlas_energy`, `atlas_tiredness`, `atlas_mood` and `atlas_stress`, the day's averages. They are updated for today and yesterday whenever the file changes; **Update daily notes from Oura data** fills in earlier days.
 - **Days:** like meals, a check-in before 4:00 counts for the evening before.
 - Deleted check-ins (kept in the file as tombstones) and entries that can't be read are skipped.
+
+## Mood check-ins
+
+**Life Atlas: Check in mood** (or the smile icon in the ribbon and in the timeline's header) asks for one tap from 1 (low) to 5 (good). Pills with common moods (happy, calm, stressed…) can be added, as many as fit, and a note. The words are yours to change (setting **Mood words**). It counts for the moment you save it. The dialog lists the day's mood check-ins below, where a slip can be deleted. It works on the phone as well as on the Mac.
+
+They count together with the moods from Dragonglass's check-ins, on the same scale:
+
+- **Timeline:** a dot in the **Check-in** track, as high as the mood. The readout gives the mood, the words and the note.
+- **Daily notes:** `atlas_feelings` lists the day's words, and `atlas_mood` averages both sources. A quick look in Dragonglass repeats the mood from the check-in before, so it only counts on days without any other.
+- **Day report:** mood by time of day, by weekday and after a good or a poor night, and how often you picked each word, with the average mood that went with it. The words aren't part of the copied numbers.
+
+They are saved to `Life Atlas/moods.json` (setting **Moods file**) and merged on every change, like the tags. Dragonglass's file stays untouched: an entry there is a whole survey, so a mood alone would read as average energy and stress, and Dragonglass would base its next suggestions on it.
 
 ## Location
 
@@ -245,6 +258,23 @@ Settings:
 - **Context tags** (e.g. `sick, travel`): days with these tags are left out of every other tag's comparison.
 - **Compare only with tagged days**: days without any tag are dropped from the comparison, so days you forgot to tag don't count as "nothing happened". Works best with the check-in tag on uneventful days.
 
+## Day report
+
+**Life Atlas: Create day report** writes `Life Atlas/Day report.md` from what Dragonglass keeps in the vault, set against the nights, and opens it. The list icon in the timeline's header does the same in a new tab.
+
+- **What stands out:** the few findings with enough data behind them.
+- **When things get done:** finished Actions, Sittings, reached goals, energy and mood by time of day and by weekday.
+- **After a good or a poor night:** Actions done, focused time, energy, mood and stress on the day after a night in the poorer half of your nights against the better half, by sleep score and by time asleep. Compared as in the sleep report.
+- **Which Actions get done:** the share done within two weeks, by size, energy, context and mode, and the ten that have been open the longest.
+- **What gets picked in "What to do next?"**, and what kept you away from the system.
+- **Which views help:** visits, their length, and how many led to something. This needs Dragonglass's usage log.
+
+Quick looks count for what was picked, not for how you felt, since they carry the last answers over. Rows with fewer days or Actions than the sleep report's minimum number of days are marked ⚠︎.
+
+**Life Atlas: Copy the day report's numbers** copies a version to hand to someone else: totals and averages, with no titles, contexts, modes, notes or single days. Nothing is sent anywhere.
+
+The rules are in `elm/src/Atlas/DayReport.elm`; `Dragonglass.elm` beside it reads Dragonglass's files and has to follow their format.
+
 ## Development
 
 The plugin is Elm with a thin TypeScript host:
@@ -265,6 +295,6 @@ Needs Elm 0.19.2 and `elm-test` on the `PATH`.
 The views use the look they share with Dragonglass: the bar, buttons, fields and corners come from the kit's `css/base.css` and `Kit.Ui`. `src/styles.css` only holds what is Life Atlas's own, so change a shared control in the kit. There are no hover tooltips, and dates read 21.12.2026 (`Kit.Date`).
 
 The build (`obsidian-elm`, configured in `obsidian-elm.config.mjs`), the Elm core wrapper and the base styles come from [obsidian-elm-kit](../obsidian-elm-kit). The compiled Elm is `.generated/elm-runtime.js`; `src/elm/compiled.ts` gives its ports their message types.
-- `npm run test-vault`: builds `Test Vault/` (gitignored) with four weeks of made-up data and deploys the plugin there. Open it in Obsidian with **Open folder as vault**. It has no Oura account and no network access. A few effects are planted (alcohol, late coffee, morning walks) so the report has something to find. Re-running rebuilds the data; the plugin files stay.
+- `npm run test-vault`: builds `Test Vault/` (gitignored) with four weeks of made-up data and deploys the plugin there. Open it in Obsidian with **Open folder as vault**. It has no Oura account and no network access. A few effects are planted (alcohol, late coffee, morning walks) so the report has something to find. It also gets three months of Actions, Sittings, check-ins and a usage log as Dragonglass writes them, for the day report. Re-running rebuilds the data; the plugin files stay.
 - `npm test`: vitest for the TypeScript parts, then `elm-test`.
 - `npm run format`: `elm-format` on all Elm code.

@@ -14,6 +14,7 @@ import Atlas.Calendar as Calendar
 import Atlas.CheckIns as CheckIns exposing (CheckIn)
 import Atlas.Day as Day exposing (Day)
 import Atlas.Location as Location exposing (Exposure, Place(..))
+import Atlas.Moods as Moods exposing (Mood)
 import Atlas.Numbers as Numbers
 import Atlas.Report exposing (fixed)
 import Atlas.Screen as Screen
@@ -92,8 +93,8 @@ type alias Loaded =
     -- Meals from the calorie log, when there is one.
     , food : Maybe FoodView
 
-    -- Dragonglass's check-ins of the loaded range, when there is a check-ins file.
-    , checkIns : Maybe (List CheckIn)
+    -- Dragonglass's check-ins and the mood check-ins of the loaded range, when there are any.
+    , checkIns : Maybe { surveys : List CheckIn, moods : List Mood }
 
     -- Google Calendar events, when the calendar is turned on.
     , calendar : Maybe CalendarView
@@ -1082,7 +1083,12 @@ load day today zone months tags locationInput locationPath screenInput foodInput
                 , food = Maybe.map (foodView zone day range) foodInput
                 , checkIns =
                     checkInInput
-                        |> Maybe.map (.checkIns >> List.filter (\c -> c.time >= range.start && c.time < range.end))
+                        |> Maybe.map
+                            (\input ->
+                                { surveys = List.filter (\c -> c.time >= range.start && c.time < range.end) input.checkIns
+                                , moods = List.filter (\m -> m.time >= range.start && m.time < range.end) input.moods
+                                }
+                            )
                 , calendar =
                     calendarEvents
                         |> Maybe.map
@@ -2207,11 +2213,21 @@ foodMarks layout loaded =
     List.map bar meals ++ List.concatMap ticks meals
 
 
-{-| Each check-in as a bar as tall as its energy (1–5) and a dot at the height of its mood.
+{-| Each check-in as a bar as tall as its energy (1–5) and a dot at the height of its mood; a
+mood check-in as the dot alone.
 -}
 checkInMarks : Layout -> Loaded -> List (Svg Msg)
 checkInMarks layout loaded =
     let
+        moodDot x mood =
+            Svg.circle
+                [ SA.cx (String.fromFloat x)
+                , SA.cy (String.fromFloat (layout.checkInTop + 3 + toFloat (5 - mood) / 4 * (checkInRow - 6)))
+                , SA.r "2.5"
+                , SA.class "atlas-checkin-mood"
+                ]
+                []
+
         mark c =
             let
                 x =
@@ -2219,9 +2235,6 @@ checkInMarks layout loaded =
 
                 barHeight =
                     toFloat c.energy / 5 * checkInRow
-
-                moodY =
-                    layout.checkInTop + 3 + toFloat (5 - c.mood) / 4 * (checkInRow - 6)
             in
             [ Svg.rect
                 [ SA.x (String.fromFloat (x - 2))
@@ -2232,16 +2245,45 @@ checkInMarks layout loaded =
                 , SA.class "atlas-checkin-energy"
                 ]
                 []
-            , Svg.circle
-                [ SA.cx (String.fromFloat (x + 5))
-                , SA.cy (String.fromFloat moodY)
-                , SA.r "2.5"
-                , SA.class "atlas-checkin-mood"
-                ]
-                []
+            , moodDot (x + 5) c.mood
             ]
     in
-    loaded.checkIns |> Maybe.withDefault [] |> List.concatMap mark
+    case loaded.checkIns of
+        Just { surveys, moods } ->
+            List.concatMap mark surveys ++ List.map (\m -> moodDot (layout.x m.time) m.mood) moods
+
+        Nothing ->
+            []
+
+
+{-| What the readout says about each check-in and each mood check-in: its time, its values and
+what goes with them.
+-}
+checkInReadouts : Loaded -> List { time : Int, key : String, values : String, label : String }
+checkInReadouts loaded =
+    let
+        survey c =
+            { time = c.time, key = "atlas-key-checkin", values = checkInValues c, label = checkInLabel c }
+
+        mood m =
+            { time = m.time
+            , key = "atlas-key-mood"
+            , values = "Mood " ++ String.fromInt m.mood ++ " of 5"
+            , label =
+                case List.filter (not << String.isEmpty) [ Moods.capitalize (String.join ", " m.feelings), m.note ] of
+                    [] ->
+                        "Mood check-in"
+
+                    parts ->
+                        String.join " · " parts
+            }
+    in
+    case loaded.checkIns of
+        Just { surveys, moods } ->
+            List.map survey surveys ++ List.map mood moods
+
+        Nothing ->
+            []
 
 
 checkInValues : CheckIn -> String
@@ -3000,12 +3042,11 @@ readout model layout loaded =
                                             )
                                     )
                                 ++ when CheckInTrack
-                                    (loaded.checkIns
-                                        |> Maybe.withDefault []
+                                    (checkInReadouts loaded
                                         |> List.filter (\c -> abs (layout.x c.time - layout.x time) <= 8)
                                         |> List.sortBy (\c -> abs (c.time - time))
                                         |> List.take 1
-                                        |> List.map (\c -> row "atlas-key-checkin" (checkInValues c) (checkInLabel c))
+                                        |> List.map (\c -> row c.key c.values c.label)
                                     )
                                 ++ when ActivityTrack
                                     (Activity.slotAt loaded.activity time

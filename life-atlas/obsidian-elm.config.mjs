@@ -4,7 +4,7 @@ export default {
   name: "Life Atlas",
   entry: "src/main.ts",
   elm: {
-    entries: ["elm/src/Core.elm", "elm/src/TagDialog.elm", "elm/src/TimelineView.elm", "elm/src/CaloriesView.elm"],
+    entries: ["elm/src/Core.elm", "elm/src/TagDialog.elm", "elm/src/MoodDialog.elm", "elm/src/TimelineView.elm", "elm/src/CaloriesView.elm"],
     // Packages come from ~/.elm, as before the kit.
     home: null,
   },

@@ -12,7 +12,9 @@ import Atlas.Activity as Activity
 import Atlas.Calendar as Calendar
 import Atlas.CheckIns as CheckIns
 import Atlas.Day as Day
+import Atlas.DayReport as DayReport
 import Atlas.Location as Location
+import Atlas.Moods as Moods
 import Atlas.Report as Report
 import Atlas.Screen as Screen
 import Atlas.Stats as Stats
@@ -100,11 +102,20 @@ handler op =
         "suggestTags" ->
             Just suggestTags
 
+        "loadMoods" ->
+            Just loadMoods
+
+        "editMoods" ->
+            Just editMoods
+
         "dailyNoteChanges" ->
             Just dailyNoteChanges
 
         "tagReport" ->
             Just tagReport
+
+        "dayReport" ->
+            Just dayReport
 
         "mergeScreenLog" ->
             Just mergeScreenLog
@@ -297,8 +308,12 @@ dailyNoteChangesWith =
                                                 == Nothing
                                                 && feelings
                                                 == Nothing
+
+                                        -- A deleted mood check-in takes the day's mood with it.
+                                        removesMood =
+                                            List.any (\( key, value ) -> key == "atlas_mood" && value == Nothing) changes
                                     in
-                                    if nothingToWrite || List.isEmpty changes then
+                                    if (nothingToWrite && not removesMood) || List.isEmpty changes then
                                         Nothing
 
                                     else
@@ -430,6 +445,29 @@ tagReport =
             (D.field "screen" (D.nullable Screen.inputDecoder))
             (D.field "food" (D.nullable Meals.inputDecoder))
         )
+
+
+{-| The day report as a note, and its numbers alone to hand to someone else.
+-}
+dayReport : D.Decoder (Result String E.Value)
+dayReport =
+    D.map2
+        (\files input ->
+            files
+                |> Result.map
+                    (\parsed ->
+                        let
+                            nights =
+                                Summary.index parsed |> Dict.filter (\_ data -> Summary.hasData data) |> Dict.map (\_ data -> Summary.nightMetrics data)
+                        in
+                        E.object
+                            [ ( "note", E.string (DayReport.render nights input) )
+                            , ( "summary", E.string (DayReport.summary nights input) )
+                            ]
+                    )
+        )
+        (D.field "months" monthFiles)
+        DayReport.inputDecoder
 
 
 
@@ -682,6 +720,53 @@ tagsResult before after =
         [ ( "tags", E.list Tags.encode after )
         , ( "text", E.string (Tags.serializeFile after) )
         , ( "changedDays", E.list Day.encode (Tags.changedDays before after) )
+        ]
+
+
+
+-- MOODS
+
+
+{-| Merge the moods file into what is in memory.
+-}
+loadMoods : D.Decoder (Result String E.Value)
+loadMoods =
+    D.map2 (\disk local -> Moods.parseFile disk |> Result.map (Moods.merge local >> moodsResult))
+        (D.field "disk" D.string)
+        (D.field "local" (D.list Moods.decoder))
+
+
+{-| Apply one edit and merge with the file as it is on disk now, like `editTags`. `newId` names
+a new check-in.
+-}
+editMoods : D.Decoder (Result String E.Value)
+editMoods =
+    D.map5
+        (\disk local edit now newId ->
+            Maybe.map Moods.parseFile disk
+                |> Maybe.withDefault (Ok [])
+                |> Result.map (Moods.merge local >> edit now newId >> moodsResult)
+        )
+        (D.field "disk" (D.nullable D.string))
+        (D.field "local" (D.list Moods.decoder))
+        (D.field "edit" moodEditDecoder)
+        (D.field "now" D.int)
+        (D.field "newId" D.string)
+
+
+moodEditDecoder : D.Decoder (Int -> String -> List Moods.Mood -> List Moods.Mood)
+moodEditDecoder =
+    D.oneOf
+        [ D.field "save" Moods.draftDecoder |> D.map (\draft now newId -> Moods.save now newId draft)
+        , D.field "remove" D.string |> D.map (\id now _ -> Moods.remove now id)
+        ]
+
+
+moodsResult : List Moods.Mood -> E.Value
+moodsResult moods =
+    E.object
+        [ ( "moods", E.list Moods.encode moods )
+        , ( "text", E.string (Moods.serializeFile moods) )
         ]
 
 
