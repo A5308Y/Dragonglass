@@ -4617,8 +4617,24 @@ body.is-tablet button.dg-next-move-start { height: auto; padding: var(--dg-space
 .dg-project-hero-empty,
 .dg-project-hero-facts { color: var(--text-muted); }
 .dg-project-hero-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-top: 14px; font-size: var(--font-ui-smaller); }
-.dg-project-cover { height: 148px; overflow: hidden; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); }
+.dg-project-cover { position: relative; height: 148px; overflow: hidden; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); }
 .dg-project-cover img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 30%; }
+/* No picture of its own yet, or one being created: the image steps back behind what is on top of it. */
+.dg-project-cover.is-muted img { opacity: 0.4; }
+.dg-project-cover > button,
+.dg-project-cover-note { position: absolute; top: 50%; left: 50%; max-width: calc(100% - 16px); transform: translate(-50%, -50%); }
+.dg-project-cover-note {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: var(--dg-control-radius);
+  background: var(--background-primary);
+  font-size: var(--font-ui-small);
+  text-align: center;
+  white-space: nowrap;
+}
+.dg-project-cover-note .dg-muted { font-size: var(--font-ui-smaller); }
 
 .dg-progress-bar-wrap { display: inline-flex; flex: 0 0 auto; align-items: center; gap: var(--dg-space-2); }
 .dg-progress-bar { width: 120px; height: 6px; overflow: hidden; border-radius: 3px; background: var(--background-modifier-border); }

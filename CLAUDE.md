@@ -213,7 +213,9 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - "Create image" (`src/ui/create-project-image.ts`, prompt in `src/domain/project-image.ts`) draws the main image with
   Codex in its container (`AgentService.createImage`, `run.mjs image`), never through Chat's sign-in: OpenAI doesn't
   offer images there. Send only the title and the Desired outcome. It must not cost anything beyond the plan, so no
-  API key fallback.
+  API key fallback. On the Project page the button is on the cover itself, over the muted default image, only while the
+  Project has no picture of its own (`viewCover`); replacing one is under More (`newImageButton`). Not on the boards,
+  where it would repeat on every card, nor on the phone, which can't create one.
 - Motion only where something finishes, and never when the system asks for reduced motion: a Done card fades out,
   nothing more (the user disliked an edge, lift and shrink) (`startFinishing` / `finishDelay` in `ActionBoard.elm`, `dg-card-settle` in the styles; keep the two lengths equal)
   before it moves, and the Project page's bar (`progressBar`, on a phone `progressRing`: share of the tree's Actions done, count beside it)
