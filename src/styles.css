@@ -2329,28 +2329,10 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   .dg-project-row { grid-template-columns: 1fr; }
   .dg-inbox-row { grid-template-columns: 1fr; }
   .dg-feeds-view { --dg-bar-inset: 8px; }
-  .dg-feed-sections { padding: 8px; gap: 8px; }
-  .dg-feeds-toolbar { overflow-x: hidden; }
-  .dg-feeds-toolbar > button {
-    min-width: 0;
-    flex: 1 1 0;
-    padding-inline: 6px;
-    font-size: var(--font-ui-smaller);
-    white-space: nowrap;
-  }
-  .dg-feed-discard { min-height: 38px; }
-  .dg-feed-main { flex-basis: 100%; }
-  /* Up to six buttons (Open, Comments, Keep, + Read, + Read comments, Discard): three
-     to a row. The longest gets the room its label and padding need from the other two. */
-  .dg-feed-row-actions { width: 100%; flex-wrap: wrap; gap: var(--dg-space-2); }
-  .dg-feed-row-actions button {
-    min-width: max-content;
-    flex: 1 1 27%;
-    min-height: 40px;
-    padding-inline: var(--dg-space-3);
-    font-size: var(--font-ui-smaller);
-    white-space: nowrap;
-  }
+  .dg-feed-sections { margin: 8px; }
+  .dg-feed-row-actions button,
+  .dg-feed-detail-actions button { height: 40px; min-height: 40px; }
+  .dg-feeds-fetched:not(.is-failed) { display: none; }
   .dg-inbox-each-heading { flex-direction: column; }
   .dg-processor-buttons > button { min-height: 44px; white-space: normal; }
   /* No room for the keys beside the words. */
@@ -2397,100 +2379,76 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   .dg-brainstorm-start button { width: 100%; min-height: 42px; }
 }
 
-/* Feeds */
-
-.dg-feeds-view { overflow: auto; }
-.dg-feed-discard { white-space: nowrap; }
+/* FEEDS
+   The list, and beside it the selected Item (`.dg-feed-pane`). In a narrow pane there is only the list, and an Item
+   opens in its row (`.dg-feed-detail`). Keep and Discard are on every row: that click is what the view is for. */
+.dg-feeds-view { overflow: hidden; }
+.dg-feeds-main { flex: 1 1 auto; min-height: 0; display: flex; }
+.dg-feeds-main:focus { outline: none; }
+.dg-feeds-status { display: inline-flex; align-items: baseline; gap: var(--dg-space-2); min-width: 0; font-size: var(--font-ui-small); }
+.dg-feeds-toolbar > .dg-feeds-status { flex: 0 1 auto; }
+.dg-feeds-unread { flex: none; font-variant-numeric: tabular-nums; }
+.dg-feeds-fetched { min-width: 0; overflow: hidden; color: var(--text-muted); text-overflow: ellipsis; white-space: nowrap; }
+.dg-feeds-fetched.is-failed { color: var(--text-error); }
 .dg-feed-undo:not(:disabled) { color: var(--text-accent); }
 
-.dg-feed-sections { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
-.dg-feed-section {
+.dg-feeds-side { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.dg-feed-sections {
+  flex: 0 1 auto;
+  min-height: 96px;
+  margin: 12px;
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-m);
-  /* `clip`, not `hidden`: hidden would make the section its own scroll box, and the
-     sticky header below would then stick to nothing. */
-  overflow: clip;
+  overflow-y: auto;
+  /* A row reached with the arrows stops below the feed's name, which stays at the top. */
+  scroll-padding-top: 34px;
 }
-/* Each feed's header stays at the top while its items scroll by, until the next feed pushes it away.
-   It is always one line: the feed's title is cut short so Discard stays on the right. */
+.dg-feed-section + .dg-feed-section { border-top: 1px solid var(--background-modifier-border); }
+/* Each feed's name stays at the top while its Items scroll by, until the next feed pushes it away. */
 .dg-feed-section-header {
   position: sticky;
   top: 0;
   z-index: 2;
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
+  gap: 0 var(--dg-space-2);
+  min-height: 32px;
+  padding: 0 var(--dg-space-3) 0 var(--dg-space-1);
   background: var(--background-secondary);
   border-bottom: 1px solid var(--background-modifier-border);
 }
 .dg-feed-section.is-collapsed .dg-feed-section-header { border-bottom: 0; }
-.dg-feed-section-heading {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  flex: 1 1 0;
-}
-.dg-feed-section-controls {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
+.dg-feed-section-header h3 {
   flex: 0 1 auto;
-}
-.dg-feed-section-controls .dg-feed-discard { flex: 0 0 auto; }
-.dg-feed-section-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
   min-width: 0;
-  flex: 1 1 auto;
-}
-.dg-feed-section-title h3 {
   margin: 0;
-  font-size: var(--font-ui-medium);
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.dg-feed-collapse {
-  flex: 0 0 auto;
-  padding: 0 6px;
   color: var(--text-muted);
-}
-.dg-feed-error {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--text-error);
   font-size: var(--font-ui-smaller);
+  font-weight: var(--font-semibold);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A failed fetch gets a line of its own there: beside Discard it pushed the feed's title out of sight. */
-@container dg-pane (max-width: 600px) {
-  .dg-feed-section-header:has(.dg-feed-error) { flex-wrap: wrap; }
-  .dg-feed-section-header:has(.dg-feed-error) .dg-feed-section-controls { display: contents; }
-  .dg-feed-section-header .dg-feed-error { order: 1; flex: 1 0 100%; }
-}
+.dg-feed-section-header button.dg-flat-button { height: 28px; min-height: 28px; font-size: var(--font-ui-smaller); }
+.dg-feed-collapse { flex: none; padding: 0 6px; color: var(--text-muted); }
+.dg-feed-discard { flex: none; margin-left: auto; padding: 0; white-space: nowrap; }
+.dg-feed-error { flex: 1 0 100%; padding: 0 0 var(--dg-space-1) var(--dg-space-2); color: var(--text-error); font-size: var(--font-ui-smaller); overflow-wrap: anywhere; }
 
 .dg-feed-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 8px 12px;
-  padding: 10px 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--dg-space-3);
+  padding: 6px var(--dg-space-3);
   border-top: 1px solid var(--background-modifier-border);
 }
 .dg-feed-list > .dg-feed-row:first-child { border-top: 0; }
-.dg-feed-row:focus-visible {
-  outline: 2px solid var(--interactive-accent);
-  outline-offset: -2px;
-}
+/* The ring goes around the row also while one of its buttons has the keyboard focus; a click draws none. */
+.dg-feed-row:focus { outline: none; }
+.dg-feed-row:is(:focus-visible, :has(:focus-visible)) { outline: 2px solid var(--interactive-accent); outline-offset: -2px; }
 
-/* The title keeps a readable width: where six buttons don't fit beside it, they go below. */
-.dg-feed-main { min-width: 0; flex: 1 1 320px; }
+.dg-feed-main { min-width: 0; }
 /* Obsidian gives buttons a fixed height, which on mobile cut long titles off after a few
    lines; the whole title shows. Mobile's own button rules are more specific, hence !important. */
 .dg-feed-title.dg-flat-button {
@@ -2504,7 +2462,8 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   padding: 0;
   text-align: left;
   color: var(--text-normal);
-  font-weight: var(--font-semibold);
+  font-weight: var(--font-medium);
+  line-height: 1.4;
   white-space: normal;
   overflow-wrap: anywhere;
   cursor: pointer;
@@ -2512,20 +2471,59 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
 .dg-feed-title:hover { color: var(--text-accent); }
 .dg-feed-meta {
   display: block;
-  margin-top: 2px;
+  margin-top: 1px;
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
 }
-.dg-feed-summary {
-  margin: 6px 0 2px;
-  color: var(--text-muted);
-  font-size: var(--font-ui-small);
-  line-height: 1.5;
+.dg-feed-summary { margin: 6px 0 2px; color: var(--text-muted); font-size: var(--font-ui-small); line-height: 1.5; overflow-wrap: anywhere; }
+.dg-feed-row-actions { display: flex; align-items: center; gap: var(--dg-space-1); }
+.dg-feed-row-actions button { height: 28px; min-height: 28px; padding-inline: 10px; font-size: var(--font-ui-smaller); }
+.dg-feed-row-actions .dg-feed-keep:not(:disabled) { color: var(--text-accent); font-weight: var(--font-medium); }
+.dg-feed-detail { grid-column: 1 / -1; padding-bottom: var(--dg-space-1); }
+.dg-feed-detail-actions { display: flex; flex-wrap: wrap; gap: var(--dg-space-2); margin-top: var(--dg-space-2); }
+
+.dg-feed-pane { display: none; }
+@container dg-pane (min-width: 900px) {
+  .dg-feeds-main:has(.dg-feed-pane) { display: grid; grid-template-columns: minmax(420px, 2fr) minmax(0, 3fr); }
+  .dg-feed-detail { display: none; }
+  .dg-feed-row.is-selected { background: var(--background-modifier-hover); }
+  .dg-feed-pane {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    margin: 12px 12px 12px 0;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: var(--radius-m);
+  }
+  .dg-feed-pane.is-empty { align-items: center; justify-content: center; color: var(--text-muted); }
+  .dg-feed-pane-body { flex: 1 1 auto; min-height: 0; padding: 20px var(--dg-space-5) var(--dg-space-5); overflow-y: auto; }
+  .dg-feed-pane-body h2 { margin: 0 0 var(--dg-space-1); font-size: 22px; font-weight: var(--font-semibold); line-height: 1.3; overflow-wrap: anywhere; }
+  .dg-feed-pane .dg-feed-summary { max-width: 68ch; margin-top: var(--dg-space-4); color: var(--text-normal); font-size: var(--font-ui-medium); line-height: 1.65; white-space: pre-line; user-select: text; }
+  .dg-feed-pane-actions { display: flex; flex: none; flex-wrap: wrap; gap: var(--dg-space-2); padding: var(--dg-space-3); border-top: 1px solid var(--background-modifier-border); }
+  .dg-feed-pane-actions > button { gap: var(--dg-space-2); }
+  .dg-feed-pane-actions > .dg-feed-open { margin-left: auto; }
 }
-.dg-feed-row-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; }
-.dg-feed-row-actions button,
-.dg-feed-section-header button { min-height: 28px; }
-.dg-feed-status { padding: 4px 12px 14px; color: var(--text-muted); }
+
+/* The keys a list understands, at its foot (`Ui.keyLegend`). */
+.dg-key-legend {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 6px var(--dg-space-3);
+  margin: auto 12px 12px;
+  padding-top: var(--dg-space-2);
+  border-top: 1px solid var(--background-modifier-border);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.dg-key-legend > div { display: flex; align-items: baseline; gap: var(--dg-space-2); min-width: 0; white-space: nowrap; }
+.dg-key-legend :is(dt, dd) { margin: 0; }
+.dg-key-legend .dg-shortcut { opacity: 1; }
+body.is-mobile .dg-key-legend { display: none; }
+@container dg-pane (max-width: 600px) {
+  .dg-key-legend { display: none; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .dg-view * { scroll-behavior: auto !important; transition: none !important; }
@@ -4502,8 +4500,6 @@ body.is-mobile .dg-next-move-calm-toggle { min-height: var(--input-height); padd
 .dg-view-header > .dg-view-title,
 .dg-view-header:not(:has(> :not(.dg-view-title))) { display: none; }
 .dg-view-header > .dg-view-title + * { margin-left: auto; }
-/* The feeds' title says more than Obsidian's: it has the unread count. */
-body:not(.is-phone) .dg-feeds-view > .dg-view-header > .dg-view-title { display: flex; }
 
 /* An open More is no filter that is on, so it isn't filled like one. The board's search and Filter are in sight here
    and speak for themselves; the count is for the phone. */
@@ -4534,6 +4530,14 @@ body.is-phone .dg-projects-view { position: relative; }
 body.is-phone .dg-projects-view:not(.is-controls-open, .is-missing-details) > .dg-one-bar > :not(input[type="search"], .dg-more-toggle, .is-active) { display: none; }
 body.is-phone .dg-projects-view.is-controls-open > .dg-one-bar > input[type="search"] { order: 0; flex: 1 1 60%; }
 body.is-phone .dg-projects-view .dg-project-board { padding-bottom: calc(var(--safe-area-inset-bottom, 0px) + 80px); }
+
+/* Feeds: the count, More and Fetch; the rest is under More. The list goes from edge to edge, like the boards. */
+body.is-phone .dg-feeds-view:not(.is-controls-open) .dg-feed-discard-all { display: none; }
+body.is-phone .dg-feeds-toolbar > .dg-feeds-status { flex: 1 1 0; order: 0; }
+body.is-phone .dg-feed-sections { flex: 1 1 auto; margin: 0; border: 0; border-radius: 0; padding-bottom: calc(var(--safe-area-inset-bottom, 0px) + 80px); }
+body.is-phone .dg-feed-row { padding: 10px var(--dg-space-4); }
+body.is-phone .dg-feed-section-header { min-height: 40px; padding-right: var(--dg-space-4); }
+body.is-phone .dg-feed-section-header button.dg-flat-button { height: 40px; min-height: 40px; }
 
 /* The Inbox: the search and Process, with Capture as the "+". */
 body.is-phone .dg-inbox-view { position: relative; }
@@ -4568,7 +4572,7 @@ body.is-phone .dg-project-detail .dg-detail-heading > h2 { order: 3; flex: 1 0 1
    `padding`. Titles and links drawn as buttons then stand indented from the text around them, so they get theirs
    back here: a new flat button that should line up with text belongs in the first list. */
 body.is-tablet button.dg-flat-button:is(
-  .dg-support-summary-row, .dg-list-toggle, .dg-quiet-button, .dg-card-title, .dg-project-title, .dg-action-row-title, .dg-subproject-title, .dg-someday-item-title, .dg-feed-title,
+  .dg-support-summary-row, .dg-list-toggle, .dg-quiet-button, .dg-card-title, .dg-project-title, .dg-action-row-title, .dg-subproject-title, .dg-someday-item-title, .dg-feed-title, .dg-feed-discard,
   .dg-disclosure, .dg-issue-file, .dg-sitting-project-link, .dg-checklist-back, .dg-checklists-row-title,
   .dg-review-checklist-title, .dg-inbox-image-open, .dg-inbox-stacked-title, .dg-inbox-show-all, .dg-inbox-unpick, .dg-processing-use-title, .dg-project-column-collapse, .dg-progress-cell,
   .dg-next-move-today-strip, .dg-next-move-all-toggle

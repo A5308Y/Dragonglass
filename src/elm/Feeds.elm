@@ -7,9 +7,12 @@ decision at a time against a two-minute budget, because every capture there was
 put there on purpose. A feed sends far more than it is owed, so almost every Item
 earns one verdict — gone — and only a few are worth clarifying.
 
-So the list is the surface rather than a way into a processor. **Keep** acts on
-one Item immediately, sending it to the Inbox to be clarified there later; there
-is no intermediate "marked" state to sweep afterward. An Item can be discarded
+So the list is the surface rather than a way into a processor: Keep and Discard are
+on every row. In a wide pane the selected Item opens beside the list with its summary
+and everything else it offers; a narrow one opens it in its row. `styles.css` shows one
+of the two, by the pane's width. **Keep** acts on one Item immediately, sending it to
+the Inbox to be clarified there later; there is no intermediate "marked" state to sweep
+afterward. An Item can be discarded
 on its own, or whole feeds and every open feed can be cleared in one press.
 Nothing here is a vault file until it is kept, which is why discarding two
 hundred rows is one write and can be undone.
@@ -25,9 +28,9 @@ import Gtd.Id exposing (FeedId, FeedItemKey)
 import Kit.Host as Host exposing (Requests)
 import Gtd.Ui as Ui
 import Kit.Ui as Ui exposing (Key(..))
-import Html exposing (Html, article, button, div, h2, h3, header, p, section, small, span, text)
-import Html.Attributes exposing (attribute, class, classList, disabled, id, tabindex, title)
-import Html.Events exposing (onClick, onFocus)
+import Html exposing (Html, article, button, div, h2, h3, kbd, p, section, span, strong, text)
+import Html.Attributes exposing (attribute, class, classList, disabled, id, tabindex)
+import Html.Events exposing (onClick)
 import Html.Keyed as Keyed
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -52,7 +55,10 @@ type alias Model =
     { feeds : Feeds
     , collapsed : Set FeedId
     , expanded : Set FeedItemKey
-    , focusIndex : Maybe Int
+    , -- The selected Item's place among the rows shown. The Item that takes the place of one
+      -- that leaves is the next to look at, so the place is kept rather than the Item.
+      selected : Int
+    , controlsOpen : Bool
     , requests : Requests Pending
     , error : Maybe String
     }
@@ -62,8 +68,9 @@ type Msg
     = GotHost Decode.Value
     | ToggleCollapsed FeedId
     | ToggleExpanded FeedItemKey
-    | SetFocus Int
-    | RowKey Int FeedItemKey Key
+    | ToggleControls
+    | Select Int
+    | Pressed Key
     | CollapseAll Bool
     | KeepOne FeedItemKey
     | ReadOne FeedItemKey Bool
@@ -100,7 +107,8 @@ initialModel feeds =
     { feeds = feeds
     , collapsed = Set.empty
     , expanded = Set.empty
-    , focusIndex = Nothing
+    , selected = 0
+    , controlsOpen = False
     , requests = Host.noRequests
     , error = Nothing
     }
@@ -118,26 +126,30 @@ update msg model =
             receiveHost value model
 
         ToggleCollapsed feedId ->
-            ( { model | collapsed = toggle feedId model.collapsed }, Cmd.none )
+            ( keepSelection model { model | collapsed = toggle feedId model.collapsed }, Cmd.none )
 
         ToggleExpanded key ->
             ( { model | expanded = toggle key model.expanded }, Cmd.none )
 
-        SetFocus index ->
-            ( { model | focusIndex = Just index }, Cmd.none )
+        ToggleControls ->
+            ( { model | controlsOpen = not model.controlsOpen }, Cmd.none )
 
-        RowKey index key pressed ->
-            rowKey index key pressed model
+        Select index ->
+            ( { model | selected = index }, Cmd.none )
+
+        Pressed key ->
+            pressed key model
 
         CollapseAll collapse ->
-            ( { model
-                | collapsed =
-                    if collapse then
-                        Set.fromList (List.map (.feed >> .id) (visibleSections model))
+            ( keepSelection model
+                { model
+                    | collapsed =
+                        if collapse then
+                            Set.fromList (List.map (.feed >> .id) (visibleSections model))
 
-                    else
-                        Set.empty
-              }
+                        else
+                            Set.empty
+                }
             , Cmd.none
             )
 
@@ -151,7 +163,7 @@ update msg model =
             discardKeys [ key ] model
 
         DiscardSection feedId ->
-            discardKeys (sectionKeys feedId model) model
+            discardSection feedId model
 
         DiscardAll ->
             discardKeys (List.map (.item >> .key) (visibleRows model)) model
@@ -198,55 +210,86 @@ discardKeys keys model =
         send Working (Command.DiscardItems keys) model
 
 
-rowKey : Int -> FeedItemKey -> Key -> Model -> ( Model, Cmd Msg )
-rowKey index key pressed model =
-    case pressed of
+{-| The Items of one feed, and on to the first one after them.
+-}
+discardSection : FeedId -> Model -> ( Model, Cmd Msg )
+discardSection feedId model =
+    let
+        first =
+            visibleRows model
+                |> List.indexedMap Tuple.pair
+                |> List.filter (\( _, row ) -> row.feed.id == feedId)
+                |> List.head
+                |> Maybe.map Tuple.first
+                |> Maybe.withDefault model.selected
+    in
+    if busy model then
+        ( model, Cmd.none )
+
+    else
+        discardKeys (sectionKeys feedId model) { model | selected = first }
+
+
+{-| A key pressed in the list or beside it: it is about the selected Item.
+-}
+pressed : Key -> Model -> ( Model, Cmd Msg )
+pressed key model =
+    case ( key, selectedRow model ) of
+        ( Character "u", _ ) ->
+            if model.feeds.undoCount > 0 && not (busy model) then
+                send Working Command.UndoDiscard model
+
+            else
+                ( model, Cmd.none )
+
+        ( _, Just row ) ->
+            pressedOn row key model
+
+        _ ->
+            ( model, Cmd.none )
+
+
+pressedOn : { feed : Feed, item : Item } -> Key -> Model -> ( Model, Cmd Msg )
+pressedOn { feed, item } key model =
+    let
+        open url =
+            if String.isEmpty url then
+                ( model, Cmd.none )
+
+            else
+                send IgnoreReply (Command.OpenLink url) model
+    in
+    case key of
         ArrowDown ->
-            ( model, focusRow (index + 1) model )
+            ( model, focusRow (selectedIndex model + 1) model )
 
         ArrowUp ->
-            ( model, focusRow (index - 1) model )
+            ( model, focusRow (selectedIndex model - 1) model )
 
         Enter ->
-            ( { model | expanded = toggle key model.expanded }, Cmd.none )
+            ( { model | expanded = toggle item.key model.expanded }, Cmd.none )
 
         Character "k" ->
-            keepOne key model
+            keepOne item.key model
 
         Character "r" ->
-            case itemUrl .link key model of
-                Just _ ->
-                    readOne key False model
+            if isWeb item.link then
+                readOne item.key False model
 
-                Nothing ->
-                    ( model, Cmd.none )
+            else
+                ( model, Cmd.none )
 
         Character "d" ->
-            discardKeys [ key ] model
+            discardKeys [ item.key ] model
 
         Character "o" ->
-            case itemUrl .link key model of
-                Just url ->
-                    send IgnoreReply (Command.OpenLink url) model
-
-                Nothing ->
-                    ( model, Cmd.none )
+            open item.link
 
         Character "c" ->
-            case itemUrl .commentsUrl key model of
-                Just url ->
-                    send IgnoreReply (Command.OpenLink url) model
-
-                Nothing ->
-                    ( model, Cmd.none )
+            open item.commentsUrl
 
         Character "s" ->
-            case sectionOf key model of
-                Just feedId ->
-                    discardKeys (sectionKeys feedId model) model
-
-                Nothing ->
-                    ( model, Cmd.none )
+            discardSection feed.id model
 
         _ ->
             ( model, Cmd.none )
@@ -281,10 +324,24 @@ focusNearest index model =
             List.length (visibleRows model)
     in
     if count == 0 then
-        Cmd.none
+        -- Nothing is left to select, but U still works from here.
+        Browser.Dom.focus mainId |> Task.attempt Focused
 
     else
         focusRow (min index (count - 1)) model
+
+
+{-| The model after a change of what is listed, with the same Item selected if it is still there.
+-}
+keepSelection : Model -> Model -> Model
+keepSelection before after =
+    let
+        index =
+            selectedRow before
+                |> Maybe.andThen (\row -> Dict.get row.item.key (rowIndexes after))
+                |> Maybe.withDefault (selectedIndex before)
+    in
+    { after | selected = index }
 
 
 busy : Model -> Bool
@@ -308,6 +365,7 @@ toggle value values =
 type HostEvent
     = FeedsEvent Feeds
     | Replied Host.Outcome
+    | FocusList
 
 
 {-| Nothing here runs on its own, so a closing tab needs nothing stopped.
@@ -330,7 +388,10 @@ receiveHostEvent value model =
                     Feed.itemsOf feeds |> List.map .key |> Set.fromList
             in
             -- Expansion only means anything for an Item still on the list.
-            ( { model | feeds = feeds, expanded = Set.intersect model.expanded present }, Cmd.none )
+            ( keepSelection model { model | feeds = feeds, expanded = Set.intersect model.expanded present }, Cmd.none )
+
+        Ok FocusList ->
+            ( model, focusNearest (selectedIndex model) model )
 
         Ok (Replied outcome) ->
             let
@@ -348,7 +409,7 @@ receiveHostEvent value model =
                     ( { next | error = Nothing }
                     , if pending == Just Working then
                         -- The row that took this one's place should be the one now focused.
-                        Maybe.map (\index -> focusNearest index next) next.focusIndex |> Maybe.withDefault Cmd.none
+                        focusNearest next.selected next
 
                       else
                         Cmd.none
@@ -368,58 +429,12 @@ type alias Section =
 
 view : Model -> Html Msg
 view model =
-    let
-        sections =
-            visibleSections model
+    div [ classList [ ( "dg-view dg-feeds-view", True ), ( "is-controls-open", model.controlsOpen ) ] ]
+        [ if model.feeds.enabled && not (List.isEmpty model.feeds.feeds) then
+            toolbar model
 
-        -- What "Discard all" takes: collapsing a feed protects it.
-        openCount =
-            List.length (visibleRows model)
-    in
-    div [ class "dg-view dg-feeds-view" ]
-        [ header [ class "dg-view-header" ]
-            [ div [ class "dg-view-title" ]
-                [ h2 [] [ text "RSS Feeds" ]
-                , span
-                    [ class "dg-count"
-
-                    ]
-                    [ text (String.fromInt (Feed.totalUnread model.feeds)) ]
-                ]
-            , div [ class "dg-header-actions" ]
-                ([ if model.feeds.undoCount > 0 then
-                    button
-                        [ class "dg-feed-undo"
-                        , onClick (Send Working Command.UndoDiscard)
-                        ]
-                        [ text ("Undo " ++ String.fromInt model.feeds.undoCount) ]
-
-                  else
-                    text ""
-                , button [ onClick (Send IgnoreReply Command.OpenInbox) ] [ text "Inbox" ]
-                ]
-                    ++ (if model.feeds.enabled then
-                            [ button [ onClick (Send IgnoreReply Command.AddFeed) ] [ text "Add feed…" ]
-                            , button
-                                [ class "mod-cta"
-                                , disabled (model.feeds.status == Feed.Fetching)
-                                , onClick (Send Working Command.RefreshFeeds)
-                                ]
-                                [ text
-                                    (if model.feeds.status == Feed.Fetching then
-                                        "Fetching…"
-
-                                     else
-                                        "Fetch"
-                                    )
-                                ]
-                            ]
-
-                        else
-                            []
-                       )
-                )
-            ]
+          else
+            text ""
         , Ui.maybeView model.error (\message -> div [ class "dg-panel dg-error" ] [ text message ])
         , if not model.feeds.enabled then
             Ui.emptyStateWith Ui.Seedling
@@ -428,47 +443,113 @@ view model =
                 [ button [ class "mod-cta", onClick (Send IgnoreReply Command.OpenSettings) ] [ text "Open settings" ] ]
 
           else if List.isEmpty model.feeds.feeds then
-            emptyState Ui.Seedling "No feeds yet" "Add one, and its Items appear here for triage."
+            Ui.emptyStateWith Ui.Seedling
+                "No feeds yet"
+                "Add one, and its Items appear here for triage."
+                [ button [ class "mod-cta", onClick (Send IgnoreReply Command.AddFeed) ] [ text "Add feed…" ] ]
 
           else
-            div []
-                [ toolbar model openCount sections
-                , if List.isEmpty sections then
-                    emptyState Ui.Calm "All caught up" "Every subscribed feed has been kept or discarded."
-
-                  else
-                    div [ class "dg-feed-sections" ] (List.map (sectionView model (rowIndexes model)) sections)
-                ]
-        , footerView model
+            triage model
         ]
 
 
-toolbar : Model -> Int -> List Section -> Html Msg
-toolbar model openCount sections =
+toolbar : Model -> Html Msg
+toolbar model =
     let
+        sections =
+            visibleSections model
+
+        -- What "Discard all" takes: collapsing a feed protects it.
+        openCount =
+            List.length (visibleRows model)
+
         allCollapsed =
             not (List.isEmpty sections)
                 && List.all (\entry -> Set.member entry.feed.id model.collapsed) sections
-    in
-    div [ class "dg-toolbar dg-feeds-toolbar" ]
-        [ button
-            [ disabled (List.isEmpty sections), onClick (CollapseAll (not allCollapsed)) ]
-            [ text
-                (if allCollapsed then
-                    "Expand feeds"
 
-                 else
-                    "Collapse feeds"
-                )
+        fetching =
+            model.feeds.status == Feed.Fetching
+    in
+    div [ class "dg-toolbar dg-one-bar dg-feeds-toolbar" ]
+        [ span [ class "dg-feeds-status" ]
+            [ strong [ class "dg-feeds-unread" ] [ text (String.fromInt (Feed.totalUnread model.feeds) ++ " unread") ]
+            , span [ classList [ ( "dg-feeds-fetched", True ), ( "is-failed", model.feeds.status == Feed.Failed ) ] ] [ text (Feed.statusText model.feeds) ]
             ]
+        , Ui.moreToggle { open = model.controlsOpen, active = 0 } ToggleControls
+        , if model.feeds.undoCount > 0 then
+            button
+                [ class "dg-feed-undo", disabled (busy model), onClick (Send Working Command.UndoDiscard) ]
+                [ text ("Undo " ++ String.fromInt model.feeds.undoCount) ]
+
+          else
+            text ""
         , button
-            [ class "mod-warning dg-feed-discard"
+            [ class "dg-feed-discard-all dg-quiet-danger dg-bar-end"
             , disabled (openCount == 0 || busy model)
             , onClick DiscardAll
             ]
             [ text ("Discard all (" ++ String.fromInt openCount ++ ")") ]
-        , span [ class "dg-shortcut-hint" ] [ text "↑↓ move · Enter expand · K keep · R read later · D discard · O open · C comments · S discard feed" ]
+        , button
+            [ class "mod-cta", disabled fetching, onClick (Send Working Command.RefreshFeeds) ]
+            [ text
+                (if fetching then
+                    "Fetching…"
+
+                 else
+                    "Fetch"
+                )
+            ]
+        , div [ class "dg-more-controls" ]
+            [ button
+                [ disabled (List.isEmpty sections), onClick (CollapseAll (not allCollapsed)) ]
+                [ text
+                    (if allCollapsed then
+                        "Expand feeds"
+
+                     else
+                        "Collapse feeds"
+                    )
+                ]
+            , button [ onClick (Send IgnoreReply Command.AddFeed) ] [ text "Add feed…" ]
+            , button [ onClick (Send IgnoreReply Command.OpenInbox) ] [ text "Open Inbox" ]
+            ]
         ]
+
+
+{-| The list, and beside it the selected Item.
+-}
+triage : Model -> Html Msg
+triage model =
+    let
+        sections =
+            visibleSections model
+    in
+    div [ class "dg-feeds-main", id mainId, tabindex -1, onMainKey ]
+        (if List.isEmpty sections then
+            [ Ui.emptyState Ui.Calm "All caught up" "Every subscribed feed has been kept or discarded." ]
+
+         else
+            [ div [ class "dg-feeds-side" ]
+                [ div [ class "dg-feed-sections" ] (List.map (sectionView model (rowIndexes model)) sections)
+                , Ui.keyLegend
+                    [ ( "↑↓", "Move" )
+                    , ( "K", "Keep" )
+                    , ( "D", "Discard" )
+                    , ( "R", "Read later" )
+                    , ( "O", "Open" )
+                    , ( "C", "Comments" )
+                    , ( "S", "Discard feed" )
+                    , ( "U", "Undo discard" )
+                    ]
+                ]
+            , case selectedRow model of
+                Just row ->
+                    readingPane model row
+
+                Nothing ->
+                    div [ class "dg-feed-pane is-empty" ] [ p [] [ text "Every feed is collapsed." ] ]
+            ]
+        )
 
 
 sectionView : Model -> Dict FeedItemKey Int -> Section -> Html Msg
@@ -478,43 +559,37 @@ sectionView model indexes entry =
             Set.member entry.feed.id model.collapsed
 
         count =
-            List.length entry.items
+            String.fromInt (List.length entry.items)
     in
     section [ class "dg-feed-section", classList [ ( "is-collapsed", collapsed ) ] ]
         [ div [ class "dg-feed-section-header" ]
-            [ div [ class "dg-feed-section-heading" ]
-                [ button
-                    [ class "dg-feed-collapse dg-flat-button"
-                    , attribute "aria-expanded" (Ui.boolAttribute (not collapsed))
-                    , onClick (ToggleCollapsed entry.feed.id)
-                    ]
-                    (if collapsed then
-                        Ui.iconLabel "▸" ("Expand " ++ entry.feed.title)
-
-                     else
-                        Ui.iconLabel "▾" ("Collapse " ++ entry.feed.title)
-                    )
-                , div [ class "dg-feed-section-title" ]
-                    [ h3 [ id ("dg-feed-heading-" ++ entry.feed.id) ] [ text entry.feed.title ]
-                    , span [ class "dg-count" ] [ text (String.fromInt (List.length entry.items)) ]
-                    ]
+            [ button
+                [ class "dg-feed-collapse dg-flat-button"
+                , attribute "aria-expanded" (Ui.boolAttribute (not collapsed))
+                , onClick (ToggleCollapsed entry.feed.id)
                 ]
-            , div [ class "dg-feed-section-controls" ]
-                [ Ui.maybeView (nonEmpty entry.feed.error) (\error -> span [ class "dg-feed-error" ] [ text ("Fetch failed: " ++ error) ])
-                , button
-                    [ class "mod-warning dg-feed-discard"
+                (if collapsed then
+                    Ui.iconLabel "▸" ("Expand " ++ entry.feed.title)
 
-                    , disabled (count == 0 || busy model)
-                    , onClick (DiscardSection entry.feed.id)
-                    ]
-                    [ text ("Discard (" ++ String.fromInt count ++ ")") ]
+                 else
+                    Ui.iconLabel "▾" ("Collapse " ++ entry.feed.title)
+                )
+            , h3 [ id ("dg-feed-heading-" ++ entry.feed.id) ] [ text entry.feed.title ]
+            , span [ class "dg-count" ] [ text count ]
+            , button
+                [ class "dg-feed-discard dg-flat-button dg-quiet-danger"
+                , disabled (busy model)
+                , onClick (DiscardSection entry.feed.id)
                 ]
+                [ text ("Discard (" ++ count ++ ")") ]
+            , Ui.maybeView (nonEmpty entry.feed.error) (\error -> span [ class "dg-feed-error" ] [ text ("Fetch failed: " ++ error) ])
             ]
         , if collapsed then
             text ""
 
           else
-            Keyed.node "div" [ class "dg-feed-list", attribute "role" "list", attribute "aria-labelledby" ("dg-feed-heading-" ++ entry.feed.id) ]
+            Keyed.node "div"
+                [ class "dg-feed-list", attribute "role" "list", attribute "aria-labelledby" ("dg-feed-heading-" ++ entry.feed.id) ]
                 (List.map (\item -> ( item.key, rowView model indexes item )) entry.items)
         ]
 
@@ -529,60 +604,113 @@ rowView model indexes item =
             Set.member item.key model.expanded
     in
     article
-        [ classList [ ( "dg-feed-row", True ), ( "is-expanded", expanded ) ]
+        [ classList [ ( "dg-feed-row", True ), ( "is-selected", index == selectedIndex model ), ( "is-expanded", expanded ) ]
         , attribute "role" "listitem"
         , id (rowDomId index)
         , tabindex 0
-        , onFocus (SetFocus index)
-        , onRowKey index item.key
+
+        -- Also when the focus goes to one of its buttons: what is pressed next is about this Item.
+        , Html.Events.on "focusin" (Decode.succeed (Select index))
+        , onItemKey
         ]
         [ div [ class "dg-feed-main" ]
             [ button [ class "dg-feed-title dg-flat-button", onClick (ToggleExpanded item.key) ] [ text item.title ]
             , span [ class "dg-feed-meta" ] [ text (itemMeta item) ]
-            , if expanded then
-                p [ class "dg-feed-summary" ]
-                    [ text
-                        (if String.isEmpty item.summary then
-                            "This Item carries no summary."
-
-                         else
-                            item.summary
-                        )
-                    ]
-
-              else
-                text ""
             ]
         , div [ class "dg-feed-row-actions" ]
-            [ button [ disabled (String.isEmpty item.link), onClick (Open item.link) ] [ text "Open" ]
-            , Ui.maybeView (nonEmpty item.commentsUrl)
-                (\url -> button [ onClick (Open url) ] [ text "Comments" ])
-            , button
-                [ class "mod-cta"
-
-                , disabled (busy model)
-                , onClick (KeepOne item.key)
-                ]
-                [ text "Keep" ]
-            , button
-                [ disabled (busy model || not (isWeb item.link))
-                , onClick (ReadOne item.key False)
-                ]
-                [ text "+ Read" ]
-            , if isWeb item.commentsUrl then
-                button [ disabled (busy model), onClick (ReadOne item.key True) ] [ text "+ Read comments" ]
-
-              else
-                text ""
-            , button
-                [ class "mod-warning"
-
-                , disabled (busy model)
-                , onClick (DiscardOne item.key)
-                ]
-                [ text "Discard" ]
+            [ button [ class "dg-feed-keep", disabled (busy model), onClick (KeepOne item.key) ] [ text "Keep" ]
+            , button [ class "dg-quiet-danger", disabled (busy model), onClick (DiscardOne item.key) ] [ text "Discard" ]
             ]
+        , if expanded then
+            div [ class "dg-feed-detail" ]
+                [ summaryView item
+                , div [ class "dg-feed-detail-actions" ] (moreActions { keys = False } model item)
+                ]
+
+          else
+            text ""
         ]
+
+
+{-| The selected Item in full, beside the list.
+-}
+readingPane : Model -> { feed : Feed, item : Item } -> Html Msg
+readingPane model { feed, item } =
+    section [ class "dg-feed-pane", attribute "aria-labelledby" "dg-feed-pane-title", onItemKey ]
+        [ div [ class "dg-feed-pane-body" ]
+            [ h2 [ id "dg-feed-pane-title" ] [ text item.title ]
+            , span [ class "dg-feed-meta" ]
+                [ text ([ feed.title, item.author, item.age, site item.link ] |> List.filter (String.isEmpty >> not) |> String.join " · ") ]
+            , summaryView item
+            ]
+        , div [ class "dg-feed-pane-actions" ]
+            (button [ class "dg-quiet-danger", disabled (busy model), onClick (DiscardOne item.key) ] (keyed True "Discard" "D")
+                :: moreActions { keys = True } model item
+                ++ [ button [ class "mod-cta", disabled (busy model), onClick (KeepOne item.key) ] (keyed True "Keep" "K") ]
+            )
+        ]
+
+
+summaryView : Item -> Html Msg
+summaryView item =
+    p [ class "dg-feed-summary" ]
+        [ text
+            (if String.isEmpty item.summary then
+                "This Item carries no summary."
+
+             else
+                item.summary
+            )
+        ]
+
+
+{-| What an Item offers besides Keep and Discard.
+-}
+moreActions : { keys : Bool } -> Model -> Item -> List (Html Msg)
+moreActions { keys } model item =
+    [ button [ class "dg-feed-open", disabled (String.isEmpty item.link), onClick (Open item.link) ] (keyed keys "Open" "O")
+    , Ui.maybeView (nonEmpty item.commentsUrl)
+        (\url -> button [ onClick (Open url) ] (keyed keys "Comments" "C"))
+    , button [ disabled (busy model || not (isWeb item.link)), onClick (ReadOne item.key False) ] (keyed keys "Read later" "R")
+    , if isWeb item.commentsUrl then
+        button [ disabled (busy model), onClick (ReadOne item.key True) ] [ text "Read comments later" ]
+
+      else
+        text ""
+    ]
+
+
+{-| A button's words, and the key that does the same.
+-}
+keyed : Bool -> String -> String -> List (Html msg)
+keyed shown name key =
+    if shown then
+        [ text name, kbd [ class "dg-shortcut", attribute "aria-hidden" "true" ] [ text key ] ]
+
+    else
+        [ text name ]
+
+
+{-| The site an address is on: `https://www.example.org/a` is on `example.org`.
+-}
+site : String -> String
+site url =
+    if isWeb url then
+        url
+            |> String.split "/"
+            |> List.drop 2
+            |> List.head
+            |> Maybe.withDefault ""
+            |> (\host ->
+                    if String.startsWith "www." host then
+                        String.dropLeft 4 host
+
+                    else
+                        host
+               )
+
+    else
+        ""
 
 
 {-| Whether a reading Action can link to this address; the host checks it again.
@@ -592,40 +720,66 @@ isWeb url =
     String.startsWith "https://" url || String.startsWith "http://" url
 
 
-footerView : Model -> Html Msg
-footerView model =
-    if model.feeds.enabled then
-        div [ class "dg-feed-status" ] [ small [] [ text (Feed.statusText model.feeds) ] ]
-
-    else
-        text ""
-
-
-emptyState : Ui.EmptyArt -> String -> String -> Html Msg
-emptyState =
-    Ui.emptyState
-
-
 itemMeta : Item -> String
 itemMeta item =
     [ item.age, item.author ] |> List.filter (String.isEmpty >> not) |> String.join " · "
 
 
-{-| Keys pressed on the row itself; a key on one of its buttons is that button's.
+{-| Keys on a row or on the open Item, also while one of its buttons has the focus; Enter
+there presses the button. The arrows would scroll the list as well as move in it. With ⌘, Ctrl
+or ⌥ a key is not ours: ⌘C copies.
 -}
-onRowKey : Int -> FeedItemKey -> Html.Attribute Msg
-onRowKey index key =
+onItemKey : Html.Attribute Msg
+onItemKey =
+    Html.Events.preventDefaultOn "keydown"
+        (Decode.map2 Tuple.pair (Decode.at [ "target", "tagName" ] Decode.string) plainKey
+            |> Decode.andThen
+                (\( tag, key ) ->
+                    if tag == "BUTTON" && key == Enter then
+                        Decode.fail "the button's own"
+
+                    else
+                        Decode.succeed ( Pressed key, key == ArrowDown || key == ArrowUp )
+                )
+        )
+
+
+{-| Keys on the area around the list, which has the focus once nothing is left in it.
+-}
+onMainKey : Html.Attribute Msg
+onMainKey =
     Html.Events.on "keydown"
         (Decode.at [ "target", "id" ] Decode.string
             |> Decode.andThen
                 (\targetId ->
-                    if targetId == rowDomId index then
-                        Decode.map (RowKey index key) Ui.keyDecoder
+                    if targetId == mainId then
+                        Decode.map Pressed plainKey
 
                     else
-                        Decode.fail "key on a child of the row"
+                        Decode.fail "key on something inside"
                 )
         )
+
+
+plainKey : Decoder Key
+plainKey =
+    Decode.map3 (\ctrl meta alt -> ctrl || meta || alt)
+        (Decode.field "ctrlKey" Decode.bool)
+        (Decode.field "metaKey" Decode.bool)
+        (Decode.field "altKey" Decode.bool)
+        |> Decode.andThen
+            (\chord ->
+                if chord then
+                    Decode.fail "a chord"
+
+                else
+                    Ui.keyDecoder
+            )
+
+
+mainId : String
+mainId =
+    "dg-feeds-main"
 
 
 rowDomId : Int -> String
@@ -655,6 +809,18 @@ visibleRows model =
         |> List.concatMap (\entry -> List.map (\item -> { feed = entry.feed, item = item }) entry.items)
 
 
+{-| The selected place, held within the rows there are.
+-}
+selectedIndex : Model -> Int
+selectedIndex model =
+    clamp 0 (max 0 (List.length (visibleRows model) - 1)) model.selected
+
+
+selectedRow : Model -> Maybe { feed : Feed, item : Item }
+selectedRow model =
+    visibleRows model |> List.drop (selectedIndex model) |> List.head
+
+
 rowIndexes : Model -> Dict FeedItemKey Int
 rowIndexes model =
     visibleRows model
@@ -670,25 +836,6 @@ sectionKeys feedId model =
     visibleSections model
         |> List.filter (\entry -> entry.feed.id == feedId)
         |> List.concatMap (.items >> List.map .key)
-
-
-sectionOf : FeedItemKey -> Model -> Maybe FeedId
-sectionOf key model =
-    visibleSections model
-        |> List.filter (\entry -> List.any (\item -> item.key == key) entry.items)
-        |> List.head
-        |> Maybe.map (.feed >> .id)
-
-
-{-| The non-empty value a field accessor names for this Item, if any — used for whichever
-URL a keyboard shortcut is opening.
--}
-itemUrl : (Item -> String) -> FeedItemKey -> Model -> Maybe String
-itemUrl field key model =
-    Feed.itemsOf model.feeds
-        |> List.filter (\item -> item.key == key)
-        |> List.head
-        |> Maybe.andThen (field >> nonEmpty)
 
 
 nonEmpty : String -> Maybe String
@@ -712,6 +859,9 @@ hostEventDecoder =
                 case kind of
                     "feeds" ->
                         Decode.map FeedsEvent (Decode.field "feeds" Feed.decoder)
+
+                    "focus-list" ->
+                        Decode.succeed FocusList
 
                     "command-result" ->
                         Decode.map Replied Host.outcomeDecoder

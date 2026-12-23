@@ -34,6 +34,11 @@ export class ElmFeedsHost extends ElmSurface<ElmFeedsEvent> {
     this.send({ type: "feeds", feeds: this.payload() });
   }
 
+  /** For the keyboard: the selected Item has the focus, so the list's keys work at once. */
+  focusList(): void {
+    this.send({ type: "focus-list" });
+  }
+
   private payload(): ElmFeedsDto {
     const status = this.feeds.getStatus();
     return elmFeeds(this.feeds.getStore(), status, {

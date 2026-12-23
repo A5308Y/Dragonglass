@@ -8,6 +8,7 @@ module Gtd.Ui exposing
     , emptyStateWith
     , focusBadge
     , issuesView
+    , keyLegend
     , openFor
     , plainTitle
     , projectLines
@@ -140,6 +141,17 @@ issuesView openFile issues =
                     (List.sortBy .path issues)
                 )
             ]
+
+
+{-| The keys a list understands, at the foot of the view. Touch screens don't show it.
+-}
+keyLegend : List ( String, String ) -> Html msg
+keyLegend keys =
+    Html.dl [ class "dg-key-legend" ]
+        (List.map
+            (\( key, name ) -> div [] [ Html.dt [] [ Html.kbd [ class "dg-shortcut" ] [ text key ] ], Html.dd [] [ text name ] ])
+            keys
+        )
 
 
 {-| The mark of an Action in focus, said in words to screen readers; nothing otherwise.

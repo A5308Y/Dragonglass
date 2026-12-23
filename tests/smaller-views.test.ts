@@ -74,25 +74,84 @@ describe("Feeds switched off", () => {
 });
 
 describe("Feeds", () => {
-  it("counts the unread Items of collapsed feeds in the heading, but not in Discard all", () => {
+  it("counts the unread Items of collapsed feeds in the bar, but not in Discard all", () => {
     const feed = (id: string, count: number) => ({
       id, title: id, items: Array.from({ length: count }, (_, index) => ({ key: `${id}-${index}`, title: `${id} ${index}` })),
     });
     const feeds = { enabled: true, state: "idle", feeds: [feed("News", 2), feed("Blog", 3)] };
     const { page } = start(elm.Feeds!, { feeds });
-    const heading = () => page.withClass("dg-view-title")[0]!.content;
-    expect(heading()).toBe("RSS Feeds5");
+    const unread = () => page.withClass("dg-feeds-unread")[0]!.content;
+    expect(unread()).toBe("5 unread");
     expect(page.buttons("Discard all (5)")).toHaveLength(1);
 
     page.click("▾Collapse News");
     drawFrame();
-    expect(heading()).toBe("RSS Feeds5");
+    expect(unread()).toBe("5 unread");
     expect(page.buttons("Discard all (3)")).toHaveLength(1);
 
     page.click("Collapse feeds");
     drawFrame();
-    expect(heading()).toBe("RSS Feeds5");
+    expect(unread()).toBe("5 unread");
     expect(page.buttons("Discard all (0)")).toHaveLength(1);
+  });
+
+  const feeds = (items: object[], undoCount = 0) => ({ enabled: true, state: "idle", undoCount, feeds: [{ id: "news", title: "News", items }] });
+  const item = (key: string, fields: object = {}) => ({ key, title: `Item ${key}`, link: `https://www.example.org/${key}`, summary: `About ${key}`, ...fields });
+  const key = (name: string, chord = false, tagName = "ARTICLE") =>
+    ({ key: name, ctrlKey: false, metaKey: chord, altKey: false, target: { tagName }, preventDefault: () => undefined });
+  const opened = (items: object[], undoCount = 0) => {
+    const { page, ports } = start(elm.Feeds!, { feeds: feeds(items, undoCount) });
+    const sent: { command: Record<string, unknown> }[] = [];
+    ports.feedsToHost!.subscribe((value) => sent.push(value as (typeof sent)[number]));
+    return { page, ports, sent, pane: () => page.withClass("dg-feed-pane")[0]!, rows: () => page.withClass("dg-feed-row") };
+  };
+
+  it("shows the selected Item beside the list, and Keep and Discard on every row", () => {
+    const { page, pane, rows } = opened([item("a"), item("b", { commentsUrl: "https://example.org/talk" })]);
+    expect(pane().content).toContain("Item a");
+    expect(pane().content).toContain("News · example.org");
+    expect(pane().content).not.toContain("Comments");
+    expect(rows().map((row) => row.withClass("dg-feed-row-actions")[0]!.content)).toEqual(["KeepDiscard", "KeepDiscard"]);
+
+    rows()[1]!.fire("focusin", {});
+    drawFrame();
+    expect(pane().content).toContain("About b");
+    expect(pane().content).toContain("Comments");
+    expect(page.withClass("is-selected")).toHaveLength(1);
+  });
+
+  it("acts on the selected Item from the keyboard, but leaves chords and a button's Enter alone", async () => {
+    const { sent, rows, pane } = opened([item("a"), item("b")]);
+    rows()[1]!.fire("focusin", {});
+    drawFrame();
+    rows()[1]!.fire("keydown", key("c", true));
+    pane().fire("keydown", key("Enter", false, "BUTTON"));
+    pane().fire("keydown", key("d", false, "BUTTON"));
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.command).toMatchObject({ type: "discard-feed-items", keys: ["b"] });
+    drawFrame();
+    expect(rows()[1]!.withClass("dg-feed-detail")).toEqual([]);
+  });
+
+  it("keeps the same Item open when a fetch adds one above it", () => {
+    const { ports, pane, rows } = opened([item("a"), item("b")]);
+    rows()[1]!.fire("focusin", {});
+    drawFrame();
+    ports.feedsFromHost!.send({ type: "feeds", feeds: feeds([item("new"), item("a"), item("b")]) });
+    drawFrame();
+    expect(pane().content).toContain("About b");
+    // Once it is gone, the one that takes its place opens.
+    ports.feedsFromHost!.send({ type: "feeds", feeds: feeds([item("new"), item("a")]) });
+    drawFrame();
+    expect(pane().content).toContain("About a");
+  });
+
+  it("undoes a discard with U, also once the list is empty", async () => {
+    const { page, sent } = opened([], 3);
+    expect(page.content).toContain("All caught up");
+    page.withClass("dg-feeds-main")[0]!.fire("keydown", { ...key("u"), target: { id: "dg-feeds-main" } });
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.command).toMatchObject({ type: "undo-feed-discard" });
   });
 });
 
