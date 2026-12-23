@@ -171,7 +171,8 @@ export class GtdRepository {
     };
   }
 
-  private async convertInboxItemToAction(item: InboxItem, input: ActionInput, resolvedProject?: Project): Promise<void> {
+  /** Returns the Action's file: the Item's own, or a new one when the Item isn't Markdown. */
+  private async convertInboxItemToAction(item: InboxItem, input: ActionInput, resolvedProject?: Project): Promise<TFile> {
     const project = resolvedProject ?? (input.projectId ? this.index.getSnapshot().projectsById.get(input.projectId) : undefined);
     if (input.projectId && !project) throw new Error("The selected Project no longer exists.");
     const directory = await this.ensureFolder(normalizeVaultPath(this.getSettings().actionsDirectory) || "GTD/Actions");
@@ -181,11 +182,11 @@ export class GtdRepository {
     if (actionRequiresContext(input.status) && !context) throw new Error("A context is required.");
     validateActionSchedule(input.status, input.scheduledStart, input.durationMinutes);
     if (item.file.extension !== "md") {
-      await this.createActionFile(title, input, item.created, project);
+      const created = await this.createActionFile(title, input, item.created, project);
       // A Markdown capture becomes the Action itself; anything else has been consumed by it.
       // Keeping the original is the caller's explicit choice, made through the reference disposition.
       await this.consumeInboxItem(item, "action");
-      return;
+      return created;
     }
     const actionId = item.raw ? createUlid() : item.id;
     await this.enqueue(item.file.path, async () => {
@@ -221,6 +222,7 @@ export class GtdRepository {
     });
     this.changed({ entity: "inbox-item", id: item.id, change: "processed", to: "action" });
     this.changed({ entity: "action", id: actionId, change: "created", to: input.status });
+    return item.file;
   }
 
   private async fileInboxItemToProject(item: InboxItem, project: Project): Promise<void> {
@@ -366,14 +368,15 @@ export class GtdRepository {
     this.changed({ entity: "project", id: project.id, change: "deleted", from: project.status });
   }
 
-  async processInboxAsNextAction(itemOrId: InboxItem | string, input: InboxProcessingInput): Promise<void> {
+  async processInboxAsNextAction(itemOrId: InboxItem | string, input: InboxProcessingInput): Promise<TFile> {
     const item = this.resolveInboxItem(itemOrId);
     const title = requiredProcessingValue(input.nextAction, "An Action is required.");
     const status = input.status ?? "next";
     const context = actionRequiresContext(status) ? requiredProcessingValue(input.context, "A context is required.") : input.context?.trim() ?? "";
     const project = await this.prepareProcessingProject([item], input, "active");
-    await this.convertInboxItemToAction(item, processingActionInput(title, context, input, project), project);
+    const file = await this.convertInboxItemToAction(item, processingActionInput(title, context, input, project), project);
     await this.reopenForOpenAction(project?.id, status, title);
+    return file;
   }
 
   async processInboxAsReference(itemOrId: InboxItem | string, input: InboxProcessingInput): Promise<void> {
@@ -391,7 +394,7 @@ export class GtdRepository {
     else await this.fileInboxItemToGeneralReference(item);
   }
 
-  async processInboxAsSomedayProject(itemOrId: InboxItem | string, input: InboxProcessingInput): Promise<void> {
+  async processInboxAsSomedayProject(itemOrId: InboxItem | string, input: InboxProcessingInput): Promise<Project> {
     return this.processInboxAsParkedProject(itemOrId, input, "someday");
   }
 
@@ -404,7 +407,7 @@ export class GtdRepository {
     itemOrId: InboxItem | string,
     input: InboxProcessingInput,
     status: "someday" | "backlog",
-  ): Promise<void> {
+  ): Promise<Project> {
     const item = this.resolveInboxItem(itemOrId);
     const title = input.nextAction?.trim() ?? "";
     const context = input.context?.trim() ?? "";
@@ -415,6 +418,7 @@ export class GtdRepository {
     if (title) await this.createActionFile(title, processingActionInput(title, context, input, project), item.created, project);
     if (input.fileOriginal) await this.fileInboxItemToProject(item, project);
     else await this.consumeInboxItem(item, "project");
+    return project;
   }
 
   /**

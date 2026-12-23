@@ -59,3 +59,31 @@ describe("the Action picked in What to do next?", () => {
     expect(board({ pinnedActionId: "A1" }, {}, "done").page.withClass("dg-pinned")).toEqual([]);
   });
 });
+
+describe("the board opened on a context from Today", () => {
+  const elsewhere: Partial<SavedView> = { filters: [{ kind: "value", field: "context", operator: "in", values: ["Elsewhere"] }] };
+
+  it("shows that context whatever the view leaves out, and brings the view back", () => {
+    const { page, ports } = board({ focusOnly: true }, elsewhere);
+    expect(page.content).not.toContain("Action A1");
+    ports.fromHost!.send({ type: "show-context", context: "laptop" });
+    drawFrame();
+    expect(page.withClass("dg-board-here")[0]!.content).toContain("laptop");
+    expect(page.withClass("dg-board")[0]!.content).toContain("Action A1");
+    page.click("Show all");
+    drawFrame();
+    expect(page.withClass("dg-board-here")).toEqual([]);
+    expect(page.content).not.toContain("Action A1");
+  });
+
+  it("goes from one context to another and still back to the view", () => {
+    const { page, ports } = board({}, elsewhere);
+    ports.fromHost!.send({ type: "show-context", context: "Laptop" });
+    ports.fromHost!.send({ type: "show-context", context: "Phone" });
+    drawFrame();
+    expect(page.content).not.toContain("Action A1");
+    page.click("Show all");
+    drawFrame();
+    expect(page.content).toContain("Context is Elsewhere");
+  });
+});

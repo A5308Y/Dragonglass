@@ -9,7 +9,7 @@ import { projectsDueForActivation } from "./domain/project-activation";
 import { ancestorsToActivate } from "./domain/project-tree";
 import type { MissingDetail } from "./domain/missing-details";
 import { isBrainstormTopic } from "./domain/brainstorm-topics";
-import { attention, feedsDue, latestFeedCheck, nextFeedCheck, parseFeedCheckTimes } from "./domain/attention";
+import { attention, type Attention, feedsDue, latestFeedCheck, nextFeedCheck, parseFeedCheckTimes } from "./domain/attention";
 import { weeklyReviewFinished } from "./domain/weekly-review";
 import { unreadItems } from "./domain/feed";
 import { parseCodeAgentSettings } from "./domain/delegation";
@@ -30,9 +30,9 @@ import { localDate } from "./utils/date";
 import { normalizeVaultPath } from "./utils/path";
 import { createUlid } from "./utils/ulid";
 import { setTimingLog } from "./utils/timing";
-import { ActionBoardView, BOARD_VIEW_TYPE, BRAINSTORM_VIEW_TYPE, CHAT_VIEW_TYPE, CHECKLISTS_VIEW_TYPE, GtdChatView, GtdNextMoveView, NEXT_MOVE_VIEW_TYPE, FEEDS_VIEW_TYPE, GtdBrainstormView, GtdChecklistsView, GtdFeedsView, GtdInboxView, GtdProjectReviewView, GtdProjectsView, GtdSittingView, GtdSomedayReviewView, GtdStatisticsView, STATISTICS_VIEW_TYPE, INBOX_VIEW_TYPE, SITTING_VIEW_TYPE, PROJECTS_VIEW_TYPE, REVIEW_VIEW_TYPE, SOMEDAY_VIEW_TYPE } from "./views";
+import { ActionBoardView, BOARD_VIEW_TYPE, BRAINSTORM_VIEW_TYPE, CHAT_VIEW_TYPE, CHECKLISTS_VIEW_TYPE, GtdChatView, GtdNextMoveView, NEXT_MOVE_VIEW_TYPE, FEEDS_VIEW_TYPE, GtdBrainstormView, GtdChecklistsView, GtdFeedsView, GtdInboxView, GtdProjectReviewView, GtdProjectsView, GtdSittingView, GtdSomedayReviewView, GtdStatisticsView, GtdTodayView, STATISTICS_VIEW_TYPE, TODAY_VIEW_TYPE, INBOX_VIEW_TYPE, SITTING_VIEW_TYPE, PROJECTS_VIEW_TYPE, REVIEW_VIEW_TYPE, SOMEDAY_VIEW_TYPE } from "./views";
 import { registerObsidianMarkdown } from "./adapter/obsidian-markdown";
-import { START_VIEW_KEY, VIEW_LINK_ACTION, VIEW_LINK_NAMES, captureRequest, startView, viewLinkName, type ViewLinkName } from "./domain/view-links";
+import { START_VIEW_KEY, VIEW_LINK_ACTION, VIEW_LINK_NAMES, captureRequest, startViewOn, viewLinkName, type ViewLinkName } from "./domain/view-links";
 import { SittingService } from "./sitting/sitting-service";
 import { ChecklistService } from "./checklists/checklist-service";
 import { MiteSync } from "./sitting/mite-sync";
@@ -71,6 +71,8 @@ const LINKED_VIEWS: Record<ViewLinkName, string> = {
   checklists: CHECKLISTS_VIEW_TYPE,
   next: NEXT_MOVE_VIEW_TYPE,
   statistics: STATISTICS_VIEW_TYPE,
+  chat: CHAT_VIEW_TYPE,
+  today: TODAY_VIEW_TYPE,
 };
 
 export default class DragonglassGtdPlugin extends Plugin {
@@ -225,9 +227,19 @@ export default class DragonglassGtdPlugin extends Plugin {
       },
     }));
     this.registerView(STATISTICS_VIEW_TYPE, (leaf) => new GtdStatisticsView(leaf, this.services, this.sitting, this.checkIns));
+    this.registerView(TODAY_VIEW_TYPE, (leaf) => new GtdTodayView(leaf, this.services, {
+      calendar: this.calendarReader,
+      checklists: this.checklists,
+      feeds: this.feeds,
+      attention: () => this.attention(),
+      openView: (view) => this.openNamedView(view),
+      openContext: (context) => void this.showContext(context),
+      processInboxItem: (itemId) => void this.processInbox(itemId),
+    }));
     // Uncaught errors from Dragonglass's code show above its views, not only in the console.
-    new ErrorBar(this.app, [...Object.values(LINKED_VIEWS), CHAT_VIEW_TYPE, NEXT_MOVE_VIEW_TYPE]).register(this);
+    new ErrorBar(this.app, Object.values(LINKED_VIEWS)).register(this);
     this.register(this.sitting.start(this.addStatusBarItem()));
+    this.addRibbonIcon("sun", "Open Today", () => void this.activateView(TODAY_VIEW_TYPE));
     const board = this.addRibbonIcon("list-checks", "Open GTD Action Board", () => void this.openList(BOARD_VIEW_TYPE));
     const inbox = this.addRibbonIcon("inbox", "Open GTD Inbox", () => void this.activateView(INBOX_VIEW_TYPE));
     // On the phone, Obsidian can put one ribbon item on the navigation bar: this one makes capture one tap.
@@ -241,14 +253,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.addRibbonIcon("messages-square", "Open Chat", () => void this.activateView(CHAT_VIEW_TYPE));
     this.addRibbonIcon("compass", "What to do next?", () => void this.openNextMove());
     this.addRibbonIcon("bar-chart-3", "Open Statistics", () => void this.activateView(STATISTICS_VIEW_TYPE));
-    this.ribbonAttention = new RibbonAttention({ board, inbox, projects, review, feeds, checklists }, () =>
-      attention(
-        this.index.getSnapshot(),
-        feedsDue(unreadItems(this.feeds.getStore()).length, this.settings.feeds.lastViewed, this.settings.feeds.checkTimes),
-        this.settings,
-        localDate(),
-        this.checklists.dailyDue(),
-      ));
+    this.ribbonAttention = new RibbonAttention({ board, inbox, projects, review, feeds, checklists }, () => this.attention());
     this.register(() => this.ribbonAttention.stop());
     this.addSettingTab(new GtdSettingTab(this.app, this));
     this.registerCommands();
@@ -264,7 +269,19 @@ export default class DragonglassGtdPlugin extends Plugin {
     });
   }
 
+  /** What waits in which view: the dots on the ribbon and in Today's list of views. */
+  private attention(): Attention {
+    return attention(
+      this.index.getSnapshot(),
+      feedsDue(unreadItems(this.feeds.getStore()).length, this.settings.feeds.lastViewed, this.settings.feeds.checkTimes),
+      this.settings,
+      localDate(),
+      this.checklists.dailyDue(),
+    );
+  }
+
   onunload(): void {
+    for (const leaf of this.app.workspace.getLeavesOfType(TODAY_VIEW_TYPE)) leaf.detach();
     for (const leaf of this.app.workspace.getLeavesOfType(BOARD_VIEW_TYPE)) leaf.detach();
     for (const leaf of this.app.workspace.getLeavesOfType(BRAINSTORM_VIEW_TYPE)) leaf.detach();
     for (const leaf of this.app.workspace.getLeavesOfType(FEEDS_VIEW_TYPE)) leaf.detach();
@@ -559,6 +576,7 @@ export default class DragonglassGtdPlugin extends Plugin {
   }
 
   private registerCommands(): void {
+    this.addCommand({ id: "open-today", name: "Open Today", callback: () => void this.activateView(TODAY_VIEW_TYPE) });
     this.addCommand({ id: "open-action-board", name: "Open Action Board", callback: () => void this.openList(BOARD_VIEW_TYPE) });
     this.addCommand({ id: "open-inbox", name: "Open Inbox", callback: () => void this.openInbox() });
     this.addCommand({ id: "process-inbox", name: "Process Inbox", callback: () => void this.processInbox() });
@@ -818,6 +836,10 @@ export default class DragonglassGtdPlugin extends Plugin {
       new Notice(`Dragonglass has no view called “${typeof view === "string" ? view : ""}”. Links can open: ${VIEW_LINK_NAMES.join(", ")}.`, 10_000);
       return;
     }
+    this.openNamedView(name);
+  }
+
+  private openNamedView(name: ViewLinkName): void {
     if (name === "next") return void this.openNextMove();
     void this.activateView(LINKED_VIEWS[name]);
   }
@@ -835,7 +857,7 @@ export default class DragonglassGtdPlugin extends Plugin {
 
   /** The view this device opens on start (setting "Open on start"), or a running Sitting instead. */
   private async openStartView(): Promise<void> {
-    const view = startView(this.app.loadLocalStorage(START_VIEW_KEY));
+    const view = startViewOn(this.app.loadLocalStorage(START_VIEW_KEY), Platform.isPhone);
     if (!view) return;
     await this.sitting.load();
     if (this.sitting.getStore().active) return this.openSitting();
@@ -999,6 +1021,11 @@ export default class DragonglassGtdPlugin extends Plugin {
   private async showOnBoard(actionId: string): Promise<void> {
     const leaf = await this.activateView(BOARD_VIEW_TYPE);
     if (leaf.view instanceof ActionBoardView) leaf.view.pin(actionId);
+  }
+
+  private async showContext(context: string): Promise<void> {
+    const leaf = await this.activateView(BOARD_VIEW_TYPE);
+    if (leaf.view instanceof ActionBoardView) leaf.view.showContext(context);
   }
 
   /** The board that lists what lacks a detail; its own view is back once the list is closed. */

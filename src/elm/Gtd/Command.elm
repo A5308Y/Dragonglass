@@ -172,6 +172,12 @@ type Command
     | BackToSuggestions
     | OpenFillIn
     | DismissFillIn
+      -- Today and Decide
+    | Decide { key : String, choice : String, words : String, context : String }
+    | PutOffDecision String
+    | UndoDecision
+    | OpenView String
+    | OpenContext String
       -- Review
     | LoadReviewProject ProjectId
     | CreateReviewAction { title : String, projectId : ProjectId, context : String, mode : String }
@@ -940,6 +946,26 @@ encode command =
 
         DismissFillIn ->
             object "dismiss-fill-in" []
+
+        Decide fields ->
+            object "decide"
+                [ ( "key", Encode.string fields.key )
+                , ( "choice", Encode.string fields.choice )
+                , ( "words", Encode.string fields.words )
+                , ( "context", Encode.string fields.context )
+                ]
+
+        PutOffDecision key ->
+            object "put-off-decision" [ ( "key", Encode.string key ) ]
+
+        UndoDecision ->
+            object "undo-decision" []
+
+        OpenView view ->
+            object "open-view" [ ( "view", Encode.string view ) ]
+
+        OpenContext context ->
+            object "open-context" [ ( "context", Encode.string context ) ]
 
         LoadReviewProject projectId ->
             object "load-review-project" [ ( "projectId", Encode.string projectId ) ]

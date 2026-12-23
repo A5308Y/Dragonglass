@@ -18,6 +18,7 @@ export default {
       "src/elm/Chat.elm",
       "src/elm/NextMove.elm",
       "src/elm/Statistics.elm",
+      "src/elm/Today.elm",
     ],
   },
   styles: "src/styles.css",

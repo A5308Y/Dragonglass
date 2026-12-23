@@ -1,4 +1,4 @@
-import { App, Notice, PluginSettingTab, SecretComponent, Setting } from "obsidian";
+import { App, Notice, Platform, PluginSettingTab, SecretComponent, Setting } from "obsidian";
 import { languageCode } from "./domain/transcription";
 import { confirmDialog } from "./ui/confirm";
 import { miteAccount } from "./domain/mite";
@@ -14,7 +14,7 @@ import {
 import { codeRepositoryLabel, type CodeRepository } from "./domain/delegation";
 import { DEFAULT_NEXT_MOVE, parseCalendarIds } from "./domain/next-move";
 import { DEFAULT_USAGE_LOG } from "./domain/usage-log";
-import { START_VIEW_KEY, startView } from "./domain/view-links";
+import { START_VIEW_KEY, startView, startViewOn } from "./domain/view-links";
 import { projectBreadcrumbs } from "./domain/project-hierarchy";
 import type { MiteChoice } from "./sitting/mite-sync";
 import { displayDateTime, localDate } from "./utils/date";
@@ -74,11 +74,11 @@ export class GtdSettingTab extends PluginSettingTab {
     }
     new Setting(containerEl)
       .setName("Open on start (this device)")
-      .setDesc("What Dragonglass opens when Obsidian starts here; a running Sitting opens instead. Each device keeps its "
+      .setDesc("What Dragonglass opens when Obsidian starts here; a running Sitting opens instead. A phone opens Today unless you choose otherwise. Each device keeps its "
         + "own choice. Links open these from outside Obsidian too, e.g. obsidian://dragonglass?view=next from a Shortcut.")
       .addDropdown((dropdown) => dropdown
-        .addOptions({ "": "Nothing", next: "What to do next?", board: "Action Board", inbox: "Inbox" })
-        .setValue(startView(this.app.loadLocalStorage(START_VIEW_KEY)) ?? "")
+        .addOptions({ "": "Nothing", today: "Today", next: "What to do next?", board: "Action Board", inbox: "Inbox" })
+        .setValue(startViewOn(this.app.loadLocalStorage(START_VIEW_KEY), Platform.isPhone) ?? "")
         .onChange((value) => this.app.saveLocalStorage(START_VIEW_KEY, startView(value) ?? "")));
 
     containerEl.createEl("p", { text: "Directories are creation destinations. Existing GTD files are discovered by their type property anywhere in the vault." });
