@@ -2,10 +2,11 @@ import { ElmSurface } from "obsidian-elm-kit";
 import { Elm } from "../../.generated/elm-runtime.js";
 import type { CalendarReader } from "../calendar/calendar-reader";
 import type { ChecklistService } from "../checklists/checklist-service";
+import { isDoable } from "../domain/action-status";
 import type { Attention } from "../domain/attention";
 import { clock, minutesUntil, type Commitment, upcomingToday } from "../domain/commitments";
 import {
-  anotherWeekChanges, askedToday, decisionMinutes, decisions, doTodayChanges, forToday, parsePutOff, putOffUntilTomorrow,
+  anotherWeekChanges, askedToday, decisionMinutes, decisions, doTodayChanges, forToday,
   type Decision, type DecisionChoice,
 } from "../domain/decisions";
 import { contextCounts, type Candidate } from "../domain/next-move";
@@ -19,10 +20,11 @@ import type { NotePreview } from "../domain/mail-note";
 import { openInMail } from "../ui/open-mail";
 import type { Action, GtdSnapshot, InboxItem } from "../domain/types";
 import { VIEW_GUIDE, type ViewLinkName } from "../domain/view-links";
-import { dueReviews, REVIEW_PUT_OFF_KEY } from "../domain/weekly-review";
+import { dueReviews } from "../domain/weekly-review";
 import type { FeedService } from "../feeds/feed-service";
 import type { NextMoveSource } from "../next-move/next-move-source";
 import type { SittingService } from "../sitting/sitting-service";
+import { askAgain, askTomorrow, DECISIONS_PUT_OFF_KEY, readPutOff, REVIEW_PUT_OFF_KEY } from "../state/put-off";
 import { rememberNote } from "../ui/note-restore";
 import type { GtdServices } from "../ui/services";
 import { showUndoNotice } from "../ui/undo";
@@ -30,9 +32,6 @@ import { daysBetween, displayDate, localDate } from "../utils/date";
 import { createUlid } from "../utils/ulid";
 import { assertNever } from "./elm-host";
 import { parseTodayCommand, type ElmTodayCommand, type ElmTodayDto, type ElmTodayEvent } from "./protocol";
-
-/** Which decisions this device put off, by key, until which day. */
-export const PUT_OFF_KEY = "dragonglass-decisions-put-off";
 
 /** How much of a captured note stands under its title. */
 const NOTE_LENGTH = 280;
@@ -156,10 +155,6 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
     return this.services.repository.index.getSnapshot();
   }
 
-  private putOff(): Record<string, string> {
-    return parsePutOff(this.services.app.loadLocalStorage(PUT_OFF_KEY));
-  }
-
   private today(): ElmTodayDto {
     const now = new Date();
     const today = localDate(now);
@@ -169,10 +164,10 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
     }
     const snapshot = this.snapshot();
     const { open, putOff } = askedToday(
-      decisions(snapshot, today).filter((decision) => !this.settling.has(decision.key)), this.putOff(), today);
+      decisions(snapshot, today).filter((decision) => !this.settling.has(decision.key)), readPutOff(this.services.app, DECISIONS_PUT_OFF_KEY), today);
     const settings = this.services.getSettings();
     // The Project Review's own rule and its own "Not now", so both say the same.
-    const reviews = dueReviews(snapshot, parsePutOff(this.services.app.loadLocalStorage(REVIEW_PUT_OFF_KEY)), today);
+    const reviews = dueReviews(snapshot, readPutOff(this.services.app, REVIEW_PUT_OFF_KEY), today);
     const total = reviewRoots(snapshot).length;
     const dots = this.hooks.attention();
     const suggestions = this.stillOpen(snapshot);
@@ -210,7 +205,7 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
   private stillOpen(snapshot: GtdSnapshot): ElmTodayDto["suggestions"] {
     if (!this.suggestions) return undefined;
     const open = <T extends { actionId: string }>(entry: T | null): T | null =>
-      entry && (!entry.actionId || isOpen(snapshot.actionsById.get(entry.actionId))) ? entry : null;
+      entry && (!entry.actionId || isDoable(snapshot.actionsById.get(entry.actionId)?.status)) ? entry : null;
     return { sitting: open(this.suggestions.sitting), other: open(this.suggestions.other) };
   }
 
@@ -222,7 +217,7 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
     return {
       title: plainTitle(active.intention),
       project: active.projectId ? plainTitle(active.projectTitle) : "",
-      onAction: action !== undefined && (this.finishing || isOpen(action)),
+      onAction: action !== undefined && (this.finishing || isDoable(action.status)),
       plannedMinutes: active.plannedMinutes,
       focusedBefore: active.focusedBefore,
       resumedAtMs: active.resumedAt ? Date.parse(active.resumedAt) : null,
@@ -232,7 +227,7 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
   }
 
   private async startSitting(action: Action, minutes: number): Promise<void> {
-    if (!isOpen(action)) throw new Error("This Action is no longer open.");
+    if (!isDoable(action.status)) throw new Error("This Action is no longer open.");
     const { projectsById } = this.snapshot();
     const project = action.projectId ? projectsById.get(action.projectId) : undefined;
     await this.hooks.sitting.begin({
@@ -321,12 +316,8 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
         return this.decide(command.key, command.choice, command.words.trim(), command.context.trim());
       case "put-off-decision": {
         const decision = this.decision(command.key);
-        const before = this.putOff();
-        this.services.app.saveLocalStorage(PUT_OFF_KEY, putOffUntilTomorrow(before, decision.key, localDate()));
-        this.record(decision, "Not now, asks again tomorrow", async () => {
-          const { [decision.key]: _until, ...rest } = this.putOff();
-          this.services.app.saveLocalStorage(PUT_OFF_KEY, rest);
-        });
+        askTomorrow(this.services.app, DECISIONS_PUT_OFF_KEY, decision.key);
+        this.record(decision, "Not now, asks again tomorrow", async () => askAgain(this.services.app, DECISIONS_PUT_OFF_KEY, decision.key));
         return;
       }
       case "undo-decision":
@@ -509,10 +500,6 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
     if (!item) throw new Error("This Inbox Item no longer exists.");
     return item;
   }
-}
-
-function isOpen(action: Action | undefined): boolean {
-  return action?.status === "next" || action?.status === "scheduled";
 }
 
 /** The one Action a Sitting is on, if it is on one. */

@@ -2,11 +2,11 @@ import { Notice, Platform, TFile } from "obsidian";
 import { ElmSurface } from "obsidian-elm-kit";
 import { trashWithUndo } from "../ui/undo";
 import { Elm } from "../../.generated/elm-runtime.js";
-import { parsePutOff, putOffUntilTomorrow } from "../domain/decisions";
-import { dueReviews, nextReviewDay, REVIEW_PUT_OFF_KEY, reviewedSince } from "../domain/weekly-review";
+import { dueReviews, nextReviewDay, reviewedSince } from "../domain/weekly-review";
 import { overview, overviewDue } from "../domain/overview";
 import { projectReviewHealth, projectReviewMembers, reviewLook, reviewRoots, type ProjectReviewHealth } from "../domain/project-review";
 import type { Project } from "../domain/types";
+import { askTomorrow, readPutOff, REVIEW_PUT_OFF_KEY } from "../state/put-off";
 import { projectImageUrl } from "../ui/image-input";
 import { confirmDeleteProject } from "../ui/delete-project";
 import { setProjectStatus } from "../ui/project-moves";
@@ -93,12 +93,8 @@ export class ElmProjectReviewHost extends ElmSurface<ElmProjectReviewEvent> {
   /** The trees due today, those put off until tomorrow apart. */
   private dueToday(): ElmReviewQueueDto {
     const snapshot = this.services.repository.index.getSnapshot();
-    const { due, later } = dueReviews(snapshot, this.putOff(), localDate());
+    const { due, later } = dueReviews(snapshot, readPutOff(this.services.app, REVIEW_PUT_OFF_KEY), localDate());
     return { queue: due, later, total: reviewRoots(snapshot).length };
-  }
-
-  private putOff(): Record<string, string> {
-    return parsePutOff(this.services.app.loadLocalStorage(REVIEW_PUT_OFF_KEY));
   }
 
   /** What happened in each tree since it was last reviewed, and when the next one falls due. */
@@ -223,7 +219,7 @@ export class ElmProjectReviewHost extends ElmSurface<ElmProjectReviewEvent> {
         this.refresh();
         return;
       case "put-off-review":
-        this.services.app.saveLocalStorage(REVIEW_PUT_OFF_KEY, putOffUntilTomorrow(this.putOff(), command.projectId, localDate()));
+        askTomorrow(this.services.app, REVIEW_PUT_OFF_KEY, command.projectId);
         return;
       case "create-project":
         this.services.createProject(false, command.parentProjectId, command.status);

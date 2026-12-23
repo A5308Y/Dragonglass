@@ -20,12 +20,11 @@ import {
   type CheckInPick,
   type DayHealth,
 } from "../domain/check-in";
-import { availableFor, clock, commitments, type TimeChoice, type TimeSource } from "../domain/commitments";
+import { availableFor, clock, type TimeChoice, type TimeSource } from "../domain/commitments";
 import { alreadyToday, type TodayLine } from "../domain/already-today";
 import { isBrainstormTopic } from "../domain/brainstorm-topics";
 import {
   calmRank,
-  candidates,
   keepOrder,
   capacityLevel,
   contextsInUse,

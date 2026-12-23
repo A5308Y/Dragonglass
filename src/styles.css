@@ -95,8 +95,6 @@ body:not(.is-phone) .dg-settings .setting-item-control > input[type="text"]:only
 .dg-detail-heading,
 .dg-header-actions,
 .dg-card-title-row,
-.dg-project-stats,
-.dg-row-actions,
 .dg-section-heading {
   display: flex;
   align-items: center;
@@ -104,7 +102,7 @@ body:not(.is-phone) .dg-settings .setting-item-control > input[type="text"]:only
 }
 
 .dg-view-header > div { min-width: 0; }
-.dg-view-header > .dg-header-actions{ flex-shrink: 0; }
+.dg-view-header > .dg-header-actions { flex-shrink: 0; }
 
 .dg-view-header h2,
 .dg-detail-section h3 {
@@ -129,7 +127,6 @@ body:not(.is-phone) .dg-settings .setting-item-control > input[type="text"]:only
 .dg-toolbar button,
 .dg-toolbar select,
 .dg-header-actions button,
-.dg-row-actions button,
 .dg-detail-heading button,
 .dg-project-row button,
 .dg-action-row button,
@@ -416,8 +413,7 @@ body:not(.is-phone) .dg-settings .setting-item-control > input[type="text"]:only
 .dg-card-title-row { min-width: 0; justify-content: space-between; }
 
 .dg-card-title,
-.dg-project-link,
-.dg-project-title {
+.dg-project-link {
   padding: 0;
   height: auto;
   min-height: 0 !important;
@@ -468,8 +464,7 @@ body:not(.is-phone) .dg-settings .setting-item-control > input[type="text"]:only
   max-width: calc(100% - var(--dg-check-size) - 6px);
 }
 
-.dg-card-title:hover,
-.dg-project-title:hover { color: var(--text-accent); }
+.dg-card-title:hover { color: var(--text-accent); }
 .dg-card-title.dg-action-card-title:hover { color: var(--text-normal); }
 /* The done checkbox leads the title row, sized to the title's line so the row keeps its height. */
 .dg-card-title-row input.dg-card-done {
@@ -556,13 +551,7 @@ button.dg-project-link:hover { color: var(--text-accent); }
 :is(.dg-card-meta, .dg-action-row-meta, .dg-next-move-hero-details) .is-overdue { color: var(--text-error); }
 :is(.dg-card-meta, .dg-action-row-meta) .is-follow-up-due { color: var(--text-warning); font-weight: var(--font-semibold); }
 .dg-card.is-follow-up-due { border-left: 3px solid var(--color-orange); }
-.dg-missing,
-.dg-warning-text { color: var(--text-warning); font-size: var(--font-ui-smaller); }
-
-.dg-empty {
-  margin: auto;
-  color: var(--text-muted);
-}
+.dg-missing { color: var(--text-warning); font-size: var(--font-ui-smaller); }
 
 .dg-projects-view,
 .dg-project-detail { overflow: auto; }
@@ -695,20 +684,6 @@ dg-markdown.dg-inbox-preview > :first-child { margin-top: 0; }
   font-size: var(--font-ui-smaller);
 }
 
-.dg-project-groups {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 12px;
-  padding: 12px;
-}
-
-.dg-project-group {
-  align-self: start;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-m);
-  overflow: hidden;
-}
-
 .dg-project-row {
   display: grid;
   grid-template-columns: minmax(150px, 1fr) auto;
@@ -719,8 +694,6 @@ dg-markdown.dg-inbox-preview > :first-child { margin-top: 0; }
 }
 
 .dg-project-row:first-of-type { border-top: 0; }
-.dg-project-stats { grid-column: 1 / -1; flex-wrap: wrap; color: var(--text-muted); font-size: var(--font-ui-smaller); }
-.dg-row-actions { grid-column: 2; grid-row: 1; }
 .dg-empty-row { padding: 12px; color: var(--text-muted); }
 
 .dg-project-detail { overflow: hidden; }
@@ -1194,12 +1167,6 @@ body.is-mobile .dg-action-row-title { white-space: normal; overflow-wrap: anywhe
   border-bottom: 1px solid var(--background-modifier-border);
 }
 .dg-subproject-empty { padding: 16px 8px; text-align: center; color: var(--text-muted); font-size: var(--font-ui-smaller); }
-.dg-subproject-other { margin-top: 12px; }
-.dg-subproject-other > span { color: var(--text-muted); font-size: var(--font-ui-smaller); }
-.dg-subproject-other > div { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 6px; }
-.dg-subproject-other button { display: flex; gap: 8px; min-width: 0; }
-.dg-subproject-other button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dg-subproject-other button > small { color: var(--text-muted); }
 .dg-project-reviewed { color: var(--text-faint); }
 .dg-project-health {
   padding: 5px 7px;
@@ -1853,7 +1820,7 @@ body.is-phone .dg-shortcut { display: none; }
 }
 .dg-emoji-row button:hover { border-color: var(--interactive-accent); background: var(--background-modifier-hover); }
 .dg-emoji-row span { display: block; font-size: 18px; }
-.dg-inline-form{
+.dg-inline-form {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -2140,7 +2107,6 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
 /* In the Inbox's form it is a grid cell, which would stretch it across the row. */
 .dg-processing-more { justify-self: start; }
 :is(.dg-modal .dg-modal-more, .dg-processing-more):hover { text-decoration: underline; }
-.dg-schedule-setting.is-hidden { display: none; }
 .dg-modal .dg-import-input { width: 100%; min-height: 190px; resize: vertical; font-family: var(--font-monospace); }
 .dg-modal .dg-modal-outcome { width: 100%; resize: vertical; }
 
@@ -2176,7 +2142,7 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   .dg-board-view,
   .dg-projects-view,
   .dg-project-detail,
-  .dg-brainstorm-view{ --dg-bar-inset: 8px; }
+  .dg-brainstorm-view { --dg-bar-inset: 8px; }
   .dg-toolbar { padding-block: 8px; }
   .dg-toolbar button,
   .dg-toolbar select { min-height: 38px; }
@@ -2185,7 +2151,6 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   .dg-column { width: 100%; min-width: 0; margin-bottom: 10px; }
   .dg-project-board .dg-project-column { width: 100%; min-width: 0; max-width: none; }
   .dg-card { padding: 10px; }
-  .dg-project-groups { grid-template-columns: 1fr; padding: 8px; }
   .dg-project-row { grid-template-columns: 1fr; }
   .dg-inbox-row { grid-template-columns: 1fr; }
   .dg-feeds-view { --dg-bar-inset: 8px; }
@@ -2198,7 +2163,6 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   /* No room for the keys beside the words. */
   .dg-processor-action .dg-shortcut,
   .dg-choice-key { display: none; }
-  .dg-row-actions { grid-column: 1; grid-row: auto; }
   .dg-action-row { grid-template-columns: auto minmax(0, 1fr) auto; }
   .dg-project-detail-content { padding: 8px; gap: 8px; }
   .dg-project-main-image { height: min(220px, 42vw); }
@@ -2213,14 +2177,14 @@ body.is-phone .dg-delegate-agent-options { grid-template-columns: 1fr; }
   .dg-detail-section { padding: 13px; }
   .dg-action-row { align-items: start; padding: 10px; }
   .dg-action-row-meta { gap: 4px 7px; }
-    .dg-brainstorm-content { padding: 8px; }
+  .dg-brainstorm-content { padding: 8px; }
   .dg-review-panel { padding: 13px; }
   .dg-review-tree-list > div { padding: 8px 12px; gap: 4px 10px; }
   .dg-review-tree-list > div > button { width: 100%; flex-basis: 100%; }
   .dg-emoji-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .dg-inline-form{ align-items: stretch; flex-direction: column; }
+  .dg-inline-form { align-items: stretch; flex-direction: column; }
   .dg-inline-form input,
-  .dg-inline-form button{ width: 100% !important; min-height: 40px; }
+  .dg-inline-form button { width: 100% !important; min-height: 40px; }
   .dg-workflow-footer { align-items: stretch; flex-direction: column; }
   .dg-workflow-footer button { min-height: 42px; }
   .dg-brainstorm-start { align-items: stretch; flex-direction: column; }
@@ -2510,23 +2474,15 @@ body.is-mobile .dg-key-legend { display: none; }
 .dg-undo-bar { display: flex; align-items: center; gap: 10px; margin: 8px var(--dg-bar-inset, 12px) 0; }
 .dg-undo-bar > span { flex: 1; }
 
-/* Keyboard shortcut hints: quiet, and dropped where space is short. */
-.dg-shortcut-hint {
-  color: var(--text-faint);
-  font-size: var(--font-ui-smaller);
-  white-space: nowrap;
-}
 @media (hover: none) {
   /* A fingertip needs a bigger done checkbox than a mouse pointer. The card's size
      also sets how the box is centred and how far the lines below it are indented. */
   .dg-card { --dg-check-size: 20px; }
   .dg-subproject-card { --dg-check-size: 20px; }
-  .dg-shortcut-hint { display: none; }
 }
 @container dg-pane (max-width: 600px) {
   .dg-card { --dg-check-size: 20px; }
   .dg-subproject-card { --dg-check-size: 20px; }
-  .dg-shortcut-hint { display: none; }
 }
 
 /* Project detail tabs */
@@ -2655,9 +2611,6 @@ body.is-mobile .dg-key-legend { display: none; }
   background: var(--background-primary);
   color: var(--text-normal);
 }
-.dg-sitting-actions { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.dg-sitting-actions label { display: flex; align-items: baseline; gap: 8px; cursor: pointer; }
-.dg-sitting-actions li.is-done span { color: var(--text-faint); text-decoration: line-through; }
 .dg-sitting-start { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
 .dg-sitting-minutes { display: flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: var(--font-ui-small); }
 .dg-sitting-minutes input { width: 64px; }
@@ -3708,7 +3661,6 @@ body:not(.is-mobile) .dg-brainstorm-inspiration > img { height: clamp(160px, 26v
   font-size: var(--font-ui-small);
   font-weight: var(--font-semibold);
 }
-.dg-sitting-subproject > .dg-sitting-actions,
 .dg-sitting-subproject > .dg-sitting-hint { padding-left: 16px; }
 
 /* The processor's way to the Projects that still need a next step. */
@@ -4335,7 +4287,7 @@ body.is-mobile .dg-next-move-calm-toggle { min-height: var(--input-height); padd
   }
   body.is-phone .dg-board-view .dg-column .dg-card.is-follow-up-due { padding-left: 13px; border-left-width: 3px; }
   body.is-phone .dg-project-column .dg-project-card.is-selected { box-shadow: inset 3px 0 0 var(--interactive-accent); }
-  body.is-phone :is(.dg-board-view .dg-column, .dg-project-column) :is(.dg-empty, .dg-empty-row) { padding-inline: var(--dg-space-4); text-align: left; }
+  body.is-phone :is(.dg-board-view .dg-column, .dg-project-column) .dg-empty-row { padding-inline: var(--dg-space-4); text-align: left; }
   /* A collapsed column (Someday/Maybe, Completed) is a heading row like the others, not a tall strip. */
   body.is-phone .dg-project-board .dg-project-column-expand {
     flex-direction: row;
@@ -4434,7 +4386,7 @@ body.is-phone .dg-project-detail .dg-detail-heading > h2 { order: 3; flex: 1 0 1
    `padding`. Titles and links drawn as buttons then stand indented from the text around them, so they get theirs
    back here: a new flat button that should line up with text belongs in the first list. */
 body.is-tablet button.dg-flat-button:is(
-  .dg-support-summary-row, .dg-list-toggle, .dg-quiet-button, .dg-card-title, .dg-project-title, .dg-action-row-title, .dg-subproject-title, .dg-someday-item-title, .dg-feed-title, .dg-feed-discard,
+  .dg-support-summary-row, .dg-list-toggle, .dg-quiet-button, .dg-card-title, .dg-action-row-title, .dg-subproject-title, .dg-someday-item-title, .dg-feed-title, .dg-feed-discard,
   .dg-disclosure, .dg-issue-file, .dg-sitting-project-link, .dg-checklist-back, .dg-checklists-row-title,
   .dg-review-checklist-title, .dg-inbox-image-open, .dg-inbox-stacked-title, .dg-inbox-show-all, .dg-inbox-unpick, .dg-processing-use-title, .dg-project-column-collapse, .dg-progress-cell,
   .dg-next-move-today-strip, .dg-next-move-all-toggle

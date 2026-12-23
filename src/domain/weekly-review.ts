@@ -5,9 +5,6 @@ import { addLocalDays, localDate } from "../utils/date";
 /** How long a look at a Project lasts. There is no review day: each Project has its own week. */
 export const REVIEW_INTERVAL_DAYS = 7;
 
-/** Which Projects this device put off with "Not now" in the Project Review, by id, until which day. */
-export const REVIEW_PUT_OFF_KEY = "dragonglass-review-put-off";
-
 /** The first day whose reviews still count on `today`: a Project last looked at before it is due. */
 export function reviewedSince(today: string): string {
   return addLocalDays(today, 1 - REVIEW_INTERVAL_DAYS);

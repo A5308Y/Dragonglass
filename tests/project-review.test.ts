@@ -6,7 +6,7 @@ import {
   projectReviewMembers,
   projectReviewQueue,
   reviewLook,
-  projectsBlockingReview,
+  projectsNeedingAction,
 } from "../src/domain/project-review";
 import type { Action, GtdSnapshot, Project } from "../src/domain/types";
 
@@ -82,36 +82,36 @@ describe("Next Action gate for marking a tree reviewed", () => {
 
   it("still blocks on an active sub-project without a Next Action, even when the root has one", () => {
     expect(activeProjectsWithoutNextAction(members(), actions).map((project) => project.id)).toEqual(["P2"]);
-    expect(projectsBlockingReview(root, members(), actions).map((project) => project.id)).toEqual(["P2"]);
+    expect(projectsNeedingAction(members(), actions).map((project) => project.id)).toEqual(["P2"]);
   });
 
   it("lets the root carry no Next Action once every active sub-project has one", () => {
-    expect(projectsBlockingReview(root, members(), [actionFor("A2", "P2")])).toEqual([]);
+    expect(projectsNeedingAction(members(), [actionFor("A2", "P2")])).toEqual([]);
   });
 
   it("accepts a Scheduled or Waiting Action", () => {
-    expect(projectsBlockingReview(root, members(), [actionFor("A2", "P2", "scheduled")])).toEqual([]);
-    expect(projectsBlockingReview(root, members(), [actionFor("A2", "P2", "waiting")])).toEqual([]);
+    expect(projectsNeedingAction(members(), [actionFor("A2", "P2", "scheduled")])).toEqual([]);
+    expect(projectsNeedingAction(members(), [actionFor("A2", "P2", "waiting")])).toEqual([]);
   });
 
   it("still requires a Next Action for a root with no active sub-projects", () => {
-    expect(projectsBlockingReview(other, [other], []).map((project) => project.id)).toEqual(["P4"]);
+    expect(projectsNeedingAction([other], []).map((project) => project.id)).toEqual(["P4"]);
   });
 
   it("names only the sub-projects when the root lacks one too", () => {
-    expect(projectsBlockingReview(root, members(), []).map((project) => project.id)).toEqual(["P2"]);
+    expect(projectsNeedingAction(members(), []).map((project) => project.id)).toEqual(["P2"]);
   });
 
   it("lets an intermediate sub-project carry no Action once its active descendants have one", () => {
     const projects = [...snapshot().projects, { ...child, id: "P5", title: "Sub-sub", parentProjectId: "P2" }];
     const tree = projectReviewMembers(root, projects);
-    expect(projectsBlockingReview(root, tree, [actionFor("A5", "P5")])).toEqual([]);
-    expect(projectsBlockingReview(root, tree, []).map((project) => project.id)).toEqual(["P5"]);
+    expect(projectsNeedingAction(tree, [actionFor("A5", "P5")])).toEqual([]);
+    expect(projectsNeedingAction(tree, []).map((project) => project.id)).toEqual(["P5"]);
   });
 
   it("ignores sub-projects that are not active", () => {
     expect(members().map((project) => project.id)).toEqual(["P1", "P2", "P3"]);
-    expect(projectsBlockingReview(root, members(), [actionFor("A2", "P2")]).map((project) => project.id)).toEqual([]);
+    expect(projectsNeedingAction(members(), [actionFor("A2", "P2")]).map((project) => project.id)).toEqual([]);
   });
 });
 

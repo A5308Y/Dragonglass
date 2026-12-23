@@ -13,7 +13,6 @@ import {
   MAX_LITERAL_BYTES,
   needsLiteral,
   parseCapabilities,
-  parseExists,
   parseFetchResponse,
   parseListResponse,
   parseSearchUids,
@@ -163,9 +162,7 @@ describe("Reading untagged responses", () => {
     expect(parseStatusCode("* OK [UIDNEXT 99] Ready", "UIDVALIDITY")).toBe("");
   });
 
-  it("reads EXISTS and capabilities", () => {
-    expect(parseExists("* 42 EXISTS")).toBe(42);
-    expect(parseExists("* OK ready")).toBeNull();
+  it("reads capabilities", () => {
     expect(parseCapabilities("* CAPABILITY IMAP4rev1 idle MOVE")).toEqual(["IMAP4REV1", "IDLE", "MOVE"]);
     expect(parseCapabilities("* OK [CAPABILITY IMAP4rev1 IDLE] ready")).toEqual(["IMAP4REV1", "IDLE"]);
   });

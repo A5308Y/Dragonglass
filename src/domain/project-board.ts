@@ -1,5 +1,5 @@
 import { wouldCreateProjectCycle } from "./project-hierarchy";
-import { projectReviewMembers, projectsBlockingReview } from "./project-review";
+import { projectReviewMembers, projectsNeedingAction } from "./project-review";
 import { strandedProjects } from "./project-tree";
 import { ranksForOrder } from "./ranking";
 import type { Action, Project, ProjectStatus } from "./types";
@@ -35,7 +35,7 @@ export function projectsWithoutActions(project: Project, projects: readonly Proj
   // A stranded Project, Active below an inactive one, counts as parked; the index reports it.
   if (strandedProjects(projects).some((entry) => entry.project.id === project.id)) return [];
   // Every open Action status keeps a Project moving, so a blocker has none left.
-  return projectsBlockingReview(project, projectReviewMembers(project, projects), actions);
+  return projectsNeedingAction(projectReviewMembers(project, projects), actions);
 }
 
 /** Whether a file or folder belongs anywhere in a Project's full support-material subtree. */

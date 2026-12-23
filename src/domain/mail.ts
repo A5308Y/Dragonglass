@@ -271,10 +271,6 @@ export function openBacklog(state: MailboxState): MailboxState {
   return { ...state, baselined: true, lastUid: 0, seen: [] };
 }
 
-export function findAccount(accounts: readonly MailAccount[], accountId: string): MailAccount | undefined {
-  return accounts.find((account) => account.id === accountId);
-}
-
 export interface MailImportResult {
   imported: number;
   /** Messages matched but held back by the cap, which the next import will take. */

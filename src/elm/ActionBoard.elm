@@ -28,8 +28,8 @@ import Gtd.Settings as Settings
         , VisibleColumns(..)
         )
 import Gtd.Ui as Ui
-import Html exposing (Html, article, button, div, h2, h3, header, img, input, label, li, option, p, section, select, span, strong, text, ul)
-import Html.Attributes exposing (alt, attribute, checked, class, classList, disabled, draggable, id, placeholder, selected, src, tabindex, title, type_, value)
+import Html exposing (Html, article, button, div, h3, header, img, input, label, li, option, p, section, select, span, strong, text, ul)
+import Html.Attributes exposing (alt, attribute, checked, class, classList, draggable, id, placeholder, selected, src, tabindex, title, type_, value)
 import Html.Events exposing (custom, on, onCheck, onClick, onInput)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode

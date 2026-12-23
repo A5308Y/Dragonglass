@@ -6,7 +6,6 @@ import {
   openBacklog,
   emptyMailboxState,
   emptyMailStore,
-  findAccount,
   forgetAccount,
   mailboxKey,
   mailboxState,
@@ -19,7 +18,6 @@ import {
   SEEN_MESSAGE_LIMIT,
   withMailboxState,
   withSyncError,
-  type MailAccount,
   type MailboxState,
   type MailCandidate,
 } from "../src/domain/mail";
@@ -232,24 +230,6 @@ describe("The store file", () => {
 });
 
 describe("Account settings", () => {
-  const account = (changes: Partial<MailAccount> = {}): MailAccount => ({
-    id: "acc1",
-    label: "Work",
-    host: "imap.example.com",
-    port: 993,
-    user: "ada@example.com",
-    mailboxes: ["INBOX"],
-    criterion: "ALL",
-    archiveMailbox: "",
-    enabled: true,
-    ...changes,
-  });
-
-  it("finds an account by id", () => {
-    expect(findAccount([account()], "acc1")?.label).toBe("Work");
-    expect(findAccount([account()], "missing")).toBeUndefined();
-  });
-
   it("refuses the cleartext IMAP port", () => {
     // 143 is unencrypted; correcting it beats sending a password in the open.
     expect(normalizeMailPort(143)).toBe(993);

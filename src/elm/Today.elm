@@ -360,6 +360,13 @@ send pending command model =
     )
 
 
+{-| Takes answers again after a moment, unless another question came up meanwhile.
+-}
+readySoon : Int -> Cmd Msg
+readySoon asked =
+    Process.sleep 350 |> Task.perform (\_ -> Ready asked)
+
+
 focus : String -> Cmd Msg
 focus target =
     Dom.focus target |> Task.attempt (\_ -> NoOp)
@@ -407,7 +414,7 @@ receiveHost value model =
                     if began then
                         -- Another screen stands where the finger is, so it takes no answer for a moment either.
                         ( { next | ready = False, asked = model.asked + 1 }
-                        , Process.sleep 350 |> Task.perform (\_ -> Ready (model.asked + 1))
+                        , readySoon (model.asked + 1)
                         )
 
                     else
@@ -416,7 +423,7 @@ receiveHost value model =
                 else
                     ( { next | wording = Nothing, ready = False, asked = model.asked + 1 }
                     , Cmd.batch
-                        [ Process.sleep 350 |> Task.perform (\_ -> Ready (model.asked + 1))
+                        [ readySoon (model.asked + 1)
                         , if model.screen == Decide then
                             focus "dg-decide-title"
 
@@ -449,7 +456,7 @@ receiveHost value model =
 
                         else if pending == Just Deciding then
                             -- An answer that leads elsewhere, such as "Open the Project", leaves the question as it was.
-                            ( next, Process.sleep 350 |> Task.perform (\_ -> Ready model.asked) )
+                            ( next, readySoon model.asked )
 
                         else
                             ( next, Cmd.none )
