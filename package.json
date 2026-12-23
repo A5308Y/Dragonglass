@@ -11,10 +11,10 @@
     "dev": "obsidian-elm dev",
     "build:elm": "obsidian-elm build-elm --optimize",
     "build": "obsidian-elm build",
-    "deploy": "obsidian-elm build --deploy",
+    "deploy": "node scripts/pull-main.mjs && obsidian-elm build --deploy",
     "deploy:vaults": "obsidian-elm deploy",
     "deploy:test-vault": "obsidian-elm deploy --test-vault-only",
-    "deploy:reload": "obsidian-elm build --deploy --reload",
+    "deploy:reload": "node scripts/pull-main.mjs && obsidian-elm build --deploy --reload",
     "typecheck": "obsidian-elm typecheck",
     "test": "obsidian-elm build-elm && npm run typecheck && vitest run",
     "test:watch": "vitest"

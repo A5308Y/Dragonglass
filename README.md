@@ -28,7 +28,7 @@ To deploy every build into additional local vaults, copy `.dragonglass-vaults.ex
 }
 ```
 
-The local configuration is ignored by Git. Each build copies real plugin files into every configured vault's `.obsidian/plugins/dragonglass-gtd` directory, so Obsidian Sync can carry the plugin to mobile. After the first build, enable **Dragonglass GTD** in that vault; after later builds, reload Obsidian to load the update. `mise exec -- npm run deploy:vaults` redeploys existing build artifacts without rebuilding. `mise exec -- npm run deploy:reload` builds, deploys and reloads the plugin in those vaults; it needs Obsidian's command line tool (Settings → General → Command line interface).
+The local configuration is ignored by Git. `mise exec -- npm run deploy` pulls the newest `main` of Dragonglass and of the kit beside it, builds, and copies the plugin into those vaults. It stops without changing anything if `main` can't be fast-forwarded, and deploys another branch as it is. Each build copies real plugin files into every configured vault's `.obsidian/plugins/dragonglass-gtd` directory, so Obsidian Sync can carry the plugin to mobile. After the first build, enable **Dragonglass GTD** in that vault; after later builds, reload Obsidian to load the update. `mise exec -- npm run deploy:vaults` redeploys existing build artifacts without rebuilding. `mise exec -- npm run deploy:reload` pulls, builds, deploys and reloads the plugin in those vaults; it needs Obsidian's command line tool (Settings → General → Command line interface).
 
 ## Files are the database
 
