@@ -155,7 +155,7 @@ type Command
     | MoveChatToProject String
       -- What to do next?
     | CheckIn CheckInAnswers
-    | QuickLook { energy : String, available : String, mode : String }
+    | QuickLook { energy : String, available : String, mode : String, contexts : List String }
     | Calm Bool
     | TakeSuggestion { checkInId : String, id : String }
     | DismissSuggestion { checkInId : String, id : String }
@@ -237,6 +237,7 @@ type alias CheckInAnswers =
     , thirsty : Bool
     , restless : Bool
     , mode : String
+    , contexts : List String
     , note : String
     , away : List String
     }
@@ -833,6 +834,8 @@ encode command =
                         , ( "hungry", Encode.bool answers.hungry )
                         , ( "thirsty", Encode.bool answers.thirsty )
                         , ( "restless", Encode.bool answers.restless )
+                        , ( "mode", Encode.string answers.mode )
+                        , ( "contexts", Encode.list Encode.string answers.contexts )
                         , ( "note", Encode.string answers.note )
                         , ( "away", Encode.list Encode.string answers.away )
                         ]
@@ -840,7 +843,7 @@ encode command =
                 ]
 
         QuickLook fields ->
-            object "quick-look" [ ( "energy", Encode.string fields.energy ), ( "available", Encode.string fields.available ), ( "mode", Encode.string fields.mode ) ]
+            object "quick-look" [ ( "energy", Encode.string fields.energy ), ( "available", Encode.string fields.available ), ( "mode", Encode.string fields.mode ), ( "contexts", Encode.list Encode.string fields.contexts ) ]
 
         Calm on ->
             object "calm" [ ( "on", Encode.bool on ) ]

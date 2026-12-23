@@ -816,8 +816,8 @@ export type ElmNonMenuCommand =
   | { type: "move-chat-to-project"; path: string }
   /** "What to do next?" (`src/adapter/elm-next-move.ts`): files the survey and gathers suggestions. */
   | { type: "check-in"; answers: ElmCheckInAnswers }
-  /** Gathers the quick look again for an energy level, time and mode; recorded only once something is taken or set aside. */
-  | { type: "quick-look"; energy: "low" | "normal" | "high"; available: TimeChoice; mode: string }
+  /** Gathers the quick look again for an energy level, time, mode and contexts; recorded only once something is taken or set aside. */
+  | { type: "quick-look"; energy: "low" | "normal" | "high"; available: TimeChoice; mode: string; contexts: string[] }
   /** "Too much": a few small things instead of the rules' column (`calmRank`), or back to it. */
   | { type: "calm"; on: boolean }
   /** Records the suggestion as chosen (`wildcard` for the model's own one) and opens what it points at; an Action stays in the view. */
@@ -1235,7 +1235,8 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
     case "check-in":
       return isCheckInAnswers(value.answers);
     case "quick-look":
-      return isOneOf(["low", "normal", "high"] as const, value.energy) && isOneOf(TIME_CHOICES, value.available) && typeof value.mode === "string";
+      return isOneOf(["low", "normal", "high"] as const, value.energy) && isOneOf(TIME_CHOICES, value.available)
+        && typeof value.mode === "string" && isStringArray(value.contexts);
     case "calm":
       return typeof value.on === "boolean";
     case "take-suggestion":
@@ -1477,6 +1478,7 @@ function isCheckInAnswers(value: unknown): value is ElmCheckInAnswers {
     && typeof value.thirsty === "boolean"
     && typeof value.restless === "boolean"
     && typeof value.mode === "string"
+    && isStringArray(value.contexts)
     && typeof value.note === "string"
     && Array.isArray(value.away) && value.away.every((reason) => isOneOf(AWAY_REASONS, reason));
 }
@@ -1716,6 +1718,8 @@ export interface ElmNextMoveDto {
   };
   /** The modes to choose from: those the open Actions have, the most used first. */
   modes: string[];
+  /** Their contexts likewise, without the reading list's. */
+  contexts: string[];
   /** The details offered to fill in today (`fillInFor`), or `null`. */
   fillIn: FillIn | null;
 }

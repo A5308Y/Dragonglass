@@ -9,7 +9,7 @@ import Json.Encode as Encode
 
 type Command
     = CheckIn CheckInAnswers
-    | QuickLook { energy : String, available : String, mode : String }
+    | QuickLook { energy : String, available : String, mode : String, contexts : List String }
     | Calm Bool
     | Take { checkInId : String, id : String }
     | Dismiss { checkInId : String, id : String }

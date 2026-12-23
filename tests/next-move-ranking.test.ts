@@ -71,6 +71,12 @@ describe("What the model reads", () => {
     expect(text).toContain("- mode they are in: restless");
   });
 
+  it("names the contexts possible now, only when they said", () => {
+    const asked = (contexts: string[]) => rankingInput({ now: new Date(), answers: { ...answers, contexts }, minutes: 60, until: "", health: null, recent: [], candidates: [] });
+    expect(asked(["Home", "Laptop"])).toContain("- contexts possible now: Home, Laptop");
+    expect(asked([])).not.toContain("contexts possible");
+  });
+
   it("says what kept them away, only when they said", () => {
     const away = rankingInput({ now: new Date(), answers: { ...answers, away: ["options", "leisure"] }, health: null, recent: [], candidates: [], minutes: 60, until: "" });
     expect(away).toContain("- what kept them away from their list: “Too many options”, “I needed time off”");

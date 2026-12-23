@@ -43,6 +43,8 @@ export interface CheckInAnswers {
   restless: boolean;
   /** The Action mode that fits the moment (focused, creative…), one of those in use; empty for any. */
   mode: string;
+  /** Where the person is and what is at hand (Home, Laptop…): the Action contexts that are possible now; empty for any. */
+  contexts: string[];
   /** Anything else, in the person's words. */
   note: string;
   /** What kept the person away from the system before this check-in (`AWAY_REASONS`), if anything; optional. */
@@ -169,7 +171,7 @@ export function emptyCheckInStore(): CheckInStore {
 }
 
 export function defaultAnswers(): CheckInAnswers {
-  return { energy: 3, tiredness: 3, mood: 3, stress: 3, available: "1h", hungry: false, thirsty: false, restless: false, mode: "", note: "", away: [] };
+  return { energy: 3, tiredness: 3, mood: 3, stress: 3, available: "1h", hungry: false, thirsty: false, restless: false, mode: "", contexts: [], note: "", away: [] };
 }
 
 /** A new check-in from the survey, or from a quick look (`quick`). */
@@ -297,6 +299,7 @@ function parseCheckIn(raw: unknown): CheckIn[] {
     thirsty: raw.thirsty === true,
     restless: raw.restless === true,
     mode: text(raw.mode),
+    contexts: Array.isArray(raw.contexts) ? raw.contexts : [],
     note: text(raw.note),
     away: Array.isArray(raw.away) ? raw.away as AwayReason[] : [],
   });
@@ -339,6 +342,10 @@ export function cleanAnswers(answers: CheckInAnswers): CheckInAnswers {
     thirsty: answers.thirsty === true,
     restless: answers.restless === true,
     mode: typeof answers.mode === "string" ? answers.mode.trim().slice(0, 100) : "",
+    // Older check-ins have none.
+    contexts: Array.isArray(answers.contexts)
+      ? [...new Set(answers.contexts.flatMap((context) => typeof context === "string" && context.trim() ? [context.trim().slice(0, 100)] : []))].slice(0, 30)
+      : [],
     note: typeof answers.note === "string" ? answers.note.trim().slice(0, 2_000) : "",
     // Known reasons only, once each, in their fixed order; older check-ins have none.
     away: Array.isArray(answers.away) ? AWAY_REASONS.filter((reason) => answers.away.includes(reason)) : [],
