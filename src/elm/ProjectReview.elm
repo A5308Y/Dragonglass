@@ -735,7 +735,7 @@ viewLooseActions model actions =
         [ disclosure model.showLoose ToggleLoose (Ui.plural (List.length actions) "Action" ++ " without a Project")
         , if model.showLoose then
             div [ class "dg-look-details" ]
-                [ p [ class "dg-muted" ] [ text "Give one a Project with Edit, tick it off, or delete it. An Action that stands on its own can stay." ]
+                [ p [ class "dg-muted" ] [ text "Open one to give it a Project, tick it off, or delete it. An Action that stands on its own can stay." ]
                 , div [ class "dg-action-rows" ] (List.map (viewActionRow model) actions)
                 ]
 
@@ -798,13 +798,17 @@ viewProject model project =
             ]
         , div [ id "dg-look-page", class "dg-look-page" ]
             [ viewError model
-            , if look.imageUrl == "" then
-                text ""
+            , div [ class "dg-look-head" ]
+                [ if look.imageUrl == "" then
+                    text ""
 
-              else
-                img [ class "dg-look-cover", src look.imageUrl, alt "" ] []
-            , h3 [ id "dg-look-title", class "dg-look-title", tabindex -1 ] [ text (Ui.plainTitle project.title) ]
-            , viewOutcome model project
+                  else
+                    img [ class "dg-look-cover", src look.imageUrl, alt "" ] []
+                , div []
+                    [ h3 [ id "dg-look-title", class "dg-look-title", tabindex -1 ] [ text (Ui.plainTitle project.title) ]
+                    , viewOutcome model project
+                    ]
+                ]
             , viewSince look
             , viewNext model project members openActions blockers
             , section [ class "dg-look-more" ]
@@ -1014,7 +1018,7 @@ viewNextStep model root action =
                 ]
     in
     li []
-        [ button [ class "dg-flat-button", onClick (Send IgnoreReply (Command.OpenFile action.file.path)) ] [ text (Ui.plainTitle action.title) ]
+        [ button [ class "dg-flat-button", onClick (Send IgnoreReply (Command.EditActionModal action.id)) ] [ text (Ui.plainTitle action.title) ]
         , span [ class "dg-look-facts" ] [ text (String.join ", " facts) ]
         ]
 
@@ -1293,7 +1297,7 @@ viewActionRow model action =
             []
         , div [ class "dg-action-row-main" ]
             [ div [ class "dg-title-line" ]
-                [ button [ class "dg-action-row-title dg-flat-button", onClick (Send IgnoreReply (Command.OpenFile action.file.path)) ] [ text action.title ]
+                [ button [ class "dg-action-row-title dg-flat-button", onClick (Send IgnoreReply (Command.EditActionModal action.id)) ] [ text action.title ]
                 , Ui.focusBadge inFocus
                 ]
             , Ui.maybeView action.projectId
@@ -1317,7 +1321,7 @@ viewActionRow model action =
                 )
             ]
         , div [ class "dg-action-row-actions" ]
-            [ button [ class "dg-action-row-edit dg-flat-button", onClick (Send IgnoreReply (Command.EditActionModal action.id)) ] [ text "Edit" ]
+            [ button [ class "dg-action-row-edit dg-flat-button", onClick (Send IgnoreReply (Command.OpenFile action.file.path)) ] [ text "Note" ]
             , button [ class "dg-action-row-delete dg-flat-button", onClick (Send IgnoreReply (Command.TrashAction action.id)) ] [ text "Delete" ]
             ]
         ]

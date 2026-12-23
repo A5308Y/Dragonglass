@@ -61,13 +61,14 @@ function open(records: { projects: Project[]; actions?: Action[] }, options: { r
     vault: { getAbstractFileByPath: () => null, getResourcePath: () => "" },
     metadataCache: { getFirstLinkpathDest: () => null },
   };
+  const editAction = vi.fn();
   const exits = { someday: vi.fn(), today: vi.fn() };
   const parent = new FakeNode();
   const node = parent.appendChild(new FakeNode());
-  const host = new ElmProjectReviewHost(node as unknown as HTMLElement, { app, repository, getSettings: defaultSettings } as never, exits);
+  const host = new ElmProjectReviewHost(node as unknown as HTMLElement, { app, repository, getSettings: defaultSettings, editAction } as never, exits);
   const settle = async (milliseconds = 20) => { for (let turn = 0; turn < 10; turn++) await vi.advanceTimersByTimeAsync(milliseconds / 10); drawFrame(); };
   return {
-    repository, exits, stored, host, page: parent, settle,
+    repository, exits, editAction, stored, host, page: parent, settle,
     /** Shows the Project and lets it take an answer. */
     ready: () => settle(400),
     title: () => parent.withClass("dg-look-title")[0]?.content,
@@ -113,6 +114,14 @@ describe("the Project Review", () => {
     expect(review.exits.someday).toHaveBeenCalled();
     await review.click("Back to Today");
     expect(review.exits.today).toHaveBeenCalled();
+  });
+
+  it("opens an Action for editing, not its note", async () => {
+    const review = open({ projects: [old("P1", "2026-12-01")], actions: [next("A1", "P1", { title: "Call the adviser" })] });
+    await review.ready();
+    await review.click("Call the adviser");
+    expect(review.editAction).toHaveBeenCalledWith("A1", true);
+    expect(review.title()).toBe("Project P1");
   });
 
   it("takes no second answer from a double tap", async () => {

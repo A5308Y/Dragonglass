@@ -5288,7 +5288,11 @@ body.is-phone .dg-stat-page { padding-bottom: calc(var(--safe-area-inset-bottom,
 .dg-look-progress { display: block; height: 100%; background: var(--interactive-accent); transition: width 200ms ease-out; }
 .dg-look-bar button { height: 44px; padding: 0; color: var(--text-muted); }
 .dg-look-page { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable both-edges; padding: 0 var(--dg-space-4) var(--dg-space-5); }
-.dg-look-page > img.dg-look-cover { display: block; max-width: 640px; height: clamp(96px, 18vh, 200px); border-radius: var(--radius-m); object-fit: cover; }
+/* The whole image, never cropped: beside the title, or above it on a phone. */
+.dg-look-head { display: flex; align-items: flex-start; gap: var(--dg-space-4); padding-top: var(--dg-space-3); }
+.dg-look-head > div { flex: 1 1 0; min-width: 0; }
+.dg-look-head > img.dg-look-cover { flex: 0 0 auto; width: auto; max-width: 50%; height: auto; max-height: 260px; border-radius: var(--radius-m); }
+.dg-look-head > img + div > .dg-look-title { margin-top: 0; }
 .dg-look-page .dg-look-title { margin-block: var(--dg-space-4) 0; font-size: var(--h1-size); font-weight: var(--font-semibold); line-height: 1.2; overflow-wrap: anywhere; text-wrap: balance; }
 .dg-look-title:focus { outline: none; }
 .dg-look-page h4 { margin-block: var(--dg-space-5) var(--dg-space-1); font-size: var(--font-ui-medium); font-weight: var(--font-semibold); }
@@ -5322,8 +5326,9 @@ body.is-phone .dg-stat-page { padding-bottom: calc(var(--safe-area-inset-bottom,
 .dg-look-end-steps { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--dg-space-2); margin-top: var(--dg-space-5); }
 .dg-look-end-steps button { height: 44px; }
 body.is-phone .dg-look-end { padding-bottom: calc(var(--safe-area-inset-bottom, 0px) + 80px); }
-/* A phone shows the cover from edge to edge. */
 @container dg-pane (max-width: 600px) {
-  .dg-look-page > img.dg-look-cover { width: calc(100% + 2 * var(--dg-space-4)); max-width: none; margin-inline: calc(-1 * var(--dg-space-4)); border-radius: 0; }
+  .dg-look-head { flex-direction: column; padding-top: 0; }
+  .dg-look-head > div { flex: 0 0 auto; width: 100%; }
+  .dg-look-head > img.dg-look-cover { max-width: 100%; max-height: clamp(120px, 20vh, 200px); }
 }
 @media (prefers-reduced-motion: reduce) { .dg-look-progress { transition: none; } }

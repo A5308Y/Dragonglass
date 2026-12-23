@@ -870,6 +870,7 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - One question per tree, "Still right" as the one answer that stands out; everything else is behind "Sub-projects,
   Diary, files". No clocks, and nothing that holds up the review: "Not now" always goes on, without marking the
   Project reviewed. It is kept per device until tomorrow (`dragonglass-review-put-off` in `app.saveLocalStorage`).
+- A click on an Action opens it for editing, never its note: Andy finds landing on the note unhelpful there.
 - It ends. The Someday/Maybe Review is offered there and never opens by itself.
 - CSS classes are `dg-look-*`; the details still use the `dg-review-*` panels.
 
