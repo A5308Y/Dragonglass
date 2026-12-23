@@ -104,6 +104,8 @@ export interface Project {
   /** Only top-level Projects carry one; sub-projects share their top-level ancestor's (see `projectArea`). */
   area?: string;
   reviewed?: string;
+  /** The day it was put in focus (`focus_since`), while it is; see `project-focus.ts`. */
+  focusSince?: string;
   /** Local date on which a Someday/Maybe Project should become Active. */
   activateAt?: string;
   completed?: string;
@@ -204,7 +206,7 @@ export interface ProjectWriteOptions {
 }
 
 export type ProjectChanges = Partial<
-  Pick<Project, "title" | "status" | "area" | "reviewed" | "activateAt" | "supportPath" | "image" | "tags" | "order" | "blockedByProjectIds" | "parentProjectId">
+  Pick<Project, "title" | "status" | "area" | "reviewed" | "focusSince" | "activateAt" | "supportPath" | "image" | "tags" | "order" | "blockedByProjectIds" | "parentProjectId">
 >;
 
 export interface IndexIssue {

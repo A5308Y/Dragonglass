@@ -55,6 +55,10 @@ type alias Suggestion =
     , mode : String
     , focus : Bool
 
+    -- The Project in focus it belongs to, or empty, and whether it is the step that Project brings.
+    , focusProject : String
+    , along : Bool
+
     -- Where an Action opens ("project", "board", "brainstorm"); empty for anything else, which can't be finished here.
     , place : String
 
@@ -839,7 +843,7 @@ heroCard session suggestion others =
                 [ ( "dg-next-move-hero", True )
                 , ( "has-backdrop", suggestion.cover /= "" )
                 , ( "is-chosen", chosen )
-                , ( "dg-in-focus", suggestion.focus )
+                , ( "dg-in-focus", suggestion.focus || suggestion.along )
                 ]
             , attribute "aria-labelledby" "dg-next-move-hero-title"
             ]
@@ -937,7 +941,10 @@ heroDetails suggestion =
         parts =
             List.concat
                 [ [ [ text ("⏱ " ++ String.fromInt suggestion.slice ++ " min") ] ]
-                , if String.isEmpty topProject then
+                , if suggestion.focusProject /= "" then
+                    [ [ Ui.star, text suggestion.focusProject ] ]
+
+                  else if String.isEmpty topProject then
                     []
 
                   else
@@ -961,7 +968,8 @@ heroDetails suggestion =
                             text fact
                         ]
                     )
-                    (List.take 1 suggestion.facts)
+                    -- The stars say the focus already.
+                    (suggestion.facts |> List.filter (not << String.contains "in focus" << String.toLower) |> List.take 1)
                 ]
     in
     div [ class "dg-next-move-hero-details" ]
@@ -977,7 +985,7 @@ optionRow session reason suggestion =
         chosen =
             session.chosen == suggestion.id
     in
-    li [ classList [ ( "dg-next-move-option", True ), ( "is-chosen", chosen ), ( "dg-in-focus", suggestion.focus ) ] ]
+    li [ classList [ ( "dg-next-move-option", True ), ( "is-chosen", chosen ), ( "dg-in-focus", suggestion.focus || suggestion.along ) ] ]
         [ button
             [ class "dg-flat-button dg-next-move-option-button"
             , onClick (Send (Command.Take { checkInId = session.checkInId, id = suggestion.id }))
@@ -985,6 +993,11 @@ optionRow session reason suggestion =
             [ bucketIcon suggestion
             , span [ class "dg-next-move-option-main" ]
                 [ span [ class "dg-next-move-option-title" ] [ text (Ui.plainTitle suggestion.title), Ui.focusBadge suggestion.focus ]
+                , if suggestion.along then
+                    span [ class "dg-next-move-option-project" ] [ Ui.star, text suggestion.focusProject ]
+
+                  else
+                    text ""
                 , if String.isEmpty reason then
                     text ""
 
@@ -1084,6 +1097,8 @@ modelSection model session open =
                             , context = ""
                             , mode = ""
                             , focus = False
+                            , focusProject = ""
+                            , along = False
                             , place = ""
                             , path = ""
                             , cover = ""
@@ -1670,6 +1685,8 @@ suggestionDecoder =
         |> andMap (Decode.field "context" Decode.string)
         |> andMap (Decode.field "mode" Decode.string)
         |> andMap (Decode.field "focus" Decode.bool)
+        |> andMap (Decode.field "focusProject" Decode.string)
+        |> andMap (Decode.field "along" Decode.bool)
         |> andMap (Decode.field "place" Decode.string)
         |> andMap (Decode.field "path" Decode.string)
         |> andMap (Decode.oneOf [ Decode.field "cover" Decode.string, Decode.succeed "" ])

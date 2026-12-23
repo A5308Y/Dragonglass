@@ -22,6 +22,7 @@ type Command
     | DelegateActionByEmail ActionId
     | EditProjectModal ProjectId
     | SetProjectStatus ProjectId ProjectStatus
+    | SetProjectFocus ProjectId Bool
     | SetProjectArea ProjectId String
     | MoveSubproject ProjectId ProjectStatus (Maybe ProjectId)
     | TrashProject ProjectId
@@ -114,6 +115,9 @@ toBase command =
 
         SetProjectStatus projectId status ->
             Base.SetProjectStatus projectId status
+
+        SetProjectFocus projectId focus ->
+            Base.SetProjectFocus projectId focus
 
         SetProjectArea projectId area ->
             Base.SetProjectArea projectId area

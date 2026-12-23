@@ -44,7 +44,7 @@ export const RANKING_INSTRUCTIONS = [
   "The time available already ends at their next calendar event, if one is named: pick what can be finished before it.",
   "Actions that are on the calendar now or about to start come before other work.",
   "Body needs come first when they are real: hungry means food before work, thirsty means a drink.",
-  "Deadlines (overdue, due today) and Actions in focus matter during working hours. Evenings and weekends lean to rest,",
+  "Among Actions, those in focus come first, then the next step of a Project in focus, then deadlines (overdue, due today); all of them matter during working hours. Evenings and weekends lean to rest,",
   "reading, podcasts and games unless something is due. Don't pick more than two body suggestions.",
   "Don't push what they set aside in the last hours again unless something changed.",
   "If they say what kept them away from their list, let it shape the picks: fewer, smaller and clearer ones when there were",

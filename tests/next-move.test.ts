@@ -40,6 +40,7 @@ function input(changes: Partial<NextMoveInput> = {}, answers: Partial<CheckInAns
     minutes: AVAILABLE_MINUTES[answers.available ?? "1h"],
     health: {},
     actions: [],
+    focusedProjects: [],
     projectsById: new Map([[project.id, project], [parked.id, parked]]),
     breadcrumbs: new Map([[project.id, "Garden"], [parked.id, "Boat"]]),
     inbox: { count: 0, oldestDays: 0 },
@@ -87,13 +88,13 @@ describe("Action candidates", () => {
     expect(ids(low.filter((candidate) => candidate.bucket === "actions"))).toEqual(["actions:light"]);
   });
 
-  it("puts overdue and in-focus Actions first, and quick wins when time is short", () => {
+  it("puts in-focus and then overdue Actions first, and quick wins when time is short", () => {
     const ranked = ruleRank(candidates(input({
       actions: [action("plain"), action("focus", { focus: true }), action("late", { due: "2026-12-01" }), action("quick", { estimate: 5 })],
     }, { available: "15m" })));
     const actions = ranked.filter((candidate) => candidate.bucket === "actions");
-    expect(ids(actions)).toEqual(["actions:late", "actions:focus", "actions:quick", "actions:plain"]);
-    expect(actions[0]!.facts).toContain("overdue");
+    expect(ids(actions)).toEqual(["actions:focus", "actions:late", "actions:quick", "actions:plain"]);
+    expect(actions[1]!.facts).toContain("overdue");
   });
 
   it("sinks what was set aside lately", () => {
@@ -380,6 +381,19 @@ describe("keepOrder", () => {
 });
 
 
+describe("What is in focus", () => {
+  it("comes before what is due: own stars, then the step of a Project in focus, while a meal keeps its place", () => {
+    const steps = [action("step", { projectId: "p" })];
+    const actions = [action("due", { due: "2026-12-08" }), ...steps, action("own", { focus: true })];
+    const focusedProjects = [{ project, steps, open: steps, lastWorked: undefined }];
+    const order = (changes: Partial<NextMoveInput>) => ruleRank(candidates(input(changes, { hungry: true }))).filter((entry) => entry.bucket !== "sitting");
+    const plain = order({ actions: actions.map(({ focus: _, ...rest }) => rest) });
+    const focused = order({ actions, focusedProjects });
+    expect(ids(focused.filter((entry) => entry.bucket === "actions"))).toEqual(["actions:own", "actions:step", "actions:due"]);
+    expect(focused.findIndex((entry) => entry.bucket !== "actions")).toBe(plain.findIndex((entry) => entry.bucket !== "actions"));
+  });
+});
+
 describe("Today's two suggestions", () => {
   const pick = (changes: Partial<NextMoveInput>, answers: Partial<CheckInAnswers> = {}, aside: string[] = [], started = "") => {
     const given = input(changes, answers);
@@ -390,6 +404,20 @@ describe("Today's two suggestions", () => {
   it("put what is in focus before what is overdue for the Sitting, however long it is", () => {
     const actions = [action("late", { due: "2026-12-01" }), action("big", { focus: true, estimate: 120 }), action("call", { estimate: 5 })];
     expect(pick({ actions })).toEqual(["actions:big", "actions:call", "short"]);
+  });
+
+  it("go by turns through the Projects in focus, after the Actions starred themselves", () => {
+    const boat: Project = { ...project, id: "q", title: "Boat" };
+    const [paint, dig, plant] = [action("paint", { projectId: "q" }), action("dig", { projectId: "p", context: "Outside" }), action("plant", { projectId: "p", context: "Home" })];
+    const entry = (own: Project, steps: Action[]) => ({ project: own, steps, open: steps, lastWorked: undefined });
+    const changes = {
+      actions: [action("late", { due: "2026-12-01" }), paint, dig, plant], projectsById: new Map([["p", project], ["q", boat]]),
+      focusedProjects: [entry(project, [dig, plant]), entry(boat, [paint])],
+    };
+    expect(pick(changes)[0]).toBe("actions:dig");
+    // Not possible here: a later step of the same Project instead, else the other Project's.
+    expect(pick(changes, { contexts: ["Home"] })[0]).toBe("actions:plant");
+    expect(pick({ ...changes, actions: [...changes.actions, action("own", { focus: true })] })[0]).toBe("actions:own");
   });
 
   it("find a Sitting with nothing in focus", () => {

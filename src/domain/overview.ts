@@ -1,4 +1,4 @@
-import { isDoable } from "./action-status";
+import { compareSteps, projectInFocus } from "./project-focus";
 import { projectArea } from "./project-hierarchy";
 import { localDayOf } from "./progress";
 import { projectReviewMembers, reviewRoots } from "./project-review";
@@ -24,6 +24,8 @@ export interface OverviewProject {
   next: string;
   /** How many weeks nothing was done on it, 0 below `QUIET_WEEKS`. */
   quietWeeks: number;
+  /** Whether it is in focus; see `project-focus.ts`. */
+  focus: boolean;
 }
 
 export interface Overview {
@@ -56,6 +58,7 @@ export function overview(snapshot: GtdSnapshot, lastOverview: string, today: str
       area: projectArea(root.id, snapshot.projectsById) ?? "",
       next: nextStep(actions(members.filter((project) => project.status === "active"))),
       quietWeeks: quietWeeks(root, actions(members), today),
+      focus: projectInFocus(root),
     };
   });
   const areaOrder = (left: string, right: string) => Number(left === "") - Number(right === "")
@@ -69,10 +72,10 @@ export function overview(snapshot: GtdSnapshot, lastOverview: string, today: str
   };
 }
 
-/** What can be done comes before what is only waited for, and what is in focus before the rest. */
+/** The step a Project in focus would bring along; what is only waited for comes last. */
 function nextStep(actions: readonly Action[]): string {
-  const doable = actions.filter((action) => isDoable(action.status));
-  const first = doable.find((action) => action.focus) ?? doable[0];
+  const next = actions.filter((action) => action.status === "next").sort(compareSteps);
+  const first = next[0] ?? actions.find((action) => action.status === "scheduled");
   if (first) return plainTitle(first.title);
   const waiting = actions.find((action) => action.status === "waiting");
   return waiting ? `Waiting: ${plainTitle(waiting.title)}` : "Nothing is planned";

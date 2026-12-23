@@ -24,6 +24,8 @@ type Command
     | Capture String
     | Finish String
     | EditAction String
+      -- The next step a Project in focus lacks.
+    | NewActionModal String
     | OpenMail String
 
 
@@ -72,6 +74,9 @@ encode command =
 
             EditAction actionId ->
                 Base.EditActionModal actionId
+
+            NewActionModal projectId ->
+                Base.NewActionModal (Just projectId)
 
             OpenMail itemId ->
                 Base.OpenMail itemId

@@ -1461,12 +1461,13 @@ boardView model =
 
         -- Open Actions in focus, against those this view shows.
         inFocus =
-            model.snapshot.actions |> List.map (effectiveAction model) |> List.filter (\action -> action.focus && ActionStatus.isOpen action.status) |> List.length
+            model.snapshot.actions |> List.map (effectiveAction model) |> List.filter Data.inFocus |> List.length
 
         inFocusShown =
-            onScreen |> List.filter (\action -> action.focus && ActionStatus.isOpen action.status) |> List.length
+            onScreen |> List.filter Data.inFocus |> List.length
 
-        anyFocus =
+        -- Stars on Actions, which "Clear focus" takes off; a Project keeps its own.
+        anyStarred =
             List.any .focus model.snapshot.actions
 
         attentionSwitch =
@@ -1501,7 +1502,7 @@ boardView model =
                 text ""
 
         focusSwitch =
-            if anyFocus || model.focusOnly then
+            if anyStarred || inFocus > 0 || model.focusOnly then
                 -- Pressed, the board shows only the Actions in focus, until pressed again.
                 button
                     [ classList [ ( "dg-focus-summary", True ), ( "is-active", model.focusOnly ) ]
@@ -1547,7 +1548,7 @@ boardView model =
         -- What isn't needed all the time: under More, or in Quick wins' own bar, which has no More.
         occasional =
             [ Ui.maybeView model.progress (progressSummary model)
-            , if anyFocus then
+            , if anyStarred then
                 button [ class "dg-focus-clear dg-flat-button", onClick (Send IgnoreReply Command.ClearFocus) ] [ text "Clear focus" ]
 
               else
@@ -1607,7 +1608,7 @@ boardView model =
                                 Ui.emptyState Ui.Calm "Nothing needs attention" "Nothing is overdue and no follow-up is due. Enjoy the quiet."
 
                               else if model.focusOnly then
-                                Ui.emptyState Ui.Star "Nothing in focus here" "Press F on a card, or use its menu, to put one in focus."
+                                Ui.emptyState Ui.Star "Nothing in focus here" "Press F on a card, or use its menu, to put one in focus. A Project in focus brings its next step."
 
                               else
                                 Ui.emptyState Ui.Searching "No Actions match this view" "Try fewer filters, or another saved view."
@@ -2372,15 +2373,15 @@ cardClasses model action =
     , ( "needs-attention", Data.needsAttention model.snapshot.today action )
     , ( "is-done", action.status == ActionStatus.Done )
     , ( "is-finishing", List.member action.id model.finishing )
-    , ( "dg-in-focus", action.focus && ActionStatus.isOpen action.status )
+    , ( "dg-in-focus", Data.inFocus action )
     ]
 
 
 cardContent : Model -> Action -> List (Html Msg)
 cardContent model action =
     let
-        -- The Project's titles from the top down; its status symbol goes on its own line, the last.
-        projectTitles =
+        -- The Projects from the top down; the Action's own has its status symbol, on the last line.
+        projectLevels =
             action.projectId
                 |> Maybe.andThen (\projectId -> Data.findProject projectId model.snapshot.projects)
                 |> Maybe.map
@@ -2389,10 +2390,10 @@ cardContent model action =
                             |> List.map
                                 (\level ->
                                     if level.id == project.id then
-                                        withStatusSymbol model project.id level.title
+                                        { level | title = withStatusSymbol model project.id level.title }
 
                                     else
-                                        level.title
+                                        level
                                 )
                     )
 
@@ -2407,7 +2408,8 @@ cardContent model action =
             else
                 Nothing
 
-        inFocus =
+        -- The step of a Project in focus has the star before the Project's name instead.
+        starred =
             action.focus && ActionStatus.isOpen action.status
 
         ( scheduleState, schedule ) =
@@ -2441,7 +2443,7 @@ cardContent model action =
           else
             text ""
         , span [ class "dg-card-title dg-action-card-title" ] (titleLinks action)
-        , Ui.focusBadge inFocus
+        , Ui.focusBadge starred
         , -- In a wide list the due date stands at the end of the row, where dates line up.
           Ui.maybeView action.due
             (\due ->
@@ -2462,10 +2464,10 @@ cardContent model action =
             ]
             (Ui.iconLabel "•••" ("Actions for " ++ action.title))
         ]
-    , case ( action.projectId, projectTitles ) of
-        ( Just projectId, Just titles ) ->
+    , case ( action.projectId, projectLevels ) of
+        ( Just projectId, Just levels ) ->
             button [ class "dg-project-link dg-flat-button", onClick (Send IgnoreReply (Command.ShowProject projectId)) ]
-                (Ui.projectLines titles)
+                (Ui.projectLines levels)
 
         ( Just _, Nothing ) ->
             span [ class "dg-missing" ] [ text "Missing project" ]
@@ -3111,7 +3113,7 @@ buildGroups model =
                         Data.needsAttention model.snapshot.today
 
                      else if model.focusOnly then
-                        \action -> action.focus && matchesAll model action
+                        \action -> Data.focusRank action < 2 && matchesAll model action
 
                      else
                         matchesAll model
@@ -3573,11 +3575,11 @@ priorityOrder model actionId targetId =
         shown =
             buildGroups model |> List.concatMap .actions
 
-        targetFocus =
-            shown |> List.filter (\action -> action.id == targetId) |> List.head |> Maybe.map .focus |> Maybe.withDefault False
+        targetRank =
+            shown |> List.filter (\action -> action.id == targetId) |> List.head |> Maybe.map Data.focusRank
     in
     shown
-        |> List.filter (\action -> action.focus == targetFocus || action.id == actionId)
+        |> List.filter (\action -> Just (Data.focusRank action) == targetRank || action.id == actionId)
         |> List.map .id
         |> insertBefore actionId targetId
 

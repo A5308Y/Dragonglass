@@ -338,6 +338,14 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 
 - `focus: true` marks an Action to work on for now (`Ui.focusBadge`, ★). Set it with F on a board card,
   the card menu, the New Action / Edit dialog, or "Focus" (and F) on a Project page's Action rows.
+- A Project can be in focus too (`focus_since` in its note, `src/domain/project-focus.ts`): starred and Active. There is one idea
+  of focus, "the star stands on what was starred": a starred Project brings one step along at a time (`broughtAlong`; `along`
+  in the snapshot), and the user chose that so that two Projects don't fill a day with twenty Actions. Don't show more of them.
+  The step gets the wash of `dg-in-focus`, and `Ui.star` before the Project's name instead of the pill. Its own starred Actions
+  always come before brought ones. Whose turn it is goes by the last thing done or the last Sitting in the tree (`focusedProjects`).
+- "What to do next?" keeps the same order among Actions, before what is due (`inFocusFirst`); a mode picked there outweighs a star.
+- The user argued against fixed calendar slots for Projects: Today suggests a Sitting instead, and nothing is reserved.
+- The third star asks which Project can wait (`setProjectFocus` in `src/ui/project-focus.ts`, for every view). It is a question, no limit.
 - On a phone or tablet (`body.is-mobile`) a Project page's Action rows show only Edit beside the tick box: Focus,
   Delegate and Delete crowded out the Actions (`dg-action-row-extra`). Don't add row buttons there for mobile.
   Elsewhere a row shows Focus and Edit, and "•••" holds the rest (`actionRowMenu`).
@@ -352,13 +360,13 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - An Action's details, wherever it is drawn: its Project below the title (`Ui.projectLines`: 📁 the top-level
   Project, each sub-project on its own line, indented and marked ↳), then one line with 📍 context, schedule,
   mode, ★ and the rest. Contexts are marked 📍 everywhere (`Ui.contextLabel`), never @.
-- Actions in focus come first in every Action list, whatever the sort (`Data.focusFirst`): the board's
+- Actions in focus come first in every Action list, whatever the sort, then the brought steps (`Data.focusFirst`): the board's
   columns, the Project page, the Project Review and the Sitting picker. A drag on the board ranks only
-  among the cards on the target's side of that split (`priorityOrder`), so the other side keeps its ranks. The board's "in focus" button shows only those, among what the
+  among the cards of the target's part (`Data.focusRank`) (`priorityOrder`), so the others keep their ranks. The board's "in focus" button shows only those, among what the
   view shows (the Today strip stays); that switch is per device (`app.saveLocalStorage`).
 - Focus is for open Actions (`actionKeepsFocus`): Done or Cancelled takes it off in `updateAction`, and
   reopening doesn't bring it back; the board's Done Undo restores it explicitly.
-- "Clear focus" takes it off every Action after `confirmDialog`, since it writes one file each. It also
+- "Clear focus" leaves Projects alone. It takes it off every Action after `confirmDialog`, since it writes one file each. It also
   clears finished Actions marked before that rule, and its message counts those apart from the open ones.
 - `updateAction` checks the context rule only when status or context change, so marking an Action
   that lacks a context doesn't fail.
@@ -864,7 +872,7 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - "Not now" is kept per device (`src/state/put-off.ts`, in `app.saveLocalStorage`).
 - Today suggests a Sitting and one other thing, right below the headline (`todaySuggestions` in `src/domain/next-move.ts`).
   What stops the user from starting is deciding what a Sitting is about, so the Action is the intention and "Start" runs it
-  at once: don't put a form, a choice or another view before it. In focus comes first; with nothing in focus the rules pick.
+  at once: don't put a form, a choice or another view before it. In focus comes first, then the Project in focus whose turn it is; with nothing in focus the rules pick.
   Less than `LEAST_SITTING_MINUTES` before the next commitment, there is no Sitting. The other one is short, or what was
   started, or a break after long focus.
 - A tap on either opens "What to do next?" with it first (`lead`). `NextMoveSource` (`src/next-move/next-move-source.ts`)

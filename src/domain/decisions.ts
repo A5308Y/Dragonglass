@@ -1,5 +1,6 @@
 import { isDoable } from "./action-status";
 import { actionNeedsAttention } from "./attention";
+import { focusAbove } from "./project-focus";
 import { projectsNeedingAction } from "./project-review";
 import { actionSchedule, isAllDaySchedule } from "./schedule";
 import { plainTitle } from "./text";
@@ -55,11 +56,16 @@ export function decisions(snapshot: GtdSnapshot, today: string): Decision[] {
   const passed = needing.filter((action) => action.status !== "waiting");
   const byDay = (day: (action: Action) => string) => (left: Action, right: Action) =>
     day(left).localeCompare(day(right)) || left.title.localeCompare(right.title);
+  const byTitle = (left: Project, right: Project) => left.title.localeCompare(right.title);
+  const inFocus = (project: Project) => focusAbove(project.id, snapshot.projectsById) !== undefined;
   return [
+    // What is to come first can't without a next step.
+    ...projectsNeedingAction(snapshot.projects, snapshot.actions).filter(inFocus).sort(byTitle)
+      .map((project) => ({ ...stuckDecision(project), source: "In focus, with nothing to do next" })),
     ...passed.sort(byDay((action) => passedDay(action, today))).map((action) => passedDecision(action, today)),
     ...waiting.sort(byDay((action) => action.followUp ?? action.due ?? "")).map((action) => followUpDecision(action, today)),
     ...projectsNeedingAction(snapshot.projects, snapshot.actions)
-      .sort((left, right) => left.title.localeCompare(right.title)).map(stuckDecision),
+      .filter((project) => !inFocus(project)).sort(byTitle).map(stuckDecision),
     ...[...snapshot.inboxItems]
       .sort((left, right) => capturedAt(left).localeCompare(capturedAt(right)) || left.title.localeCompare(right.title))
       .map(inboxDecision),
@@ -195,16 +201,19 @@ function capturedAt(item: InboxItem): string {
 }
 
 /**
- * The open Actions meant for today, without a time of day: in focus, due today, or on the
- * calendar for the whole day. Those with a time stand under what is fixed.
+ * The open Actions meant for today, without a time of day: in focus, brought along by a Project in
+ * focus (`along`), due today, or on the calendar for the whole day. Those with a time stand under
+ * what is fixed.
  */
-export function forToday(actions: readonly Action[], today: string): Action[] {
+export function forToday(actions: readonly Action[], today: string, along: ReadonlySet<string> = new Set()): Action[] {
   return actions
     .filter((action) => isDoable(action.status))
     .filter((action) => {
       const schedule = action.status === "scheduled" ? actionSchedule(action.scheduledStart, action.durationMinutes) : undefined;
       if (schedule?.kind === "timed") return false;
-      return action.focus === true || action.due === today || (schedule?.kind === "all-day" && schedule.date === today);
+      return action.focus === true || along.has(action.id) || action.due === today || (schedule?.kind === "all-day" && schedule.date === today);
     })
-    .sort((left, right) => (left.priority ?? Infinity) - (right.priority ?? Infinity) || left.title.localeCompare(right.title));
+    .sort((left, right) => Number(right.focus === true) - Number(left.focus === true)
+      || Number(along.has(right.id)) - Number(along.has(left.id))
+      || (left.priority ?? Infinity) - (right.priority ?? Infinity) || left.title.localeCompare(right.title));
 }

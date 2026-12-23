@@ -107,6 +107,7 @@ function restore(services: GtdServices, before: Project): Promise<void> {
   return services.repository.updateProject(before.id, {
     status: before.status,
     activateAt: before.activateAt ?? "",
+    ...(before.focusSince ? { focusSince: before.focusSince } : {}),
     ...(before.order === undefined ? {} : { order: before.order }),
   }, { restoring: true });
 }

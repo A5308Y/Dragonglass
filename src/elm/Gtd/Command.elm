@@ -77,6 +77,7 @@ type Command
     | ConvertActionToSubproject { actionId : ActionId, title : String, parentProjectId : ProjectId }
       -- Projects
     | SetProjectStatus ProjectId ProjectStatus
+    | SetProjectFocus ProjectId Bool
     | SetProjectArea ProjectId String
     | MoveSubproject ProjectId ProjectStatus (Maybe ProjectId)
     | TrashProject ProjectId
@@ -592,6 +593,10 @@ encode command =
         SetProjectStatus projectId status ->
             object "set-project-status"
                 [ ( "projectId", Encode.string projectId ), ( "status", ProjectStatus.encode status ) ]
+
+        SetProjectFocus projectId focus ->
+            object "set-project-focus"
+                [ ( "projectId", Encode.string projectId ), ( "focus", Encode.bool focus ) ]
 
         SetProjectArea projectId area ->
             object "set-project-area"

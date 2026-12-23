@@ -44,6 +44,7 @@ import { feedItemAge } from "../domain/feed-triage";
 import { isAllDaySchedule } from "../domain/schedule";
 import { ACTION_STATUSES, BOARD_PROJECT_STATUSES, ENERGY_LEVELS, SITTING_SOUNDS, PROJECT_STATUSES, type Energy, type Estimate, type SittingSound } from "../domain/types";
 import type { ActionDetail, FillIn } from "../domain/missing-details";
+import { broughtAlong, focusedProjects, projectInFocus } from "../domain/project-focus";
 import type { ProjectReviewHealth, ReviewLook } from "../domain/project-review";
 import type { Overview, OverviewProject } from "../domain/overview";
 import type {
@@ -80,10 +81,14 @@ export interface ElmActionDto extends Omit<Action, "file"> {
   /** How long an old Next Action has been open, and what might get it moving; see `action-age.ts`. */
   openFor?: string;
   ageSuggestion?: string;
+  /** The step a Project in focus brings along (`broughtAlong` in `project-focus.ts`). */
+  along?: true;
 }
 
 export interface ElmProjectDto extends Omit<Project, "file"> {
   file: ElmFileDto;
+  /** Active and starred. */
+  focus: boolean;
 }
 
 export interface ElmProjectMetaDto {
@@ -637,6 +642,7 @@ export function elmSnapshot(
   today: string,
   resourceUrl: (file: InboxItem["file"]) => string = () => "",
 ): ElmSnapshotDto {
+  const along = broughtAlong(focusedProjects(snapshot));
   return {
     protocolVersion: ELM_PROTOCOL_VERSION,
     revision: snapshot.revision,
@@ -654,8 +660,9 @@ export function elmSnapshot(
         ? { scheduledLocal: dateTimeLocal(action.scheduledStart) }
         : {}),
       ...withAge(action, today),
+      ...(along.has(action.id) ? { along: true as const } : {}),
     })),
-    projects: snapshot.projects.map((project) => ({ ...project, file: fileDto(project.file) })),
+    projects: snapshot.projects.map((project) => ({ ...project, file: fileDto(project.file), focus: projectInFocus(project) })),
     issues: snapshot.issues.map((issue) => ({ ...issue })),
     settings: {
       showProjectBoardImages: settings.showProjectBoardImages,
@@ -795,6 +802,7 @@ export type ElmNonMenuCommand =
   | { type: "export-project"; projectId: string }
   | { type: "edit-project"; projectId: string }
   | { type: "set-project-status"; projectId: string; status: Project["status"] }
+  | { type: "set-project-focus"; projectId: string; focus: boolean }
   | { type: "set-project-area"; projectId: string; area: string }
   | { type: "move-subproject"; projectId: string; status: Project["status"]; beforeId?: string }
   | { type: "trash-project"; projectId: string }
@@ -1021,7 +1029,7 @@ export const SURFACE_COMMANDS = {
   ],
   projects: [
     "create-action", "create-project", "set-project-selection", "edit-action", "set-action-status", "trash-action", "delegate-action",
-    "update-action", "edit-project", "set-project-status", "set-project-area", "move-subproject", "trash-project", "trash-projects", "batch-project-tags",
+    "update-action", "edit-project", "set-project-status", "set-project-focus", "set-project-area", "move-subproject", "trash-project", "trash-projects", "batch-project-tags",
     "batch-project-parent", "project-dependencies", "import-actions", "import-subprojects", "load-project-detail",
     "link-project-file", "add-project-link", "open-link",
     "set-desired-outcome", "add-diary-entry", "create-support-note", "create-support-group", "show-support-menu", "show-support-group-menu", "move-support-item", "move-support-group", "set-support-sort", "read-support-note",
@@ -1041,7 +1049,7 @@ export const SURFACE_COMMANDS = {
     "load-review-project", "create-review-action", "add-diary-entry", "complete-project-review", "move-review-to-someday", "complete-review-project",
     "trash-project", "create-project", "open-file", "edit-action", "set-action-status", "trash-action", "set-project-status",
     "open-someday-review", "show-project", "put-off-review", "leave-review",
-    "finish-overview", "park-project", "unpark-project", "capture-inbox-item",
+    "finish-overview", "set-project-focus", "park-project", "unpark-project", "capture-inbox-item",
   ],
   brainstorm: [
     "load-project-detail", "save-brainstorm", "save-project-brainstorm", "save-standalone-brainstorm", "save-plan", "shuffle-brainstorm-words", "brainstorm-material",
@@ -1077,7 +1085,7 @@ export const SURFACE_COMMANDS = {
     "open-file",
   ],
   nextMove: ["check-in", "quick-look", "calm", "take-suggestion", "dismiss-suggestion", "finish-suggestion", "open-suggestion", "open-link", "open-note-link", "rank-again", "new-check-in", "back-to-suggestions", "open-fill-in", "dismiss-fill-in"],
-  today: ["decide", "put-off-decision", "undo-decision", "open-view", "open-overview", "open-today-suggestion", "start-action-sitting", "finish-action-sitting", "pause-sitting", "resume-sitting", "open-context", "capture-inbox-item", "set-action-status", "edit-action", "open-mail"],
+  today: ["create-action", "decide", "put-off-decision", "undo-decision", "open-view", "open-overview", "open-today-suggestion", "start-action-sitting", "finish-action-sitting", "pause-sitting", "resume-sitting", "open-context", "capture-inbox-item", "set-action-status", "edit-action", "open-mail"],
   modals: [
     "save-new-action", "save-action", "schedule-action", "convert-action-to-subproject", "save-new-project", "save-project",
     "trash-project", "add-project-tags", "set-projects-parent", "set-project-blockers", "parse-import-list",
@@ -1395,6 +1403,8 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
     case "set-project-status":
       return typeof value.projectId === "string"
         && isOneOf(PROJECT_STATUSES, value.status);
+    case "set-project-focus":
+      return typeof value.projectId === "string" && typeof value.focus === "boolean";
     case "set-project-area":
       return typeof value.projectId === "string" && typeof value.area === "string";
     case "move-subproject":
@@ -1805,9 +1815,9 @@ export type ElmSittingEvent =
   | { type: "work-balance"; balance: ElmWorkBalanceDto }
   | ElmCommandResultEvent;
 export interface ElmTodaySuggestionsDto {
-  sitting: { id: string; actionId: string; title: string; detail: string; minutes: number } | null;
+  sitting: { id: string; actionId: string; title: string; focus: boolean; detail: string; minutes: number } | null;
   /** `actionId` is empty for anything but an Action, which can't be ticked off here. */
-  other: { id: string; actionId: string; title: string; detail: string; kind: TodaySuggestions["otherKind"] } | null;
+  other: { id: string; actionId: string; title: string; focus: boolean; detail: string; kind: TodaySuggestions["otherKind"] } | null;
 }
 
 export interface ElmTodaySittingDto {
@@ -1841,7 +1851,10 @@ export interface ElmTodayDto {
   log: { title: string; result: string }[];
   /** Whether the latest can be taken back. */
   canUndo: boolean;
-  forToday: { id: string; title: string; detail: string }[];
+  /** `focus` is a star of the Action's own; a ★ in `detail` stands before the Project in focus. */
+  forToday: { id: string; title: string; focus: boolean; detail: string }[];
+  /** The Projects in focus that can't move: `actionId` is what they wait for, empty when a next step is missing. */
+  stalled: { projectId: string; actionId: string; title: string; detail: string }[];
   fixed: { time: string; title: string; when: string }[];
   /** Something to sit down to and something else, each `null` when there is nothing; missing while they are gathered. */
   suggestions?: ElmTodaySuggestionsDto;
@@ -1930,6 +1943,10 @@ export interface ElmSuggestionDto {
   context: string;
   mode: string;
   focus: boolean;
+  /** The Project in focus it belongs to, or empty. */
+  focusProject: string;
+  /** Whether it is the step that Project brings along. */
+  along: boolean;
   /** Where an Action opens from here; empty for anything that is not an Action, which can't be finished here either. */
   place: "" | "project" | "board" | "brainstorm";
   /** An Action's note, which the note links in its title start from; or empty. */

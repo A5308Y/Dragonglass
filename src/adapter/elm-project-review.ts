@@ -9,6 +9,7 @@ import type { Project } from "../domain/types";
 import { askTomorrow, readPutOff, REVIEW_PUT_OFF_KEY } from "../state/put-off";
 import { projectImageUrl } from "../ui/image-input";
 import { confirmDeleteProject } from "../ui/delete-project";
+import { setProjectFocus } from "../ui/project-focus";
 import { setProjectStatus } from "../ui/project-moves";
 import type { GtdServices } from "../ui/services";
 import { daysBetween, localDate } from "../utils/date";
@@ -140,7 +141,9 @@ export class ElmProjectReviewHost extends ElmSurface<ElmProjectReviewEvent> {
 
   private async unparkTree(id: string): Promise<void> {
     for (const project of this.parked.get(id) ?? []) {
-      await this.services.repository.updateProject(project.id, { status: "active", activateAt: project.activateAt ?? "" }, { restoring: true });
+      await this.services.repository.updateProject(project.id, {
+        status: "active", activateAt: project.activateAt ?? "", ...(project.focusSince ? { focusSince: project.focusSince } : {}),
+      }, { restoring: true });
     }
     this.parked.delete(id);
   }
@@ -207,6 +210,8 @@ export class ElmProjectReviewHost extends ElmSurface<ElmProjectReviewEvent> {
       case "leave-review":
         this.exits.today();
         return;
+      case "set-project-focus":
+        return setProjectFocus(this.services, command.projectId, command.focus);
       case "park-project":
         return this.parkTree(command.projectId);
       case "unpark-project":

@@ -16,6 +16,7 @@ import { celebration, progress, type Progress } from "../domain/progress";
 import { estimateLabel } from "../domain/estimate";
 import type { ActionDetail } from "../domain/missing-details";
 import type { Action, Energy } from "../domain/types";
+import { projectInFocus } from "../domain/project-focus";
 import type { SittingService } from "../sitting/sitting-service";
 import { DoneChime } from "../ui/done-chime";
 import { isVaultImage } from "../ui/image-input";
@@ -142,11 +143,13 @@ export class ElmActionBoardHost extends ElmSurface<ElmActionBoardEvent> {
     const open = focused.filter((action) => actionKeepsFocus(action.status)).length;
     const finished = focused.length - open;
     const actions = (count: number) => (count === 1 ? "1 Action" : `${count} Actions`);
+    const projects = this.services.repository.index.getSnapshot().projects.some(projectInFocus);
     if (!await confirmDialog(this.services.app, {
       title: "Clear focus?",
       message: (open ? `${actions(open)} ${open === 1 ? "leaves" : "leave"} focus.` : "No open Action is in focus.")
         + (finished ? ` ${actions(finished)} already finished still ${finished === 1 ? "carries" : "carry"} the mark unseen and ${finished === 1 ? "loses" : "lose"} it too.` : "")
-        + " The Actions themselves stay as they are.",
+        + " The Actions themselves stay as they are."
+        + (projects ? " Projects in focus stay in focus." : ""),
       confirmText: "Clear focus",
     })) return false;
     for (const action of focused) await this.services.repository.updateAction(action.id, { focus: false });

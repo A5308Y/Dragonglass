@@ -32,7 +32,8 @@ type Command
     | OpenSomedayReview
       -- Back to Today.
     | LeaveReview
-      -- The overview: moving a whole tree to Someday/Maybe and back, what is missing, and its end.
+      -- The overview: what comes first, moving a whole tree to Someday/Maybe and back, what is missing, and its end.
+    | SetProjectFocus ProjectId Bool
     | ParkProject ProjectId
     | UnparkProject ProjectId
     | CaptureInboxItem String
@@ -90,6 +91,9 @@ encode command =
 
             LeaveReview ->
                 Base.LeaveReview
+
+            SetProjectFocus projectId focus ->
+                Base.SetProjectFocus projectId focus
 
             ParkProject projectId ->
                 Base.ParkProject projectId

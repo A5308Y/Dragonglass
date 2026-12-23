@@ -93,5 +93,5 @@ it("lists for today what is in focus, due or all day today, but not what has a t
     action("focus", { focus: true }), action("due", { due: TODAY }), action("day", { status: "scheduled", scheduledStart: TODAY }),
     action("timed", { status: "scheduled", scheduledStart: new Date(2026, 11, 23, 9).toISOString(), durationMinutes: 30, focus: true }),
     action("done", { status: "done", due: TODAY }), action("later", { due: "2026-12-24" }),
-  ], TODAY).map((entry) => entry.id)).toEqual(["day", "due", "focus"]);
+  ], TODAY).map((entry) => entry.id)).toEqual(["focus", "day", "due"]);
 });

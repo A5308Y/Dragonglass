@@ -747,6 +747,7 @@ export class GtdRepository {
     }
     const tags = changes.tags === undefined ? undefined : normalizeProjectTags(changes.tags);
     if (changes.activateAt && !parseDateOnly(changes.activateAt)) throw new Error("Choose a valid activation date.");
+    if (changes.focusSince && !parseDateOnly(changes.focusSince)) throw new Error("Choose a valid day for the focus.");
     if (changes.order !== undefined && !Number.isFinite(changes.order)) throw new Error("Project order must be a finite number.");
     const blockers = changes.blockedByProjectIds === undefined
       ? undefined
@@ -789,6 +790,10 @@ export class GtdRepository {
         }
         else if (changes.area !== undefined) frontmatter.area = changes.area || null;
         if (changes.reviewed !== undefined) frontmatter.reviewed = changes.reviewed || null;
+        // A Project that is parked or finished leaves focus, as a finished Action does.
+        if ((changes.status ?? project.status) !== "active") {
+          if (frontmatter.focus_since != null) frontmatter.focus_since = null;
+        } else if (changes.focusSince !== undefined) frontmatter.focus_since = changes.focusSince || null;
         if (changes.activateAt !== undefined) frontmatter.activate_at = changes.activateAt || null;
         if (changes.image !== undefined) frontmatter.image = changes.image.trim() || null;
         if (tags !== undefined) frontmatter.tags = tags.length ? tags : null;
@@ -814,7 +819,9 @@ export class GtdRepository {
       id,
       ...(status !== project.status
         ? { change: "status", from: project.status, to: status }
-        : { change: changes.reviewed ? "reviewed" : "edited" }),
+        : changes.focusSince !== undefined
+          ? { change: "focus", to: changes.focusSince ? "on" : "off" }
+          : { change: changes.reviewed ? "reviewed" : "edited" }),
       ...(options.automatic ? { automatic: true } : {}),
     });
     for (const ancestor of activating) await this.activateProjectFile(ancestor);
@@ -1877,6 +1884,7 @@ function clearGtdFrontmatter(frontmatter: Record<string, unknown>): void {
     "completed",
     "area",
     "reviewed",
+    "focus_since",
     "activate_at",
     "support_path",
     "parent_project_id",

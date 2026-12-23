@@ -1022,12 +1022,13 @@ focusTitle =
     "Actions in focus"
 
 
-{-| The open Actions in focus, from every Project: Next Actions first, then by rank.
+{-| The open Actions in focus, from every Project: those starred themselves, then the step of each
+Project in focus; in each, Next Actions first, then by rank.
 -}
 focusActions : Model -> List Action
 focusActions model =
     model.snapshot.actions
-        |> List.filter (\action -> action.focus && ActionStatus.isOpen action.status)
+        |> List.filter Data.inFocus
         |> List.sortBy
             (\action ->
                 ( if action.status == ActionStatus.Next then
@@ -1039,16 +1040,17 @@ focusActions model =
                 , action.created
                 )
             )
+        |> Data.focusFirst
 
 
 {-| An Action's Project, named on its card where Actions of several Projects are listed:
-its titles from the top-level Project down.
+from the top-level Project down.
 -}
-actionProjectName : Model -> Action -> Maybe (List String)
+actionProjectName : Model -> Action -> Maybe (List Project)
 actionProjectName model action =
     action.projectId
         |> Maybe.andThen (\projectId -> Data.findProject projectId model.snapshot.projects)
-        |> Maybe.map (Hierarchy.lineage model.snapshot.projects >> List.map .title)
+        |> Maybe.map (Hierarchy.lineage model.snapshot.projects)
 
 
 projectSuggestions : Model -> String -> List Project

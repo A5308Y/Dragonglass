@@ -43,7 +43,13 @@ type alias Decision =
 
 
 type alias Entry =
-    { id : String, title : String, detail : String }
+    { id : String, title : String, focus : Bool, detail : String }
+
+
+{-| A Project in focus that can't move: what it waits for, or no Action when a next step is missing.
+-}
+type alias Stalled =
+    { projectId : String, actionId : String, title : String, detail : String }
 
 
 type alias Fixed =
@@ -57,8 +63,8 @@ type alias View =
 {-| Missing altogether while they are gathered.
 -}
 type alias Suggestions =
-    { sitting : Maybe { id : String, actionId : String, title : String, detail : String, minutes : Int }
-    , other : Maybe { id : String, actionId : String, title : String, detail : String, kind : String }
+    { sitting : Maybe { id : String, actionId : String, title : String, focus : Bool, detail : String, minutes : Int }
+    , other : Maybe { id : String, actionId : String, title : String, focus : Bool, detail : String, kind : String }
     }
 
 
@@ -84,6 +90,7 @@ type alias State =
     , log : List ( String, String )
     , canUndo : Bool
     , forToday : List Entry
+    , stalled : List Stalled
     , fixed : List Fixed
     , suggestions : Maybe Suggestions
     , sitting : Maybe Sitting
@@ -213,6 +220,7 @@ emptyState =
     , log = []
     , canUndo = False
     , forToday = []
+    , stalled = []
     , fixed = []
     , suggestions = Nothing
     , sitting = Nothing
@@ -508,7 +516,11 @@ todayScreen model =
 
             Nothing ->
                 suggestionsView state.suggestions
-        , part "For today" "dg-day-for" state.forToday (ul [ class "dg-day-rows" ] (List.map entryRow state.forToday))
+        , let
+            rows =
+                List.map entryRow state.forToday ++ List.map stalledRow state.stalled
+          in
+          part "For today" "dg-day-for" rows (ul [ class "dg-day-rows" ] rows)
         , part "Fixed today" "dg-day-fixed" state.fixed (ul [ class "dg-day-rows" ] (List.map fixedRow state.fixed))
         , if state.calendarProblem == "" then
             text ""
@@ -638,7 +650,36 @@ entryRow entry =
     li [ class "dg-day-row" ]
         [ tick entry.id entry.title
         , button [ class "dg-flat-button dg-day-main", onClick (Send (Command.EditAction entry.id)) ]
-            [ span [ class "dg-day-title" ] [ text entry.title ], aboutLine entry.detail ]
+            [ titleLine entry.focus entry.title, aboutLine entry.detail ]
+        ]
+
+
+stalledRow : Stalled -> Html Msg
+stalledRow entry =
+    li [ class "dg-day-row is-stalled" ]
+        (if entry.actionId == "" then
+            [ div [ class "dg-day-main" ] [ titleLine False entry.title, aboutLine entry.detail ]
+            , button [ onClick (Send (Command.NewActionModal entry.projectId)) ] [ text "Add a step" ]
+            ]
+
+         else
+            [ button [ class "dg-flat-button dg-day-main", onClick (Send (Command.EditAction entry.actionId)) ]
+                [ titleLine False entry.title, aboutLine entry.detail ]
+            ]
+        )
+
+
+{-| A title, with the star of an Action in focus before it.
+-}
+titleLine : Bool -> String -> Html Msg
+titleLine focused title =
+    span [ class "dg-day-title" ]
+        [ if focused then
+            Ui.star
+
+          else
+            text ""
+        , text title
         ]
 
 
@@ -654,7 +695,7 @@ aboutLine line =
         text ""
 
     else
-        span [ class "dg-day-about" ] [ text line ]
+        span [ class "dg-day-about" ] (Ui.starred line)
 
 
 fixedRow : Fixed -> Html Msg
@@ -683,12 +724,12 @@ suggestionsView gathered =
         (h3 [ id "dg-day-now", class "dg-day-heading" ] [ text "What to do next?" ]
             :: (case gathered of
                     Nothing ->
-                        [ suggestionRow "" "" "Looking for something that fits…" "" ]
+                        [ suggestionRow "" "" False "Looking for something that fits…" "" ]
 
                     Just suggestions ->
                         case ( suggestions.sitting, suggestions.other ) of
                             ( Nothing, Nothing ) ->
-                                [ suggestionRow "" "" "Nothing to suggest right now" "Say how you are, and look again" ]
+                                [ suggestionRow "" "" False "Nothing to suggest right now" "Say how you are, and look again" ]
 
                             ( sitting, other ) ->
                                 [ Ui.maybeView sitting
@@ -696,7 +737,7 @@ suggestionsView gathered =
                                         div [ class "dg-day-sitting-card" ]
                                             [ button [ class "dg-flat-button dg-day-main", onClick (Send (Command.OpenSuggestion entry.id)) ]
                                                 [ span [ class "dg-day-about" ] [ text "Sitting" ]
-                                                , strong [ class "dg-day-sitting-title" ] [ text entry.title ]
+                                                , strong [ class "dg-day-sitting-title" ] [ titleLine entry.focus entry.title ]
                                                 , aboutLine entry.detail
                                                 ]
                                             , button [ class "mod-cta dg-day-start", onClick (StartSitting { actionId = entry.actionId, minutes = entry.minutes }) ]
@@ -711,7 +752,7 @@ suggestionsView gathered =
 
                                               else
                                                 p [ class "dg-day-question" ] [ text (otherwise entry.kind) ]
-                                            , suggestionRow entry.id entry.actionId entry.title entry.detail
+                                            , suggestionRow entry.id entry.actionId entry.focus entry.title entry.detail
                                             ]
                                     )
                                 ]
@@ -735,8 +776,8 @@ otherwise kind =
             "Or something else"
 
 
-suggestionRow : String -> String -> String -> String -> Html Msg
-suggestionRow suggestionId actionId title detail =
+suggestionRow : String -> String -> Bool -> String -> String -> Html Msg
+suggestionRow suggestionId actionId focused title detail =
     div [ class "dg-day-row" ]
         [ if actionId == "" then
             text ""
@@ -744,7 +785,7 @@ suggestionRow suggestionId actionId title detail =
           else
             tick actionId title
         , button [ class "dg-flat-button dg-day-link", onClick (Send (Command.OpenSuggestion suggestionId)) ]
-            [ span [ class "dg-day-title" ] [ text title ], aboutLine detail, arrow ]
+            [ titleLine focused title, aboutLine detail, arrow ]
         ]
 
 
@@ -1193,7 +1234,8 @@ stateDecoder =
         |> with "mailItemId" Decode.string
         |> with "log" (pair "title" "result" Decode.string)
         |> with "canUndo" Decode.bool
-        |> with "forToday" (Decode.list (Decode.map3 Entry (Decode.field "id" Decode.string) (Decode.field "title" Decode.string) (Decode.field "detail" Decode.string)))
+        |> with "forToday" (Decode.list (Decode.map4 Entry (Decode.field "id" Decode.string) (Decode.field "title" Decode.string) (Decode.field "focus" Decode.bool) (Decode.field "detail" Decode.string)))
+        |> with "stalled" (Decode.list (Decode.map4 Stalled (Decode.field "projectId" Decode.string) (Decode.field "actionId" Decode.string) (Decode.field "title" Decode.string) (Decode.field "detail" Decode.string)))
         |> with "fixed" (Decode.list (Decode.map3 Fixed (Decode.field "time" Decode.string) (Decode.field "title" Decode.string) (Decode.field "when" Decode.string)))
         |> Decode.map2 (|>) suggestionsDecoder
         |> with "sitting" (Decode.nullable sittingDecoder)
@@ -1208,10 +1250,11 @@ suggestionsDecoder : Decoder (Maybe Suggestions)
 suggestionsDecoder =
     let
         entry build name decoder =
-            Decode.map5 build
+            Decode.map6 build
                 (Decode.field "id" Decode.string)
                 (Decode.field "actionId" Decode.string)
                 (Decode.field "title" Decode.string)
+                (Decode.field "focus" Decode.bool)
                 (Decode.field "detail" Decode.string)
                 (Decode.field name decoder)
     in
@@ -1224,10 +1267,10 @@ suggestionsDecoder =
                 else
                     Decode.map2 (\sitting other -> Just { sitting = sitting, other = other })
                         (Decode.at [ "suggestions", "sitting" ]
-                            (Decode.nullable (entry (\id_ actionId title detail minutes -> { id = id_, actionId = actionId, title = title, detail = detail, minutes = minutes }) "minutes" Decode.int))
+                            (Decode.nullable (entry (\id_ actionId title focused detail minutes -> { id = id_, actionId = actionId, title = title, focus = focused, detail = detail, minutes = minutes }) "minutes" Decode.int))
                         )
                         (Decode.at [ "suggestions", "other" ]
-                            (Decode.nullable (entry (\id_ actionId title detail kind -> { id = id_, actionId = actionId, title = title, detail = detail, kind = kind }) "kind" Decode.string))
+                            (Decode.nullable (entry (\id_ actionId title focused detail kind -> { id = id_, actionId = actionId, title = title, focus = focused, detail = detail, kind = kind }) "kind" Decode.string))
                         )
             )
 

@@ -13,6 +13,8 @@ module Gtd.Data exposing
     , findAction
     , findProject
     , focusFirst
+    , focusRank
+    , inFocus
     , isFollowUpDue
     , modes
     , needsAttention
@@ -62,6 +64,9 @@ type alias Action =
 
     -- Marked to work on for now, so the board can show only these for a while.
     , focus : Bool
+
+    -- The step a Project in focus brings along, by the host's rule (`project-focus.ts`).
+    , along : Bool
     , energy : Maybe Energy
     , estimate : Maybe Int
     , due : Maybe String
@@ -93,6 +98,9 @@ type alias Project =
     , order : Maybe Int
     , blockedByProjectIds : List ProjectId
     , parentProjectId : Maybe ProjectId
+
+    -- Starred and Active: its next step comes along wherever Actions in focus are shown.
+    , focus : Bool
     }
 
 
@@ -155,15 +163,31 @@ findAction actionId actions =
     List.filter (\action -> action.id == actionId) actions |> List.head
 
 
-{-| Actions in focus ahead of the rest, each part keeping the order it had.
+{-| Actions with a star of their own first, then the step of each Project in focus, then the rest,
+each part keeping the order it had.
 -}
 focusFirst : List Action -> List Action
-focusFirst actions =
-    let
-        ( inFocus, rest ) =
-            List.partition .focus actions
-    in
-    inFocus ++ rest
+focusFirst =
+    List.sortBy focusRank
+
+
+focusRank : Action -> Int
+focusRank action =
+    if action.focus then
+        0
+
+    else if action.along then
+        1
+
+    else
+        2
+
+
+{-| Whether an open Action is in focus, by its own star or as the step of a Project in focus.
+-}
+inFocus : Action -> Bool
+inFocus action =
+    focusRank action < 2 && ActionStatus.isOpen action.status
 
 
 {-| An Action that needs attention today: overdue, a Waiting Action due for
@@ -376,6 +400,7 @@ actionDecoder =
         |> optional "context" (Decode.maybe Decode.string) Nothing
         |> optional "mode" (Decode.maybe Decode.string) Nothing
         |> optional "focus" Decode.bool False
+        |> optional "along" Decode.bool False
         |> optional "energy" (Decode.maybe Energy.decoder) Nothing
         |> optional "estimate" (Decode.maybe Decode.int) Nothing
         |> optional "due" (Decode.maybe Decode.string) Nothing
@@ -406,6 +431,7 @@ projectDecoder =
         |> optional "order" (Decode.maybe Decode.int) Nothing
         |> optional "blockedByProjectIds" (Decode.list Decode.string) []
         |> optional "parentProjectId" (Decode.maybe Decode.string) Nothing
+        |> optional "focus" Decode.bool False
 
 
 inboxItemDecoder : Decoder InboxItem
