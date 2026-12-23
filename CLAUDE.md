@@ -835,7 +835,8 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - One view (`Today.elm`, host `src/adapter/elm-today.ts`), two screens. The rules are in `src/domain/decisions.ts`, tested in
   `tests/decisions.test.ts`; the host is tested in `tests/today-host.test.ts`.
 - "All clear" is a promise about the whole system, so anything new that needs a decision belongs in `decisions`, and
-  something put off says "Enough decided for now" instead. The age of an Action is no decision (see below).
+  something put off says "Enough decided for now" instead. Its picture (`dg-day-picture`, drawn in `src/styles.css`, no
+  people in it) shows only then, so seeing it means the same as the words. The age of an Action is no decision (see below).
 - Every answer must settle its question: what it writes may not leave the same thing asking again at once.
 - Decide has its own Undo, in the page, one decision at a time: the notice of `showUndoNotice` would cover the next
   question and takes back a whole run. `rememberNote` (`src/ui/note-restore.ts`) puts a note back byte for byte and

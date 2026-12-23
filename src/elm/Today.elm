@@ -519,6 +519,9 @@ standing state =
         count =
             List.length state.decisions
 
+        allClear =
+            count == 0 && state.putOff == 0
+
         ( headline, line ) =
             if count > 0 then
                 ( if count == 1 then
@@ -541,8 +544,13 @@ standing state =
             else
                 ( "All clear", "Every open thing is decided and has its place." )
     in
-    section [ classList [ ( "dg-day-standing", True ), ( "is-clear", count == 0 ) ] ]
-        [ h2 [ id "dg-day-headline", attribute "tabindex" "-1" ] [ text headline ]
+    section [ classList [ ( "dg-day-standing", True ), ( "is-clear", count == 0 ), ( "has-picture", allClear ) ] ]
+        [ if allClear then
+            div [ class "dg-day-picture", attribute "aria-hidden" "true" ] []
+
+          else
+            text ""
+        , h2 [ id "dg-day-headline", attribute "tabindex" "-1" ] [ text headline ]
         , p [] [ text line ]
         , if count > 0 then
             -- One main button at a time: with a Sitting to start, that is it. Plain until that is known, so it doesn't change colour.
