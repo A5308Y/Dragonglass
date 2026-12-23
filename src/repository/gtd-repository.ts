@@ -26,7 +26,8 @@ import { mailProcessingBody } from "../domain/mail-note";
 import { actionKeepsContext, actionKeepsFocus, actionRequiresContext, followUpFor, waitingSinceFor } from "../domain/action-status";
 import { parseProjectPath, projectBreadcrumb, projectHierarchyIssue, wouldCreateProjectCycle } from "../domain/project-hierarchy";
 import { ancestorsToActivate, projectStatusLabel, projectsReopenedByOpenAction, statusChangeProblem } from "../domain/project-tree";
-import { linkedFileEntry, normalizeScheduledStart } from "../domain/validation";
+import { withGroupRenamed, type SupportLayout } from "../domain/support-material";
+import { linkedFileEntry, normalizeScheduledStart, supportLayout } from "../domain/validation";
 import { isAllDaySchedule } from "../domain/schedule";
 import { plainTitle } from "../domain/text";
 import type { GtdChange } from "../domain/usage-log";
@@ -997,19 +998,6 @@ export class GtdRepository {
     return this.app.vault.getFiles().filter((file) => isProjectSupportMaterialPath(file.path, supportPath));
   }
 
-  /** Support folders that hold at least one file at any depth; empty ones are left out. */
-  supportFolders(project: Project): string[] {
-    if (!project.supportPath) return [];
-    const supportPath = normalizeVaultPath(project.supportPath);
-    const files = this.supportFiles(project).map((file) => file.path);
-    return this.app.vault.getAllLoadedFiles()
-      .filter((entry): entry is TFolder => entry instanceof TFolder
-        && isProjectSupportMaterialPath(entry.path, supportPath)
-        && files.some((path) => path.startsWith(`${entry.path}/`)))
-      .map((folder) => folder.path)
-      .sort((left, right) => left.localeCompare(right));
-  }
-
   /** The Project's linked files, each with the vault file it resolves to, if it still exists. */
   linkedFiles(project: Project): Array<{ link: string; file: TFile | null }> {
     return (project.linkedFiles ?? []).map((link) => ({
@@ -1167,16 +1155,191 @@ export class GtdRepository {
     return this.app.vault.create(path, `# ${cleanTitle}\n\n`);
   }
 
-  async createProjectSupportFolder(projectId: string, relativePath: string): Promise<string> {
+  /** Creates a group: a folder in the support folder, remembered so it shows while it is still empty. */
+  async createSupportGroup(projectId: string, name: string): Promise<string> {
     const project = this.requireProject(projectId);
-    const cleanPath = supportFolderRelativePath(relativePath);
+    const folder = supportFolderRelativePath(name);
+    const target = normalizePath(`${await this.ensureProjectSupportPath(project)}/${folder}`);
+    this.requireFreePath(target, folder);
+    await this.ensureFolder(target);
+    await this.updateSupportLayout(projectId, (layout) => ({ ...layout, groups: [...layout.groups, folder] }));
+    return folder;
+  }
+
+  /** Renames a group's folder, and carries its links and its place in the order along. */
+  async renameSupportGroup(projectId: string, folder: string, name: string): Promise<void> {
+    const project = this.requireProject(projectId);
+    const renamed = supportFolderRelativePath(name);
+    if (renamed === folder) return;
     const supportPath = await this.ensureProjectSupportPath(project);
-    const target = normalizePath(`${supportPath}/${cleanPath}`);
-    const existing = this.app.vault.getAllLoadedFiles().find((entry) =>
-      entry.path.toLocaleLowerCase() === target.toLocaleLowerCase()
-    );
-    if (existing) throw new Error(`“${cleanPath}” already exists in Project Support Material.`);
-    return this.ensureFolder(target);
+    const from = normalizePath(`${supportPath}/${folder}`);
+    const to = normalizePath(`${supportPath}/${renamed}`);
+    if (to.startsWith(`${from}/`)) throw new Error("A group can't be moved into itself.");
+    // A change of case alone is the same folder on a Mac.
+    if (to.toLocaleLowerCase() !== from.toLocaleLowerCase()) this.requireFreePath(to, renamed);
+    const parent = parentPath(to);
+    if (parent) await this.ensureFolder(parent);
+    // As files are moved, so that links to them follow.
+    const entry = this.app.vault.getAbstractFileByPath(from);
+    if (entry instanceof TFolder) {
+      this.requireNoProjectFolder(from);
+      const files = this.app.vault.getFiles().filter((file) => pathIsWithin(file.path, from));
+      await this.keepingPins(files, () => this.app.fileManager.renameFile(entry, to));
+    }
+    await this.updateSupportLayout(projectId, (layout) => withGroupRenamed(layout, folder, renamed));
+  }
+
+  /** Removes an empty group: its folder goes to the trash and its links to no group. */
+  async removeSupportGroup(projectId: string, folder: string): Promise<void> {
+    const project = this.requireProject(projectId);
+    const entry = this.app.vault.getAbstractFileByPath(normalizePath(`${project.supportPath ?? ""}/${folder}`));
+    if (project.supportPath && entry instanceof TFolder) {
+      if (this.app.vault.getFiles().some((file) => pathIsWithin(file.path, entry.path))) throw new Error("This group still has files in it.");
+      this.requireNoProjectFolder(entry.path);
+      await this.app.fileManager.trashFile(entry);
+    }
+    await this.updateSupportLayout(projectId, (layout) => {
+      const { [folder]: _removed, ...linkGroups } = layout.linkGroups;
+      return { ...layout, groups: layout.groups.filter((group) => group !== folder), linkGroups };
+    });
+  }
+
+  /** The remembered groups that still are one: their folder exists, or links are shown in them. */
+  supportGroups(project: Project): string[] {
+    const { groups, linkGroups }: Omit<SupportLayout, "pinned"> = project.supportLayout ?? { groups: [], linkGroups: {} };
+    return groups.filter((folder) =>
+      linkGroups[folder]?.length
+      || project.supportPath && this.app.vault.getAbstractFileByPath(normalizePath(`${project.supportPath}/${folder}`)) instanceof TFolder);
+  }
+
+  /** The support file a pin names, or `null` for a web link and for a file that is gone. */
+  supportPinFile(project: Project, pin: string): TFile | null {
+    return pin.startsWith("[[") ? this.app.metadataCache.getFirstLinkpathDest(linkpath(pin), project.file.path) : null;
+  }
+
+  /** A file as a wikilink in a Project note. */
+  supportFileLink(project: Project, file: TFile): string {
+    return `[[${this.app.metadataCache.fileToLinktext(file, project.file.path, true)}]]`;
+  }
+
+  /** Changes what is pinned and grouped, from what the note says at that moment. */
+  async updateSupportLayout(projectId: string, change: (layout: SupportLayout) => SupportLayout): Promise<void> {
+    const project = this.requireProject(projectId);
+    await this.enqueue(project.file.path, () => this.app.fileManager.processFrontMatter(project.file, (frontmatter) => {
+      const next = change(supportLayout(frontmatter));
+      const write = (key: string, value: unknown, filled: boolean) => {
+        if (filled) frontmatter[key] = value;
+        else delete frontmatter[key];
+      };
+      write("support_pinned", next.pinned, next.pinned.length > 0);
+      write("support_groups", next.groups, next.groups.length > 0);
+      write("support_link_groups", next.linkGroups, Object.keys(next.linkGroups).length > 0);
+    }));
+  }
+
+  /** Moves a support file into a group of a Project (`""`: the support folder itself); returns whether it moved. */
+  async moveSupportFile(file: TFile, projectId: string, folder: string): Promise<boolean> {
+    this.requireSupportFile(file);
+    const supportPath = await this.ensureProjectSupportPath(this.requireProject(projectId));
+    const directory = folder ? normalizePath(`${supportPath}/${supportFolderRelativePath(folder)}`) : supportPath;
+    if (parentPath(file.path) === directory) return false;
+    await this.ensureFolder(directory);
+    const target = this.freeFilePath(directory, file.basename, file.extension);
+    await this.keepingPins([file], () => this.app.fileManager.renameFile(file, target));
+    return true;
+  }
+
+  /** Renames a support file in place; a note's heading follows when it was its title. */
+  async renameSupportFile(file: TFile, name: string): Promise<void> {
+    this.requireSupportFile(file);
+    const ending = `.${file.extension}`;
+    const typed = name.trim();
+    const clean = (typed.toLocaleLowerCase().endsWith(ending.toLocaleLowerCase()) ? typed.slice(0, -ending.length) : typed).trim();
+    if (!clean) throw new Error("A name is required.");
+    const title = safeName(clean);
+    if (title === file.basename) return;
+    const old = file.basename;
+    const directory = parentPath(file.path);
+    const target = title.toLocaleLowerCase() === old.toLocaleLowerCase()
+      ? normalizePath(`${directory}/${title}${ending}`)
+      : this.freeFilePath(directory, title, file.extension);
+    await this.keepingPins([file], () => this.app.fileManager.renameFile(file, target));
+    if (file.extension === "md") await this.updateGeneratedHeading(file, old, clean);
+  }
+
+  /** Gives a web link another title, in its place and wherever it is pinned or grouped. */
+  async renameProjectLink(projectId: string, entry: string, title: string): Promise<void> {
+    const project = this.requireProject(projectId);
+    const link = parseExternalLink(entry);
+    if (!link) throw new Error("This link no longer exists.");
+    const renamed = formatExternalLink(link.url, title);
+    const swap = (entries: string[]) => entries.map((other) => other === entry ? renamed : other);
+    await this.enqueue(project.file.path, () => this.app.fileManager.processFrontMatter(project.file, (frontmatter) => {
+      if (Array.isArray(frontmatter.external_links)) {
+        frontmatter.external_links = frontmatter.external_links.map((other: unknown) => typeof other === "string" && other.trim() === entry ? renamed : other);
+      }
+    }));
+    await this.updateSupportLayout(projectId, (layout) => ({
+      ...layout,
+      pinned: swap(layout.pinned),
+      linkGroups: Object.fromEntries(Object.entries(layout.linkGroups).map(([group, entries]) => [group, swap(entries)])),
+    }));
+  }
+
+  /** Whether a file in a support folder is plain material, rather than an Action or Project kept there. */
+  isPlainSupportFile(file: TFile): boolean {
+    return !this.hasGtdFrontmatter(file);
+  }
+
+  /** Moves a support file to Obsidian's trash. A pin on it stays unseen, so Undo brings it back pinned. */
+  async trashSupportFile(file: TFile): Promise<void> {
+    this.requireSupportFile(file);
+    await this.app.fileManager.trashFile(file);
+  }
+
+  private requireSupportFile(file: TFile): void {
+    if (this.hasGtdFrontmatter(file)) throw new Error("Actions and Projects can't be changed as Support Material.");
+    const owned = this.index.getSnapshot().projects.some((project) =>
+      project.supportPath && pathIsWithin(file.path, normalizeVaultPath(project.supportPath)));
+    if (!owned) throw new Error("This file is not Support Material.");
+  }
+
+  private requireNoProjectFolder(folder: string): void {
+    const inside = this.index.getSnapshot().projects.find((project) =>
+      project.supportPath && pathIsWithin(normalizeVaultPath(project.supportPath), folder));
+    if (inside) throw new Error(`The support folder of “${inside.title}” is in this group.`);
+  }
+
+  private requireFreePath(target: string, label: string): void {
+    const existing = this.app.vault.getAllLoadedFiles().some((entry) => entry.path.toLocaleLowerCase() === target.toLocaleLowerCase());
+    if (existing) throw new Error(`“${label}” already exists in Project Support Material.`);
+  }
+
+  /** A free path for a file, counted up from its name. Case doesn't tell names apart, as on a Mac. */
+  private freeFilePath(directory: string, name: string, extension: string): string {
+    const taken = new Set(this.app.vault.getAllLoadedFiles().map((entry) => entry.path.toLocaleLowerCase()));
+    for (let counter = 1; ; counter += 1) {
+      const path = normalizePath(`${directory}/${name}${counter > 1 ? ` ${counter}` : ""}${extension ? `.${extension}` : ""}`);
+      if (!taken.has(path.toLocaleLowerCase())) return path;
+    }
+  }
+
+  /**
+   * Runs a rename and points the pins at the files' new places. Obsidian does it for links in notes, but only
+   * with "Automatically update internal links" on.
+   */
+  private async keepingPins(files: readonly TFile[], rename: () => Promise<void>): Promise<void> {
+    const moving = new Set(files.map((file) => file.path));
+    const pins = this.index.getSnapshot().projects.flatMap((project) =>
+      (project.supportLayout?.pinned ?? []).flatMap((pin) => {
+        const file = this.supportPinFile(project, pin);
+        return file && moving.has(file.path) ? [{ project, pin, file }] : [];
+      }));
+    await rename();
+    for (const project of new Set(pins.map((pin) => pin.project))) {
+      const renamed = new Map(pins.filter((pin) => pin.project === project).map(({ pin, file }) => [pin, this.supportFileLink(project, file)]));
+      await this.updateSupportLayout(project.id, (layout) => ({ ...layout, pinned: layout.pinned.map((pin) => renamed.get(pin) ?? pin) }));
+    }
   }
 
   async readProjectSupportNote(projectId: string, path: string): Promise<string> {

@@ -15,6 +15,7 @@ import { actionKeepsContext } from "./action-status";
 import type { TFile } from "obsidian";
 import { normalizeProjectTags } from "./project-board";
 import { isAllDaySchedule } from "./schedule";
+import type { SupportLayout } from "./support-material";
 import { parseDateOnly } from "../utils/date";
 
 type Frontmatter = Record<string, unknown>;
@@ -58,6 +59,23 @@ export function linkedFileEntry(entry: unknown): string | undefined {
     return `[[${entry[0][0].trim()}]]`;
   }
   return undefined;
+}
+
+/**
+ * How Support Material is laid out. It is only about how things are shown, so an entry that makes no
+ * sense is left out rather than making the Project invalid.
+ */
+export function supportLayout(frontmatter: Frontmatter): SupportLayout {
+  const list = (value: unknown): string[] =>
+    [...new Set((Array.isArray(value) ? value : value ? [value] : []).flatMap((entry) => linkedFileEntry(entry) || []))];
+  const grouped = frontmatter.support_link_groups;
+  return {
+    pinned: list(frontmatter.support_pinned),
+    groups: list(frontmatter.support_groups),
+    linkGroups: grouped && typeof grouped === "object" && !Array.isArray(grouped)
+      ? Object.fromEntries(Object.entries(grouped).map(([group, entries]) => [group, list(entries)] as const).filter(([, entries]) => entries.length))
+      : {},
+  };
 }
 
 function optionalStringList(frontmatter: Frontmatter, key: string): string[] {
@@ -235,5 +253,7 @@ export function parseProject(frontmatter: Frontmatter, file: TFile): Project {
   if (parentProjectLink) project.parentProjectLink = parentProjectLink;
   if (linkedFiles.length) project.linkedFiles = linkedFiles;
   if (externalLinks.length) project.externalLinks = externalLinks;
+  const layout = supportLayout(frontmatter);
+  if (layout.pinned.length || layout.groups.length || Object.keys(layout.linkGroups).length) project.supportLayout = layout;
   return project;
 }

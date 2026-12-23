@@ -11,7 +11,7 @@ import { openWebLink } from "../ui/open-link";
 import { createUlid } from "../utils/ulid";
 import { FOCUS_SESSION_TITLE } from "../domain/sitting";
 import { assertNever } from "./elm-host";
-import { executeSupportCommand, projectDetail } from "./project-detail";
+import { executeSupportCommand, isSupportCommand, projectDetail } from "./project-detail";
 import type { Project } from "../domain/types";
 import { projectImageUrl } from "../ui/image-input";
 import {
@@ -164,6 +164,8 @@ export class ElmSittingHost extends ElmSurface<ElmSittingEvent> {
   }
 
   private async execute(command: ElmSittingCommand): Promise<unknown> {
+    if (isSupportCommand(command)) return executeSupportCommand(this.services, command);
+
     switch (command.type) {
       case "start-sitting": {
         const snapshot = this.services.repository.index.getSnapshot();
@@ -263,17 +265,6 @@ export class ElmSittingHost extends ElmSurface<ElmSittingEvent> {
         return;
       case "open-note-link":
         return this.services.app.workspace.openLinkText(command.link, command.sourcePath, false);
-      case "open-file":
-      case "show-chat":
-      case "create-support-note":
-      case "create-support-folder":
-      case "read-support-note":
-      case "update-support-note":
-      case "link-project-file":
-      case "unlink-project-file":
-      case "add-project-link":
-      case "remove-project-link":
-        return executeSupportCommand(this.services, command);
     }
     return assertNever(command);
   }

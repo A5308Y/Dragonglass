@@ -3,6 +3,7 @@ import type { MiteSettings } from "./mite";
 import type { TranscriptionSettings } from "./transcription";
 import type { ChatSettings } from "./chat";
 import type { NextMoveSettings } from "./next-move";
+import type { SupportLayout } from "./support-material";
 import type { UsageLogSettings } from "./usage-log";
 
 export const ACTION_STATUSES = [
@@ -121,6 +122,8 @@ export interface Project {
   linkedFiles?: string[];
   /** Web links as written in `external_links`: `[Title](https://…)` or a bare URL. */
   externalLinks?: string[];
+  /** What is pinned and grouped in its Support Material; absent when nothing is. */
+  supportLayout?: SupportLayout;
 }
 
 export interface ActionInput {

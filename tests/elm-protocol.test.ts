@@ -11,6 +11,7 @@ import {
   parseSomedayReviewCommand,
   parseProjectsCommand,
   parseChatCommand,
+  parseSittingCommand,
 } from "../src/adapter/protocol";
 import { defaultSettings } from "../src/state/defaults";
 import type { GtdSnapshot } from "../src/domain/types";
@@ -155,18 +156,33 @@ describe("Elm adapter protocol", () => {
       .toBe("set-project-area");
     expect(parseProjectsCommand(envelope({ type: "set-project-area", projectId: "P2" }))).toBeNull();
     expect(parseProjectsCommand(envelope({ type: "link-project-file", projectId: "P2" }))?.command.type).toBe("link-project-file");
-    expect(parseProjectsCommand(envelope({ type: "unlink-project-file", projectId: "P2", link: "[[Contracts/Lease.pdf]]" }))?.command.type)
-      .toBe("unlink-project-file");
-    expect(parseProjectsCommand(envelope({ type: "unlink-project-file", projectId: "P2" }))).toBeNull();
     expect(parseProjectsCommand(envelope({ type: "add-project-link", projectId: "P2", url: "https://example.com", title: "" }))?.command.type)
       .toBe("add-project-link");
     expect(parseProjectsCommand(envelope({ type: "add-project-link", projectId: "P2", url: "https://example.com" }))).toBeNull();
-    expect(parseProjectsCommand(envelope({ type: "remove-project-link", projectId: "P2", entry: "https://example.com/" }))?.command.type)
-      .toBe("remove-project-link");
     expect(parseProjectsCommand(envelope({ type: "open-link", url: "https://example.com" }))?.command.type).toBe("open-link");
     expect(parseProjectsCommand(envelope({ type: "move-subproject", projectId: "P2", status: "next" }))).toBeNull();
     expect(parseProjectsCommand(envelope({ type: "trash-projects", projectIds: ["P1", 2] }))).toBeNull();
     expect(parseProjectsCommand(envelope({ type: "save-project-preferences", columns: [], showImages: true, columnsBy: "status", sections: "none" }))).toBeNull();
+  });
+
+  it("takes the Support Material commands in each view that shows the panel", () => {
+    const envelope = (command: unknown) => ({ protocolVersion: ELM_PROTOCOL_VERSION, requestId: "support-1", command });
+    const move = { type: "move-support-item", projectId: "P2", itemId: "file:P2:Support/a.md", group: "folder:Offers" };
+    const valid = [
+      { type: "create-support-group", projectId: "P2" },
+      { type: "show-support-menu", projectId: "P2", itemId: "link:P2:https://example.com/", x: 10, y: 20 },
+      { type: "show-support-group-menu", projectId: "P2", group: "folder:Offers", x: 10, y: 20 },
+      move, { ...move, group: "pinned", beforeId: "file:P2:Support/b.md" },
+      { type: "move-support-group", projectId: "P2", group: "folder:Offers", before: "folder:House" },
+      { type: "set-support-sort", sort: "name" },
+    ];
+    for (const parse of [parseProjectsCommand, parseSittingCommand, parseBrainstormCommand]) {
+      expect(valid.map((command) => parse(envelope(command))?.command.type)).toEqual(valid.map((command) => command.type));
+      expect(parse(envelope({ ...move, group: undefined }))).toBeNull();
+      expect(parse(envelope({ ...move, beforeId: 3 }))).toBeNull();
+      expect(parse(envelope({ type: "show-support-menu", projectId: "P2", itemId: "x", x: "10", y: 20 }))).toBeNull();
+      expect(parse(envelope({ type: "set-support-sort", sort: "size" }))).toBeNull();
+    }
   });
 
   it("validates modal commands at the adapter boundary", () => {

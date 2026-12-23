@@ -163,7 +163,7 @@ describe("the Projects board's list of missing outcomes", () => {
     drawFrame();
     ports.projectsFromHost!.send({
       type: "project-detail",
-      detail: { projectId: "P2", purpose: "", ideas: [], desiredOutcome: "", diary: [], supportFiles: [], supportFolders: [], linkedFiles: [], externalLinks: [] },
+      detail: { projectId: "P2", purpose: "", ideas: [], desiredOutcome: "", diary: [], support: { sort: "recent", pinned: [], recent: [], groups: [] } },
     });
     drawFrame();
     expect(page.withClass("dg-outcome-input")).toHaveLength(1);

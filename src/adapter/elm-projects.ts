@@ -12,7 +12,7 @@ import { moveProject, setProjectStatus } from "../ui/project-moves";
 import { confirmDeleteProject, confirmDeleteProjects } from "../ui/delete-project";
 import { projectImageUrl } from "../ui/image-input";
 import { ElmModal } from "./elm-modals";
-import { executeSupportCommand, projectDetail } from "./project-detail";
+import { executeSupportCommand, isSupportCommand, projectDetail } from "./project-detail";
 import type { GtdServices } from "../ui/services";
 import { localDate } from "../utils/date";
 import { assertNever } from "./elm-host";
@@ -157,6 +157,8 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
   }
 
   private async execute(command: ElmProjectsCommand): Promise<unknown> {
+    if (isSupportCommand(command)) return executeSupportCommand(this.services, command);
+
     switch (command.type) {
       case "create-action":
         this.services.createAction(command.projectId);
@@ -230,17 +232,6 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
       case "import-subprojects":
         this.services.importSubprojects(command.projectId);
         return;
-      case "open-file":
-      case "show-chat":
-      case "create-support-note":
-      case "create-support-folder":
-      case "read-support-note":
-      case "update-support-note":
-      case "link-project-file":
-      case "unlink-project-file":
-      case "add-project-link":
-      case "remove-project-link":
-        return executeSupportCommand(this.services, command);
       case "load-project-detail": {
         const detail = await projectDetail(this.services, this.project(command.projectId));
         this.send({ type: "project-detail", detail });

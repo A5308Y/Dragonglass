@@ -92,13 +92,39 @@ export interface ElmProjectMetaDto {
   missingOutcome: boolean;
 }
 
-export interface ElmProjectSupportFileDto extends ElmFileDto {
-  label: string;
-  kind: "note" | "image" | "attachment";
+/** One piece of Support Material; see `src/domain/support-material.ts` for how it is grouped. */
+export interface ElmSupportItemDto {
+  /** Names the item in commands (`supportItemId`). */
+  id: string;
+  title: string;
+  /** `chat` is a conversation note, which also opens in the Chat view; `linked` a file elsewhere in the vault. */
+  kind: "note" | "chat" | "image" | "attachment" | "linked" | "link";
+  /** The file's path; `""` for a web link, and for a linked file that no longer exists. */
+  path: string;
+  /** A web link's address, or `""`. */
+  url: string;
+  /** What a file is, where its kind doesn't say it: its extension, such as `PDF`. */
+  extension: string;
+  /** The same for a support file wherever it is moved or renamed to; `""` for anything else. */
+  fileKey: string;
+  /** What stands beside the title: a note's first words, a page's host, a linked file's folder. */
+  excerpt: string;
+  /** The start of a note as Markdown, for its card. */
+  preview: string;
   resourceUrl: string;
-  /** A conversation note (`dragonglass: chat`), which also opens in the Chat view. */
-  chat: boolean;
+  /** When it changed: milliseconds for sorting (0 when unknown) and the day as shown. */
+  changed: number;
+  changedOn: string;
 }
+
+export interface ElmSupportDto {
+  sort: ElmSupportSort;
+  pinned: ElmSupportItemDto[];
+  recent: ElmSupportItemDto[];
+  groups: Array<{ key: string; label: string; kind: "loose" | "folder" | "project"; items: ElmSupportItemDto[] }>;
+}
+
+export type ElmSupportSort = "recent" | "name";
 
 export interface ElmDiaryEntryDto {
   timestamp: string;
@@ -147,12 +173,7 @@ export interface ElmProjectDetailDto {
   /** A plan's ideas still to organise: the open boxes of its plan notes (`src/domain/project-plan.ts`). */
   ideas: Array<{ path: string; text: string }>;
   diary: ElmDiaryEntryDto[];
-  supportFiles: ElmProjectSupportFileDto[];
-  supportFolders: Array<{ path: string; label: string }>;
-  /** Files linked from elsewhere in the vault; `path` is empty when the link no longer resolves. */
-  linkedFiles: Array<{ link: string; path: string; label: string }>;
-  /** Web links; entries that are not http(s) links are left out. */
-  externalLinks: Array<{ entry: string; url: string; title: string }>;
+  support: ElmSupportDto;
 }
 
 export interface ElmReviewProjectDataDto {
@@ -746,13 +767,18 @@ export type ElmNonMenuCommand =
   | { type: "import-subprojects"; projectId: string }
   | { type: "load-project-detail"; projectId: string }
   | { type: "link-project-file"; projectId: string }
-  | { type: "unlink-project-file"; projectId: string; link: string }
   | { type: "add-project-link"; projectId: string; url: string; title: string }
-  | { type: "remove-project-link"; projectId: string; entry: string }
   | { type: "set-desired-outcome"; projectId: string; body: string }
   | { type: "add-diary-entry"; projectId: string; body: string }
   | { type: "create-support-note"; projectId: string; title: string }
-  | { type: "create-support-folder"; projectId: string; path: string }
+  /** Asks for a name, then creates the group. */
+  | { type: "create-support-group"; projectId: string }
+  | { type: "show-support-menu"; projectId: string; itemId: string; x: number; y: number }
+  | { type: "show-support-group-menu"; projectId: string; group: string; x: number; y: number }
+  /** Drops an item on a group (`group` is its key, or "pinned"), before another pinned one if named. */
+  | { type: "move-support-item"; projectId: string; itemId: string; group: string; beforeId?: string }
+  | { type: "move-support-group"; projectId: string; group: string; before?: string }
+  | { type: "set-support-sort"; sort: ElmSupportSort }
   | { type: "read-support-note"; projectId: string; path: string }
   | { type: "update-support-note"; projectId: string; path: string; body: string }
   | {
@@ -931,8 +957,8 @@ export const SURFACE_COMMANDS = {
     "create-action", "create-project", "set-project-selection", "edit-action", "set-action-status", "trash-action", "delegate-action",
     "update-action", "edit-project", "set-project-status", "set-project-area", "move-subproject", "trash-project", "trash-projects", "batch-project-tags",
     "batch-project-parent", "project-dependencies", "import-actions", "import-subprojects", "load-project-detail",
-    "link-project-file", "unlink-project-file", "add-project-link", "remove-project-link", "open-link",
-    "set-desired-outcome", "add-diary-entry", "create-support-note", "create-support-folder", "read-support-note",
+    "link-project-file", "add-project-link", "open-link",
+    "set-desired-outcome", "add-diary-entry", "create-support-note", "create-support-group", "show-support-menu", "show-support-group-menu", "move-support-item", "move-support-group", "set-support-sort", "read-support-note",
     "update-support-note", "save-project-preferences", "open-file", "show-chat", "open-someday-review", "open-sitting", "show-menu",
     "delegate-project", "export-project", "answer-agent-question", "stop-agent-run", "rerun-agent-run", "update-code-run", "delete-agent-run", "plan-project", "chat-about-project", "organise-idea",
     "open-note-link",
@@ -953,8 +979,8 @@ export const SURFACE_COMMANDS = {
   brainstorm: [
     "load-project-detail", "save-brainstorm", "save-project-brainstorm", "save-standalone-brainstorm", "shuffle-brainstorm-words", "brainstorm-material",
     "focus-brainstorm-ideas", "show-project", "suggest-brainstorm-ideas", "open-file", "show-chat", "open-link",
-    "create-support-note", "create-support-folder", "read-support-note", "update-support-note",
-    "link-project-file", "unlink-project-file", "add-project-link", "remove-project-link",
+    "create-support-note", "create-support-group", "show-support-menu", "show-support-group-menu", "move-support-item", "move-support-group", "set-support-sort", "read-support-note", "update-support-note",
+    "link-project-file", "add-project-link",
   ],
   somedayReview: ["set-project-status", "move-subproject", "review-someday-project", "show-project", "open-file"],
   sitting: [
@@ -962,8 +988,8 @@ export const SURFACE_COMMANDS = {
     "complete-sitting-action", "show-project", "start-checklist-sitting", "start-focus-sitting", "mark-checklist-item", "open-checklist-run",
     "set-sitting-sound", "refresh-work-balance", "open-link", "open-note-link",
     // The session's Support Material, as on the Project page (`src/adapter/project-detail.ts`).
-    "open-file", "show-chat", "create-support-note", "create-support-folder", "read-support-note", "update-support-note",
-    "link-project-file", "unlink-project-file", "add-project-link", "remove-project-link",
+    "open-file", "show-chat", "create-support-note", "create-support-group", "show-support-menu", "show-support-group-menu", "move-support-item", "move-support-group", "set-support-sort", "read-support-note", "update-support-note",
+    "link-project-file", "add-project-link",
   ],
   checklists: [
     "start-checklist-run", "show-checklist-run", "mark-checklist-item", "finish-checklist-run", "discard-checklist-run",
@@ -1267,12 +1293,8 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
     case "load-project-detail":
     case "link-project-file":
       return typeof value.projectId === "string";
-    case "unlink-project-file":
-      return typeof value.projectId === "string" && typeof value.link === "string";
     case "add-project-link":
       return typeof value.projectId === "string" && typeof value.url === "string" && typeof value.title === "string";
-    case "remove-project-link":
-      return typeof value.projectId === "string" && typeof value.entry === "string";
     case "set-project-status":
       return typeof value.projectId === "string"
         && isOneOf(PROJECT_STATUSES, value.status);
@@ -1291,8 +1313,19 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
       return typeof value.projectId === "string" && typeof value.body === "string";
     case "create-support-note":
       return typeof value.projectId === "string" && typeof value.title === "string";
-    case "create-support-folder":
-      return typeof value.projectId === "string" && typeof value.path === "string";
+    case "create-support-group":
+      return typeof value.projectId === "string";
+    case "show-support-menu":
+      return typeof value.projectId === "string" && typeof value.itemId === "string" && Number.isFinite(value.x) && Number.isFinite(value.y);
+    case "show-support-group-menu":
+      return typeof value.projectId === "string" && typeof value.group === "string" && Number.isFinite(value.x) && Number.isFinite(value.y);
+    case "move-support-item":
+      return typeof value.projectId === "string" && typeof value.itemId === "string" && typeof value.group === "string"
+        && isOptionalString(value.beforeId);
+    case "move-support-group":
+      return typeof value.projectId === "string" && typeof value.group === "string" && isOptionalString(value.before);
+    case "set-support-sort":
+      return value.sort === "recent" || value.sort === "name";
     case "read-support-note":
       return typeof value.projectId === "string" && typeof value.path === "string";
     case "update-support-note":

@@ -972,20 +972,29 @@ supportRequest projectId request model =
         Support.CreateNoteNamed title ->
             send (OpenNewSupportNote projectId) (Command.CreateSupportNote projectId title) model
 
-        Support.CreateFolderAt path ->
-            send IgnoreReply (Command.CreateSupportFolder projectId path) model
+        Support.CreateGroup ->
+            send IgnoreReply (Command.CreateSupportGroup projectId) model
+
+        Support.ShowItemMenu itemId x y ->
+            send IgnoreReply (Command.ShowSupportMenu projectId itemId x y) model
+
+        Support.ShowGroupMenu group x y ->
+            send IgnoreReply (Command.ShowSupportGroupMenu projectId group x y) model
+
+        Support.MoveItem itemId group beforeId ->
+            send IgnoreReply (Command.MoveSupportItem projectId itemId group beforeId) model
+
+        Support.MoveGroup group before ->
+            send IgnoreReply (Command.MoveSupportGroup projectId group before) model
+
+        Support.RememberSort sort ->
+            send IgnoreReply (Command.SetSupportSort sort) model
 
         Support.LinkFile ->
             send IgnoreReply (Command.LinkProjectFile projectId) model
 
-        Support.UnlinkFile link ->
-            send IgnoreReply (Command.UnlinkProjectFile projectId link) model
-
         Support.AddLinkTo url title ->
             send IgnoreReply (Command.AddProjectLink projectId url title) model
-
-        Support.RemoveLink entry ->
-            send IgnoreReply (Command.RemoveProjectLink projectId entry) model
 
 
 send : Pending -> Command -> Model -> ( Model, Cmd Msg )
@@ -1086,6 +1095,13 @@ receiveHost value model =
                         -- Only fill an empty field, so a refresh never overwrites restored or typed text.
                         ( { model
                             | projectDetail = Just detail
+                            , support =
+                                case model.projectDetail of
+                                    Just before ->
+                                        Support.follow before.material detail.material model.support
+
+                                    Nothing ->
+                                        model.support
                             , purpose =
                                 if String.isEmpty model.purpose then
                                     detail.purpose
@@ -1588,7 +1604,7 @@ projectContextView model project =
                 if detail.projectId == project.id then
                     div [ class "dg-brainstorm-context-body" ]
                         (diaryView model detail.diary
-                            :: List.map (Html.map SupportMsg) (Support.view project.supportPath detail.material model.support)
+                            :: List.map (Html.map SupportMsg) (Support.view detail.material model.support)
                         )
 
                 else

@@ -22,13 +22,16 @@ type Command
     | ShowChat String
     | OpenLink String
     | CreateSupportNote ProjectId String
-    | CreateSupportFolder ProjectId String
+    | CreateSupportGroup ProjectId
+    | ShowSupportMenu ProjectId String Float Float
+    | ShowSupportGroupMenu ProjectId String Float Float
+    | MoveSupportItem ProjectId String String (Maybe String)
+    | MoveSupportGroup ProjectId String (Maybe String)
+    | SetSupportSort String
     | ReadSupportNote ProjectId String
     | UpdateSupportNote ProjectId String String
     | LinkProjectFile ProjectId
-    | UnlinkProjectFile ProjectId String
     | AddProjectLink ProjectId String String
-    | RemoveProjectLink ProjectId String
       -- Asks the local model for more ideas and things to consider.
     | SuggestIdeas { topic : String, desiredOutcome : String, ideas : String, offered : List String }
 
@@ -73,8 +76,23 @@ encode command =
             CreateSupportNote projectId title ->
                 Base.CreateSupportNote projectId title
 
-            CreateSupportFolder projectId path ->
-                Base.CreateSupportFolder projectId path
+            CreateSupportGroup projectId ->
+                Base.CreateSupportGroup projectId
+
+            ShowSupportMenu projectId itemId x y ->
+                Base.ShowSupportMenu projectId itemId x y
+
+            ShowSupportGroupMenu projectId group x y ->
+                Base.ShowSupportGroupMenu projectId group x y
+
+            MoveSupportItem projectId itemId group beforeId ->
+                Base.MoveSupportItem projectId itemId group beforeId
+
+            MoveSupportGroup projectId group before ->
+                Base.MoveSupportGroup projectId group before
+
+            SetSupportSort sort ->
+                Base.SetSupportSort sort
 
             ReadSupportNote projectId path ->
                 Base.ReadSupportNote projectId path
@@ -85,14 +103,8 @@ encode command =
             LinkProjectFile projectId ->
                 Base.LinkProjectFile projectId
 
-            UnlinkProjectFile projectId link ->
-                Base.UnlinkProjectFile projectId link
-
             AddProjectLink projectId url title ->
                 Base.AddProjectLink projectId url title
-
-            RemoveProjectLink projectId entry ->
-                Base.RemoveProjectLink projectId entry
 
             SuggestIdeas fields ->
                 Base.SuggestBrainstormIdeas fields
