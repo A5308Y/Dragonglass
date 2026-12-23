@@ -141,6 +141,17 @@ describe("Today", () => {
     const { node } = world({ actions: [next()], projects: [project("P1")] });
     expect(node.content).toContain("All clear");
     expect(node.content).not.toContain("Decide now");
+    expect(node.withClass("dg-day-picture")).toHaveLength(1);
+  });
+
+  it("keeps the picture for when nothing waits and nothing was put off", async () => {
+    const { node, tap } = world({ actions: [late(), next()], projects: [project("P1")] });
+    expect(node.withClass("dg-day-picture")).toHaveLength(0);
+    await tap("Decide now");
+    await tap("Not now");
+    await tap("Back to Today");
+    expect(node.content).toContain("Enough decided for now");
+    expect(node.withClass("dg-day-picture")).toHaveLength(0);
   });
 
   it("lists every view with what it is for, and marks what waits", async () => {
