@@ -13,6 +13,7 @@ import { attention, type Attention, feedsDue, latestFeedCheck, nextFeedCheck, pa
 import { weeklyReviewFinished } from "./domain/weekly-review";
 import { unreadItems } from "./domain/feed";
 import { parseCodeAgentSettings } from "./domain/delegation";
+import { NextMoveSource } from "./next-move/next-move-source";
 import { RibbonAttention } from "./ui/ribbon-attention";
 import { describeImport, normalizeMailPort } from "./domain/mail";
 import { ATTACHMENT_LIMIT_MB } from "./domain/mail-attachments";
@@ -228,11 +229,14 @@ export default class DragonglassGtdPlugin extends Plugin {
     }));
     this.registerView(STATISTICS_VIEW_TYPE, (leaf) => new GtdStatisticsView(leaf, this.services, this.sitting, this.checkIns));
     this.registerView(TODAY_VIEW_TYPE, (leaf) => new GtdTodayView(leaf, this.services, {
+      suggestions: new NextMoveSource(this.services, this.checkIns, this.sitting, this.checklists, this.feeds, this.calendarReader),
+      sitting: this.sitting,
       calendar: this.calendarReader,
       checklists: this.checklists,
       feeds: this.feeds,
       attention: () => this.attention(),
       openView: (view) => this.openNamedView(view),
+      openSuggestion: (id) => void this.openNextMove(id),
       openContext: (context) => void this.showContext(context),
       processInboxItem: (itemId) => void this.processInbox(itemId),
     }));
@@ -847,20 +851,21 @@ export default class DragonglassGtdPlugin extends Plugin {
   /**
    * "What to do next?", on every device: the rules' column needs nothing but the vault, and only
    * ChatGPT's picks need the desktop app. A view already open gathers its quick look again, so
-   * coming back to it later doesn't show the suggestions of hours ago.
+   * coming back to it later doesn't show the suggestions of hours ago. `lead` is the suggestion to
+   * open on, tapped on Today.
    */
-  private async openNextMove(): Promise<void> {
+  private async openNextMove(lead = ""): Promise<void> {
     const existing = this.app.workspace.getLeavesOfType(NEXT_MOVE_VIEW_TYPE)[0];
     const leaf = await this.activateView(NEXT_MOVE_VIEW_TYPE);
-    if (existing && leaf.view instanceof GtdNextMoveView) leaf.view.freshen();
+    if ((existing || lead) && leaf.view instanceof GtdNextMoveView) leaf.view.freshen(lead);
   }
 
-  /** The view this device opens on start (setting "Open on start"), or a running Sitting instead. */
+  /** The view this device opens on start (setting "Open on start"), or a running Sitting instead, which Today shows itself. */
   private async openStartView(): Promise<void> {
     const view = startViewOn(this.app.loadLocalStorage(START_VIEW_KEY), Platform.isPhone);
     if (!view) return;
     await this.sitting.load();
-    if (this.sitting.getStore().active) return this.openSitting();
+    if (this.sitting.getStore().active && view !== "today") return this.openSitting();
     if (view === "next") return this.openNextMove();
     await this.activateView(LINKED_VIEWS[view]);
   }

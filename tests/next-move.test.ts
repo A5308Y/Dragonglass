@@ -10,6 +10,7 @@ import {
   keepOrder,
   minutesWithoutBreak,
   contextsInUse, modesInUse,
+  todaySuggestions,
   parseListNote,
   parseNextMoveSettings,
   ruleRank,
@@ -378,3 +379,42 @@ describe("keepOrder", () => {
   });
 });
 
+
+describe("Today's two suggestions", () => {
+  const pick = (changes: Partial<NextMoveInput>, answers: Partial<CheckInAnswers> = {}, aside: string[] = [], started = "") => {
+    const given = input(changes, answers);
+    const { sitting, other, otherKind } = todaySuggestions(given, ruleRank(candidates(given)), started, new Set(aside));
+    return [sitting?.id, other?.id, otherKind];
+  };
+
+  it("put what is in focus before what is overdue for the Sitting, however long it is", () => {
+    const actions = [action("late", { due: "2026-12-01" }), action("big", { focus: true, estimate: 120 }), action("call", { estimate: 5 })];
+    expect(pick({ actions })).toEqual(["actions:big", "actions:call", "short"]);
+  });
+
+  it("find a Sitting with nothing in focus", () => {
+    expect(pick({ actions: [action("a"), action("b", { due: "2026-12-08" })] })).toEqual(["actions:b", "actions:a", "other"]);
+  });
+
+  it("leave the Sitting out when less than 25 minutes are left or one is running", () => {
+    const actions = [action("a", { focus: true }), action("call", { energy: "low" })];
+    expect(pick({ actions, minutes: 24 })).toEqual([undefined, "actions:call", "short"]);
+    expect(pick({ actions, sitting: { running: { projectId: "", title: "x" }, minutesWithoutBreak: 0, recent: null } })[0]).toBeUndefined();
+  });
+
+  it("never use a short Action for a Sitting", () => {
+    expect(pick({ actions: [action("call", { focus: true, estimate: 15 })] })).toEqual([undefined, "actions:call", "short"]);
+  });
+
+  it("offer a break after long focus, and skip what was set aside", () => {
+    const actions = [action("a", { focus: true }), action("b"), action("call", { estimate: 5 })];
+    expect(pick({ actions, sitting: { running: null, minutesWithoutBreak: 55, recent: null } })).toEqual(["actions:a", "body:break", "break"]);
+    expect(pick({ actions }, {}, ["actions:a"])).toEqual(["actions:b", "actions:call", "short"]);
+  });
+
+  it("go on with what was started", () => {
+    const actions = [action("a", { focus: true }), action("b"), action("call", { estimate: 5 }), action("mail", { estimate: 5 })];
+    expect(pick({ actions, startedActionId: "b" }, {}, [], "actions:b")).toEqual(["actions:b", "actions:call", "short"]);
+    expect(pick({ actions, startedActionId: "mail" }, {}, [], "actions:mail")).toEqual(["actions:a", "actions:mail", "started"]);
+  });
+});

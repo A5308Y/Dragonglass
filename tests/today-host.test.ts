@@ -2,8 +2,12 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import type { TFile } from "obsidian";
 import type { Action, ActionInput, ActionChanges, GtdSnapshot, InboxItem, InboxProcessingInput, Project } from "../src/domain/types";
 import { defaultSettings } from "../src/state/defaults";
+import { finishSitting, pauseSitting, recordCompletedAction, resumeSitting, startSitting, emptySittingStore, type SittingStart, type SittingWrapUp } from "../src/domain/sitting";
 import { rememberNote } from "../src/ui/note-restore";
 import { FakeNode, action, drawFrame, inboxItem, loadElm, project } from "./fake-elm";
+
+// Its notice needs more of Obsidian than the stub has.
+vi.mock("../src/ui/undo", () => ({ showUndoNotice: vi.fn() }));
 
 /** A Wednesday at 14:00, local time. */
 const NOW = new Date(2026, 11, 23, 14, 0);
@@ -18,6 +22,13 @@ beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
 });
 afterEach(() => vi.useRealTimers());
+
+const candidate = (id: string, title: string, fields: object = {}) => ({ id: `actions:${id}`, act: { kind: "open-action", actionId: id }, title, facts: [], ...fields });
+const suggestions = (fields: object = {}) => ({
+  sitting: { candidate: candidate("N1", "Prune the roses", { project: "Garden > Beds", context: "Outside", facts: ["in focus", "due today"] }), minutes: 25 },
+  other: { candidate: candidate("N2", "Order seeds", { context: "Laptop" }), minutes: 5, kind: "short" },
+  startedId: "", ...fields,
+});
 
 /** A vault of notes that hold their record as JSON, so putting a note back puts the record back. */
 function world(records: { actions?: Action[]; projects?: Project[]; inbox?: InboxItem[] }) {
@@ -80,13 +91,29 @@ function world(records: { actions?: Action[]; projects?: Project[]; inbox?: Inbo
       return parked;
     },
   };
-  const opened = { view: vi.fn(), context: vi.fn(), item: vi.fn(), project: vi.fn() };
+  const heard = new Set<() => void>();
+  let shown: unknown = suggestions();
+  let sittings = emptySittingStore();
+  const sat = new Set<() => void>();
+  const sit = async (next: typeof sittings) => { sittings = next; for (const listener of sat) listener(); };
+  const opened = { suggestion: vi.fn(), view: vi.fn(), context: vi.fn(), item: vi.fn(), project: vi.fn() };
   const quiet = () => () => undefined;
   const node = new FakeNode();
   const page = node.appendChild(new FakeNode());
   const host = new ElmTodayHost(page as unknown as HTMLElement, {
     app, repository, getSettings: () => settings, showProjectDetail: opened.project, editAction: vi.fn(),
   } as never, {
+    suggestions: { forToday: async () => shown as never, checkIns: { subscribe: (listener: () => void) => { heard.add(listener); return () => heard.delete(listener); } } },
+    sitting: {
+      subscribe: (listener: () => void) => { sat.add(listener); return () => sat.delete(listener); },
+      getStore: () => sittings,
+      begin: async (start: SittingStart) => sit(startSitting(sittings, start, new Date())),
+      pause: async () => sit(pauseSitting(sittings, new Date())),
+      resume: async () => sit(resumeSitting(sittings, new Date())),
+      recordAction: async (id: string) => sit(recordCompletedAction(sittings, id)),
+      finish: async (wrapUp: SittingWrapUp) => sit(finishSitting(sittings, wrapUp, new Date())),
+    },
+    openSuggestion: opened.suggestion,
     calendar: { subscribe: quiet, refresh: async () => undefined, getEvents: () => [], problem: () => "" },
     checklists: { subscribe: quiet }, feeds: { subscribe: quiet },
     attention: () => ({ inbox: false, board: false, projects: false, review: false, feeds: true, checklists: false }),
@@ -100,7 +127,10 @@ function world(records: { actions?: Action[]; projects?: Project[]; inbox?: Inbo
     button.press();
     await settle();
   };
-  return { node, host, tap, settle, snapshot, repository, opened, stored, files };
+  const suggest = async (next: unknown) => { shown = next; for (const listener of heard) listener(); await vi.advanceTimersByTimeAsync(500); drawFrame(); };
+  const pass = async (minutes: number) => { await vi.advanceTimersByTimeAsync(minutes * 60_000); await settle(); };
+  const begin = (start: SittingStart) => sit(startSitting(sittings, start, new Date()));
+  return { pass, begin, sittings: () => sittings, suggest, node, host, tap, settle, snapshot, repository, opened, stored, files };
 }
 
 const late = () => action("A1", { title: "Send the meter reading", due: "2026-12-21" });
@@ -119,6 +149,109 @@ describe("Today", () => {
     expect(node.withClass("dg-attention-dot")).toHaveLength(1);
     await tap("RSS Feeds (something is waiting)");
     expect(opened.view).toHaveBeenCalledWith("feeds");
+  });
+
+  const roses = () => ({ actions: [next(), next("N2")], projects: [project("P1", { title: "Garden" })] });
+
+  it("suggests a Sitting and something short, and opens What to do next? on the one tapped", async () => {
+    const { node, tap, settle, opened } = world(roses());
+    await settle();
+    expect(node.content.indexOf("Prune the roses")).toBeLessThan(node.content.indexOf("What I can do here"));
+    expect(node.content).toContain("Garden, Outside, in focus");
+    expect(node.content).toContain("Or something short");
+    await tap("Order seeds5 min, Laptop");
+    expect(opened.suggestion).toHaveBeenLastCalledWith("actions:N2");
+    await tap("SittingPrune the roses");
+    expect(opened.suggestion).toHaveBeenLastCalledWith("actions:N1");
+  });
+
+  it("names what is suggested once, though it is for today too", async () => {
+    const { node, settle } = world({ actions: [action("N1", { title: "Prune the roses", focus: true, context: "Phone" })] });
+    expect(node.content).toContain("For today");
+    await settle();
+    expect(node.content).not.toContain("For today");
+  });
+
+  it("ticks off the short one where it stands", async () => {
+    const { node, tap, settle, snapshot } = world(roses());
+    await settle();
+    await tap("Mark “Order seeds” done");
+    expect(snapshot().actionsById.get("N2")!.status).toBe("done");
+    expect(node.content).not.toContain("Order seeds");
+  });
+
+  it("follows what is started, offers no box for a break, and says when nothing fits", async () => {
+    const { node, settle, suggest } = world(roses());
+    await settle();
+    await suggest(suggestions({ sitting: null, startedId: "actions:N2" }));
+    expect(node.content).toContain("Order seedsStarted, 5 min");
+    await suggest(suggestions({ other: { candidate: { id: "body:break", act: { kind: "none" }, title: "Take a break", facts: [] }, minutes: 10, kind: "break" } }));
+    expect(node.content).toContain("Or take a break");
+    expect(node.content).not.toContain("Mark “Take a break” done");
+    await suggest(suggestions({ sitting: null, other: null }));
+    expect(node.content).toContain("Nothing to suggest right now");
+  });
+
+  it("starts the Sitting at once, and shows nothing else until it is over", async () => {
+    const { node, tap, settle, sittings, pass, snapshot } = world(roses());
+    await settle();
+    await tap("Start 25 minutes");
+    expect(sittings().active).toMatchObject({ projectId: "P1", intention: "Action N1", focusActionIds: ["N1"], plannedMinutes: 25 });
+    expect(node.content).toContain("Until 14:25");
+    expect(node.content).not.toContain("Order seeds");
+    await pass(10);
+    expect(node.withClass("dg-day-clock")[0]!.content).toMatch(/^1[45]:\d\d$/);
+    await pass(15);
+    expect(node.content).toContain("Is it done?");
+    await tap("✓ Done");
+    expect(sittings().active).toBeNull();
+    expect(sittings().sessions[0]).toMatchObject({ outcome: "achieved", completedActionIds: ["N1"], status: "completed" });
+    expect(snapshot().actionsById.get("N1")!.status).toBe("done");
+    expect(node.content).toContain("What to do next?");
+  });
+
+  it("can be paused and stopped early, which leaves the Action open", async () => {
+    const { node, tap, settle, sittings, pass, snapshot } = world(roses());
+    await settle();
+    await tap("Start 25 minutes");
+    await pass(5);
+    await tap("Pause");
+    await tap("Stop here");
+    await tap("Keep going");
+    expect(sittings().active!.resumedAt).not.toBeNull();
+    await tap("Pause");
+    await tap("Stop here");
+    await tap("Not yet");
+    expect(sittings().sessions[0]).toMatchObject({ outcome: "partly", completedActionIds: [], status: "stopped" });
+    expect(snapshot().actionsById.get("N1")!.status).toBe("next");
+    expect(node.content).toContain("Prune the roses");
+  });
+
+  it("starts on an Action without a Project too", async () => {
+    const { tap, settle, sittings } = world({ actions: [action("N1", { projectId: undefined } as never)] });
+    await settle();
+    await tap("Start 25 minutes");
+    expect(sittings().active).toMatchObject({ projectId: "", inFocus: true, focusActionIds: ["N1"] });
+  });
+
+  it("shows the rest of Today meanwhile when asked, and the way back", async () => {
+    const { node, tap, settle } = world(roses());
+    await settle();
+    await tap("Start 25 minutes");
+    await tap("Show the rest of Today");
+    expect(node.content).toContain("What I can do here");
+    expect(node.content).not.toContain("Start 25 minutes");
+    await tap("Action N1Until 14:25");
+    expect(node.content).not.toContain("What I can do here");
+  });
+
+  it("leaves wrapping up a Sitting on more than one Action to the Sitting view", async () => {
+    const { node, tap, begin, pass, opened } = world(roses());
+    await begin({ id: "S1", projectId: "P1", projectTitle: "Garden", projectPath: "", intention: "Tidy the beds", focusActionIds: [], plannedMinutes: 5 });
+    await pass(6);
+    expect(node.content).not.toContain("Is it done?");
+    await tap("Finish the Sitting");
+    expect(opened.view).toHaveBeenCalledWith("sitting");
   });
 
   it("opens the board on a context", async () => {

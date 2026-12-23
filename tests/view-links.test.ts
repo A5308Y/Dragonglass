@@ -49,9 +49,9 @@ describe("The view a phone opens", () => {
   });
 });
 
-it("Today's list names every view but itself, once", () => {
+it("Today's list names every view but itself and the one it shows further up", () => {
   const listed = VIEW_GUIDE.flatMap((group) => group.views.map((entry) => entry.view));
-  expect([...listed, "today"].sort()).toEqual([...VIEW_LINK_NAMES].sort());
+  expect([...listed, "today", "next"].sort()).toEqual([...VIEW_LINK_NAMES].sort());
 });
 
 describe("Capture links", () => {

@@ -638,7 +638,7 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   in `NextMove.elm` copies the texts: change both together). Recorded for Life Atlas and sent to the model with the
   check-in; the rules don't act on it.
 - "Open on start" (settings, per device in `app.saveLocalStorage`, `START_VIEW_KEY`) opens Today, it, the board or the Inbox
-  once the index is ready; a running Sitting opens instead. iOS Shortcuts / automations and launchers use the link.
+  once the index is ready; a running Sitting opens instead (Today shows it itself). iOS Shortcuts / automations and launchers use the link.
 - Check-ins are data of their own: `GTD/check-ins.json` (setting `nextMove.checkInPath`), through `CheckInService`
   and `SyncedJsonFile`; rules in `src/domain/check-in.ts` (tested in `tests/check-in.test.ts`, merge in
   `tests/synced-stores.test.ts`). Each copies the health values it was made with, and records what was chosen and set
@@ -843,7 +843,18 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - The host hides a decided question itself (`settling`) until the index has read the write. A new question takes no
   answer for a moment (`ready`), so a double tap can't answer two.
 - "Not now" is kept per device (`dragonglass-decisions-put-off` in `app.saveLocalStorage`).
-- Today is also the one list of all views, `VIEW_GUIDE` in `src/domain/view-links.ts`: a new view gets a line there.
+- Today suggests a Sitting and one other thing, right below the headline (`todaySuggestions` in `src/domain/next-move.ts`).
+  What stops the user from starting is deciding what a Sitting is about, so the Action is the intention and "Start" runs it
+  at once: don't put a form, a choice or another view before it. In focus comes first; with nothing in focus the rules pick.
+  Less than `LEAST_SITTING_MINUTES` before the next commitment, there is no Sitting. The other one is short, or what was
+  started, or a break after long focus.
+- A tap on either opens "What to do next?" with it first (`lead`). `NextMoveSource` (`src/next-move/next-move-source.ts`)
+  gathers for both views; change what goes into the suggestions there, never in one of the hosts.
+- A running Sitting stands in place of the rest of Today, with "Show the rest of Today" as the way out. One on a single Action
+  is finished here ("Done" also marks the Action done, "Not yet" files it as partly achieved); any other in the Sitting view.
+- There is one `mod-cta` on the screen: "Decide now" is plain while a Sitting can be started, or a full Inbox would be the
+  loudest thing every morning.
+- Today is also the one list of all other views, `VIEW_GUIDE` in `src/domain/view-links.ts`: a new view gets a line there.
 - CSS classes are `dg-day-*` and `dg-decide-*`; `dg-today-*` is the board's Today strip.
 - A context opens the board through `show-context` (`here` in `ActionBoard.elm`), which sets the view's filters and
   switches aside and brings them back with "Show all"; nothing is saved.

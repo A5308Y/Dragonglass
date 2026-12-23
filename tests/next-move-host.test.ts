@@ -19,11 +19,13 @@ vi.mock("../src/ui/image-input", () => ({ projectImageUrl: () => "" }));
 const NOW = new Date(2026, 11, 8, 10, 0);
 const at = (hours: number, minutes = 0) => new Date(2026, 11, 8, hours, minutes).toISOString();
 
+let NextMoveSource: (typeof import("../src/next-move/next-move-source"))["NextMoveSource"];
 let ElmNextMoveHost: (typeof import("../src/adapter/elm-next-move"))["ElmNextMoveHost"];
 beforeAll(async () => {
   // The compiled views take hold of the document when they are loaded, so the fake one comes first.
   await loadElm();
   ({ ElmNextMoveHost } = await import("../src/adapter/elm-next-move"));
+  ({ NextMoveSource } = await import("../src/next-move/next-move-source"));
 });
 beforeEach(() => {
   vi.stubGlobal("window", globalThis);
@@ -79,16 +81,21 @@ function world(actions: Action[], events: CalendarEvent[] = []) {
     openFile: opened.file,
   };
   const quiet = { subscribe: () => () => undefined };
-  const open = async () => {
+  const sources = [
+    { ...quiet, getStore: () => ({ sessions: [], active: null }) }, { ...quiet, getStore: () => ({ runs: [] }), dailyDue: () => false }, { getStore: () => ({}) },
+    { subscribe: listen(heard.calendar), refresh: async () => undefined, getEvents: () => events, problem: () => "" },
+  ] as const;
+  /** What Today shows. */
+  const today = async () => new NextMoveSource(services as never, checkIns as never, ...sources as unknown as [never, never, never, never]).forToday();
+  const open = async (lead = "") => {
     const page = new FakeNode();
     const node = page.appendChild(new FakeNode()) as unknown as HTMLElement;
     const host = new ElmNextMoveHost(
       node, services as never, checkIns as never, { ...quiet, status: () => ({ available: false, signedIn: false }) } as never,
-      { ...quiet, getStore: () => ({ sessions: [], active: null }) } as never,
-      { ...quiet, getStore: () => ({ runs: [] }), dailyDue: () => false } as never, { getStore: () => ({}) } as never,
-      { subscribe: listen(heard.calendar), refresh: async () => undefined, getEvents: () => events, problem: () => "" } as never,
+      ...sources as unknown as [never, never, never, never],
       { openActionBoard: opened.board } as never,
     );
+    if (lead) host.freshen(lead);
     const settle = async (ms = 500) => { await vi.advanceTimersByTimeAsync(ms); drawFrame(); drawFrame(); };
     await settle();
     const title = () => page.withClass("dg-next-move-hero-title")[0]?.content;
@@ -96,7 +103,7 @@ function world(actions: Action[], events: CalendarEvent[] = []) {
     return { page, host, title, press, settle };
   };
   return {
-    open, opened, latest: () => store.entries[0], action: (id: string) => actions.find((entry) => entry.id === id)!,
+    open, today, opened, latest: () => store.entries[0], action: (id: string) => actions.find((entry) => entry.id === id)!,
     calendar: (next: CalendarEvent[]) => { events = next; tell(heard.calendar); },
   };
 }
@@ -260,5 +267,66 @@ describe("Contexts in What to do next?", () => {
     await press("Suggest");
     expect(title()).toBe("Write the plan");
     expect(vault.latest()).toMatchObject({ mode: "focused", contexts: ["Laptop"] });
+  });
+});
+
+describe("What Today suggests", () => {
+  const some = () => [
+    action("A1", { title: "Prune the roses", focus: true }),
+    action("A2", { title: "Order seeds", estimate: 5 }),
+    action("A3", { title: "Lay the terrace", estimate: 120 }),
+  ];
+
+  it("is a Sitting on what is in focus and something short", async () => {
+    const vault = world(some());
+    expect(await vault.today()).toMatchObject({
+      sitting: { candidate: { title: "Prune the roses" }, minutes: 25 }, other: { candidate: { title: "Order seeds" }, minutes: 5, kind: "short" },
+    });
+    vault.calendar([{ summary: "Dentist", start: at(10, 20), end: at(11), allDay: false }]);
+    expect(await vault.today()).toMatchObject({ sitting: null, other: { candidate: { title: "Order seeds" } } });
+  });
+
+  it("goes on with what was started, until it is done", async () => {
+    const vault = world(some());
+    const { page, press, settle } = await vault.open();
+    page.withClass("dg-next-move-option-button").find((row) => row.content.includes("Order seeds"))!.press();
+    await settle();
+    expect(await vault.today()).toMatchObject({ startedId: "actions:A2", other: { candidate: { title: "Order seeds" }, kind: "started" } });
+    await settle(1_000);
+    await press("✓ Done");
+    expect((await vault.today()).other?.candidate.title).not.toBe("Order seeds");
+  });
+
+  it("comes first in the view a tap opens, opening or already open, and stays there", async () => {
+    const vault = world(some());
+    const { host, title, press, settle } = await vault.open();
+    expect(title()).toBe("Prune the roses");
+    await press("normal▾");
+    await press("Low");
+    host.freshen("actions:A2");
+    await settle();
+    expect(title()).toBe("Order seeds");
+    vault.calendar([]);
+    await settle();
+    expect(title()).toBe("Order seeds");
+    // Longer than the time there is, so the rules alone would leave it out.
+    host.freshen("actions:A3");
+    await settle();
+    expect(title()).toBe("Lay the terrace");
+  });
+
+  it("comes first in a view that is only just opening", async () => {
+    const { title } = await world(some()).open("actions:A2");
+    expect(title()).toBe("Order seeds");
+  });
+
+  it("comes first after a check-in too", async () => {
+    const vault = world(some());
+    const { host, title, press, settle } = await vault.open();
+    await press("Tell me more");
+    await press("Suggest");
+    host.freshen("actions:A2");
+    await settle();
+    expect(title()).toBe("Order seeds");
   });
 });

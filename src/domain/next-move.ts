@@ -288,6 +288,64 @@ export function sameKey(candidate: Pick<Candidate, "id" | "bucket" | "title">): 
   return candidate.bucket === "list" ? `${candidate.id}\n${candidate.title}` : candidate.id;
 }
 
+/** The least time Today suggests a Sitting for. */
+export const LEAST_SITTING_MINUTES = 25;
+/** This much focus without a break, and Today suggests one beside the next Sitting. */
+const BREAK_AFTER_MINUTES = 50;
+
+/** What Today suggests: something to sit down to, and something else, usually short. */
+export interface TodaySuggestions {
+  /** The Action to spend a Sitting on. */
+  sitting: Candidate | null;
+  other: Candidate | null;
+  otherKind: "started" | "break" | "short" | "other";
+}
+
+/** Done in a few minutes: estimated so, or, without an estimate, light. */
+function isShort(candidate: Candidate): boolean {
+  return candidate.minutes === undefined ? candidate.energy === "low" : candidate.minutes <= QUICK_WIN_MINUTES;
+}
+
+/**
+ * The Actions worth a Sitting, the best first. A Sitting is a stretch of work on an Action, not all
+ * of it, so one estimated at more than the time there is counts too.
+ */
+function sittingActions(input: NextMoveInput): Candidate[] {
+  if (input.sitting.running || input.minutes < LEAST_SITTING_MINUTES) return [];
+  const all = actionCandidates({ ...input, minutes: Number.MAX_SAFE_INTEGER }).filter((candidate) => !isShort(candidate));
+  return [...all.filter((candidate) => candidate.focus), ...all.filter((candidate) => !candidate.focus)];
+}
+
+/**
+ * Today's two suggestions, so that starting needs no deciding: a Sitting on what is in focus (else
+ * on the Action the rules put first), and something short for a few minutes. `ruled` is the rules'
+ * order, `startedId` the Action being done from "What to do next?", `aside` what was set aside there.
+ */
+export function todaySuggestions(
+  input: NextMoveInput, ruled: readonly Candidate[], startedId = "", aside: ReadonlySet<string> = new Set(),
+): TodaySuggestions {
+  const open = (candidate: Candidate) => candidate.id === startedId || (!aside.has(candidate.id) && !input.recentlyDismissed.has(candidate.id));
+  const started = ruled.find((candidate) => candidate.id === startedId);
+  const worth = sittingActions(input).filter(open);
+  const sitting = worth.find((candidate) => candidate.id === startedId) ?? worth[0] ?? null;
+  // The rules' own Sitting would be a second one.
+  const rest = ruled.filter((candidate) => open(candidate) && candidate.id !== sitting?.id && candidate.bucket !== "sitting");
+  const actions = rest.filter((candidate) => candidate.act.kind === "open-action" && candidate.bucket === "actions");
+  const pick = (other: Candidate | undefined, otherKind: TodaySuggestions["otherKind"]) => other && { sitting, other, otherKind };
+  return pick(actions.find((candidate) => candidate.fixed), "other")
+    ?? pick(started && started.id !== sitting?.id ? started : undefined, "started")
+    ?? pick(input.sitting.minutesWithoutBreak >= BREAK_AFTER_MINUTES ? rest.find((candidate) => candidate.id === "body:break") : undefined, "break")
+    ?? pick(actions.find(isShort), "short")
+    ?? pick(actions[0] ?? rest[0], "other")
+    ?? { sitting, other: null, otherKind: "other" };
+}
+
+/** The rules' order with one suggestion first: the one tapped on Today, which the view opens on. */
+export function leadWith(ruled: readonly Candidate[], input: NextMoveInput, id: string): Candidate[] {
+  const lead = ruled.find((candidate) => candidate.id === id) ?? sittingActions(input).find((candidate) => candidate.id === id);
+  return lead ? [lead, ...ruled.filter((candidate) => candidate.id !== id)] : [...ruled];
+}
+
 /** How many suggestions "Too much" leaves. */
 export const CALM_COUNT = 3;
 
