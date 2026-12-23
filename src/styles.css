@@ -3630,13 +3630,27 @@ body.is-phone .dg-today-list { max-height: 35vh; overflow-y: auto; }
   object-position: center 40%;
   background: var(--background-primary-alt);
 }
-/* The stimuli under the image: a question, another Project to combine with, a note excerpt; side by side when there is room. */
-.dg-brainstorm-stimuli {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-  gap: var(--dg-space-3);
+/* The ideas in the middle, the tallest thing in sight, with what brings new ones on both sides. */
+.dg-brainstorm-stage { flex: 1 0 auto; display: grid; grid-template-columns: minmax(200px, 1fr) minmax(0, 2.4fr) minmax(200px, 1fr); gap: 12px; }
+.dg-brainstorm-beside,
+.dg-brainstorm-centre { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.dg-brainstorm-stage .dg-ideas-field textarea { min-height: max(240px, 46vh); font-size: var(--font-ui-medium); }
+.dg-brainstorm-why { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 12px; }
+.dg-brainstorm-view:has(.dg-brainstorm-stage) { --dg-bar-inset: calc(max(0px, (100% - 1280px) / 2) + 14px); }
+.dg-brainstorm-content:has(.dg-brainstorm-stage) { width: min(1280px, 100%); }
+.dg-brainstorm-content:has(.dg-brainstorm-stage) > * { width: 100%; }
+@container dg-pane (min-width: 900px) {
+  /* What to do with the ideas stays in sight below them. */
+  .dg-brainstorm-content > .dg-workflow-footer { position: sticky; bottom: -14px; margin: 0 0 -14px; padding: var(--dg-space-3) 0; border-top: 1px solid var(--background-modifier-border); background: var(--background-primary); }
 }
-.dg-brainstorm-stimuli:empty { display: none; }
+@container dg-pane (max-width: 899px) {
+  /* Too narrow for the sides: one question above the ideas, everything else below them. */
+  .dg-brainstorm-stage { display: flex; flex-direction: column; }
+  .dg-brainstorm-beside { display: contents; }
+  .dg-brainstorm-stage .is-question { order: -1; }
+  .dg-brainstorm-beside > :not(.is-question) { order: 1; }
+  .dg-brainstorm-stage .dg-ideas-field textarea { min-height: max(190px, 34vh); }
+}
 .dg-brainstorm-stimulus {
   display: flex;
   flex-direction: column;
@@ -3660,8 +3674,8 @@ body.is-phone .dg-today-list { max-height: 35vh; overflow-y: auto; }
 .dg-ideas-heading label { margin-bottom: 8px; }
 .dg-idea-count { color: var(--text-muted); font-size: var(--font-ui-small); font-variant-numeric: tabular-nums; }
 .dg-idea-count.is-past-first-aim { color: var(--text-success); }
-/* Twice as tall on the desktop, where there is room: the picture is a stimulus, and a strip shows too little of it. */
-body:not(.is-mobile) .dg-brainstorm-inspiration > img { height: clamp(180px, 32vh, 300px); }
+/* Taller on the desktop, where there is room: the picture is a stimulus, and a strip shows too little of it. */
+body:not(.is-mobile) .dg-brainstorm-inspiration > img { height: clamp(160px, 26vh, 260px); }
 .dg-brainstorm-inspiration-bar {
   display: flex;
   align-items: center;

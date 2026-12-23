@@ -1203,23 +1203,14 @@ newSession model =
         ( loaded, detailCmd ) =
             loadProjectDetail withMaterial
     in
-    ( loaded, Cmd.batch [ shuffleCmd, materialCmd, detailCmd, focusFromTop loaded ] )
+    ( loaded, Cmd.batch [ shuffleCmd, materialCmd, detailCmd, focusFromTop ] )
 
 
-{-| Puts the cursor where a session starts, then shows it from the top: focusing alone scrolls
-down to the field, past the topic and the prompts. With a Project that is its Purpose, the first
-field in sight; the ideas are far below it, where typing would go unseen.
+{-| Puts the cursor into the ideas, then shows the session from the top: focusing alone may scroll past the topic.
 -}
-focusFromTop : Model -> Cmd Msg
-focusFromTop model =
-    Browser.Dom.focus
-        (case currentProject model of
-            Just _ ->
-                "dg-brainstorm-purpose"
-
-            Nothing ->
-                "dg-brainstorm-ideas"
-        )
+focusFromTop : Cmd Msg
+focusFromTop =
+    Browser.Dom.focus "dg-brainstorm-ideas"
         |> Task.onError (\_ -> Task.succeed ())
         |> Task.andThen (\_ -> Browser.Dom.setViewportOf "dg-brainstorm-content" 0 0)
         |> Task.attempt (\_ -> Focused)
@@ -1889,47 +1880,46 @@ viewSession model session =
                     )
                 ]
             ]
-        , Ui.maybeView (currentInspiration model) inspirationView
-        , stimuliView model
-        , section [ class "dg-word-bank" ]
-            [ div [ class "dg-section-heading" ] [ h3 [] [ text "Random words" ], button [ onClick ShufflePrompts ] [ text "Shuffle words" ] ]
-            , div [] (List.map (\word -> button [ onClick (InsertWord word) ] [ text word ]) model.words)
+        , div [ class "dg-brainstorm-stage" ]
+            [ div [ class "dg-brainstorm-beside" ] [ questionView model, crossoverView model, wordsView model ]
+            , div [ class "dg-brainstorm-centre" ]
+                [ section [ class "dg-brainstorm-field dg-ideas-field" ]
+                    [ div [ class "dg-ideas-heading" ]
+                        [ label [ for "dg-brainstorm-ideas" ] [ text "Your ideas" ]
+                        , ideaCounter model.ideas
+                        ]
+                    , textarea
+                        [ id "dg-brainstorm-ideas"
+                        , attribute "data-brainstorm-ideas" "true"
+                        , value model.ideas
+                        , placeholder "Let it flow—there are no wrong answers.\n\nTry another angle. Reverse it. Find the simplest version. Imagine unlimited resources."
+                        , onInput IdeasChanged
+                        , onSelection IdeasSelected
+                        ]
+                        []
+                    ]
+                , if model.partnerAvailable then
+                    partnerView model
+
+                  else
+                    text ""
+                ]
+            , div [ class "dg-brainstorm-beside" ] [ Ui.maybeView (currentInspiration model) inspirationView, excerptView model ]
             ]
         , Ui.maybeView project
             (\_ ->
-                section [ class "dg-brainstorm-field" ]
-                    [ label [ for "dg-brainstorm-purpose" ] [ text "Purpose" ]
-                    , textarea [ id "dg-brainstorm-purpose", value model.purpose, placeholder "Why does this Project exist? What is it for?", onInput PurposeChanged ] []
-                    ]
-            )
-        , Ui.maybeView project
-            (\_ ->
-                section [ class "dg-brainstorm-field" ]
-                    [ label [ for "dg-brainstorm-outcome" ] [ text "Desired outcome" ]
-                    , textarea [ id "dg-brainstorm-outcome", value model.desiredOutcome, placeholder "What future state are you working toward?", onInput OutcomeChanged ] []
+                div [ class "dg-brainstorm-why" ]
+                    [ section [ class "dg-brainstorm-field" ]
+                        [ label [ for "dg-brainstorm-purpose" ] [ text "Purpose" ]
+                        , textarea [ id "dg-brainstorm-purpose", value model.purpose, placeholder "Why does this Project exist? What is it for?", onInput PurposeChanged ] []
+                        ]
+                    , section [ class "dg-brainstorm-field" ]
+                        [ label [ for "dg-brainstorm-outcome" ] [ text "Desired outcome" ]
+                        , textarea [ id "dg-brainstorm-outcome", value model.desiredOutcome, placeholder "What future state are you working toward?", onInput OutcomeChanged ] []
+                        ]
                     ]
             )
         , Ui.maybeView project (projectContextView model)
-        , section [ class "dg-brainstorm-field dg-ideas-field" ]
-            [ div [ class "dg-ideas-heading" ]
-                [ label [ for "dg-brainstorm-ideas" ] [ text "Your ideas" ]
-                , ideaCounter model.ideas
-                ]
-            , textarea
-                [ id "dg-brainstorm-ideas"
-                , attribute "data-brainstorm-ideas" "true"
-                , value model.ideas
-                , placeholder "Let it flow—there are no wrong answers.\n\nTry another angle. Reverse it. Find the simplest version. Imagine unlimited resources."
-                , onInput IdeasChanged
-                , onSelection IdeasSelected
-                ]
-                []
-            ]
-        , if model.partnerAvailable then
-            partnerView model
-
-          else
-            text ""
         , ideasFooter model { planning = planning, standalone = standalone } project
         ]
 
@@ -2116,62 +2106,71 @@ diaryView model entries =
         ]
 
 
-{-| The stimuli beside the image and the words: a question that changes the angle, another Project
-to combine with, and an excerpt from a note. Each has "Another"; a pause in writing changes the
-first two (and the image and words) by itself.
+{-| What stands beside the ideas to bring new ones, each with "Another". A pause in writing changes the
+question, the Project, the image and the words by itself.
 -}
-stimuliView : Model -> Html Msg
-stimuliView model =
+stimulus : String -> String -> List (Html Msg) -> Msg -> Html Msg
+stimulus key heading body more =
+    section [ class ("dg-brainstorm-stimulus is-" ++ key) ]
+        (div [ class "dg-brainstorm-stimulus-head" ]
+            [ h4 [] [ text heading ]
+            , button [ class "dg-flat-button dg-brainstorm-another", onClick more ] [ text "Another" ]
+            ]
+            :: body
+        )
+
+
+{-| A question that changes the angle.
+-}
+questionView : Model -> Html Msg
+questionView model =
+    stimulus "question"
+        "❓ A question"
+        [ p [] [ text (itemAt (modBy (List.length questions) model.question) questions |> Maybe.withDefault "") ] ]
+        NextQuestion
+
+
+{-| Another Project to combine with.
+-}
+crossoverView : Model -> Html Msg
+crossoverView model =
     let
-        card key heading body more =
-            section [ class ("dg-brainstorm-stimulus is-" ++ key) ]
-                (div [ class "dg-brainstorm-stimulus-head" ]
-                    [ h4 [] [ text heading ]
-                    , button [ class "dg-flat-button dg-brainstorm-another", onClick more ] [ text "Another" ]
-                    ]
-                    :: body
-                )
-
-        crossover =
-            case crossoverProjects model of
-                [] ->
-                    text ""
-
-                projects ->
-                    Ui.maybeView (itemAt (modBy (List.length projects) model.crossover) projects)
-                        (\other ->
-                            card "crossover"
-                                "🔀 Combine it with"
-                                [ p [] [ text "What if this met ", strong [] [ text other.title ], text "?" ] ]
-                                NextCrossover
-                        )
-
-        excerpt =
-            case model.material |> Maybe.andThen .excerpt of
-                Just found ->
-                    card "excerpt"
-                        (if found.fromProject then
-                            "📄 From the Project's notes"
-
-                         else
-                            "📄 From your vault"
-                        )
-                        [ p [ class "dg-brainstorm-excerpt-title" ] [ text found.title ]
-                        , p [ class "dg-brainstorm-excerpt" ] [ text found.text ]
-                        ]
-                        AnotherExcerpt
-
-                Nothing ->
-                    text ""
+        projects =
+            crossoverProjects model
     in
-    div [ class "dg-brainstorm-stimuli" ]
-        [ card "question"
-            "❓ A question"
-            [ p [] [ text (itemAt (modBy (List.length questions) model.question) questions |> Maybe.withDefault "") ] ]
-            NextQuestion
-        , crossover
-        , excerpt
+    Ui.maybeView (itemAt (modBy (max 1 (List.length projects)) model.crossover) projects)
+        (\other ->
+            stimulus "crossover"
+                "🔀 Combine it with"
+                [ p [] [ text "What if this met ", strong [] [ text other.title ], text "?" ] ]
+                NextCrossover
+        )
+
+
+wordsView : Model -> Html Msg
+wordsView model =
+    section [ class "dg-word-bank" ]
+        [ div [ class "dg-section-heading" ] [ h3 [] [ text "Random words" ], button [ onClick ShufflePrompts ] [ text "Shuffle words" ] ]
+        , div [] (List.map (\word -> button [ onClick (InsertWord word) ] [ text word ]) model.words)
         ]
+
+
+excerptView : Model -> Html Msg
+excerptView model =
+    Ui.maybeView (model.material |> Maybe.andThen .excerpt)
+        (\found ->
+            stimulus "excerpt"
+                (if found.fromProject then
+                    "📄 From the Project's notes"
+
+                 else
+                    "📄 From your vault"
+                )
+                [ p [ class "dg-brainstorm-excerpt-title" ] [ text found.title ]
+                , p [ class "dg-brainstorm-excerpt" ] [ text found.text ]
+                ]
+                AnotherExcerpt
+        )
 
 
 {-| How many ideas so far, against a soft aim that moves on once reached. Only this session's text
