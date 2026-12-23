@@ -5249,3 +5249,110 @@ body.is-phone .dg-plan-footer button { flex: 1 1 auto; min-height: 44px; }
   .dg-stat-if-narrow { display: inline; }
 }
 body.is-phone .dg-stat-page { padding-bottom: calc(var(--safe-area-inset-bottom, 0px) + 80px); }
+
+/* TODAY AND DECIDE
+   Two screens of one view, one column wide on every device. Today is read from the top down: where things stand,
+   then what is meant for today; the capture field stays within the thumb's reach. Decide shows one question with its
+   answers at the bottom, where the thumb is. Lists are flat rows with a hairline between them, never cards. */
+.dg-day-page { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 var(--dg-space-4) var(--dg-space-5); }
+.dg-day-page > *,
+.dg-day-capture,
+.dg-decide > * { width: 100%; max-width: 640px; margin-inline: auto; box-sizing: border-box; }
+.dg-decide > .dg-decide-body { width: calc(100% + 6px); max-width: 646px; margin-inline: max(-3px, calc((100% - 646px) / 2)); }
+.dg-day-standing { padding: 40px 0 var(--dg-space-4); }
+.dg-day-standing h2,
+.dg-decide h2 { margin: 0; font-size: var(--h1-size); font-weight: var(--font-semibold); line-height: 1.2; text-wrap: balance; }
+.dg-day-standing h2:focus,
+.dg-decide h2:focus { outline: none; }
+.dg-day-standing p { margin: var(--dg-space-2) 0 0; color: var(--text-muted); }
+.dg-day-decide { margin-top: var(--dg-space-4); height: 44px; padding-inline: var(--dg-space-5); }
+.dg-day-heading { margin: var(--dg-space-5) 0 var(--dg-space-1); font-size: var(--font-ui-medium); font-weight: var(--font-semibold); }
+.dg-day-rows { margin: 0; padding: 0; list-style: none; }
+.dg-day-rows > li { border-bottom: 1px solid var(--background-modifier-border); }
+.dg-day-rows > li:last-child { border-bottom: 0; }
+.dg-day-row { display: flex; align-items: center; min-height: 48px; }
+.dg-day-row.is-fixed { gap: var(--dg-space-3); }
+.dg-day-row.is-fixed .dg-day-title { flex: 1 1 auto; min-width: 0; }
+.dg-day-time { font-variant-numeric: tabular-nums; }
+.dg-day-when,
+.dg-day-about { color: var(--text-muted); font-size: var(--font-ui-small); }
+.dg-day-title { overflow-wrap: anywhere; font-weight: var(--font-medium, 500); }
+.dg-day-view button.dg-day-tick { flex: 0 0 44px; height: 48px; margin-left: -12px; padding: 0; justify-content: center; }
+.dg-day-box { width: 20px; height: 20px; border: 1.5px solid var(--text-faint); border-radius: 6px; }
+.dg-day-tick:hover .dg-day-box { border-color: var(--interactive-accent); }
+.dg-day-view button:is(.dg-day-main, .dg-day-link) {
+  display: grid;
+  width: 100%;
+  height: auto;
+  min-height: 48px;
+  padding: var(--dg-space-2) 0;
+  align-content: center;
+  justify-content: stretch;
+  justify-items: start;
+  text-align: left;
+  white-space: normal;
+}
+.dg-day-view button.dg-day-link { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--dg-space-3); }
+.dg-day-link > .dg-day-arrow { grid-area: 1 / 2 / span 2; align-self: center; color: var(--text-muted); font-size: var(--font-ui-large); }
+.dg-day-link .dg-attention-dot { margin-left: var(--dg-space-2); vertical-align: middle; }
+.dg-day-places { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--dg-space-2); margin-top: var(--dg-space-2); }
+.dg-day-view button.dg-day-place {
+  display: grid;
+  height: auto;
+  min-height: 60px;
+  padding: var(--dg-space-2) var(--dg-space-3);
+  align-content: center;
+  justify-content: stretch;
+  justify-items: start;
+  text-align: left;
+  white-space: normal;
+}
+.dg-day-question { margin: var(--dg-space-3) 0 0; color: var(--text-muted); font-size: var(--font-ui-small); }
+.dg-day-problem { color: var(--text-muted); font-size: var(--font-ui-small); }
+.dg-day-view > .dg-day-capture { flex: 0 0 auto; display: flex; gap: var(--dg-space-2); max-width: calc(640px + 2 * var(--dg-space-4)); padding: var(--dg-space-2) var(--dg-space-4); border-top: 1px solid var(--background-modifier-border); }
+.dg-day-capture input[type="text"] { flex: 1 1 auto; min-width: 0; height: 44px; }
+.dg-day-capture button { flex: 0 0 44px; height: 44px; padding: 0; font-size: var(--font-ui-large); }
+
+.dg-decide { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 0 var(--dg-space-4) var(--dg-space-4); }
+.dg-decide-bar { flex: 0 0 auto; display: flex; align-items: center; gap: var(--dg-space-3); min-height: 48px; }
+.dg-decide-bar button.dg-icon-button { color: var(--text-normal); min-width: 44px; height: 44px; margin-left: -12px; }
+.dg-decide-progress { flex: 1 1 auto; height: 4px; border-radius: 2px; background: var(--background-modifier-border); overflow: hidden; }
+.dg-decide-done { display: block; width: 100%; height: 100%; background: var(--interactive-accent); transform: scaleX(var(--dg-done)); transform-origin: left; transition: transform 200ms ease-out; }
+.dg-decide-left { color: var(--text-muted); font-size: var(--font-ui-small); font-variant-numeric: tabular-nums; }
+/* The margin and padding leave the scrolling box room for its buttons' outlines and focus rings. */
+.dg-decide-body { flex: 1 1 auto; min-height: 0; padding: 3px; overflow-y: auto; display: flex; flex-direction: column; }
+.dg-decide-question { flex: 1 0 auto; display: flex; flex-direction: column; gap: var(--dg-space-4); }
+.dg-decide-card { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: center; padding: var(--dg-space-4) 0; text-align: center; }
+.dg-decide-card h2 { overflow-wrap: anywhere; }
+.dg-decide-source { margin: 0 0 var(--dg-space-2); color: var(--text-muted); font-size: var(--font-ui-small); }
+.dg-decide-note { margin: var(--dg-space-3) 0 0; color: var(--text-muted); overflow-wrap: anywhere; }
+.dg-decide-answers { flex: 0 0 auto; display: flex; flex-direction: column; gap: var(--dg-space-2); }
+.dg-decide-answers input[type="text"] { width: 100%; height: 44px; }
+.dg-decide-ask { margin: 0; font-weight: var(--font-semibold); }
+.dg-decide-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--dg-space-2); }
+.dg-day-view button.dg-decide-choice { display: grid; height: auto; min-height: 64px; padding: var(--dg-space-2) var(--dg-space-3); align-content: center; justify-items: center; white-space: normal; }
+/* An odd last answer takes the whole row. */
+.dg-decide-choice:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.dg-decide-label { font-weight: var(--font-semibold); }
+.dg-decide-hint { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.dg-decide-places { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--dg-space-2); }
+.dg-decide-places button,
+.dg-decide-elsewhere button { height: 44px; }
+.dg-decide-elsewhere { display: flex; gap: var(--dg-space-2); }
+.dg-day-view button.dg-decide-later { height: 44px; justify-content: center; color: var(--text-muted); }
+.dg-decide-end { justify-content: safe center; }
+.dg-decide-end > .dg-day-decide { align-self: start; }
+.dg-decide-log { flex: 0 1 auto; margin: var(--dg-space-4) 0 0; padding: 0; list-style: none; }
+.dg-decide-log > li { display: grid; padding: var(--dg-space-2) 0; border-bottom: 1px solid var(--background-modifier-border); }
+.dg-decide-undo { flex: 0 0 auto; display: flex; align-items: center; gap: var(--dg-space-3); margin-top: var(--dg-space-2); padding-top: var(--dg-space-2); border-top: 1px solid var(--background-modifier-border); }
+.dg-decide-last { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: var(--font-ui-small); }
+.dg-decide-undo button { flex: 0 0 auto; height: 44px; }
+
+/* The board showing one context, opened from Today. */
+.dg-board-here { display: flex; align-items: center; justify-content: space-between; gap: var(--dg-space-3); min-height: 44px; padding-inline: var(--dg-space-4); }
+
+/* A small phone: the question gives its room to the answers. */
+@media (max-height: 640px) {
+  body.is-phone .dg-day-view .dg-decide-choice { min-height: 52px; padding-inline: var(--dg-space-1); }
+  body.is-phone .dg-decide-card { padding: 0; }
+}

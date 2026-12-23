@@ -1,3 +1,5 @@
+import { DECISION_CHOICES, type Decision, type DecisionChoice } from "../domain/decisions";
+import { isViewLinkName, type ViewLinkName } from "../domain/view-links";
 import {
   PROTOCOL_VERSION,
   isOneOf,
@@ -877,6 +879,15 @@ export type ElmNonMenuCommand =
   | { type: "open-fill-in" }
   | { type: "dismiss-fill-in" }
   | { type: "back-to-suggestions" }
+  /** Today and Decide (`src/adapter/elm-today.ts`): one decision made, with the words and context it asked for. */
+  | { type: "decide"; key: string; choice: DecisionChoice; words: string; context: string }
+  /** "Not now": asks again tomorrow. */
+  | { type: "put-off-decision"; key: string }
+  /** Takes back the latest decision, then the one before it. */
+  | { type: "undo-decision" }
+  | { type: "open-view"; view: ViewLinkName }
+  /** The Action board with only this context. */
+  | { type: "open-context"; context: string }
   | { type: "load-review-project"; projectId: string }
   | { type: "create-review-action"; title: string; projectId: string; context: string; mode?: string }
   | { type: "complete-project-review"; projectId: string; desiredOutcome?: string; activeProjectIds: string[] }
@@ -1030,6 +1041,7 @@ export const SURFACE_COMMANDS = {
     "open-file",
   ],
   nextMove: ["check-in", "quick-look", "calm", "take-suggestion", "dismiss-suggestion", "finish-suggestion", "open-suggestion", "open-link", "open-note-link", "rank-again", "new-check-in", "back-to-suggestions", "open-fill-in", "dismiss-fill-in"],
+  today: ["decide", "put-off-decision", "undo-decision", "open-view", "open-context", "capture-inbox-item", "set-action-status", "edit-action"],
   modals: [
     "save-new-action", "save-action", "schedule-action", "convert-action-to-subproject", "save-new-project", "save-project",
     "trash-project", "add-project-tags", "set-projects-parent", "set-project-blockers", "parse-import-list",
@@ -1052,6 +1064,7 @@ export type ElmSittingCommand = SurfaceCommand<"sitting">;
 export type ElmChecklistsCommand = SurfaceCommand<"checklists">;
 export type ElmChatCommand = SurfaceCommand<"chat">;
 export type ElmNextMoveCommand = SurfaceCommand<"nextMove">;
+export type ElmTodayCommand = SurfaceCommand<"today">;
 
 export type ElmActionBoardMenuEntry = ElmMenuEntry<Exclude<ElmActionBoardCommand, { type: "show-menu" }>>;
 export type ElmProjectsMenuEntry = ElmMenuEntry<Exclude<ElmProjectsCommand, { type: "show-menu" }>>;
@@ -1077,6 +1090,9 @@ export const parseChatCommand = parserFor<ElmChatCommand>(
 );
 export const parseNextMoveCommand = parserFor<ElmNextMoveCommand>(
   (value): value is ElmNextMoveCommand => isSurfaceCommand(value, NEXT_MOVE_COMMANDS),
+);
+export const parseTodayCommand = parserFor<ElmTodayCommand>(
+  (value): value is ElmTodayCommand => isSurfaceCommand(value, TODAY_COMMANDS),
 );
 
 function isActionBoardCommand(value: unknown): value is ElmActionBoardCommand {
@@ -1164,6 +1180,7 @@ const SITTING_COMMANDS: ReadonlySet<string> = new Set(SURFACE_COMMANDS.sitting);
 const CHECKLISTS_COMMANDS: ReadonlySet<string> = new Set(SURFACE_COMMANDS.checklists);
 const CHAT_COMMANDS: ReadonlySet<string> = new Set(SURFACE_COMMANDS.chat);
 const NEXT_MOVE_COMMANDS: ReadonlySet<string> = new Set(SURFACE_COMMANDS.nextMove);
+const TODAY_COMMANDS: ReadonlySet<string> = new Set(SURFACE_COMMANDS.today);
 
 function isSurfaceCommand(value: unknown, allowed: ReadonlySet<string>, nested?: CommandValidator<unknown>): boolean {
   if (!isRecord(value) || typeof value.type !== "string" || !allowed.has(value.type)) return false;
@@ -1499,6 +1516,17 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
       return typeof value.text === "string" && (value.projectId === undefined || typeof value.projectId === "string");
     case "import-subproject-list":
       return typeof value.parentProjectId === "string" && typeof value.text === "string";
+    case "decide":
+      return typeof value.key === "string" && isOneOf(DECISION_CHOICES, value.choice)
+        && typeof value.words === "string" && typeof value.context === "string";
+    case "put-off-decision":
+      return typeof value.key === "string";
+    case "undo-decision":
+      return true;
+    case "open-view":
+      return isViewLinkName(value.view);
+    case "open-context":
+      return typeof value.context === "string" && value.context.trim() !== "";
     case "capture-inbox-item":
       return typeof value.title === "string";
     case "submit-prompt":
@@ -1654,6 +1682,8 @@ export type ElmActionBoardEvent =
   | { type: "focus-list" }
   /** Lists the Next Actions lacking this detail in place of the board; its view stays as it was. */
   | { type: "show-missing"; detail: ActionDetail }
+  /** Only the Actions of this context, until "Show all" there. */
+  | { type: "show-context"; context: string }
   | ElmClosedEvent
   | ElmCommandResultEvent;
 export type ElmProjectsEvent =
@@ -1722,6 +1752,32 @@ export type ElmSittingEvent =
   | { type: "session-support"; projects: ElmProjectDetailDto[] }
   | { type: "work-balance"; balance: ElmWorkBalanceDto }
   | ElmCommandResultEvent;
+/** What Today and Decide show; built in `src/adapter/elm-today.ts`. */
+export interface ElmTodayDto {
+  /** The open decisions, the one asked now first. */
+  decisions: Decision[];
+  minutes: number;
+  /** How many were put off to a later day. */
+  putOff: number;
+  /** The text of the note behind the first decision, once it is read. */
+  note: string;
+  /** The decisions made today since the view opened, the oldest first. */
+  log: { title: string; result: string }[];
+  /** Whether the latest can be taken back. */
+  canUndo: boolean;
+  forToday: { id: string; title: string; detail: string }[];
+  fixed: { time: string; title: string; when: string }[];
+  /** Why Google Calendar couldn't be read, or empty. */
+  calendarProblem: string;
+  /** The contexts with Next Actions, the fullest first. */
+  contexts: { name: string; count: number }[];
+  review: { done: number; total: number };
+  /** Every view and what it is for; `dot` marks one with something waiting. */
+  guide: { question: string; views: { view: string; name: string; about: string; dot: boolean }[] }[];
+}
+
+export type ElmTodayEvent = { type: "today"; today: ElmTodayDto } | ElmCommandResultEvent;
+
 /** The Statistics view only shows, so nothing but its numbers is sent. */
 export type ElmStatisticsEvent = { type: "statistics"; statistics: Statistics };
 export type ElmChecklistsEvent = { type: "checklists"; checklists: ElmChecklistsDto } | ElmCommandResultEvent;

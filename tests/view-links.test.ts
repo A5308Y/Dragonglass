@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CAPTURE_TITLE_LENGTH, START_VIEWS, VIEW_LINK_NAMES, captureRequest, parseViewLink, startView, viewLink, viewLinkName } from "../src/domain/view-links";
+import { CAPTURE_TITLE_LENGTH, START_VIEWS, VIEW_LINK_NAMES, captureRequest, parseViewLink, startView, startViewOn, viewLink, viewLinkName, VIEW_GUIDE } from "../src/domain/view-links";
 
 describe("Links to Dragonglass views", () => {
   it("reads the view a Dragonglass link names", () => {
@@ -38,6 +38,20 @@ describe("The view opened on start", () => {
     expect(startView(null)).toBeNull();
     expect(startView(3)).toBeNull();
   });
+});
+
+describe("The view a phone opens", () => {
+  it("is Today until this device has a choice of its own, also for nothing", () => {
+    expect(startViewOn(null, true)).toBe("today");
+    expect(startViewOn(null, false)).toBeNull();
+    expect(startViewOn("", true)).toBeNull();
+    expect(startViewOn("board", true)).toBe("board");
+  });
+});
+
+it("Today's list names every view but itself, once", () => {
+  const listed = VIEW_GUIDE.flatMap((group) => group.views.map((entry) => entry.view));
+  expect([...listed, "today"].sort()).toEqual([...VIEW_LINK_NAMES].sort());
 });
 
 describe("Capture links", () => {

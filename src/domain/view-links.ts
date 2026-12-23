@@ -12,6 +12,7 @@
 export const VIEW_LINK_ACTION = "dragonglass";
 
 export const VIEW_LINK_NAMES = [
+  "today",
   "inbox",
   "board",
   "projects",
@@ -23,9 +24,39 @@ export const VIEW_LINK_NAMES = [
   "checklists",
   "next",
   "statistics",
+  "chat",
 ] as const;
 
 export type ViewLinkName = (typeof VIEW_LINK_NAMES)[number];
+
+/**
+ * What each view is for, in the order Today lists them: the one place that shows them all. A new
+ * view gets its line here, and only what is opened many times a day also gets a ribbon icon.
+ */
+export const VIEW_GUIDE: readonly { question: string; views: readonly { view: Exclude<ViewLinkName, "today">; name: string; about: string }[] }[] = [
+  { question: "What do I do now?", views: [
+    { view: "next", name: "What to do next?", about: "One suggestion for the time and energy you have" },
+    { view: "sitting", name: "Sitting", about: "A timed stretch of focus" },
+    { view: "checklists", name: "Checklists", about: "Steps you go through again and again" },
+  ] },
+  { question: "Where is everything?", views: [
+    { view: "inbox", name: "Inbox", about: "What you captured and haven’t decided on" },
+    { view: "board", name: "Actions", about: "Every Action, by status or context" },
+    { view: "projects", name: "Projects", about: "Every Project and what moves it" },
+  ] },
+  { question: "Is it still right?", views: [
+    { view: "review", name: "Project Review", about: "The Weekly Review, one Project at a time" },
+    { view: "someday", name: "Someday/Maybe Review", about: "What you parked, to start or let go of" },
+  ] },
+  { question: "Think and read", views: [
+    { view: "brainstorm", name: "Brainstorm", about: "Ideas for a Project, an Action or a topic" },
+    { view: "chat", name: "Chat", about: "Think something through with ChatGPT" },
+    { view: "feeds", name: "RSS Feeds", about: "New articles, to keep or discard" },
+  ] },
+  { question: "How has it been?", views: [
+    { view: "statistics", name: "Statistics", about: "What got done over the last year" },
+  ] },
+];
 
 export function isViewLinkName(value: unknown): value is ViewLinkName {
   return typeof value === "string" && (VIEW_LINK_NAMES as readonly string[]).includes(value);
@@ -90,11 +121,19 @@ export function viewLink(name: ViewLinkName): string {
  * and a Mac can differ): nothing, or one of these views. A running Sitting is opened instead of
  * any of them, since going on with it is the next move.
  */
-export const START_VIEWS = ["next", "board", "inbox"] as const satisfies readonly ViewLinkName[];
+export const START_VIEWS = ["today", "next", "board", "inbox"] as const satisfies readonly ViewLinkName[];
 
 export type StartView = (typeof START_VIEWS)[number];
 
 export const START_VIEW_KEY = "dragonglass-start-view";
+
+/**
+ * What this device opens on start: its own choice, or Today on a phone nobody has chosen for
+ * (`null`); "Nothing" is stored as `""` and stays nothing.
+ */
+export function startViewOn(stored: unknown, phone: boolean): StartView | null {
+  return stored === null || stored === undefined ? (phone ? "today" : null) : startView(stored);
+}
 
 /** The stored start view, or `null` for none (also for anything unknown). */
 export function startView(value: unknown): StartView | null {

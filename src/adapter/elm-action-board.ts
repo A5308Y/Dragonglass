@@ -80,6 +80,11 @@ export class ElmActionBoardHost extends ElmSurface<ElmActionBoardEvent> {
     this.send({ type: "show-missing", detail });
   }
 
+  /** Shows only one context's Actions, until "Show all" there brings the view back. */
+  showContext(context: string): void {
+    this.send({ type: "show-context", context });
+  }
+
   private snapshot(): ElmSnapshotDto {
     return elmSnapshot(this.services.repository.index.getSnapshot(), this.services.getSettings(), localDate());
   }

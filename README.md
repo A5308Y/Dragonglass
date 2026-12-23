@@ -123,13 +123,23 @@ Assign any command to an Obsidian hotkey. A plugin's default hotkey is only a su
 
 ## Links to views
 
-A link to `obsidian://dragonglass?view=<name>` opens a Dragonglass view, from any note, a checklist, or outside Obsidian (a calendar event, another app). The names are `inbox`, `board`, `projects`, `review`, `someday`, `brainstorm`, `sitting`, `feeds`, `checklists`, `next` and `statistics`. For example, a checklist item can read `- [ ] [Process the Inbox](obsidian://dragonglass?view=inbox)`.
+A link to `obsidian://dragonglass?view=<name>` opens a Dragonglass view, from any note, a checklist, or outside Obsidian (a calendar event, another app). The names are `today`, `inbox`, `board`, `projects`, `review`, `someday`, `brainstorm`, `sitting`, `feeds`, `checklists`, `next`, `statistics` and `chat`. For example, a checklist item can read `- [ ] [Process the Inbox](obsidian://dragonglass?view=inbox)`.
 
 ## Ribbon dots
+
+Every view has an icon in the ribbon. Which of them you see is Obsidian's setting, for each vault and device: right-click the ribbon to hide some. A hidden view still opens from the list at the foot of Today, by command or by link, and that list marks what is waiting.
 
 A ribbon icon carries a dot while its view has something to do: the Inbox while it holds Items, the Action Board for overdue Actions, Waiting Actions due for follow-up and Calendar Actions from earlier days that were never ticked off (today's are in the board's Today strip instead), Projects while an active Project has an issue, the Project Review while this week's review is due and unfinished, and RSS Feeds while there are unread Items. The dots follow every change to the vault or the feeds and are rechecked hourly for a new day. On the Action Board the same dot marks where the ribbon dot points: each card that needs attention, a count in each column header, and a header summary such as "3 need attention · 1 not in this view" when filters or hidden columns leave some out. The summary is a button: pressed, the board shows only the Actions that need attention, whatever the view filters or hides, and pressed again (or choosing another saved view) returns to the view.
 
 A Next Action that has been open for four weeks or more says so on its card and in its row ("Open for 6 weeks"); the Project Review adds a suggestion, such as "maybe a smaller first step?". It is only a hint: it sets no dot and asks for nothing.
+
+## Today and Decide
+
+**Today** (the sun in the ribbon, **GTD: Open Today**, or `obsidian://dragonglass?view=today`) says where things stand. When nothing waits for a decision it says **All clear**: nothing is overdue, no follow-up is due, every Active Project has something to do next and the Inbox is empty. Otherwise it says how many things there are to decide, and roughly how long that takes. Below are the Actions meant for today (in focus, due today, or on the calendar for the whole day), what has a fixed time, the contexts with the number of Next Actions in each (a tap opens the Action board with only that context, until **Show all**), and how far the Weekly Review is. At the foot stands every view with what it is for. The field at the bottom captures to the Inbox.
+
+**Decide now** asks one thing at a time, each answered with one tap: Actions whose day has passed, Waiting Actions due for follow-up, Active Projects without anything to do next, then the Inbox, oldest first. Each button says what it does. A Next Action also asks for its words and its context. **More choices** opens the Inbox processor on the Item, for a Project, Waiting, the Calendar or reference. **Not now** asks again tomorrow; that is remembered on the device where you tapped it. **Undo** takes back the decisions one by one, unless a note was edited since.
+
+A phone opens Today when Obsidian starts, unless **Open on start** in its settings says otherwise.
 
 ## What to do next?
 

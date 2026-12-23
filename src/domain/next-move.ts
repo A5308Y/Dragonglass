@@ -249,7 +249,14 @@ export function modesInUse(actions: readonly Action[], projectsById: ReadonlyMap
 
 /** Their contexts likewise, without the reading list's, which has suggestions of its own. */
 export function contextsInUse(actions: readonly Action[], projectsById: ReadonlyMap<string, Project>, readingContext: string): string[] {
-  return inUse(actions, projectsById, (action) => action.context === readingContext ? undefined : action.context);
+  return contextCounts(actions, projectsById, readingContext).map((entry) => entry.name);
+}
+
+/** The same contexts with how many Next Actions each has. */
+export function contextCounts(
+  actions: readonly Action[], projectsById: ReadonlyMap<string, Project>, readingContext: string,
+): { name: string; count: number }[] {
+  return countInUse(actions, projectsById, (action) => action.context === readingContext ? undefined : action.context);
 }
 
 function inUse(
@@ -257,6 +264,14 @@ function inUse(
   projectsById: ReadonlyMap<string, Project>,
   detail: (action: Action) => string | undefined,
 ): string[] {
+  return countInUse(actions, projectsById, detail).map((entry) => entry.name);
+}
+
+function countInUse(
+  actions: readonly Action[],
+  projectsById: ReadonlyMap<string, Project>,
+  detail: (action: Action) => string | undefined,
+): { name: string; count: number }[] {
   const counts = new Map<string, { name: string; count: number }>();
   for (const action of actions) {
     const name = detail(action)?.trim();
@@ -265,7 +280,7 @@ function inUse(
     if (entry) entry.count += 1;
     else counts.set(name.toLowerCase(), { name, count: 1 });
   }
-  return [...counts.values()].sort((left, right) => right.count - left.count || left.name.localeCompare(right.name)).map((entry) => entry.name);
+  return [...counts.values()].sort((left, right) => right.count - left.count || left.name.localeCompare(right.name));
 }
 
 /** What makes two gatherings' candidates the same suggestion. */

@@ -145,6 +145,17 @@ type alias Celebration =
     }
 
 
+{-| What narrows the board, set aside while it shows one context.
+-}
+type alias Shown =
+    { configuration : BoardConfiguration
+    , search : String
+    , attentionOnly : Bool
+    , focusOnly : Bool
+    , quickWins : Bool
+    }
+
+
 type alias Model =
     { snapshot : Snapshot
     , activeViewId : Maybe String
@@ -174,6 +185,9 @@ type alias Model =
     -- Lists the Next Actions lacking this detail instead of the board. The view, its filters and
     -- the switches above are left as they are, so closing the list is all it takes to go back.
     , missing : Maybe Detail
+
+    -- Shows only one context's Actions, opened from Today, with what the board showed before.
+    , here : Maybe { context : String, before : Shown }
 
     -- What got done day by day, from the host; the grid is open, and a day picked in it.
     , progress : Maybe Progress
@@ -231,6 +245,7 @@ type Msg
     | PickQuickContext (Maybe (Maybe String))
     | Unpin
     | ShowMissing (Maybe Detail)
+    | LeaveContext
     | ToggleProgress
     | ToggleDoneToday
     | ToggleDoneColumn
@@ -340,6 +355,7 @@ initialModel snapshot active configuration =
     , quickContext = Nothing
     , pinned = Nothing
     , missing = Nothing
+    , here = Nothing
     , progress = Nothing
     , progressOpen = False
     , doneTodayOpen = False
@@ -415,6 +431,9 @@ update msg model =
         ShowMissing detail ->
             ( { model | missing = detail }, Cmd.none )
 
+        LeaveContext ->
+            ( leaveContext model, Cmd.none )
+
         ToggleDoneToday ->
             ( { model | doneTodayOpen = not model.doneTodayOpen }, Cmd.none )
 
@@ -487,7 +506,7 @@ update msg model =
             in
             send IgnoreReply
                 (Command.SetActiveSavedView nextId)
-                { model | activeViewId = nextId, configuration = configuration, attentionOnly = False }
+                { model | activeViewId = nextId, configuration = configuration, attentionOnly = False, here = Nothing }
 
         SetGroupBy groupBy ->
             ( { model
@@ -1183,7 +1202,64 @@ type HostEvent
     | PinActionEvent ActionId
     | FocusListEvent
     | ShowMissingEvent Detail
+    | ShowContextEvent String
     | Replied Host.Outcome
+
+
+{-| Only this context's Actions, by status: nothing the view filters or hides may keep one away.
+-}
+showContext : String -> Model -> Model
+showContext context model =
+    let
+        board =
+            leaveContext model
+
+        plain =
+            Settings.defaultConfiguration board.snapshot.settings
+
+        same name =
+            String.toLower (String.trim name) == String.toLower context
+
+        -- However it is capitalised: Today counts the spellings as one context.
+        spellings =
+            board.snapshot.actions |> List.filterMap .context |> List.filter same |> Ui.uniqueSorted
+    in
+    { board
+        | here =
+            Just
+                { context = context
+                , before =
+                    { configuration = board.configuration
+                    , search = board.search
+                    , attentionOnly = board.attentionOnly
+                    , focusOnly = board.focusOnly
+                    , quickWins = board.quickWins
+                    }
+                }
+        , configuration = { plain | filters = [ Settings.ByContext Settings.Is spellings ] }
+        , search = ""
+        , attentionOnly = False
+        , focusOnly = False
+        , quickWins = False
+        , missing = Nothing
+    }
+
+
+leaveContext : Model -> Model
+leaveContext model =
+    case model.here of
+        Just { before } ->
+            { model
+                | here = Nothing
+                , configuration = before.configuration
+                , search = before.search
+                , attentionOnly = before.attentionOnly
+                , focusOnly = before.focusOnly
+                , quickWins = before.quickWins
+            }
+
+        Nothing ->
+            model
 
 
 receiveHost : Decode.Value -> Model -> ( Model, Cmd Msg )
@@ -1217,6 +1293,9 @@ receiveHost value model =
 
         Ok (ShowMissingEvent detail) ->
             ( { model | missing = Just detail }, Cmd.none )
+
+        Ok (ShowContextEvent context) ->
+            ( showContext context model, Cmd.none )
 
         Ok (CelebrateEvent celebration) ->
             let
@@ -1511,7 +1590,8 @@ boardView model =
                     [ pinnedView model pinned, todayView model today, quickWinsView model ]
 
                 else
-                    [ div [ class "dg-board-refinements" ]
+                    [ Ui.maybeView model.here hereView
+                    , div [ class "dg-board-refinements" ]
                         [ if model.filterOpen then
                             filterPanel model
 
@@ -2878,6 +2958,16 @@ isPinned pinned action =
     Maybe.map .id pinned == Just action.id
 
 
+{-| Says that the board shows one context, and leads back to the view it had.
+-}
+hereView : { a | context : String } -> Html Msg
+hereView { context } =
+    div [ class "dg-board-here" ]
+        [ strong [] (Ui.contextLabel context)
+        , button [ class "dg-flat-button dg-quiet-button", onClick LeaveContext ] [ text "Show all" ]
+        ]
+
+
 {-| The Action taken in "What to do next?", whatever the view filters, hides or searches for: its
 card moves here from its column until it is finished or dismissed. It keeps the card's id and
 keys, but isn't dragged, since it has no place in an order here.
@@ -4073,6 +4163,9 @@ hostEventDecoder =
 
                     "show-missing" ->
                         Decode.map ShowMissingEvent (Decode.field "detail" Detail.decoder)
+
+                    "show-context" ->
+                        Decode.map ShowContextEvent (Decode.field "context" Decode.string)
 
                     "command-result" ->
                         Decode.map Replied Host.outcomeDecoder

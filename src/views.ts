@@ -12,6 +12,7 @@ import { ElmChecklistsHost } from "./adapter/elm-checklists";
 import { ElmStatisticsHost } from "./adapter/elm-statistics";
 import { ElmChatHost, type ChatStart } from "./adapter/elm-chat";
 import type { CalendarReader } from "./calendar/calendar-reader";
+import { ElmTodayHost, type TodayHooks } from "./adapter/elm-today";
 import { ElmNextMoveHost, type NextMoveHooks } from "./adapter/elm-next-move";
 import type { CheckInService } from "./check-ins/check-in-service";
 import type { ChecklistService } from "./checklists/checklist-service";
@@ -35,6 +36,7 @@ export const CHECKLISTS_VIEW_TYPE = "dragonglass-checklists";
 export const CHAT_VIEW_TYPE = "dragonglass-chat";
 export const NEXT_MOVE_VIEW_TYPE = "dragonglass-next-move";
 export const STATISTICS_VIEW_TYPE = "dragonglass-statistics";
+export const TODAY_VIEW_TYPE = "dragonglass-today";
 
 /**
  * A Dragonglass tab: one Elm surface (obsidian-elm-kit's `ElmItemView`), rendered into a
@@ -195,6 +197,14 @@ export class GtdNextMoveView extends GtdView<ElmNextMoveHost> {
   }
 }
 
+export class GtdTodayView extends GtdView<ElmTodayHost> {
+  constructor(leaf: WorkspaceLeaf, services: GtdServices, private readonly hooks: TodayHooks) { super(leaf, services); }
+  getViewType(): string { return TODAY_VIEW_TYPE; }
+  getDisplayText(): string { return "Today"; }
+  getIcon(): string { return "sun"; }
+  protected mount(node: HTMLElement): ElmTodayHost { return new ElmTodayHost(node, this.services, this.hooks); }
+}
+
 export class GtdStatisticsView extends GtdView<ElmStatisticsHost> {
   constructor(
     leaf: WorkspaceLeaf,
@@ -277,6 +287,12 @@ export class ActionBoardView extends GtdView<ElmActionBoardHost> {
   showMissing(detail: ActionDetail): void {
     if (!this.surface) this.refresh();
     this.surface?.showMissing(detail);
+  }
+
+  /** Shows only one context's Actions, until "Show all" there. */
+  showContext(context: string): void {
+    if (!this.surface) this.refresh();
+    this.surface?.showContext(context);
   }
 
   protected mount(node: HTMLElement): ElmActionBoardHost {

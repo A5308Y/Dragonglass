@@ -637,7 +637,7 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - The full check-in asks, optionally, what kept the person away (`AWAY_REASONS`, `away` on the check-in; `awayReasons`
   in `NextMove.elm` copies the texts: change both together). Recorded for Life Atlas and sent to the model with the
   check-in; the rules don't act on it.
-- "Open on start" (settings, per device in `app.saveLocalStorage`, `START_VIEW_KEY`) opens it, the board or the Inbox
+- "Open on start" (settings, per device in `app.saveLocalStorage`, `START_VIEW_KEY`) opens Today, it, the board or the Inbox
   once the index is ready; a running Sitting opens instead. iOS Shortcuts / automations and launchers use the link.
 - Check-ins are data of their own: `GTD/check-ins.json` (setting `nextMove.checkInPath`), through `CheckInService`
   and `SyncedJsonFile`; rules in `src/domain/check-in.ts` (tested in `tests/check-in.test.ts`, merge in
@@ -829,6 +829,24 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   device aren't counted. A new method there that writes a note calls `this.changed(...)`, and one that runs without
   anyone asking (an import, an agent, a schedule) passes `automatic`, which puts it down to no view.
 - A failing log is said once in the console and never in a notice.
+
+## Today and Decide
+
+- One view (`Today.elm`, host `src/adapter/elm-today.ts`), two screens. The rules are in `src/domain/decisions.ts`, tested in
+  `tests/decisions.test.ts`; the host is tested in `tests/today-host.test.ts`.
+- "All clear" is a promise about the whole system, so anything new that needs a decision belongs in `decisions`, and
+  something put off says "Enough decided for now" instead. The age of an Action is no decision (see below).
+- Every answer must settle its question: what it writes may not leave the same thing asking again at once.
+- Decide has its own Undo, in the page, one decision at a time: the notice of `showUndoNotice` would cover the next
+  question and takes back a whole run. `rememberNote` (`src/ui/note-restore.ts`) puts a note back byte for byte and
+  refuses when it was edited since.
+- The host hides a decided question itself (`settling`) until the index has read the write. A new question takes no
+  answer for a moment (`ready`), so a double tap can't answer two.
+- "Not now" is kept per device (`dragonglass-decisions-put-off` in `app.saveLocalStorage`).
+- Today is also the one list of all views, `VIEW_GUIDE` in `src/domain/view-links.ts`: a new view gets a line there.
+- CSS classes are `dg-day-*` and `dg-decide-*`; `dg-today-*` is the board's Today strip.
+- A context opens the board through `show-context` (`here` in `ActionBoard.elm`), which sets the view's filters and
+  switches aside and brings them back with "Show all"; nothing is saved.
 
 ## The age of an Action
 

@@ -44,6 +44,21 @@ export type TimeChoice = (typeof TIME_CHOICES)[number];
 export type TimeSource = "auto" | "next" | "chosen";
 
 export function commitments(actions: readonly Action[], events: readonly CalendarEvent[], now: Date): Commitments {
+  const byStart = allCommitments(actions, events);
+  return {
+    current: byStart.filter((entry) => entry.start <= now && entry.end > now).at(-1) ?? null,
+    next: byStart.find((entry) => entry.start > now && minutesUntil(entry, now) <= HORIZON_MINUTES) ?? null,
+  };
+}
+
+/** What is still to come today, or under way, in order. */
+export function upcomingToday(actions: readonly Action[], events: readonly CalendarEvent[], now: Date): Commitment[] {
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  return allCommitments(actions, events).filter((entry) => entry.end > now && entry.start < tomorrow);
+}
+
+/** Everything with a time of day, by start. */
+function allCommitments(actions: readonly Action[], events: readonly CalendarEvent[]): Commitment[] {
   const all = new Map<string, Commitment>();
   const add = (title: string, start: Date, end: Date) => {
     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return;
@@ -61,11 +76,7 @@ export function commitments(actions: readonly Action[], events: readonly Calenda
   for (const event of events) {
     if (!event.allDay) add(event.summary.trim() || "Busy", new Date(event.start), new Date(event.end));
   }
-  const byStart = [...all.values()].sort((left, right) => left.start.getTime() - right.start.getTime());
-  return {
-    current: byStart.filter((entry) => entry.start <= now && entry.end > now).at(-1) ?? null,
-    next: byStart.find((entry) => entry.start > now && minutesUntil(entry, now) <= HORIZON_MINUTES) ?? null,
-  };
+  return [...all.values()].sort((left, right) => left.start.getTime() - right.start.getTime());
 }
 
 export function minutesUntil(commitment: Commitment, now: Date): number {
