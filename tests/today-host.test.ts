@@ -75,7 +75,9 @@ function world(records: { actions?: Action[]; projects?: Project[]; inbox?: Inbo
   const create = (input: ActionInput) => { const id = `new${++ids}`; write(action(id, { title: input.title, context: input.context, projectId: input.projectId, status: input.status } as Partial<Action>)); return id; };
   const repository = {
     index: { getSnapshot: snapshot, subscribe: (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener); } },
-    readInboxBody: async () => "It whistles when it’s windy.",
+    readInboxPreview: async (item: InboxItem) => item.messageId
+      ? { from: "PayPal · service@paypal.example · 23.12.2026 16:15", text: "You sent a payment. ".repeat(20) }
+      : { from: "", text: "It whistles when it’s windy." },
     setActionStatus: (id: string, status: Action["status"]) => change(id, { status }),
     updateAction: change,
     createAction: async (input: ActionInput) => { const id = create(input); tell(); return id; },
@@ -356,6 +358,17 @@ describe("Decide", () => {
     expect(node.content).toContain("That was all of it");
     await tap("Back to Today");
     expect(node.content).toContain("All clear");
+  });
+
+  it("shows an email's sender apart from its first words, and opens it in Mail", async () => {
+    const open = vi.fn();
+    vi.stubGlobal("open", open);
+    const { node, tap } = world({ inbox: [{ ...inboxItem("Receipt.md"), messageId: "a1@paypal.example" }] });
+    await tap("Decide now");
+    expect(node.withClass("dg-decide-from")[0]!.content).toBe("PayPal · service@paypal.example · 23.12.2026 16:15");
+    expect(node.withClass("dg-decide-note")[0]!.content).toMatch(/^You sent a payment\. .*…$/);
+    await tap("✉ Open in Mail");
+    expect(open).toHaveBeenCalledWith("message://%3Ca1@paypal.example%3E");
   });
 
   it("takes the decisions back one by one", async () => {

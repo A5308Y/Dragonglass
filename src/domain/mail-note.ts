@@ -7,8 +7,9 @@
 
 import { addressLabel, parseAddress } from "./mime";
 import { htmlToMarkdown } from "./html-markdown";
-import { escapeVaultText } from "./text";
-import { displayDateTime } from "../utils/date";
+import { escapeVaultText, plainMarkdown } from "./text";
+import { withoutActiveMarkup } from "./mail-safety";
+import { displayDate, displayDateTime } from "../utils/date";
 import { LEGACY_ATTACHMENT_CALLOUT } from "./mail-attachments";
 
 export interface MailMessage {
@@ -46,9 +47,17 @@ export function appleMailLink(messageId: string): string | undefined {
   return `message://%3C${encoded}%3E`;
 }
 
-/** The Inbox Item title an imported message takes. */
+/**
+ * The Inbox Item title an imported message takes. It is also the note's heading and shown
+ * as it is in the lists, so a space, not a backslash, keeps a subject from loading an
+ * image or linking anywhere but the web.
+ */
 export function mailItemTitle(message: Pick<MailMessage, "subject">): string {
-  return message.subject.trim() || "(No subject)";
+  return message.subject
+    .replace(/!\[/g, "! [")
+    .replace(/<(?=[a-z/!?])/gi, "< ")
+    .replace(/\]\((?!\s*(?:https?:|mailto:))/gi, "] (")
+    .trim() || "(No subject)";
 }
 
 /**
@@ -68,7 +77,7 @@ export function mailItemTitle(message: Pick<MailMessage, "subject">): string {
 export function mailItemNote(message: MailMessage, accountLabel: string, mailLink?: string, attachments = ""): string {
   const lines: string[] = [];
   const sender = formatSender(message.from);
-  if (sender) lines.push(`From: ${escapeVaultText(sender)}`);
+  if (sender) lines.push(`From: ${safeSender(sender)}`);
   if (message.date) lines.push(`Date: ${displayDateTime(new Date(message.date))}`);
 
   const location = [accountLabel.trim(), message.mailbox.trim()].filter(Boolean).join(" · ");
@@ -79,35 +88,102 @@ export function mailItemNote(message: MailMessage, accountLabel: string, mailLin
   // HTML keeps its structure as Markdown, which escapes everything else itself.
   const body = /<\/?[a-z][a-z0-9]*(?:\s[^<>]*)?\/?>/i.test(message.body)
     ? htmlToMarkdown(message.body.replace(/\r\n?/g, "\n"))
-    : escapeVaultText(message.body.replace(/\r\n?/g, "\n").trim());
+    : withoutActiveMarkup(escapeVaultText(message.body.replace(/\r\n?/g, "\n").trim()));
   if (body) lines.push("", ...body.split("\n").map((line) => (line ? `> ${line}` : ">")));
   return lines.join("\n");
 }
 
+/** The lines `mailItemNote` writes above the text, now or in older versions. */
+const HEADER_LINE = /^(From|Date|Mailbox|Message-ID|Original|Attachments):[ \t]*(.*)$/;
+
 /**
- * Hide the identifier in the processor for notes imported before it was removed, and
- * show their bare `Attachments: yes` as the callout newer notes have.
+ * An imported note as the processor shows it. Of the lines above the text, only what helps
+ * to decide is left, on one line: who sent it and when. The mailbox, the `Message-ID` and
+ * the link to the original stay in the note, and "Open in Mail" is a button. An older
+ * note's bare `Attachments: yes` becomes the callout newer notes have.
  */
 export function mailProcessingBody(body: string): string {
+  const { from, date, others, attachments, rest } = mailParts(body);
+  const sent = [senderLabel(from), date].filter(Boolean).join(" · ");
+  return withoutRemoteMarkup([sent, others, attachments, rest].filter(Boolean).join("\n\n"));
+}
+
+/** An imported note's lines above the text, read, and what follows them. */
+function mailParts(body: string): { from: string; date: string; others: string; attachments: string; rest: string } {
   const headerEnd = body.search(/\r?\n\r?\n/);
-  let metadata = headerEnd < 0 ? body : body.slice(0, headerEnd);
-  const rest = headerEnd < 0 ? "" : body.slice(headerEnd);
-  metadata = metadata.replace(/^Message-ID:[^\r\n]*(?:\r?\n|$)/m, "");
-  const legacyAttachments = /^Attachments: yes[ \t]*(?:\r?\n|$)/m;
-  if (legacyAttachments.test(metadata)) {
-    metadata = `${metadata.replace(legacyAttachments, "").trimEnd()}\n\n${LEGACY_ATTACHMENT_CALLOUT}`;
+  const header = new Map<string, string>();
+  const others: string[] = [];
+  for (const line of (headerEnd < 0 ? body : body.slice(0, headerEnd)).split(/\r?\n/)) {
+    const match = HEADER_LINE.exec(line);
+    if (match) header.set(match[1]!, match[2]!.trim());
+    else others.push(line);
   }
-  return withoutRemoteMarkup((metadata + rest).trim());
+  return {
+    from: header.get("From") ?? "",
+    date: displayDate(header.get("Date") ?? ""),
+    others: others.join("\n").trim(),
+    attachments: header.get("Attachments") === "yes" ? LEGACY_ATTACHMENT_CALLOUT : "",
+    rest: headerEnd < 0 ? "" : body.slice(headerEnd).trim(),
+  };
+}
+
+export interface NotePreview {
+  /** For an email who sent it, when, and how many attachments it has; empty for any other note. */
+  from: string;
+  /** The note's words without Markdown. */
+  text: string;
 }
 
 /**
- * The processor renders an Item as Markdown. Mail imported before bodies were
- * converted to escaped Markdown may hold a sender's raw tag or image link as text,
- * which would render and load; escaping them keeps such notes text. Newer imports
- * are already escaped, and an escaped character stays as it is.
+ * An imported note in a few words, for deciding on it at a glance: plain text, where
+ * `mailProcessingBody` is Markdown. Many emails repeat their subject first, which already
+ * stands above as the title.
+ */
+export function mailPreview(body: string, title: string): NotePreview {
+  const { from, date, others, attachments, rest } = mailParts(body);
+  const [, callout, message] = /^(> \[!dg-attachments\][^\n]*(?:\n> - [^\n]*)+)?([\s\S]*)$/.exec(rest)!;
+  const files = callout ? /\d+ attachments?/.exec(callout)?.[0] ?? "" : attachments ? "attachments" : "";
+  const text = plainMarkdown(message!);
+  const subject = plainMarkdown(title).replace(/^(?:(?:re|fwd?|aw|wg)\s*:\s*)+/i, "");
+  const repeats = subject.length > 0 && text.toLowerCase().startsWith(subject.toLowerCase()) && !/^[\p{L}\p{N}]/u.test(text.slice(subject.length));
+  const own = repeats ? text.slice(subject.length).replace(/^[\s.,:;|–—-]+/, "") : text;
+  return {
+    from: [plainMarkdown(senderLabel(from)), date, files].filter(Boolean).join(" · "),
+    text: [plainMarkdown(others), own || text].filter(Boolean).join(" "),
+  };
+}
+
+/**
+ * The `From` line's value as `Name · address`, with the address still there because the name
+ * is the sender's own choice. The name can't bring a link or emphasis into this line.
+ */
+function senderLabel(from: string): string {
+  const match = /^(.*?)\s*<([^<>]*)>$/.exec(from);
+  const parts = match ? [match[1]!, match[2]!] : [from];
+  return parts.filter(Boolean).map((part) => part.replace(/(?<!\\)[[\]*`]/g, "\\$&")).join(" · ");
+}
+
+/**
+ * The processor renders an Item as Markdown. Mail imported by an older version may hold a
+ * sender's live markup, so its quoted text is made harmless again here; newer imports are
+ * already escaped, and an escaped character stays as it is. The attachments callout is
+ * Dragonglass's own: its list tells it from one a sender typed, whose `- ` the import escapes.
  */
 function withoutRemoteMarkup(body: string): string {
-  return body.replace(/(?<!\\)</g, "\\<").replace(/(?<!\\)!\[/g, "!\\[");
+  return body
+    .split(/(^>.*(?:\n>.*)*)/m)
+    .map((part) => {
+      if (/^> \[!dg-attachments\][^\n]*\n> - /.test(part) || part === LEGACY_ATTACHMENT_CALLOUT) return part;
+      if (part.startsWith(">")) return withoutActiveMarkup(part);
+      return part.replace(/(?<!\\)</g, "\\<").replace(/(?<!\\)!\[/g, "!\\[");
+    })
+    .join("");
+}
+
+/** The sender for the note: the name made harmless, the address left as mail programs write it. */
+function safeSender(sender: string): string {
+  const [, name, address] = /^(.*?)( <[^<>:\s]+@[^<>:\s]+>)?$/s.exec(sender)!;
+  return withoutActiveMarkup(escapeVaultText(name!)) + (address ?? "");
 }
 
 /**

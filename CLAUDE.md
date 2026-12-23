@@ -400,6 +400,12 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - Settings: `mail.importAttachments` (off: only listed). `MAX_LITERAL_BYTES` must stay above the largest
   limit as base64, or a fetch fails the whole mailbox.
 
+## What a sender wrote
+
+- Mail text is rendered as Markdown, so `withoutActiveMarkup` (`src/domain/mail-safety.ts`, tested in `tests/mail.test.ts`)
+  makes callouts, images, comments, code blocks and links other than web and mail ones plain text, on import and again in
+  the processor for older notes. Anything new that renders or runs from Markdown belongs in its list.
+
 ## Exporting a Project tree for reading
 
 - "Export for reading…" (Project menus, command "Export Project tree for reading…") writes one self-contained
@@ -700,6 +706,9 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - `settle` runs after every message: when another Item is shown than before, its form is opened and the one left is
   kept in `drafts`, so a draft also survives a write that fails. Only what the outcome asks for is sent
   (`processingInput`).
+- Of the lines the import writes above an email's text, the processor shows only the sender and the date sent, as one
+  quiet line (`mailProcessingBody`), and no import date. The user found the block of From, Date, Mailbox, Message-ID and
+  link weird there. The note keeps them all, so a new line in `mailItemNote` belongs in `HEADER_LINE` too.
 - `Gtd.Suggest` offers the contexts used most and the open Projects that share distinctive words with the Item (its
   title before its text), and then the Project last filed into. It only compares words in the view; no model is asked.
 - `@context` and `+Project` in the Action's line are chosen with Enter, move to their fields and leave the text.
@@ -849,6 +858,9 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   refuses when it was edited since.
 - The host hides a decided question itself (`settling`) until the index has read the write. A new question takes no
   answer for a moment (`ready`), so a double tap can't answer two.
+- A preview that can't render Markdown (Decide's note, an Item folded among several) comes from
+  `repository.readInboxPreview`, never from `readInboxBody` with its line breaks taken out: an email's From, Mailbox and
+  link lines then ran together with the text and its marks.
 - "Not now" is kept per device (`dragonglass-decisions-put-off` in `app.saveLocalStorage`).
 - Today suggests a Sitting and one other thing, right below the headline (`todaySuggestions` in `src/domain/next-move.ts`).
   What stops the user from starting is deciding what a Sitting is about, so the Action is the intention and "Start" runs it
