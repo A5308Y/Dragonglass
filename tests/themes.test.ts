@@ -9,6 +9,7 @@ beforeEach(() => {
   vi.stubGlobal("window", globalThis);
   vi.stubGlobal("document", { hidden: false });
   vi.stubGlobal("__DRAGONGLASS_HORIZON__", "test.webp");
+  vi.stubGlobal("__DRAGONGLASS_SUNRISE__", "sunrise.webp");
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -16,14 +17,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function setup(storage = new Map<string, unknown>()) {
+function setup(storage = new Map<string, unknown>(), files = false) {
   const cleanups: (() => void)[] = [];
   const plugin = {
     manifest: { id: "dragonglass-gtd" },
     app: {
       loadLocalStorage: (key: string) => storage.get(key) ?? null,
       saveLocalStorage: (key: string, value: string) => storage.set(key, value),
-      vault: { configDir: ".obsidian", adapter: { exists: async () => false } },
+      vault: { configDir: ".obsidian", adapter: { exists: async () => files, getResourcePath: (path: string) => path, readBinary: async () => new ArrayBuffer(8) } },
       workspace: { activeLeaf: { view: { getViewType: () => "today" } }, on: vi.fn() },
     },
     registerEvent: vi.fn(), registerDomEvent: vi.fn(),
@@ -77,6 +78,20 @@ describe("Dragonglass themes", () => {
     unknown.unload();
   });
 
+  it("remembers music and effects on this device through a restart", async () => {
+    vi.stubGlobal("Audio", class { play = async () => undefined; pause = () => undefined; });
+    vi.stubGlobal("AudioContext", class { decodeAudioData = () => new Promise(() => undefined); resume = () => new Promise(() => undefined); suspend = async () => undefined; close = async () => undefined; });
+    const storage = new Map<string, unknown>([["dragonglass-theme", "horizon"]]);
+    const audio = (themes: DragonglassThemes) => (themes as unknown as { audio: HorizonAudio }).audio;
+    const first = setup(storage, true);
+    await vi.waitFor(() => { audio(first.themes).toggle("music"); expect(audio(first.themes).music).toBe(true); });
+    first.unload();
+    const second = setup(storage, true);
+    await vi.waitFor(() => expect(audio(second.themes).music).toBe(true));
+    expect(audio(second.themes).effects).toBe(false);
+    second.unload();
+  });
+
   it("updates open panes and editors in place, removes the bar and silences Horizon on return to Plain", () => {
     const audio = vi.spyOn(HorizonAudio.prototype, "setActive");
     const { themes, unload } = setup();
@@ -93,6 +108,8 @@ describe("Dragonglass themes", () => {
     themes.toggle();
     expect(audio).toHaveBeenLastCalledWith(false);
     for (const view of [today, board, modal]) expect(view.classes.size).toBe(0);
+    expect(today.root.style.setProperty).toHaveBeenCalledWith("--dg-horizon-sunrise", 'url("sunrise.webp")');
+    expect(board.root.style.setProperty).not.toHaveBeenCalledWith("--dg-horizon-sunrise", expect.anything());
     for (const view of [today, board]) {
       expect(view.bar.remove).toHaveBeenCalledOnce();
       expect(view.root.style.removeProperty).toHaveBeenCalledWith("--dg-horizon-art");

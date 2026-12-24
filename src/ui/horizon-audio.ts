@@ -9,6 +9,8 @@ const originals = {
 };
 type Clip = keyof typeof originals;
 type Effect = Exclude<Clip, "score">;
+/** What the person switched on; kept per device by the themes. */
+export interface HorizonSound { music: boolean; effects: boolean }
 const clips = Object.keys(originals) as Clip[];
 
 export function horizonClip(name: string): Clip | undefined {
@@ -63,8 +65,8 @@ export class HorizonAudio {
   private score: { context: AudioContext; playing: boolean } | undefined;
   private active = false;
   private disposed = false;
-  music = false;
-  effects = false;
+  /** Music that wouldn't start counts as off for now. The choice stays, since the next start may well work. */
+  private failed = false;
 
   constructor(
     private readonly adapter: Pick<DataAdapter, "exists" | "readBinary" | "writeBinary" | "getResourcePath" | "mkdir">,
@@ -72,7 +74,13 @@ export class HorizonAudio {
     private readonly report: (message: string) => void,
     private readonly makePlayer = (url: string) => new Audio(url),
     private readonly makeContext = () => new AudioContext(),
+    private readonly sound: HorizonSound = { music: false, effects: false },
+    private readonly remember: (sound: HorizonSound) => void = () => undefined,
   ) {}
+
+  /** Switched on and there to be heard: a device without the files shows neither as on. */
+  get music(): boolean { return this.sound.music && !this.failed && this.hasScore; }
+  get effects(): boolean { return this.sound.effects && this.players.size > 0; }
 
   private path(key: Clip): string { return `${this.folder}/${key}.wav`; }
 
@@ -84,12 +92,14 @@ export class HorizonAudio {
       if (this.disposed || (key === "select" && this.players.has(key))) return;
       this.attach(key, bytes);
     }));
+    void this.sync();
   }
 
   private attach(key: Clip, bytes?: ArrayBuffer): void {
     if (key === "score") {
       this.closeScore();
       this.hasScore = true;
+      this.failed = false;
       return;
     }
     this.players.get(key)?.pause();
@@ -129,7 +139,9 @@ export class HorizonAudio {
       this.report("Use Import Horizon audio to choose the downloaded WAV files first.");
       return;
     }
-    this[kind] = !this[kind];
+    this.sound[kind] = !this[kind];
+    if (kind === "music") this.failed = false;
+    this.remember({ ...this.sound });
     void this.sync();
     if (kind === "effects" && this.effects) this.cue("open");
     if (kind === "effects" && !this.effects) this.stopEffects();
@@ -139,6 +151,11 @@ export class HorizonAudio {
     this.active = active;
     if (!active) this.stopEffects();
     void this.sync();
+  }
+
+  /** A click or a key. After a start, phones hold music back until there is one. */
+  touched(): void {
+    if (this.score?.playing && this.score.context.state !== "running") void this.score.context.resume().catch(() => undefined);
   }
 
   private async sync(): Promise<void> {
@@ -173,7 +190,7 @@ export class HorizonAudio {
     } catch {
       if (this.score !== score) return;
       this.closeScore();
-      this.music = false;
+      this.failed = true;
       this.report("Horizon music could not start. Try enabling it again from the sound menu.");
     }
   }

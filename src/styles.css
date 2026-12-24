@@ -5677,10 +5677,13 @@ body:not(.is-phone) .dg-horizon .dg-view .dg-board .dg-column,
   background: linear-gradient(110deg, #03101bdd, #06162294 75%);
 }
 
-/* Today. Keep the ridge open beside the briefing, then shade the reading area below it. */
+/* Today. Keep the ridge open beside the briefing, then shade the reading area below it. The shade's reach is registered
+   so that it can draw back with the sunrise. */
+@property --dg-shade-middle { syntax: "<percentage>"; inherits: false; initial-value: 45%; }
+@property --dg-shade-end { syntax: "<percentage>"; inherits: false; initial-value: 85%; }
 .dg-horizon .dg-day-view:has(.dg-day-standing) {
   --dg-page: 1120px;
-  background: linear-gradient(90deg, #020f1bd9, #04142196 45%, transparent 85%),
+  background: linear-gradient(90deg, #020f1bd9, #04142196 var(--dg-shade-middle), transparent var(--dg-shade-end)),
               linear-gradient(transparent 25%, #03111bc7 64%, #03111bf5);
 }
 .dg-horizon .dg-day-page:has(.dg-day-standing) { padding-inline: clamp(16px, 5cqw, 80px); }
@@ -5690,7 +5693,31 @@ body:not(.is-phone) .dg-horizon .dg-view .dg-board .dg-column,
   padding-block: clamp(32px, 5cqw, 78px) 12px;
   min-height: clamp(208px, 26cqw, 360px);
 }
+/* "All clear" is the lake itself with the sun up, drawn over the blue hour at the same place and size. It rises slowly
+   only when the last thing was settled just now; otherwise it is simply there. */
 .dg-horizon .dg-day-standing > .dg-day-picture { display: none; }
+.workspace-leaf-content[data-type="dragonglass-today"] .view-content.dg-horizon { position: relative; isolation: isolate; }
+.workspace-leaf-content[data-type="dragonglass-today"] .view-content.dg-horizon::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--dg-horizon-sunrise) 76% 32% / cover no-repeat;
+  opacity: 0;
+  pointer-events: none;
+}
+.workspace-leaf-content[data-type="dragonglass-today"] .view-content.dg-horizon:has(.dg-day-picture)::before { opacity: 1; }
+.dg-horizon .dg-day-standing.has-picture :is(h2, p) { text-shadow: 0 1px 8px #03101b; }
+/* Where the words leave room beside them, nothing dulls the sun. */
+@container dg-pane (min-width: 740px) {
+  .dg-horizon .dg-day-view:has(.dg-day-picture) { --dg-shade-middle: 34%; --dg-shade-end: 64%; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-leaf-content[data-type="dragonglass-today"] .view-content.dg-horizon::before { transition: opacity 1s ease; }
+  .dg-horizon .dg-day-view { transition: --dg-shade-middle 1s ease, --dg-shade-end 1s ease; }
+  .dg-horizon .dg-day-view:has(.is-just-cleared) { transition: --dg-shade-middle 6s ease-in-out, --dg-shade-end 6s ease-in-out; }
+  .workspace-leaf-content[data-type="dragonglass-today"] .view-content.dg-horizon:has(.is-just-cleared)::before { transition: opacity 6s ease-in-out; }
+}
 body:not(.is-mobile) .dg-horizon .dg-day-standing > .dg-day-mist {
   position: absolute;
   inset: 0;

@@ -1,10 +1,12 @@
 import { Menu, Notice, setIcon, type Plugin } from "obsidian";
 import { VIEW_GUIDE, type ViewLinkName } from "../domain/view-links";
 import type { SittingService } from "../sitting/sitting-service";
-import { HorizonAudio } from "./horizon-audio";
+import { HorizonAudio, type HorizonSound } from "./horizon-audio";
 
 declare const __DRAGONGLASS_HORIZON__: string;
+declare const __DRAGONGLASS_SUNRISE__: string;
 const STORAGE_KEY = "dragonglass-theme";
+const SOUND_KEY = "dragonglass-horizon-sound";
 const DEMO_KEY = "dragonglass-horizon-demo";
 export const THEMES = { plain: "Plain", horizon: "Horizon" } as const;
 export type Theme = keyof typeof THEMES;
@@ -35,10 +37,14 @@ export class DragonglassThemes {
     this.selected = stored === "horizon" || (stored == null && app.loadLocalStorage(DEMO_KEY) === true)
       ? "horizon" : "plain";
     const dir = manifest.dir ?? `${app.vault.configDir}/plugins/${manifest.id}`;
-    this.audio = new HorizonAudio(app.vault.adapter, dir + "/horizon", message => new Notice(message));
+    this.audio = new HorizonAudio(app.vault.adapter, dir + "/horizon", message => new Notice(message), undefined, undefined,
+      this.storedSound(), sound => app.saveLocalStorage(SOUND_KEY, sound));
     plugin.registerEvent(app.workspace.on("active-leaf-change", this.sync));
     plugin.registerEvent(app.workspace.on("layout-change", this.sync));
     plugin.registerDomEvent(document, "visibilitychange", this.sync);
+    for (const type of ["click", "keydown"] as const) {
+      plugin.registerDomEvent(document, type, () => this.audio.touched(), { capture: true });
+    }
     plugin.register(sitting.subscribe(this.sync));
     plugin.register(() => {
       window.clearInterval(this.timer);
@@ -49,6 +55,11 @@ export class DragonglassThemes {
       this.audio.destroy();
     });
     this.update();
+  }
+
+  private storedSound(): HorizonSound {
+    const stored = this.plugin.app.loadLocalStorage(SOUND_KEY) as Partial<HorizonSound> | null;
+    return { music: stored?.music === true, effects: stored?.effects === true };
   }
 
   get current(): Theme { return this.selected; }
@@ -112,6 +123,7 @@ export class DragonglassThemes {
     delete pane.bar;
     root.classList.remove("dg-horizon");
     root.style.removeProperty("--dg-horizon-art");
+    root.style.removeProperty("--dg-horizon-sunrise");
     root.removeEventListener("click", this.onClick, true);
   }
 
@@ -131,6 +143,8 @@ export class DragonglassThemes {
     if (this.current === "plain") return this.clear(root, pane);
     root.classList.add("dg-horizon");
     root.style.setProperty("--dg-horizon-art", `url("${__DRAGONGLASS_HORIZON__}")`);
+    // The same view with the sun up, for Today's "All clear".
+    if (pane.type === this.types.today) root.style.setProperty("--dg-horizon-sunrise", `url("${__DRAGONGLASS_SUNRISE__}")`);
     root.addEventListener("click", this.onClick, true);
     const bar = pane.bar = root.createEl("nav", { cls: "dg-horizon-bar", attr: { "aria-label": "Dragonglass" } });
     root.prepend(bar);
