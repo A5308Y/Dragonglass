@@ -177,6 +177,7 @@ type Command
     | Decide { key : String, choice : String, words : String, context : String }
     | PutOffDecision String
     | UndoDecision
+    | AnswerPhysicalInbox { empty : Bool, words : String }
     | OpenView String
     | OpenTodaySuggestion String
     | StartActionSitting { actionId : String, minutes : Int }
@@ -974,6 +975,9 @@ encode command =
 
         UndoDecision ->
             object "undo-decision" []
+
+        AnswerPhysicalInbox fields ->
+            object "answer-physical-inbox" [ ( "empty", Encode.bool fields.empty ), ( "words", Encode.string fields.words ) ]
 
         OpenView view ->
             object "open-view" [ ( "view", Encode.string view ) ]

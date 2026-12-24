@@ -3,6 +3,7 @@ import type { TFile } from "obsidian";
 import type { Action, ActionInput, ActionChanges, GtdSnapshot, InboxItem, InboxProcessingInput, Project } from "../src/domain/types";
 import { defaultSettings } from "../src/state/defaults";
 import { finishSitting, pauseSitting, recordCompletedAction, resumeSitting, startSitting, emptySittingStore, type SittingStart, type SittingWrapUp } from "../src/domain/sitting";
+import type { PhysicalInboxState } from "../src/domain/physical-inbox";
 import { rememberNote } from "../src/ui/note-restore";
 import { REVIEW_PUT_OFF_KEY } from "../src/state/put-off";
 import { FakeNode, action, drawFrame, inboxItem, loadElm, project as anyProject } from "./fake-elm";
@@ -35,7 +36,7 @@ const suggestions = (fields: object = {}) => ({
 const project = (id: string, fields: Partial<Project> = {}) => anyProject(id, { reviewed: "2026-12-21", ...fields });
 
 /** A vault of notes that hold their record as JSON, so putting a note back puts the record back. */
-function world(records: { actions?: Action[]; projects?: Project[]; inbox?: InboxItem[]; unread?: boolean }) {
+function world(records: { actions?: Action[]; projects?: Project[]; inbox?: InboxItem[]; unread?: boolean; tray?: PhysicalInboxState | null }) {
   const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).buffer as ArrayBuffer;
   const files = new Map<string, { file: TFile; data: ArrayBuffer }>();
   type Entry = Action | Project | InboxItem;
@@ -81,7 +82,7 @@ function world(records: { actions?: Action[]; projects?: Project[]; inbox?: Inbo
     setActionStatus: (id: string, status: Action["status"]) => change(id, { status }),
     updateAction: change,
     createAction: async (input: ActionInput) => { const id = create(input); tell(); return id; },
-    createInboxItem: vi.fn(async () => undefined),
+    createInboxItem: vi.fn(async (title: string) => { write(inboxItem(`Inbox/${title}.md`)); tell(); }),
     trashAction: (id: string) => trash(snapshot().actionsById.get(id)!.file),
     trashProject: (id: string) => trash(snapshot().projectsById.get(id)!.file),
     trashInboxItem: (item: InboxItem) => trash(item.file),
@@ -105,6 +106,10 @@ function world(records: { actions?: Action[]; projects?: Project[]; inbox?: Inbo
   let sittings = emptySittingStore();
   const sat = new Set<() => void>();
   const sit = async (next: typeof sittings) => { sittings = next; for (const listener of sat) listener(); };
+  // Already called empty today, unless a test says otherwise.
+  let tray = records.tray === undefined ? "empty" as const : records.tray as PhysicalInboxState | null;
+  const trayListeners = new Set<() => void>();
+  const setTray = (next: PhysicalInboxState) => { tray = next; for (const listener of trayListeners) listener(); };
   const opened = { suggestion: vi.fn(), view: vi.fn(), overview: vi.fn(), context: vi.fn(), item: vi.fn(), project: vi.fn() };
   const quiet = () => () => undefined;
   const createAction = vi.fn();
@@ -124,6 +129,10 @@ function world(records: { actions?: Action[]; projects?: Project[]; inbox?: Inbo
       finish: async (wrapUp: SittingWrapUp) => sit(finishSitting(sittings, wrapUp, new Date())),
     },
     openSuggestion: opened.suggestion,
+    physicalInbox: {
+      subscribe: (listener: () => void) => { trayListeners.add(listener); return () => trayListeners.delete(listener); },
+      state: () => tray, answer: async (empty: boolean) => setTray(empty ? "empty" : "later"),
+    },
     calendar: { subscribe: quiet, refresh: async () => undefined, getEvents: () => [], problem: () => "" },
     checklists: { subscribe: quiet }, feeds: { subscribe: quiet },
     attention: () => ({ inbox: false, board: false, projects: false, review: false, feeds: true, checklists: false }),
@@ -140,7 +149,13 @@ function world(records: { actions?: Action[]; projects?: Project[]; inbox?: Inbo
   const suggest = async (next: unknown) => { shown = next; for (const listener of heard) listener(); await vi.advanceTimersByTimeAsync(500); drawFrame(); };
   const pass = async (minutes: number) => { await vi.advanceTimersByTimeAsync(minutes * 60_000); await settle(); };
   const begin = (start: SittingStart) => sit(startSitting(sittings, start, new Date()));
-  return { read, pass, begin, sittings: () => sittings, suggest, node, host, tap, settle, snapshot, repository, opened, stored, files, createAction };
+  /** Types into the text field with this placeholder. */
+  const type = async (placeholder: string, value: string) => {
+    const field = node.all().find((entry) => (entry as unknown as { placeholder?: string }).placeholder === placeholder || entry.attributes.placeholder === placeholder)!;
+    field.fire("input", { target: { value }, stopPropagation: () => undefined });
+    await settle();
+  };
+  return { type, setTray, tray: () => tray, read, pass, begin, sittings: () => sittings, suggest, node, host, tap, settle, snapshot, repository, opened, stored, files, createAction };
 }
 
 const late = () => action("A1", { title: "Send the meter reading", due: "2026-12-21" });
@@ -362,6 +377,82 @@ describe("Today", () => {
     node.buttons("+Capture")[0]!.press();
     await settle();
     expect(repository.createInboxItem).toHaveBeenCalledWith("Window seals");
+  });
+});
+
+describe("the physical inbox", () => {
+  const settled = () => ({ actions: [next()], projects: [project("P1")] });
+  const LETTER = "Letter from the insurance";
+
+  it("is asked about last, and one tap makes it all clear", async () => {
+    const { node, tap, tray } = world({ ...settled(), tray: "ask" });
+    expect(node.content).toContain("Is your physical inbox empty?");
+    expect(node.content).not.toContain("All clear");
+    expect(node.withClass("dg-day-picture")).toHaveLength(0);
+    await tap("Yes, it’s empty");
+    expect(tray()).toBe("empty");
+    expect(node.content).toContain("All clear");
+    expect(node.withClass("dg-day-picture")).toHaveLength(1);
+  });
+
+  it("waits until everything else is done", async () => {
+    const asked = (records: Parameters<typeof world>[0]) => world({ ...records, tray: "ask" }).node.content.includes("physical inbox");
+    expect(asked({ ...settled(), actions: [late(), next()] })).toBe(false);
+    expect(asked({ ...settled(), projects: [project("P1", { reviewed: "2026-12-01" })] })).toBe(false);
+    const { node, tap } = world({ ...settled(), actions: [late(), next()], tray: "ask" });
+    await tap("Decide now");
+    await tap("Not now");
+    await tap("Back to Today");
+    expect(node.content).toContain("Enough decided for now");
+    expect(node.content).not.toContain("physical inbox");
+  });
+
+  it("claims nothing before today's answer is read", async () => {
+    const { node, setTray, settle } = world({ ...settled(), tray: null });
+    expect(node.content).toContain("Reading your notes…");
+    setTray("empty");
+    await settle();
+    expect(node.content).toContain("All clear");
+  });
+
+  it("can be left for tomorrow, which isn't all clear, and still be gone through", async () => {
+    const { node, tap } = world({ ...settled(), tray: "ask" });
+    await tap("Not today");
+    expect(node.content).toContain("Clear, except your physical inbox");
+    expect(node.content).not.toContain("All clear");
+    expect(node.withClass("dg-day-picture")).toHaveLength(0);
+    await tap("Go through it now");
+    await tap("It’s empty now");
+    expect(node.content).toContain("All clear");
+  });
+
+  it("puts what needs a decision into the Inbox, also what was typed but not sent", async () => {
+    const { node, tap, type, tray, repository } = world({ ...settled(), tray: "ask" });
+    await tap("Go through it");
+    expect(node.content).toContain("Pick up the top item");
+    await type(LETTER, " Tax form ");
+    await tap("To the Inbox");
+    expect(node.content).toContain("Now in your Inbox: Tax form");
+    await type(LETTER, "Broken lamp");
+    await tap("It’s empty now");
+    expect(repository.createInboxItem.mock.calls).toEqual([["Tax form"], ["Broken lamp"]]);
+    expect(tray()).toBe("empty");
+    expect(node.content).toContain("2 things to decide");
+  });
+
+  it("keeps the words when they couldn't be saved, and calls nothing empty", async () => {
+    const { node, tap, type, tray, repository } = world({ ...settled(), tray: "ask" });
+    await tap("Go through it");
+    await type(LETTER, "Tax form");
+    repository.createInboxItem.mockRejectedValueOnce(new Error("The disk is full."));
+    await tap("To the Inbox");
+    expect(node.content).toContain("The disk is full.");
+    repository.createInboxItem.mockRejectedValueOnce(new Error("The disk is full."));
+    await tap("It’s empty now");
+    expect(tray()).toBe("ask");
+    await tap("To the Inbox");
+    expect(repository.createInboxItem.mock.calls).toEqual([["Tax form"], ["Tax form"], ["Tax form"]]);
+    expect(node.content).toContain("Now in your Inbox: Tax form");
   });
 });
 

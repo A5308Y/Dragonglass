@@ -17,6 +17,7 @@ import { NextMoveSource } from "./next-move/next-move-source";
 import { RibbonAttention } from "./ui/ribbon-attention";
 import { describeImport, normalizeMailPort } from "./domain/mail";
 import { ATTACHMENT_LIMIT_MB } from "./domain/mail-attachments";
+import { PhysicalInboxService } from "./state/physical-inbox-service";
 import { SavedViewService } from "./state/saved-view-service";
 import { migrateSavedViews } from "./domain/saved-views";
 import { SITTING_SOUNDS, PROCESSING_PARTNER_PROVIDERS, type ActionStatus, type ChecklistSettings, type GtdSettings, type MailAccountSettings, type SittingSettings, type SittingSound, type Project, type ProjectStatus, type SavedView } from "./domain/types";
@@ -88,6 +89,7 @@ export default class DragonglassGtdPlugin extends Plugin {
   private mail!: MailService;
   private sitting!: SittingService;
   checklists!: ChecklistService;
+  physicalInbox!: PhysicalInboxService;
   mite!: MiteSync;
   mailPasswords!: MailPasswords;
   calendarSecret!: CalendarSecret;
@@ -153,6 +155,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       if (settings.focusReset === oldPath) settings.focusReset = newPath;
       await this.saveSettings(false);
     });
+    this.physicalInbox = new PhysicalInboxService(this.app);
     this.mite = new MiteSync(this.app, this.sitting, () => this.settings.sitting.mite, () => this.index.getSnapshot().projects);
     this.agent = new AgentService(this.app, this.repository, () => this.settings.agent);
     this.chatPlan = new ChatGptPlan(this.app);
@@ -234,6 +237,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       calendar: this.calendarReader,
       checklists: this.checklists,
       feeds: this.feeds,
+      physicalInbox: this.physicalInbox,
       attention: () => this.attention(),
       openView: (view) => this.openNamedView(view),
       openOverview: () => void this.openOverview(),
@@ -685,6 +689,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.register(this.calendarSync.start());
     this.register(this.feeds.start());
     this.register(this.checklists.start());
+    this.register(this.physicalInbox.start());
     this.register(this.checkIns.start());
     void this.startSavedViews();
     this.register(this.mail.start());

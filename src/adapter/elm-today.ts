@@ -27,6 +27,7 @@ import { dueReviews } from "../domain/weekly-review";
 import type { FeedService } from "../feeds/feed-service";
 import type { NextMoveSource } from "../next-move/next-move-source";
 import type { SittingService } from "../sitting/sitting-service";
+import type { PhysicalInboxService } from "../state/physical-inbox-service";
 import { askAgain, askTomorrow, DECISIONS_PUT_OFF_KEY, readPutOff, REVIEW_PUT_OFF_KEY } from "../state/put-off";
 import { rememberNote } from "../ui/note-restore";
 import type { GtdServices } from "../ui/services";
@@ -52,6 +53,7 @@ export interface TodayHooks {
   calendar: Pick<CalendarReader, "subscribe" | "refresh" | "getEvents" | "problem">;
   checklists: Pick<ChecklistService, "subscribe">;
   feeds: Pick<FeedService, "subscribe">;
+  physicalInbox: Pick<PhysicalInboxService, "subscribe" | "state" | "answer">;
   /** The dots, for the list of views. */
   attention: () => Attention;
   openView: (view: ViewLinkName) => void;
@@ -99,6 +101,7 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
         this.suggestSoon();
       }));
     }
+    this.listen(hooks.physicalInbox.subscribe(() => this.refresh()));
     // "In 25 min" moves on, and a new day asks again what was put off.
     const timer = window.setInterval(() => this.refresh(), 60_000);
     this.listen(() => window.clearInterval(timer));
@@ -180,12 +183,14 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
     const total = reviewRoots(snapshot).length;
     const dots = this.hooks.attention();
     const suggestions = this.stillOpen(snapshot);
+    const physicalInbox = this.hooks.physicalInbox.state(today);
     const suggested = new Set([suggestions?.sitting?.actionId, suggestions?.other?.actionId]);
     const focused = focusedProjects(snapshot, this.hooks.sitting.getStore().sessions);
     // A Project brings one step at a time: none here when one of its steps is suggested above.
     const along = broughtAlong(focused.filter(({ steps }) => !steps.some((action) => suggested.has(action.id))));
     return {
-      read: snapshot.revision > 0,
+      read: snapshot.revision > 0 && physicalInbox !== null,
+      physicalInbox: physicalInbox ?? "ask",
       decisions: open,
       minutes: decisionMinutes(open.length),
       putOff: putOff + reviews.later.length,
@@ -339,6 +344,10 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
       }
       case "undo-decision":
         return this.undo();
+      case "answer-physical-inbox":
+        // First, so that nothing is called empty while its last item is lost.
+        if (command.words.trim()) await repository.createInboxItem(command.words.trim());
+        return this.hooks.physicalInbox.answer(command.empty);
       case "open-view":
         return this.hooks.openView(command.view);
       case "open-overview":

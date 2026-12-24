@@ -12,6 +12,7 @@ type Command
     = Decide { key : String, choice : String, words : String, context : String }
     | PutOff String
     | Undo
+    | AnswerPhysicalInbox { empty : Bool, words : String }
     | OpenView String
       -- All active Projects on one page.
     | OpenOverview
@@ -41,6 +42,9 @@ encode command =
 
             Undo ->
                 Base.UndoDecision
+
+            AnswerPhysicalInbox fields ->
+                Base.AnswerPhysicalInbox fields
 
             OpenView view ->
                 Base.OpenView view
