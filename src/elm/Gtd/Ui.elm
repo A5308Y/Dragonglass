@@ -200,7 +200,7 @@ projectLines levels =
                             star
 
                           else
-                            span [ attribute "aria-hidden" "true" ] [ text "📁 " ]
+                            span [ class "dg-project-mark", attribute "aria-hidden" "true" ] [ text "📁 " ]
                         , text title
                         ]
 

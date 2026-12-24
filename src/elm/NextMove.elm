@@ -940,7 +940,7 @@ heroDetails suggestion =
 
         parts =
             List.concat
-                [ [ [ text ("⏱ " ++ String.fromInt suggestion.slice ++ " min") ] ]
+                [ [ [ span [ attribute "aria-hidden" "true" ] [ text "⏱ " ], text (String.fromInt suggestion.slice ++ " min") ] ]
                 , if suggestion.focusProject /= "" then
                     [ [ Ui.star, text suggestion.focusProject ] ]
 

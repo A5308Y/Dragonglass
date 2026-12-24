@@ -1623,7 +1623,7 @@ runningView model active =
                 button [ onClick Pause ] [ text "Pause" ]
             , button [ onClick FinishEarly ] [ text "Finish early" ]
             , soundChoice model
-            , button [ class "mod-warning", onClick Discard ] [ text "Discard" ]
+            , button [ class "dg-quiet-danger", onClick Discard ] [ text "Discard" ]
             ]
         , blockquote active.intention
         , notesView model
@@ -1992,7 +1992,7 @@ wrapUpView model active =
 
               else
                 button [ onClick KeepGoing ] [ text "Keep going" ]
-            , button [ class "mod-warning", onClick Discard ] [ text "Discard" ]
+            , button [ class "dg-quiet-danger", onClick Discard ] [ text "Discard" ]
             ]
         , sessionActions model active
         , sessionSupportView model active

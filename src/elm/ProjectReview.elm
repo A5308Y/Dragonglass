@@ -1678,7 +1678,7 @@ viewActionRow model action =
                 )
             , div [ class "dg-action-row-meta" ]
                 (Ui.maybeList action.context (\context -> span [] (Ui.contextLabel context))
-                    ++ Ui.maybeList (Data.scheduleText model.snapshot.today action) (\schedule -> span [ class "dg-action-schedule" ] [ text ("🗓 " ++ schedule) ])
+                    ++ Ui.maybeList (Data.scheduleText model.snapshot.today action) (\schedule -> span [ class "dg-action-schedule" ] [ span [ attribute "aria-hidden" "true" ] [ text "🗓 " ], text schedule ])
                     ++ Ui.maybeList action.mode Mode.badge
                     ++ Ui.maybeList action.energy Energy.badge
                     ++ Ui.maybeList action.estimate Estimate.badge
