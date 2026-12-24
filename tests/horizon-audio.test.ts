@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { HorizonAudio, horizonClip, prepareHorizonLoop } from "../src/ui/horizon-audio";
+import { HorizonAudio, horizonClip, prepareHorizonLoop, softenClick } from "../src/ui/horizon-audio";
 
 function sampleBuffer(length: number, sampleRate: number) {
   const channels = [new Float32Array(length), new Float32Array(length)];
@@ -7,7 +7,7 @@ function sampleBuffer(length: number, sampleRate: number) {
 }
 
 function setup() {
-  const sources = new Map<string, { paused: boolean; loop: boolean; play: () => Promise<void>; pause: () => void }>();
+  const sources = new Map<string, { paused: boolean; volume: number; play: () => Promise<void>; pause: () => void }>();
   const adapter = {
     exists: async (path: string) => path.endsWith(".wav"),
     mkdir: vi.fn(async () => undefined),
@@ -28,7 +28,7 @@ function setup() {
   };
   const audio = new HorizonAudio(adapter, "demo", report, url => {
     const player = {
-      paused: true, loop: false,
+      paused: true, volume: 1,
       play: vi.fn(async () => { player.paused = false; }),
       pause: vi.fn(() => { player.paused = true; }),
     };
@@ -53,6 +53,34 @@ describe("Horizon sound", () => {
     await audio.import([new File(["RIFF0000WAVE"], "open.wav"), new File(["invalid"], "select.wav"), new File([], "music.dat")]);
     expect(adapter.writeBinary).toHaveBeenCalledTimes(1);
     expect(adapter.writeBinary.mock.calls[0]?.[0]).toBe("demo/open.wav");
+  });
+
+  it("softens sharp changes without altering steady tones, stereo separation or the imported bytes", async () => {
+    const bytes = new ArrayBuffer(64);
+    const header = new DataView(bytes);
+    const tags = new Uint8Array(bytes);
+    tags.set(new TextEncoder().encode("RIFF"));
+    tags.set(new TextEncoder().encode("WAVEfmt "), 8);
+    tags.set(new TextEncoder().encode("data"), 36);
+    header.setUint16(20, 1, true);
+    header.setUint16(22, 2, true);
+    header.setUint16(34, 16, true);
+    header.setUint32(40, 20, true);
+    const samples = new Int16Array(bytes, 44);
+    samples.set([0, 100, 0, 100, 1000, 100, 0, 100, 0, 100]);
+    const softened = await softenClick(bytes)!.arrayBuffer();
+    expect([...new Int16Array(softened, 44)]).toEqual([0, 100, 60, 100, 880, 100, 60, 100, 0, 100]);
+    expect(samples[4]).toBe(1000);
+    header.setUint16(22, 1, true);
+    expect(softenClick(bytes)).toBeUndefined();
+  });
+
+  it("trims only the everyday click level, even when the file needs native playback", async () => {
+    const { audio, sources } = setup();
+    await audio.load();
+    expect(sources.get("demo/select.wav")?.volume).toBe(0.33);
+    expect(sources.get("demo/open.wav")?.volume).toBe(0.35);
+    expect(sources.get("demo/confirm.wav")?.volume).toBe(0.35);
   });
 
   it("crossfades both channels into consecutive samples before the score's first downbeat", () => {
@@ -90,7 +118,7 @@ describe("Horizon sound", () => {
     audio.setActive(true);
     audio.cue("select");
     expect(select.play).not.toHaveBeenCalled();
-    expect(adapter.readBinary).not.toHaveBeenCalled();
+    expect(adapter.readBinary).not.toHaveBeenCalledWith("demo/score.wav");
     audio.toggle("music");
     audio.setActive(true);
     await vi.waitFor(() => expect(source.start).toHaveBeenCalledOnce());
@@ -109,7 +137,7 @@ describe("Horizon sound", () => {
     audio.toggle("effects");
     expect(context.resume).toHaveBeenCalledTimes(2);
     expect(source.start).toHaveBeenCalledOnce();
-    expect(adapter.readBinary).toHaveBeenCalledOnce();
+    expect(adapter.readBinary.mock.calls.filter(([path]) => path === "demo/score.wav")).toHaveLength(1);
     audio.destroy();
     expect(context.close).toHaveBeenCalledOnce();
   });

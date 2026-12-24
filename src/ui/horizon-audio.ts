@@ -16,6 +16,25 @@ export function horizonClip(name: string): Clip | undefined {
   return clips.find(key => match?.[1]?.toLowerCase() === key || match?.[1] === originals[key]);
 }
 
+/** Gently roll off the click's top end in a playback copy of the supplied stereo PCM WAV. */
+export function softenClick(bytes: ArrayBuffer): Blob | undefined {
+  const tags = new TextDecoder("latin1").decode(bytes.slice(0, 44));
+  if (!tags.startsWith("RIFF") || !tags.startsWith("WAVEfmt ", 8) || !tags.startsWith("data", 36) || bytes.byteLength < 44) return;
+  const header = new DataView(bytes);
+  if (header.getUint16(20, true) !== 1 || header.getUint16(22, true) !== 2 || header.getUint16(34, true) !== 16) return;
+  const size = header.getUint32(40, true);
+  if (size % 4 || size > bytes.byteLength - 44) return;
+
+  const copy = bytes.slice(0);
+  const input = new Int16Array(bytes, 44, size / 2);
+  const output = new Int16Array(copy, 44, size / 2);
+  // Mix in a little of each adjacent frame, keeping left and right separate.
+  for (let i = 2; i < input.length - 2; i++) {
+    output[i] = Math.round(0.88 * input[i]! + 0.06 * (input[i - 2]! + input[i + 2]!));
+  }
+  return new Blob([copy], { type: "audio/wav" });
+}
+
 /** Crossfade the decoded tail in place and return the next sample's time. */
 export function prepareHorizonLoop(buffer: Pick<AudioBuffer, "length" | "sampleRate" | "numberOfChannels" | "getChannelData">): number {
   const { length, sampleRate } = buffer;
@@ -39,6 +58,7 @@ export function prepareHorizonLoop(buffer: Pick<AudioBuffer, "length" | "sampleR
 /** One player per clip for the whole plugin, even with multiple panes open. */
 export class HorizonAudio {
   private players = new Map<Effect, HTMLAudioElement>();
+  private clickUrl: string | undefined;
   private hasScore = false;
   private score: { context: AudioContext; playing: boolean } | undefined;
   private active = false;
@@ -59,20 +79,30 @@ export class HorizonAudio {
   async load(): Promise<void> {
     await Promise.all(clips.map(async key => {
       if (!await this.adapter.exists(this.path(key)) || this.disposed) return;
-      if (key === "score" ? !this.hasScore : !this.players.has(key)) this.attach(key);
+      if (key === "score" ? this.hasScore : this.players.has(key)) return;
+      const bytes = key === "select" ? await this.adapter.readBinary(this.path(key)).catch(() => undefined) : undefined;
+      if (this.disposed || (key === "select" && this.players.has(key))) return;
+      this.attach(key, bytes);
     }));
   }
 
-  private attach(key: Clip): void {
+  private attach(key: Clip, bytes?: ArrayBuffer): void {
     if (key === "score") {
       this.closeScore();
       this.hasScore = true;
       return;
     }
     this.players.get(key)?.pause();
-    const player = this.makePlayer(this.adapter.getResourcePath(this.path(key)));
+    let url = this.adapter.getResourcePath(this.path(key));
+    if (key === "select") {
+      if (this.clickUrl) URL.revokeObjectURL(this.clickUrl);
+      const click = bytes && softenClick(bytes);
+      this.clickUrl = click ? URL.createObjectURL(click) : undefined;
+      url = this.clickUrl ?? url;
+    }
+    const player = this.makePlayer(url);
     player.preload = "auto";
-    player.volume = 0.35;
+    player.volume = key === "select" ? 0.33 : 0.35;
     this.players.set(key, player);
   }
 
@@ -87,7 +117,7 @@ export class HorizonAudio {
       if (!await this.adapter.exists(this.folder)) await this.adapter.mkdir(this.folder);
       await this.adapter.writeBinary(this.path(key), bytes);
       if (this.disposed) return;
-      this.attach(key);
+      this.attach(key, bytes);
       imported.add(key);
     }
     void this.sync();
@@ -170,5 +200,6 @@ export class HorizonAudio {
     this.closeScore();
     this.setActive(false);
     this.players.clear();
+    if (this.clickUrl) URL.revokeObjectURL(this.clickUrl);
   }
 }
