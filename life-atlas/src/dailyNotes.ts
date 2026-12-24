@@ -50,21 +50,12 @@ export class DailyNotes {
       if (file || create) notes.set(day, { path, file });
     }
     if (notes.size === 0) return 0;
-    const sorted = [...notes.keys()].sort();
-
-    const changes = await this.core.call("dailyNoteChanges", {
-      months: await this.data.texts([...notes.keys()].map((d) => d.slice(0, 7))),
-      days: [...notes].map(([day, { file }]) => ({
+    const changes = await this.changes(
+      [...notes].map(([day, { file }]) => ({
         day,
         frontmatter: file ? (this.app.metadataCache.getFileCache(file)?.frontmatter ?? {}) : null,
       })),
-      tags: this.tags.all(),
-      location: await this.locationLog.input(startOfDay(sorted[0]!), startOfDay(sorted[sorted.length - 1]!) + 86_400_000),
-      screen: await this.screenLog.input(startOfDay(sorted[0]!), startOfDay(sorted[sorted.length - 1]!) + 2 * 86_400_000),
-      food: await this.food(),
-      // The check-ins of a day reach 4:00 the morning after.
-      checkIns: await this.checkInLog.input(startOfDay(sorted[0]!), startOfDay(sorted[sorted.length - 1]!) + 2 * 86_400_000),
-    });
+    );
 
     for (const { day, changes: properties } of changes) {
       const note = notes.get(day)!;
@@ -81,6 +72,29 @@ export class DailyNotes {
       });
     }
     return changes.length;
+  }
+
+  /** All of a day's values by property name, whether or not it has a note; null without any. */
+  async values(day: string): Promise<Record<string, unknown> | null> {
+    const changes = (await this.changes([{ day, frontmatter: null }]))[0]?.changes;
+    return changes ? Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== null)) : null;
+  }
+
+  /** What the core would change in these days' properties; `frontmatter` is null without a note. */
+  private async changes(days: { day: string; frontmatter: unknown }[]) {
+    const sorted = days.map(({ day }) => day).sort();
+    const from = startOfDay(sorted[0]!);
+    const last = startOfDay(sorted[sorted.length - 1]!);
+    return this.core.call("dailyNoteChanges", {
+      months: await this.data.texts(sorted.map((d) => d.slice(0, 7))),
+      days,
+      tags: this.tags.all(),
+      location: await this.locationLog.input(from, last + 86_400_000),
+      screen: await this.screenLog.input(from, last + 2 * 86_400_000),
+      food: await this.food(),
+      // The check-ins of a day reach 4:00 the morning after.
+      checkIns: await this.checkInLog.input(from, last + 2 * 86_400_000),
+    });
   }
 
   /** The day a note stands for, if it is a daily note. */

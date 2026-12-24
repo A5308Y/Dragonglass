@@ -38,6 +38,8 @@ export interface TimelinePorts {
   timelineIn: InPort<
     | { width: number }
     | { hidden: string[] }
+    /** How fresh the imported data is (src/domain/freshness.ts); null when nothing was imported here. */
+    | { fresh: { text: string; problem: boolean } | null }
     | {
         data: {
           day: string;

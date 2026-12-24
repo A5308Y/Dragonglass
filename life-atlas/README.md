@@ -26,8 +26,14 @@ Formerly called "Oura" (plugin id `oura`). On first start, Life Atlas takes over
   - Workouts and sessions came later: their first import goes back to the first month already stored. They need the scopes `workout` and `session` (in the default list). Without them the import still counts as done, and a manual one says what isn't shared; **Connect** again allows it.
 - Writes `Life Atlas/data/YYYY-MM.json`, one record per line. Within the fetched window, the cache is replaced, so records Oura removed disappear as well.
 - Stores tokens in Obsidian's secret storage (`oura-access-token`, `oura-refresh-token`). Refreshes them automatically.
-- If one collection fails, the others are still written. The last-import day doesn't move, so the next run retries.
-- Imports once a day on its own (setting **Sync daily**, on by default): when Obsidian starts, or later that day if it stays open. Automatic imports only show a notice when something fails.
+- If one collection fails, the others are still written. The last-import day doesn't move, so the next run looks back over the week again.
+- Imports on its own (setting **Sync automatically**, on by default), together with the calendar:
+  - when Obsidian starts and when you come back to it, unless the last import is under 10 minutes old
+  - every hour while Obsidian is open
+  - every 15 minutes from 4:00 to 12:00, until last night's sleep score is there
+  - after a failed import, again after 5, 15, 30 and then 60 minutes, or as soon as the network is back
+
+  The first import of a day looks back over the week, the later ones only fetch yesterday and today. Weather is fetched every three hours. Failures show in the timeline; a notice comes after three in a row, or when you have to connect to Oura again.
 
 Heart-rate samples are filed by their UTC date. Everything else uses Oura's `day` field.
 
@@ -129,6 +135,7 @@ After each import, and whenever you change a tag or log food, the plugin writes 
 Sleep values are for the night *before* the day, as in the Oura app. Activity and tags are for the day itself.
 
 - By default, only existing notes are updated. In the settings you can switch this off, or have missing notes created.
+- `Life Atlas/Today.md` always holds today's values under the same names, also when there is no daily note yet or daily notes are off. Dragonglass reads the sleep score from it. Life Atlas overwrites it.
 - The folder and file-name format come from the core Daily notes plugin, unless you set them in the Life Atlas settings.
 - **Life Atlas: Update daily notes from Oura data** backfills every day with data or tags.
 - Notes are only written when a value changed. Other properties are left alone.
@@ -145,6 +152,7 @@ Sleep values are for the night *before* the day, as in the Oura app. Activity an
 - **Sessions:** workouts and sessions (meditation, breathing, naps) from the Oura app, as bars with their names. The readout adds a workout's intensity, calories and distance, or how a session felt; tiles show the day's minutes, and the table has a **Sessions** column. Oura adds some workouts by itself, a longer walk for example. The track is there once the months around the day have any.
 - **Scrolling:** the mouse wheel or trackpad moves the chart through time, across days; on a phone, swipe sideways. The header follows the day in the middle of the chart. The day buttons jump back to a day's own window.
 - **Zoom:** **Day / 12h / 6h** in the bar (on a phone under **More**), ⌘- or Ctrl-scroll or a trackpad pinch on the desktop, a two-finger pinch on a phone. Zoomed in, the day buttons keep the time of day.
+- **How fresh the data is:** the line under the numbers, such as "Oura 08:10, last night included · Calendar 08:10". It also says what failed and when it is tried again. Each device shows its own imports.
 - **Sync** and **Sleep report:** the arrows and moon icons in the view's header. Sync imports new data, like **Life Atlas: Import Oura data** (the arrows turn while it runs); the sleep report is regenerated and opens in a new tab.
 - **Tagging:** drag across the chart to tag a span, or click to tag a moment. On a phone, press and hold to tag a moment, hold and drag for a span. Click or tap a tag to edit it. Past days without any tag show a **No tags · add** marker in the Tags track.
 - **Calendar:** Google Calendar events in their own track, when turned on (see [Google Calendar](#google-calendar)).

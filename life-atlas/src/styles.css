@@ -150,6 +150,16 @@ body.is-phone .atlas-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   font-size: var(--font-ui-smaller);
 }
 
+/* When the data came in, right under the numbers it belongs to. */
+.atlas-freshness {
+  margin: 0 0 var(--atlas-space-2);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+}
+
+.atlas-freshness-problem { color: var(--text-warning); }
+
 .atlas-timeline button.atlas-tiles-toggle {
   flex: 0 0 auto;
   height: auto;

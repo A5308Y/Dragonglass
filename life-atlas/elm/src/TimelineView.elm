@@ -195,10 +195,19 @@ type alias Model =
     -- Tracks folded to a thin row (trackKey); kept in the view's state by the host.
     , hidden : List String
 
+    -- When the data was imported on this device, if it ever was; in the host's words.
+    , freshness : Maybe Freshness
+
     -- A finger on the plot, and a count that tells a long press's timer
     -- whether it still belongs to the current touch.
     , touch : Maybe Touch
     , touchCount : Int
+    }
+
+
+type alias Freshness =
+    { text : String
+    , problem : Bool
     }
 
 
@@ -385,6 +394,7 @@ init flags =
       , controlsOpen = False
       , tableOpen = False
       , hidden = []
+      , freshness = Nothing
       , touch = Nothing
       , touchCount = 0
       }
@@ -420,6 +430,9 @@ update msg model =
 
                 Ok (Hidden hidden) ->
                     ( { model | hidden = hidden }, Cmd.none )
+
+                Ok (Fresh freshness) ->
+                    ( { model | freshness = freshness }, Cmd.none )
 
                 Ok (Data result) ->
                     case result of
@@ -994,6 +1007,7 @@ send kind value =
 type FromHost
     = Width Int
     | Hidden (List String)
+    | Fresh (Maybe Freshness)
     | Data (Result String Loaded)
 
 
@@ -1002,8 +1016,14 @@ hostDecoder =
     D.oneOf
         [ D.field "width" D.int |> D.map Width
         , D.field "hidden" (D.list D.string) |> D.map Hidden
+        , D.field "fresh" (D.nullable freshnessDecoder) |> D.map Fresh
         , D.field "data" dataDecoder |> D.map Data
         ]
+
+
+freshnessDecoder : D.Decoder Freshness
+freshnessDecoder =
+    D.map2 Freshness (D.field "text" D.string) (D.field "problem" D.bool)
 
 
 dataDecoder : D.Decoder (Result String Loaded)
@@ -1606,6 +1626,7 @@ view model =
                 , div [ class "atlas-body" ]
                     [ problemLine model
                     , numbers model loaded
+                    , freshnessLine model
                     , allDay loaded
                     , readout model (layoutFor model loaded) loaded
                     , chart model loaded
@@ -1641,6 +1662,16 @@ problemLine model =
 
         Nothing ->
             text ""
+
+
+freshnessLine : Model -> Html Msg
+freshnessLine model =
+    case model.freshness of
+        Just { text, problem } ->
+            div [ class "atlas-freshness", classList [ ( "atlas-freshness-problem", problem ) ] ] [ Html.text text ]
+
+        Nothing ->
+            Html.text ""
 
 
 {-| The view's one bar: the day with its arrows, Today, the zoom and Add tag. On a

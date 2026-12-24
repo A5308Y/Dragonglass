@@ -187,7 +187,7 @@ export class LifeAtlasSettingTab extends PluginSettingTab {
         )
         .addButton((b) =>
           b.setButtonText("Disconnect").onClick(async () => {
-            await this.plugin.auth.disconnect();
+            await this.plugin.disconnect();
             this.display();
           }),
         );
@@ -211,8 +211,11 @@ export class LifeAtlasSettingTab extends PluginSettingTab {
         }),
       );
     new Setting(containerEl)
-      .setName("Sync daily")
-      .setDesc("Import automatically once a day: when Obsidian starts, or later that day if it stays open.")
+      .setName("Sync automatically")
+      .setDesc(
+        "Import when Obsidian starts, when you come back to it, and every hour while it is open; " +
+          "more often in the morning until last night's sleep is there, and soon again after a failed import.",
+      )
       .addToggle((t) =>
         t.setValue(settings.autoSync).onChange(async (value) => {
           settings.autoSync = value;
@@ -226,7 +229,7 @@ export class LifeAtlasSettingTab extends PluginSettingTab {
     numberSetting(
       containerEl,
       "Overlap days",
-      "Each import re-fetches this many days before the last one, since Oura revises recent data.",
+      "The first import of a day re-fetches this many days before the last one, since Oura revises recent data.",
       settings.overlapDays,
       async (n) => {
         settings.overlapDays = n;
@@ -235,7 +238,7 @@ export class LifeAtlasSettingTab extends PluginSettingTab {
     );
     new Setting(containerEl)
       .setName("Last import")
-      .setDesc(settings.lastSyncDay ?? "Never.")
+      .setDesc(this.plugin.freshnessLine()?.text ?? settings.lastSyncDay ?? "Never.")
       .addButton((b) =>
         b.setButtonText("Reset").onClick(async () => {
           settings.lastSyncDay = null;
