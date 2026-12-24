@@ -6,7 +6,7 @@ function sampleBuffer(length: number, sampleRate: number) {
   return { length, sampleRate, numberOfChannels: channels.length, getChannelData: (i: number) => channels[i]! };
 }
 
-function setup() {
+function setup(sound = { music: false, effects: false }) {
   const sources = new Map<string, { paused: boolean; volume: number; play: () => Promise<void>; pause: () => void }>();
   const adapter = {
     exists: async (path: string) => path.endsWith(".wav"),
@@ -15,10 +15,11 @@ function setup() {
     writeBinary: vi.fn(async (_path: string, _bytes: ArrayBuffer) => undefined),
     getResourcePath: (path: string) => path,
   };
-  const report = vi.fn();
+  const report = vi.fn(), remember = vi.fn();
   const source = { start: vi.fn(), connect: vi.fn(), loop: false, loopStart: 0 };
   const gain = { gain: { value: 0 }, connect: vi.fn() };
   const context = {
+    state: "running",
     resume: vi.fn(async () => undefined),
     suspend: vi.fn(async () => undefined),
     close: vi.fn(async () => undefined),
@@ -34,8 +35,8 @@ function setup() {
     };
     sources.set(url, player);
     return player as unknown as HTMLAudioElement;
-  }, () => context as unknown as AudioContext);
-  return { audio, adapter, sources, report, context, source, gain };
+  }, () => context as unknown as AudioContext, sound, remember);
+  return { audio, adapter, sources, report, remember, context, source, gain };
 }
 
 describe("Horizon sound", () => {
@@ -175,6 +176,49 @@ describe("Horizon sound", () => {
     expect(context.close).toHaveBeenCalledOnce();
     audio.toggle("music");
     await vi.waitFor(() => expect(source.start).toHaveBeenCalledOnce());
+  });
+
+  it("takes up the choice from last time once the files are there, and hands on every change", async () => {
+    const { audio, remember, source, context } = setup({ music: true, effects: true });
+    audio.setActive(true);
+    expect(audio.music || audio.effects).toBe(false);
+    await audio.load();
+    expect(audio.music && audio.effects).toBe(true);
+    await vi.waitFor(() => expect(source.start).toHaveBeenCalledOnce());
+    expect(remember).not.toHaveBeenCalled();
+    audio.toggle("music");
+    expect(remember).toHaveBeenLastCalledWith({ music: false, effects: true });
+    expect(context.suspend).toHaveBeenCalledOnce();
+  });
+
+  it("waits quietly for a tap where the system wants one before music", async () => {
+    const { audio, report, source, context } = setup({ music: true, effects: false });
+    let allow!: () => void;
+    context.state = "suspended";
+    context.resume.mockReturnValueOnce(new Promise(resolve => { allow = () => resolve(undefined); }));
+    context.resume.mockImplementationOnce(async () => { context.state = "running"; allow(); return undefined; });
+    audio.setActive(true);
+    await audio.load();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(source.start).not.toHaveBeenCalled();
+    audio.touched();
+    await vi.waitFor(() => expect(source.start).toHaveBeenCalledOnce());
+    audio.touched();
+    expect(context.resume).toHaveBeenCalledTimes(2);
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it("keeps the choice when music fails to start", async () => {
+    const { audio, report, remember, context } = setup({ music: true, effects: false });
+    context.decodeAudioData.mockRejectedValueOnce(new Error("invalid file"));
+    audio.setActive(true);
+    await audio.load();
+    await vi.waitFor(() => expect(report).toHaveBeenCalledOnce());
+    expect(audio.music).toBe(false);
+    audio.toggle("effects");
+    expect(remember).toHaveBeenLastCalledWith({ music: true, effects: true });
+    audio.toggle("music");
+    expect(audio.music).toBe(true);
   });
 
   it("does not claim that missing audio is playing", () => {

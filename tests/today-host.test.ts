@@ -445,6 +445,7 @@ describe("the physical inbox", () => {
     expect(tray()).toBe("empty");
     expect(node.content).toContain("All clear");
     expect(node.withClass("dg-day-picture")).toHaveLength(1);
+    expect(node.withClass("is-just-cleared")).toHaveLength(1);
   });
 
   it("waits until everything else is done", async () => {
@@ -465,6 +466,8 @@ describe("the physical inbox", () => {
     setTray("empty");
     await settle();
     expect(node.content).toContain("All clear");
+    // It was clear all along, so nothing rises.
+    expect(node.withClass("is-just-cleared")).toHaveLength(0);
   });
 
   it("can be left for tomorrow, which isn't all clear, and still be gone through", async () => {

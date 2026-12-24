@@ -895,6 +895,9 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   something put off says "Enough decided for now" instead. Its picture (`dg-day-picture`, drawn in `src/styles.css`, no
   people in it) shows whole only then, so seeing it means the same as the words. While anything is open, desktop shows it
   under mist that thins with every answer (`mist`), never quite gone; a phone shows nothing until it is all clear.
+  In the Horizon theme the backdrop itself is the picture: at "All clear" the lake shows with the sun up
+  (`horizon-sunrise.webp`, the same scene as `horizon.webp`, so replace them together), rising slowly only when
+  the last thing was settled while Today was open (`justCleared`).
   No points, streaks or confetti there: Andy saw them drawn and chose this. The age of an Action is no decision (see below).
 - Projects due for a look keep "All clear" away too, by the Project Review's own rule and its own "Not now"
   (`dueReviews`, `readPutOff`). They are one calm line and a button, not decisions: Decide never asks about them.

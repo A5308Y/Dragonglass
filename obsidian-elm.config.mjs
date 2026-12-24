@@ -1,5 +1,8 @@
 import { readFileSync } from "node:fs";
 
+const artwork = (name) => "data:image/webp;base64," +
+  readFileSync(new URL(`./examples/today/assets/${name}.webp`, import.meta.url)).toString("base64");
+
 /** The build (obsidian-elm-kit): see the kit's README. */
 export default {
   prefix: "dg",
@@ -27,8 +30,8 @@ export default {
   // When this build was made, shown in the settings so two devices can be compared.
   define: {
     __DRAGONGLASS_BUILD__: "build-time",
-    __DRAGONGLASS_HORIZON__: "data:image/webp;base64," +
-      readFileSync(new URL("./examples/today/assets/horizon.webp", import.meta.url)).toString("base64"),
+    __DRAGONGLASS_HORIZON__: artwork("horizon"),
+    __DRAGONGLASS_SUNRISE__: artwork("horizon-sunrise"),
   },
   vaults: ".dragonglass-vaults.json",
 };

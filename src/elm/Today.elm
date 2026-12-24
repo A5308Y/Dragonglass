@@ -163,6 +163,9 @@ type alias Model =
     , nowMs : Int
     , stopping : Bool
     , aside : Bool
+
+    -- "All clear" came while this was open, not before.
+    , justCleared : Bool
     , closed : Bool
     , requests : Requests Pending
     , error : Maybe String
@@ -233,7 +236,7 @@ init : Decode.Value -> ( Model, Cmd Msg )
 init flags =
     let
         model state error =
-            { state = state, screen = Today, wording = Nothing, draft = "", inHand = "", noted = [], photos = 0, ready = True, asked = 0, nowMs = sittingNow 0 state, stopping = False, aside = False, closed = False, requests = Host.noRequests, error = error }
+            { state = state, screen = Today, wording = Nothing, draft = "", inHand = "", noted = [], photos = 0, ready = True, asked = 0, nowMs = sittingNow 0 state, stopping = False, aside = False, justCleared = False, closed = False, requests = Host.noRequests, error = error }
     in
     case Decode.decodeValue stateDecoder flags of
         Ok state ->
@@ -479,6 +482,7 @@ receiveHost value model =
                             , nowMs = sittingNow model.nowMs state
                             , stopping = model.stopping && running
                             , aside = model.aside && running
+                            , justCleared = isAllClear state && (model.justCleared || (model.state.read && not (isAllClear model.state)))
                         }
                 in
                 if first state.decisions == first model.state.decisions then
@@ -597,7 +601,7 @@ todayScreen model =
             model.state
     in
     div [ class "dg-day-page" ]
-        [ standing state
+        [ standing model.justCleared state
         , errorView model
         , case state.sitting of
             Just sitting ->
@@ -632,8 +636,20 @@ todayScreen model =
         ]
 
 
-standing : State -> Html Msg
-standing state =
+{-| All that Dragonglass can see is settled.
+-}
+isSettled : State -> Bool
+isSettled state =
+    state.read && List.isEmpty state.decisions && state.putOff == 0 && state.review.due == 0
+
+
+isAllClear : State -> Bool
+isAllClear state =
+    isSettled state && state.physicalInbox == Emptied
+
+
+standing : Bool -> State -> Html Msg
+standing justCleared state =
     let
         count =
             List.length state.decisions
@@ -641,12 +657,11 @@ standing state =
         briefing =
             state.horizon /= Nothing && count > 0 && state.read
 
-        -- All that Dragonglass can see is settled.
         settled =
-            state.read && count == 0 && state.putOff == 0 && state.review.due == 0
+            isSettled state
 
         allClear =
-            settled && state.physicalInbox == Emptied
+            isAllClear state
 
         projectsDue =
             Ui.plural state.review.due "Project"
@@ -711,7 +726,7 @@ standing state =
                     Emptied ->
                         ( "All clear", "Every open thing is decided and has its place." )
     in
-    section [ classList [ ( "dg-day-standing", True ), ( "is-clear", count == 0 ), ( "has-picture", allClear ) ] ]
+    section [ classList [ ( "dg-day-standing", True ), ( "is-clear", count == 0 ), ( "has-picture", allClear ), ( "is-just-cleared", justCleared ) ] ]
         [ if allClear then
             div [ class "dg-day-picture", attribute "aria-hidden" "true" ] []
 
