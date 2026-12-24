@@ -285,8 +285,10 @@ When an Action is edited from Project Details, it can be converted into an Activ
 - **Focus time by area**: hours in Sittings a week, by the Project's area (a sub-project's is its top-level Project's). The four areas with the most time in the year have a colour; the rest is added up.
 - **Where things get done**: the year's Actions done by context.
 - **Energy and mood**: weekly averages of your check-ins in **What to do next?**. Quick looks are left out, because they repeat the answers from before.
+- **Which views you use**: how long each Dragonglass view was open in the last twelve weeks, how often, and how many changes were made from it, with the views you didn't open named below.
+- **Time in Dragonglass**: the hours in all its views a week.
 
-Pick a day or a week to read its numbers below the graph; a picked week is picked in every graph. Everything is read from your Actions, Projects, Sittings and check-ins as they are, so the past is there from the start and nothing new is stored.
+Pick a day or a week to read its numbers below the graph; a picked week is picked in every graph. Everything is read from your Actions, Projects, Sittings and check-ins as they are, so the past is there from the start and nothing new is stored. The last two graphs read the usage log (see below) of all your devices, so they begin on the day the log did.
 
 ## Processing, review, and brainstorming
 
@@ -357,7 +359,7 @@ The last view uses `file.backlinks` and the convenience `project` wiki-link. Obs
 - Duplicate IDs and malformed GTD metadata are not silently mutated.
 - The in-memory index can always be rebuilt from Markdown files.
 - The plugin uses no external database, Electron API, telemetry, or custom synchronization.
-- The usage log (`GTD/Usage/`, one file per device and month) notes which Dragonglass view was open and for how long, and which note was created, changed or reviewed from it. It holds ids and times, no titles or text, and is never sent anywhere; Life Atlas's day report reads it. Settings → Usage log switches it off or moves it.
+- The usage log (`GTD/Usage/`, one file per device and month) notes which Dragonglass view was open and for how long, and which note was created, changed or reviewed from it. It holds ids and times, no titles or text, and is never sent anywhere; The Statistics view and Life Atlas's day report read it. Settings → Usage log switches it off or moves it.
 - Network access is confined to the three optional integrations you configure yourself: the Google Calendar bridge, Feeds, and Email. All three are off by default, and none sends vault content anywhere a feed, your mail server, or your own Apps Script deployment does not already require.
 - Email import is the one feature that uses a Node API, because IMAP needs a TLS socket and Obsidian's own API offers no way to open one. It is reached for lazily and only on desktop, so mobile is unaffected rather than broken.
 

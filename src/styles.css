@@ -5067,6 +5067,12 @@ body.is-phone .dg-plan-footer button { flex: 1 1 auto; min-height: 44px; }
 .dg-stat-row-track { display: flex; align-items: center; gap: var(--dg-space-2); font-variant-numeric: tabular-nums; }
 .dg-stat-row-bar { height: 14px; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--dg-series-1); }
 
+/* How much each view is used: a row a view, its numbers in columns. */
+.dg-stat-row.is-view { grid-template-columns: 124px minmax(0, 1fr) 56px 44px 60px; }
+.dg-stat-row.is-heading { min-height: 20px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.dg-stat-number { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dg-stat-unopened { margin: var(--dg-space-2) 0 0; color: var(--text-muted); font-size: var(--font-ui-small); }
+
 .dg-stat-line { display: grid; grid-template-columns: 48px minmax(0, 1fr) 26px; align-items: center; gap: 24px; padding: 8px 0 12px; font-size: var(--font-ui-small); }
 .dg-stat-line .dg-stat-plot { height: 60px; }
 .dg-stat-line-name { color: var(--text-muted); }
@@ -5092,6 +5098,12 @@ body.is-phone .dg-plan-footer button { flex: 1 1 auto; min-height: 44px; }
 @container dg-pane (max-width: 600px) {
   .dg-stat-total strong { font-size: 22px; }
   .dg-stat-year-week:nth-last-child(n + 21) { display: none; }
+  /* No room for a bar between the name and the numbers: it goes below them. */
+  .dg-stat-row.is-view { grid-template-columns: minmax(0, 1fr) 56px 44px 60px; gap: 3px 6px; padding: 4px 0; }
+  .dg-stat-row.is-view > .dg-stat-row-track { grid-column: 1 / -1; order: 1; }
+  .dg-stat-row.is-view .dg-stat-row-bar { height: 8px; }
+  .dg-stat-row.is-heading { padding: 0; }
+  .dg-stat-row.is-heading > span:nth-child(2) { display: none; }
   .dg-stat-if-wide { display: none; }
   .dg-stat-if-narrow { display: inline; }
 }

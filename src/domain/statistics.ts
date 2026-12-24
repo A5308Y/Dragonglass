@@ -4,10 +4,12 @@ import { localDayOf, progress, weekdayIndex, type DayProgress } from "./progress
 import { projectArea } from "./project-hierarchy";
 import type { SittingSession } from "./sitting";
 import type { Action, Project } from "./types";
+import type { UsageEntry } from "./usage-log";
+import { viewUsage, type ViewUsage } from "./view-usage";
 
 /**
  * What the Statistics view draws. Like the board's progress, it is all read from what is there
- * already (Actions, Projects, the Sitting log, the check-ins): nothing is counted along or stored.
+ * already (Actions, Projects, the Sitting log, the check-ins, the usage log): nothing is counted along or stored.
  */
 
 /** The weeks in the graphs by week, ending with this one. */
@@ -31,6 +33,8 @@ export interface WeekStatistics {
   /** Averages of the week's check-ins, 1 to 5; null in a week without any. */
   energy: number | null;
   mood: number | null;
+  /** Time in Dragonglass's views, and how often one was opened. */
+  usage: { seconds: number; visits: number };
 }
 
 export interface Statistics {
@@ -45,6 +49,8 @@ export interface Statistics {
   areas: { name: string; rest: boolean }[];
   /** Where the year's Actions were done, most first, then the ones added up or without a context. */
   contexts: { name: string; done: number }[];
+  /** How much each view was used in `weeks`; `logging` is false when the usage log is switched off. */
+  usage: Omit<ViewUsage, "weeks"> & { logging: boolean };
 }
 
 export interface StatisticsInput {
@@ -52,7 +58,16 @@ export interface StatisticsInput {
   projects: readonly Project[];
   sessions: readonly Pick<SittingSession, "projectId" | "endedAt" | "focusedSeconds">[];
   checkIns: readonly Pick<CheckIn, "at" | "energy" | "mood" | "quick" | "deleted">[];
+  /** From `firstWeek` on; anything older isn't counted. */
+  usage: readonly UsageEntry[];
+  /** Whether the usage log is switched on. */
+  logging: boolean;
   today: string;
+}
+
+/** The Monday of the first week shown. */
+export function firstWeek(today: string): string {
+  return addLocalDays(today, -weekdayIndex(today) - 7 * (STATISTICS_WEEKS - 1));
 }
 
 export function statistics(input: StatisticsInput): Statistics {
@@ -64,8 +79,7 @@ export function statistics(input: StatisticsInput): Statistics {
     return day !== null && day >= firstDay && day <= today;
   };
 
-  const thisWeek = addLocalDays(today, -weekdayIndex(today));
-  const starts = Array.from({ length: STATISTICS_WEEKS }, (_, index) => addLocalDays(thisWeek, 7 * (index + 1 - STATISTICS_WEEKS)));
+  const starts = Array.from({ length: STATISTICS_WEEKS }, (_, index) => addLocalDays(firstWeek(today), 7 * index));
   const weekIndex = new Map(starts.map((start, index) => [start, index]));
   /** The week a date or timestamp falls in, or -1 outside the weeks shown. */
   const weekOf = (value: string | undefined): number => {
@@ -89,6 +103,7 @@ export function statistics(input: StatisticsInput): Statistics {
   const sessions = input.sessions.filter((session) => inYear(session.endedAt));
   const focus = focusByArea(sessions, input.projects, starts.length, weekOf);
   const feelings = averages(input.checkIns, starts.length, weekOf);
+  const { weeks: usageByWeek, ...usage } = viewUsage(input.usage, starts, weekOf);
 
   return {
     today,
@@ -106,9 +121,11 @@ export function statistics(input: StatisticsInput): Statistics {
       focus: focus.weeks[index]!,
       energy: feelings.energy[index]!,
       mood: feelings.mood[index]!,
+      usage: usageByWeek[index]!,
     })),
     areas: focus.areas,
     contexts: contextRows(doneByContext),
+    usage: { ...usage, logging: input.logging },
   };
 }
 

@@ -266,8 +266,10 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 ## Statistics
 
 - The view (`Statistics.elm`, host `src/adapter/elm-statistics.ts`) only shows: no commands, no port to the host. The
-  numbers are in `src/domain/statistics.ts` (tested in `tests/statistics.test.ts`), read from the index, the Sitting log
-  and the check-ins. As with the board's progress: no store, no counters.
+  numbers are in `src/domain/statistics.ts` (tested in `tests/statistics.test.ts`), read from the index, the Sitting log,
+  the check-ins and the usage log. As with the board's progress: no store, no counters.
+- The views' use is counted in `src/domain/view-usage.ts`. A new view gets its name in `LOGGED_VIEWS` there. The usage log
+  has no change event, so the host reads it when the view is opened or come back to, not on every index change.
 - It is there because the graphs are nice to look at, not to push: no streak, no rest days, no goals, and nothing marks a
   gap or a missed day. A line stops at a week without a check-in instead of guessing one.
 - Quick looks (`quick`) carry the last answers over, so they don't count in the averages. Cancelled Actions carry
@@ -841,9 +843,11 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 ## Usage log
 
 - `UsageLog` (`src/usage/usage-log.ts`, rules in `src/domain/usage-log.ts`) appends one JSON line per visit to a view and
-  per change to `GTD/Usage/<month> <device>.jsonl`; Life Atlas's day report reads these files, so change the format
-  there too. Each device writes only its own file, so there is nothing to merge: no `SyncedJsonFile`.
+  per change to `GTD/Usage/<month> <device>.jsonl`; the Statistics view and Life Atlas's day
+  report read these files, so change the format there too. Each device writes only its own file, so there is nothing to merge: no `SyncedJsonFile`.
 - Ids and times only: never a title, a context or a text.
+- Obsidian fires no `active-leaf-change` when a tab that was open already is only revealed (`revealLeaf`), so
+  `activateView` tells the log itself (`showActive`); without it the time goes to the view left behind.
 - A visit ends when another view opens, the window is hidden or nothing was touched for five minutes (`VisitClock`).
 - Changes come from `GtdRepository.onChange`, not from index diffs, so notes edited by hand or synced from another
   device aren't counted. A new method there that writes a note calls `this.changed(...)`, and one that runs without

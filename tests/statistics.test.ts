@@ -1,13 +1,16 @@
+import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { statistics, type StatisticsInput } from "../src/domain/statistics";
 import type { GtdSnapshot } from "../src/domain/types";
+import { usageView, type UsageEntry } from "../src/domain/usage-log";
+import { LOGGED_VIEWS } from "../src/domain/view-usage";
 import { action, drawFrame, loadElm, project, start } from "./fake-elm";
 
 // A Wednesday; its week starts on 21.12.
 const TODAY = "2026-12-23";
 type Actions = GtdSnapshot["actions"];
 
-const of = (input: Partial<StatisticsInput>) => statistics({ actions: [], projects: [], sessions: [], checkIns: [], today: TODAY, ...input });
+const of = (input: Partial<StatisticsInput>) => statistics({ actions: [], projects: [], sessions: [], checkIns: [], usage: [], logging: true, today: TODAY, ...input });
 const session = (projectId: string, endedAt: string, hours: number) => ({ projectId, endedAt, focusedSeconds: hours * 3600 });
 const checkIn = (at: string, energy: number, mood: number, more: { quick?: true; deleted?: boolean } = {}) =>
   ({ at, energy, mood, deleted: false, ...more }) as StatisticsInput["checkIns"][number];
@@ -99,6 +102,41 @@ describe("Statistics", () => {
   });
 });
 
+describe("How much the views are used", () => {
+  const visit = (at: string, view: string, seconds: number): UsageEntry => ({ at, kind: "visit", view, seconds });
+  const change = (at: string, view: string | null): UsageEntry => ({ at, kind: "change", entity: "action", id: "A", change: "edited", view });
+
+  it("adds up time, visits and changes by view, the most time first", () => {
+    const { usage, weeks } = of({ usage: [
+      visit("2026-12-15 09:00", "inbox", 60), visit("2026-12-22 09:00", "inbox", 30), visit("2026-12-22 10:00", "action-board", 300),
+      change("2026-12-22 10:01", "action-board"),
+      // Nobody made this one from a view.
+      change("2026-12-22 10:02", null),
+    ] });
+    expect(usage.views).toEqual([
+      { name: "Actions", seconds: 300, visits: 1, changes: 1 }, { name: "Inbox", seconds: 90, visits: 2, changes: 0 },
+    ]);
+    expect(weeks.slice(-2).map((week) => week.usage)).toEqual([{ seconds: 60, visits: 1 }, { seconds: 330, visits: 2 }]);
+    expect(usage.unopened).toContain("Chat");
+    expect(usage.unopened).not.toContain("Inbox");
+    expect(usage.unopened).not.toContain("Statistics");
+  });
+
+  it("says when the log began, unless it goes back further than the weeks shown", () => {
+    expect(of({ usage: [visit("2026-12-22 09:00", "inbox", 60)] }).usage.since).toBe("2026-12-22");
+    const older = of({ usage: [visit("2026-10-02 09:00", "chat", 60), visit("2026-12-22 09:00", "inbox", 60)] }).usage;
+    expect(older.since).toBeNull();
+    expect(older.views.map((view) => view.name)).toEqual(["Inbox"]);
+    expect(of({}).usage.since).toBeNull();
+  });
+
+  it("has a name for every view", () => {
+    const types = [...readFileSync("src/views.ts", "utf8").matchAll(/_VIEW_TYPE = "([^"]+)"/g)].map((match) => usageView(match[1]!)!);
+    expect(types.length).toBeGreaterThan(10);
+    expect(Object.keys(LOGGED_VIEWS).sort()).toEqual(types.sort());
+  });
+});
+
 describe("The Statistics view", () => {
   let elm: Awaited<ReturnType<typeof loadElm>>;
   beforeAll(async () => { elm = await loadElm(); });
@@ -121,6 +159,29 @@ describe("The Statistics view", () => {
     expect(readouts(page).slice(1)).toEqual([
       "Week of 14.12.2026: 1 added, 0 finished", "Week of 14.12.2026: Work 1.5 h", "Week of 14.12.2026: energy 3.0, mood 4.0",
     ]);
+  });
+
+  it("shows which views are used, and the time in them by week", () => {
+    const usage: UsageEntry[] = [
+      { at: "2026-12-15 09:00", kind: "visit", view: "inbox", seconds: 5400 },
+      { at: "2026-12-22 09:00", kind: "visit", view: "action-board", seconds: 120 },
+      { at: "2026-12-22 09:01", kind: "change", entity: "action", id: "A", change: "edited", view: "action-board" },
+    ];
+    const { page } = start(elm.Statistics!, of({ usage }));
+    expect(page.content).toContain("Since 15.12.2026");
+    expect(page.withClass("is-view").slice(1).map((row) => row.content)).toEqual([
+      expect.stringMatching(/^Inbox.*1\.5 h.*1.*–/), expect.stringMatching(/^Actions.*2 min.*1.*1/),
+    ]);
+    expect(page.content).toContain("Not opened: Today, What to do next?");
+    expect(readouts(page).at(-1)).toBe("This week: 2 min in 1 visit");
+    page.click("Week of 14.12.2026: 1.5 h in 1 visit");
+    drawFrame();
+    expect(readouts(page).at(-1)).toBe("Week of 14.12.2026: 1.5 h in 1 visit");
+  });
+
+  it("says why there is nothing about the views", () => {
+    expect(start(elm.Statistics!, of({})).page.content).toContain("No visits in the last 12 weeks.");
+    expect(start(elm.Statistics!, of({ logging: false })).page.content).toContain("The usage log is switched off.");
   });
 
   it("says what a picked day held", () => {

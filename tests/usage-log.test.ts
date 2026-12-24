@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { App, Plugin } from "obsidian";
-import { DEFAULT_USAGE_LOG, IDLE_MS, VisitClock, parseUsageLogSettings, usageFile, usageLine, usageView } from "../src/domain/usage-log";
+import { DEFAULT_USAGE_LOG, IDLE_MS, VisitClock, parseUsageLines, parseUsageLogSettings, usageFile, usageFileMonth, usageLine, usageView } from "../src/domain/usage-log";
 import { UsageLog } from "../src/usage/usage-log";
 
 const T = new Date(2026, 11, 22, 9, 0).getTime();
@@ -69,6 +69,19 @@ describe("the log's files and settings", () => {
     expect(parseUsageLogSettings({ enabled: "no", directory: 3 })).toEqual(DEFAULT_USAGE_LOG);
   });
 
+  it("reads back what it wrote, without lines that are no entry", () => {
+    const visit = { at: "2026-12-22 09:00", kind: "visit", view: "inbox", seconds: 5 } as const;
+    const change = { at: "2026-12-22 09:01", kind: "change", entity: "action", id: "A1", change: "edited", view: null } as const;
+    expect(parseUsageLines(`${usageLine(visit)}{"at":"2026-12-\n\nnull\n{"at":"2026-12-22 09:00","kind":"visit","view":"inbox"}\n${usageLine(change)}`))
+      .toEqual([visit, change]);
+  });
+
+  it("knows its own files by their name", () => {
+    expect(usageFileMonth("2026-12 phone-a1b2.jsonl")).toBe("2026-12");
+    expect(usageFileMonth("2026-12 notes.md")).toBeNull();
+    expect(usageFileMonth(".DS_Store")).toBeNull();
+  });
+
   it("writes one line per entry", () => {
     expect(usageLine({ at: "2026-12-22 09:00", kind: "visit", view: "inbox", seconds: 5 })).toBe('{"at":"2026-12-22 09:00","kind":"visit","view":"inbox","seconds":5}\n');
   });
@@ -97,7 +110,9 @@ describe("writing the log", () => {
         getAbstractFileByPath: () => null,
         createFolder: async (path: string) => { folders.push(path); },
         adapter: {
-          exists: async (path: string) => files.has(path),
+          exists: async (path: string) => files.has(path) || [...files.keys()].some((file) => file.startsWith(`${path}/`)),
+          list: async (path: string) => ({ files: [...files.keys()].filter((file) => file.startsWith(`${path}/`)), folders: [] }),
+          read: async (path: string) => files.get(path)!,
           write: async (path: string, text: string) => { files.set(path, text); },
           append: async (path: string, text: string) => { files.set(path, files.get(path)! + text); },
         },
@@ -118,6 +133,7 @@ describe("writing the log", () => {
     return {
       log, page, folders, files, after,
       hear: (name: string) => listeners.get(name)!(),
+      reveal: (next: string) => { view = next; },
       open: (next: string) => { view = next; listeners.get("active-leaf-change")!(); },
       entries: () => [...files.values()].flatMap((text) => text.trim().split("\n")).map((line) => JSON.parse(line) as Record<string, unknown>),
     };
@@ -160,6 +176,32 @@ describe("writing the log", () => {
     it.hear("unload");
     await it.after(0);
     expect(it.entries()).toMatchObject([{ seconds: 30 }, { seconds: 20 }]);
+  });
+
+  it("reads every device's months from the one asked for, and the visit just ended", async () => {
+    const it = device();
+    const line = (at: string) => usageLine({ at, kind: "visit", view: "chat", seconds: 9 });
+    it.files.set("GTD/Usage/2026-09 phone-a1b2.jsonl", line("2026-09-30 09:00"));
+    it.files.set("GTD/Usage/2026-10 phone-a1b2.jsonl", line("2026-10-01 09:00"));
+    it.files.set("GTD/Usage/readme.md", "No log.");
+    await it.after(10_000);
+    it.open("dragonglass-statistics");
+    expect(await it.log.read("2026-10-05")).toMatchObject([{ at: "2026-10-01 09:00" }, { view: "inbox", seconds: 10 }]);
+  });
+
+  it("counts a view that was only revealed, once told", async () => {
+    const it = device();
+    await it.after(10_000);
+    it.reveal("dragonglass-projects");
+    it.log.showActive();
+    await it.after(20_000);
+    it.open("markdown");
+    await it.after(5_000);
+    expect(it.entries()).toMatchObject([{ view: "inbox", seconds: 10 }, { view: "projects", seconds: 20 }]);
+  });
+
+  it("reads nothing before there is a log", async () => {
+    expect(await device().log.read("2026-10-05")).toEqual([]);
   });
 
   it("writes nothing when switched off", async () => {

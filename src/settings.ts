@@ -186,8 +186,8 @@ export class GtdSettingTab extends PluginSettingTab {
     const usageLog = this.plugin.settings.usageLog;
     new Setting(containerEl)
       .setName("Usage log")
-      .setDesc("Notes which Dragonglass view is open and for how long, and what is changed from it, so Life Atlas's day report "
-        + "can show which views help. It holds ids and times, no titles or text, and stays in the vault: one file "
+      .setDesc("Notes which Dragonglass view is open and for how long, and what is changed from it, so Statistics and Life Atlas's "
+        + "day report can show which views you use. It holds ids and times, no titles or text, and stays in the vault: one file "
         + "per device and month.")
       .addToggle((toggle) => toggle.setValue(usageLog.enabled).onChange(async (value) => {
         usageLog.enabled = value;
