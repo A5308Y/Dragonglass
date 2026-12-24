@@ -274,7 +274,9 @@ It looks when Obsidian starts, every ten minutes, and with **GTD: Sync Linear**.
 
 ## GitHub
 
-Puts pull requests waiting for your review on your list; it never changes anything on GitHub. Off by default. Turn it on in the settings under **GitHub**. It asks through [`gh`](https://cli.github.com), GitHub's command line tool, with the account signed in there (`gh auth login`), so there is no key to set up and Dragonglass never sees one. That works on computers only; your other devices get the Actions through vault sync.
+Puts pull requests waiting for your review on your list; it never changes anything on GitHub. Off by default. Turn it on in the settings under **GitHub**. Pick a secret holding a fine-grained personal access token; the settings link to GitHub's page for one, with the only permission it needs (**Pull requests: Read-only**) filled in. Such a token covers one owner, so choose the organization whose reviews you do as **Resource owner**, and its repositories. The organization may have to approve it first, and until then private reviews don't show. For reviews in several organizations, a classic token with the `repo` scope works too, but it would also allow writing, which Dragonglass never does. When the token expires, Dragonglass says so.
+
+The token stays in the device's secret storage. One device with it is enough; the others get the Actions through vault sync.
 
 - **A review** becomes the Next Action "Review [repo#123: title](link)", in focus, with an estimate from its size and the context set in the Email settings.
 - **A large one,** 500 changed lines or more without lock files and other generated ones, becomes a Project in focus. Its first step is an overview, and its notes say in which folders the changes are. When two Projects are in focus already, only that first step gets the star.
@@ -397,7 +399,7 @@ The last view uses `file.backlinks` and the convenience `project` wiki-link. Obs
 - The plugin uses no external database, Electron API, telemetry, or custom synchronization.
 - The usage log (`GTD/Usage/`, one file per device and month) notes which Dragonglass view was open and for how long, and which note was created, changed or reviewed from it. It holds ids and times, no titles or text, and is never sent anywhere; The Statistics view and Life Atlas's day report read it. Settings → Usage log switches it off or moves it.
 - Network access is confined to the optional integrations you configure yourself: the Google Calendar bridge, Feeds, Email, Linear, and GitHub. All are off by default, and none sends vault content anywhere a feed, your mail server, or your own Apps Script deployment does not already require. Linear is only asked for issues, and GitHub only for reviews waiting for you.
-- Email import uses a Node API, because IMAP needs a TLS socket and Obsidian's own API offers no way to open one. It is reached for lazily and only on desktop, so mobile is unaffected rather than broken.
+- Email import is the one feature that uses a Node API, because IMAP needs a TLS socket and Obsidian's own API offers no way to open one. It is reached for lazily and only on desktop, so mobile is unaffected rather than broken.
 
 ## Scope
 

@@ -6,7 +6,7 @@ import {
 } from "../src/domain/github";
 import { linksPullRequest } from "../src/domain/pull-request";
 import type { Action, Project } from "../src/domain/types";
-import { ghAnswer } from "../src/github/gh";
+import { githubAnswer, githubRequest, GithubTokenError } from "../src/github/github-request";
 import { GithubService } from "../src/github/github-service";
 import type { GtdIndex } from "../src/repository/gtd-index";
 import { GtdRepository } from "../src/repository/gtd-repository";
@@ -94,17 +94,28 @@ describe("why a review is no longer waiting", () => {
   });
 });
 
-describe("what gh answers", () => {
-  const answer = (fields: Partial<Parameters<typeof ghAnswer>[0]>) => () => ghAnswer({ code: 1, killed: false, stdout: "", stderr: "", ...fields });
+describe("what GitHub answers", () => {
+  const answer = (status: number, body: unknown) => () => githubAnswer({ status, text: typeof body === "string" ? body : JSON.stringify(body) });
   it("counts even when one pull request couldn't be read", () => {
-    expect(answer({ stdout: '{"data":{"viewer":{"login":"me"},"nodes":[null]},"errors":[{"type":"NOT_FOUND"}]}' })()).toEqual({ viewer: { login: "me" }, nodes: [null] });
+    expect(answer(200, { data: { viewer: { login: "me" }, nodes: [null] }, errors: [{ type: "NOT_FOUND", message: "x" }] })()).toEqual({ viewer: { login: "me" }, nodes: [null] });
   });
   it("is told plainly when it failed", () => {
-    expect(answer({ code: 4, stderr: "To get started with GitHub CLI, please run:  gh auth login" })).toThrow("isn't signed in");
-    expect(answer({ stderr: "gh: Bad credentials (HTTP 401)" })).toThrow("isn't signed in");
-    expect(answer({ stderr: "error connecting to api.github.com" })).toThrow("could not be reached");
-    expect(answer({ killed: true, stdout: '{"data":{"viewer":{}}}' })).toThrow("too long");
-    expect(answer({ stdout: '{"data":null}', stderr: "gh: Something\nmore" })).toThrow("could not be read: gh: Something");
+    expect(answer(401, { message: "Bad credentials" })).toThrow(GithubTokenError);
+    expect(answer(403, { message: "API rate limit exceeded" })).toThrow("asked too often");
+    expect(answer(200, { data: { node: null }, errors: [{ message: "Resource not accessible" }] })).toThrow("GitHub answered: Resource not accessible");
+    expect(answer(502, "<html>")).toThrow("status 502");
+  });
+  it("is asked for with the token, and not without one", async () => {
+    const sent: { url: string; headers: Record<string, string> }[] = [];
+    const post = async (request: { url: string; headers: Record<string, string> }) => {
+      sent.push(request);
+      return { status: 200, text: '{"data":{"viewer":{"login":"me"}}}' };
+    };
+    await githubRequest(() => "github_pat_x", post)("query X { viewer { login } }", {});
+    expect(sent).toMatchObject([{ url: "https://api.github.com/graphql", headers: { Authorization: "Bearer github_pat_x" } }]);
+    await expect(githubRequest(() => "", post)("query X { viewer { login } }", {})).rejects.toThrow("no GitHub access token");
+    expect(sent).toHaveLength(1);
+    await expect(githubRequest(() => "x", async () => { throw new Error("net"); })("query X { viewer { login } }", {})).rejects.toThrow("could not be reached");
   });
 });
 
@@ -124,6 +135,7 @@ function setup(options: { projects?: Project[]; actions?: Action[] } = {}) {
   const waiting = new Set<string>();
   const broken = new Set<string>();
   const failure: { error?: Error } = {};
+  const refusals: string[] = [];
   const add = (number: number, fields: Node = {}) => {
     prs.set(`PR${number}`, node(number, fields));
     waiting.add(`PR${number}`);
@@ -169,7 +181,9 @@ function setup(options: { projects?: Project[]; actions?: Action[] } = {}) {
     setProjectStatus: async (id: string, status: Project["status"]) => void Object.assign(projects.find((item) => item.id === id)!, { status }),
   } as unknown as GtdRepository;
   const app = {
+    secretStorage: { getSecret: () => "github_pat_x" },
     vault: {
+      on: () => ({}), offref: () => undefined,
       getAbstractFileByPath: () => ({}), createFolder: async () => undefined,
       adapter: {
         exists: async (path: string) => path in files,
@@ -182,9 +196,9 @@ function setup(options: { projects?: Project[]; actions?: Action[] } = {}) {
       },
     },
   } as unknown as App;
-  const settings = { ...DEFAULT_GITHUB, enabled: true };
-  const service = new GithubService(app, repository, () => settings, () => "Laptop", undefined, request, () => true);
-  return { service, add, leave, prs, waiting, broken, projects, actions, settings, written, failure, stored: () => parseGithubStore(JSON.parse(files["GTD/github.json"]!)).reviews };
+  const settings = { ...DEFAULT_GITHUB, enabled: true, tokenSecret: "github" };
+  const service = new GithubService(app, repository, () => settings, () => "Laptop", undefined, (message) => void refusals.push(message), request);
+  return { service, add, leave, prs, waiting, broken, projects, actions, settings, written, failure, refusals, stored: () => parseGithubStore(JSON.parse(files["GTD/github.json"]!)).reviews };
 }
 const nothing = { actions: 0, projects: 0, reviewed: 0, gone: 0 };
 
@@ -283,6 +297,25 @@ describe("reviews waiting on GitHub", () => {
     await expect(github.service.sync()).rejects.toThrow("could not be reached");
     expect(github.service.getStatus()).toMatchObject({ state: "error", error: "GitHub could not be reached." });
     expect(github.actions[0]!.status).toBe("next");
+  });
+});
+
+describe("a token GitHub refuses", () => {
+  it("is told once while nobody changes it", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("window", globalThis);
+    const github = setup();
+    github.failure.error = new GithubTokenError("It may have expired.");
+    const stop = github.service.start();
+    await vi.advanceTimersByTimeAsync(40 * 60_000);
+    expect(github.refusals).toEqual(["It may have expired."]);
+    delete github.failure.error;
+    github.add(1);
+    await vi.advanceTimersByTimeAsync(11 * 60_000);
+    expect(github.actions).toHaveLength(1);
+    stop();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 });
 

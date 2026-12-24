@@ -26,7 +26,7 @@ import type DragonglassGtdPlugin from "./main";
 import { addImagePathSetting } from "./ui/image-input";
 import { describeImport, describeMailboxState, mailboxState, normalizeMailPort } from "./domain/mail";
 import { ATTACHMENT_LIMIT_MB, MAX_ATTACHMENTS_PER_MESSAGE } from "./domain/mail-attachments";
-import { DEFAULT_GITHUB, describeGithubSync } from "./domain/github";
+import { DEFAULT_GITHUB, describeGithubSync, GITHUB_NEW_TOKEN } from "./domain/github";
 import { DEFAULT_LINEAR, describeLinearSync } from "./domain/linear";
 import { createUlid as createAccountId } from "./utils/ulid";
 import { isPathInDirectory, normalizeVaultPath } from "./utils/path";
@@ -1699,14 +1699,14 @@ export class GtdSettingTab extends PluginSettingTab {
     this.unsubscribeLinearStatus = linear.subscribe(refresh);
   }
 
-  /** Reviews waiting on GitHub, read only and through `gh`, so there is no key to set up. */
+  /** Reviews waiting on GitHub, read only. As with Linear, the token is in each device's secret storage. */
   private displayGithub(containerEl: HTMLElement): void {
     const { github: settings } = this.plugin.settings;
     const { github } = this.plugin;
     const save = () => this.plugin.saveSettings(false);
     const section = containerEl.createEl("details", { cls: "dg-settings-section" });
     section.open = this.githubExpanded;
-    sectionSummary(section, "GitHub", () => onOff(settings.enabled));
+    sectionSummary(section, "GitHub", () => onOff(settings.enabled, Boolean(settings.tokenSecret)));
     section.addEventListener("toggle", () => {
       this.githubExpanded = section.open;
     });
@@ -1718,15 +1718,26 @@ export class GtdSettingTab extends PluginSettingTab {
 
     new Setting(sectionEl)
       .setName("Read from GitHub")
-      .setDesc("Looks when Obsidian starts and on the interval below, with the account signed in to gh, GitHub's command line tool. "
-        + "Computers only; your other devices get the Actions through vault sync."
-        + (github.available() ? "" : " ⚠ This device can't run gh."))
+      .setDesc("Looks when Obsidian starts and on the interval below.")
       .addToggle((toggle) => toggle.setValue(settings.enabled).onChange(async (value) => {
         settings.enabled = value;
         await save();
         this.display();
       }));
     if (!settings.enabled) return;
+
+    const token = new Setting(sectionEl)
+      .setName("Access token")
+      .setDesc("Pick or create a secret holding a fine-grained access token from GitHub. It covers one owner, so choose the organization whose "
+        + "reviews you do as its resource owner, then the repositories. “Pull requests: Read-only” is the only permission it needs. An organization may "
+        + "have to approve it first; until then no private reviews show. Secrets stay on this device, and one device with the token is enough."
+        + (settings.tokenSecret && this.app.secretStorage.getSecret(settings.tokenSecret) ? "" : " ⚠ Not set on this device."));
+    token.descEl.createEl("br");
+    token.descEl.createEl("a", { text: "Create a token on GitHub", href: GITHUB_NEW_TOKEN });
+    token.addComponent((el) => new SecretComponent(this.app, el).setValue(settings.tokenSecret).onChange(async (value) => {
+      settings.tokenSecret = value ?? "";
+      await save();
+    }));
 
     new Setting(sectionEl)
       .setName("Requests to my teams")
@@ -1760,14 +1771,6 @@ export class GtdSettingTab extends PluginSettingTab {
     number("Lines that make a Project", "A pull request with at least this many changed lines becomes a Project, whose first step is an overview. "
       + "Lock files and other generated files don't count. 0 makes every review an Action.", "projectLines", 0);
     number("Interval", "Minutes between looks. Five is the minimum.", "refreshMinutes", 5);
-
-    new Setting(sectionEl)
-      .setName("gh program")
-      .setDesc("Where gh is. Empty looks where Homebrew and other installers put it.")
-      .addText((text) => text.setPlaceholder("/opt/homebrew/bin/gh").setValue(settings.ghPath).onChange(async (value) => {
-        settings.ghPath = value.trim();
-        await save();
-      }));
 
     new Setting(sectionEl)
       .setName("Status file")

@@ -30,7 +30,7 @@ import { projectInFocus, PROJECTS_IN_FOCUS } from "../domain/project-focus";
 import type { Action } from "../domain/types";
 import type { GtdRepository } from "../repository/gtd-repository";
 import { SyncedJsonFile } from "../state/synced-json-file";
-import { ghAvailable, ghRequest, type GithubRequest } from "./gh";
+import { githubRequest, GithubTokenError, type GithubRequest } from "./github-request";
 
 export interface GithubStatus {
   state: "idle" | "syncing" | "success" | "error";
@@ -61,18 +61,20 @@ export class GithubService {
   private timer: number | null = null;
   private stopped = false;
   private settingsSeen = "";
+  private refused = false;
   private active: Promise<GithubSyncResult> | null = null;
 
   constructor(
-    app: App,
+    private readonly app: App,
     private readonly repository: GtdRepository,
     private readonly getSettings: () => GithubSettings,
     /** Where reviews are done; the context of the Actions. */
     private readonly getContext: () => string,
     /** Told of what an automatic look changed. */
     private readonly onChanged: (result: GithubSyncResult) => void = () => undefined,
-    private readonly request: GithubRequest = ghRequest(() => getSettings().ghPath),
-    readonly available: () => boolean = ghAvailable,
+    /** Told once when an automatic look fails for want of a good token: reviews would stay away unnoticed. */
+    private readonly onTokenRefused: (message: string) => void = () => undefined,
+    private readonly request: GithubRequest = githubRequest(() => this.token()),
   ) {
     this.file = new SyncedJsonFile(app, {
       path: () => normalizePath(this.getSettings().storePath),
@@ -84,23 +86,17 @@ export class GithubService {
         this.store = next;
       },
     });
-    this.unwatch = () => {
-      for (const ref of this.watching) app.vault.offref(ref);
-    };
   }
-
-  private watching: ReturnType<SyncedJsonFile<GithubStoreData>["watch"]> = [];
-  private readonly unwatch: () => void;
 
   start(): () => void {
     this.settingsSeen = JSON.stringify(this.getSettings());
-    this.watching = this.file.watch();
+    const watching = this.file.watch();
     void this.load().then(() => this.schedule(20_000));
     return () => {
       this.stopped = true;
       if (this.timer !== null) window.clearTimeout(this.timer);
       this.timer = null;
-      this.unwatch();
+      for (const ref of watching) this.app.vault.offref(ref);
     };
   }
 
@@ -113,11 +109,22 @@ export class GithubService {
     return this.status;
   }
 
+  /** Turned on, with a token on this device. */
+  ready(): boolean {
+    return this.getSettings().enabled && Boolean(this.token());
+  }
+
+  private token(): string {
+    const name = this.getSettings().tokenSecret;
+    return (name ? this.app.secretStorage.getSecret(name) ?? "" : "").trim();
+  }
+
   /** Called whenever any setting is saved; looks again only if one of GitHub's changed. */
   settingsChanged(): void {
     const settings = JSON.stringify(this.getSettings());
     if (settings === this.settingsSeen) return;
     this.settingsSeen = settings;
+    this.refused = false;
     // Not at once: a number or path may still be being typed.
     this.schedule(5_000);
   }
@@ -126,15 +133,20 @@ export class GithubService {
   private schedule(delay: number): void {
     if (this.timer !== null) window.clearTimeout(this.timer);
     this.timer = null;
-    if (this.stopped || !this.getSettings().enabled || !this.available()) return;
+    if (this.stopped || !this.ready()) return;
     this.timer = window.setTimeout(() => {
       this.timer = null;
       void this.sync()
         .then((result) => {
+          this.refused = false;
           if (Object.values(result).some(Boolean)) this.onChanged(result);
         })
         // The status says what went wrong; the next look tries again.
-        .catch(() => undefined)
+        .catch((error: unknown) => {
+          if (!(error instanceof GithubTokenError) || this.refused) return;
+          this.refused = true;
+          this.onTokenRefused(error.message);
+        })
         .finally(() => this.schedule(Math.max(5, this.getSettings().refreshMinutes) * 60_000));
     }, delay);
   }

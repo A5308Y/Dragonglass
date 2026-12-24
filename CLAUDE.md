@@ -417,7 +417,9 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 ## GitHub reviews
 
 - Read only: `GITHUB_QUERIES` (`src/domain/github.ts`) holds every request there is, and a test checks that none is a mutation.
-- It goes through the `gh` program with the person's own sign-in (`src/github/gh.ts`), so Dragonglass never holds a token. Don't add one.
+- It signs in with an access token from secret storage (`src/github/github-request.ts`) and nothing else. It used `gh` first, but the
+  Mac with the user's vault doesn't have it, and the user chose the token as the only way. A refused token is told once, since
+  tokens expire and reviews would stay away unnoticed.
 - A review is an Action, from `projectLines` changed lines on a Project whose first step is an overview; none waiting shows nothing.
   A request GitHub no longer lists is settled only when it says why (`reviewEnd`): reviewed is Done, merged, closed or withdrawn is Cancelled.
 - `GTD/github.json` says which Action stands for which pull request, and nothing in the notes does. An open Action that links the

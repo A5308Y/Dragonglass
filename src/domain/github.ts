@@ -11,11 +11,15 @@ import { mergeKeyed, recordMap } from "./merge";
 import type { Action, Estimate } from "./types";
 
 export const GITHUB_STORE_VERSION = 1;
+export const GITHUB_ENDPOINT = "https://api.github.com/graphql";
+
+/** GitHub's page for a new token, filled in with the one permission needed. */
+export const GITHUB_NEW_TOKEN = "https://github.com/settings/personal-access-tokens/new?name=Dragonglass&expires_in=365&pull_requests=read";
 
 export interface GithubSettings {
   enabled: boolean;
-  /** The `gh` program; empty looks where it is usually installed. */
-  ghPath: string;
+  /** The name of the secret holding the access token in this device's secret storage. */
+  tokenSecret: string;
   /** Requests to a team the person is in count too, not only those to them by name. */
   teams: boolean;
   /** What comes in is put in focus, so that reviews come first. */
@@ -30,7 +34,7 @@ export interface GithubSettings {
 
 export const DEFAULT_GITHUB: GithubSettings = {
   enabled: false,
-  ghPath: "",
+  tokenSecret: "",
   teams: true,
   focus: true,
   projectLines: 500,
@@ -43,7 +47,7 @@ export function parseGithubSettings(saved: unknown): GithubSettings {
   const path = text(value.storePath).trim().replace(/^\/+|\/+$/g, "");
   return {
     enabled: value.enabled === true,
-    ghPath: text(value.ghPath).trim(),
+    tokenSecret: text(value.tokenSecret),
     teams: value.teams !== false,
     focus: value.focus !== false,
     projectLines: whole(value.projectLines, 0) ?? DEFAULT_GITHUB.projectLines,

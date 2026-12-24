@@ -153,6 +153,8 @@ export default class DragonglassGtdPlugin extends Plugin {
     });
     this.github = new GithubService(this.app, this.repository, () => this.settings.github, () => this.settings.mail.reviewContext, (result) => {
       new Notice(describeGithubSync(result), 10_000);
+    }, (message) => {
+      new Notice(`${message} Reviews don't come in until there is a new one in Dragonglass settings.`, 15_000);
     });
     this.sitting = new SittingService(
       this.app,
