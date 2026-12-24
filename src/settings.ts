@@ -706,7 +706,7 @@ export class GtdSettingTab extends PluginSettingTab {
 
     new Setting(sectionEl)
       .setName("Send health values")
-      .setDesc("Health values come from the properties Life Atlas writes into today's daily note: sleep, readiness, HRV, "
+      .setDesc("Health values come from the properties Life Atlas writes into today's daily note, or into its own Today note without one: sleep, readiness, HRV, "
         + "steps, time outside, last meal and caffeine. They are always saved with the check-in in the vault. Switched on, "
         + "they are also sent to OpenAI with the check-in for the ranking (not stored there); switched off, only the "
         + "check-in and the suggestions are.")

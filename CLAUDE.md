@@ -693,7 +693,7 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   `tests/synced-stores.test.ts`). Each copies the health values it was made with, and records what was chosen and set
   aside. Life Atlas's convention: `schema`, `updatedAt` (later copy wins), `deleted` tombstones, so it can read the file.
 - Health values come only from the properties Life Atlas writes into today's daily note (`HEALTH_PROPERTIES`:
-  `oura_*`, `atlas_*`), never guessed and never from Oura directly. They are sent to the model only with
+  `oura_*`, `atlas_*`), and where that is missing, into `Life Atlas/Today.md` (only when its `day` is today), never guessed and never from Oura directly. They are sent to the model only with
   `nextMove.sendHealth`.
 - The time there is ends at the next commitment (`src/domain/commitments.ts`, tested in `tests/commitments.test.ts`): timed
   Calendar Actions, and Google events read by `CalendarReader` through the bridge's `list` operation (`nextMove.calendarIds`).
