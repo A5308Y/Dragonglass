@@ -66,6 +66,12 @@ export interface TagSuggestion {
   reason: string;
 }
 
+/** What the data of one day says about it; only the Elm side (Atlas.TagCues) looks inside. */
+export interface DayCues {
+  day: string;
+  cues: unknown[];
+}
+
 export type TagEdit ={ save: TagDraft } | { remove: string };
 
 /** The calorie log as Calories.Log encodes it; only the Elm side looks inside. */
@@ -235,8 +241,20 @@ export interface CoreApi {
     result: MoodsResult;
   };
   suggestTags: {
-    payload: { day: string; tags: TagJson[]; checkInTag: string };
+    payload: { day: string; tags: TagJson[]; checkInTag: string; cues: DayCues[] };
     result: TagSuggestion[];
+  };
+  tagCues: {
+    payload: {
+      range: DayRange;
+      months: Record<string, string>;
+      /** Calendar month files; null when the calendar is off. */
+      calendar: Record<string, string> | null;
+      checkIns: CheckInInput | null;
+      zone: ZoneEras;
+      now: number;
+    };
+    result: DayCues[];
   };
   loadCalories: {
     payload: { disk: string; local: CalorieLogJson };

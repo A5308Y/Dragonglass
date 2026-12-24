@@ -17,6 +17,7 @@ import { CalendarData } from "./calendar";
 import { OuraData } from "./ouraData";
 import { runSync } from "./sync";
 import { buildDayReport } from "./dayReport";
+import { readTagCues } from "./tagCues";
 import { createTagReport } from "./tagReport";
 import { MoodStore } from "./moodStore";
 import { TagStore } from "./tagStore";
@@ -24,7 +25,7 @@ import { CALORIES_VIEW, CaloriesView } from "./ui/caloriesView";
 import { MoodModal } from "./ui/moodModal";
 import { TagModal, type TagDialogOptions } from "./ui/tagModal";
 import { TIMELINE_VIEW, TimelineView } from "./ui/timelineView";
-import type { FoodInput } from "./elm/core";
+import type { DayCues, FoodInput } from "./elm/core";
 import { localDay, openReport } from "./vault";
 
 export default class LifeAtlasPlugin extends Plugin {
@@ -287,7 +288,17 @@ export default class LifeAtlasPlugin extends Plugin {
   }
 
   openTagDialog(options: TagDialogOptions = {}): void {
-    new TagModal(this.app, this.tags, this.settings.checkInTag, options).open();
+    new TagModal(this.app, this.tags, this.settings.checkInTag, (day) => this.tagCues(day), options).open();
+  }
+
+  /** What the calendar, workouts and check-ins up to a day say, for suggesting tags; empty if they can't be read. */
+  private async tagCues(day: string): Promise<DayCues[]> {
+    try {
+      return await readTagCues(this.core, this.data, this.calendar, this.checkIns, day);
+    } catch (e) {
+      console.error("Life Atlas: could not read the days for tag suggestions", e);
+      return [];
+    }
   }
 
   openMoodDialog(): void {
@@ -325,6 +336,7 @@ export default class LifeAtlasPlugin extends Plugin {
         day: yesterday,
         tags: this.tags.all(),
         checkInTag: this.settings.checkInTag,
+        cues: await this.tagCues(yesterday),
       });
       if (suggestions.length) maybe = ` Maybe: ${suggestions.slice(0, 3).map((x) => x.type).join(", ")}?`;
     } catch (e) {
