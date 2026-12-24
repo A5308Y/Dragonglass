@@ -545,6 +545,18 @@ export class GtdRepository {
     return (await this.createProjectRecord(input)).id;
   }
 
+  /** Creates a Project with its first Action, in one go since the index hasn't read the new Project yet. */
+  async createProjectWithAction(
+    input: ProjectInput & { desiredOutcome?: string; notes?: string; externalLinks?: string[]; inFocus?: boolean },
+    action: ActionInput,
+    options: { automatic?: boolean } = {},
+  ): Promise<{ projectId: string; actionId: string }> {
+    const project = await this.createProjectRecord({ ...input, ...options });
+    const actionId = createUlid();
+    await this.createActionFile(action.title, action, localDate(), project, actionId, options.automatic);
+    return { projectId: project.id, actionId };
+  }
+
   /** The Project that a Linear issue is; `notes` is the issue's text. */
   async createLinearProject(input: { title: string; status: Project["status"]; notes: string; linear: LinearIssueLink }, options: { automatic?: boolean } = {}): Promise<Project> {
     return this.createProjectRecord({ ...input, ...options });
@@ -610,6 +622,8 @@ export class GtdRepository {
     input: ProjectInput & {
       purpose?: string; desiredOutcome?: string; notes?: string; order?: number; externalLinks?: string[]; blockedByProjectIds?: string[];
       linear?: LinearIssueLink;
+      /** Puts it in focus from the start. */
+      inFocus?: boolean;
       /** Nobody asked for it just now. */
       automatic?: boolean;
       /** The parent itself, when it was created a moment ago and the index may not have it yet. */
@@ -660,6 +674,7 @@ export class GtdRepository {
       parent_project: parent ? wikiLink(parent) : null,
       external_links: input.externalLinks?.length ? input.externalLinks : null,
       ...(input.linear ? linearFrontmatter(input.linear) : {}),
+      ...(input.inFocus && status === "active" ? { focus_since: created } : {}),
     };
     const purpose = input.purpose?.trim() ? `## Purpose\n\n${input.purpose.trim()}\n\n` : "";
     const body = `# ${title}\n\n${purpose}## Desired outcome\n\n${input.desiredOutcome?.trim() ?? ""}\n\n## Notes\n\n${input.notes?.trim() ?? ""}\n\n## Support material\n\n\`${supportPath}/\`\n`;

@@ -116,6 +116,7 @@ parent_project: "[[GTD/Projects/Replace heating system|Replace heating system]]"
 - **GTD: Fetch RSS Feeds**
 - **GTD: Import Email**
 - **GTD: Sync Linear**
+- **GTD: Sync GitHub reviews**
 - **GTD: Quick Capture Inbox Item** (Cmd/Ctrl+Shift+C by default)
 - **GTD: New Action**
 - **GTD: New Project**
@@ -271,6 +272,19 @@ What was already assigned when you connected stays out; **Bring them in** in the
 
 It looks when Obsidian starts, every ten minutes, and with **GTD: Sync Linear**. The status is kept in `GTD/linear.json`, so one device with the key is enough and the others show what it found. In the Project's note, `linear_issue_id` is what counts and `linear_issue` is the link for you and Bases.
 
+## GitHub
+
+Puts pull requests waiting for your review on your list; it never changes anything on GitHub. Off by default. Turn it on in the settings under **GitHub**. It asks through [`gh`](https://cli.github.com), GitHub's command line tool, with the account signed in there (`gh auth login`), so there is no key to set up and Dragonglass never sees one. That works on computers only; your other devices get the Actions through vault sync.
+
+- **A review** becomes the Next Action "Review [repo#123: title](link)", in focus, with an estimate from its size and the context set in the Email settings.
+- **A large one,** 500 changed lines or more without lock files and other generated ones, becomes a Project in focus. Its first step is an overview, and its notes say in which folders the changes are. When two Projects are in focus already, only that first step gets the star.
+- **Once you have reviewed it on GitHub,** the Action is Done and the Project Completed. If the pull request was merged or closed, or somebody else reviews it now, they are Cancelled. A Project with other open Actions stays open.
+- **Asked again later,** it comes back as a new Action.
+
+Drafts wait until they are ready. Requests to your teams count too; the settings can leave them out, change the size, or leave out the focus. An open Action that already links the pull request, such as one made with **+ Review** from GitHub's email, is used instead of a second one.
+
+It looks when Obsidian starts, every ten minutes, and with **GTD: Sync GitHub reviews**. `GTD/github.json` keeps which Action stands for which pull request.
+
 ## Google Calendar
 
 Google Calendar integration is an optional one-way mirror for Calendar Actions and scheduled Project activations. **What to do next?** also reads your events through it, to know how much time you have; they are kept in memory and never written to the vault. It uses a user-owned Apps Script bridge and a dedicated calendar, so Dragonglass never stores a Google OAuth refresh token. Configure the bridge using [the setup guide](integrations/google-calendar/README.md), then enter its deployment URL and shared secret in plugin settings.
@@ -382,8 +396,8 @@ The last view uses `file.backlinks` and the convenience `project` wiki-link. Obs
 - The in-memory index can always be rebuilt from Markdown files.
 - The plugin uses no external database, Electron API, telemetry, or custom synchronization.
 - The usage log (`GTD/Usage/`, one file per device and month) notes which Dragonglass view was open and for how long, and which note was created, changed or reviewed from it. It holds ids and times, no titles or text, and is never sent anywhere; The Statistics view and Life Atlas's day report read it. Settings → Usage log switches it off or moves it.
-- Network access is confined to the optional integrations you configure yourself: the Google Calendar bridge, Feeds, Email, and Linear. All are off by default, and none sends vault content anywhere a feed, your mail server, or your own Apps Script deployment does not already require. Linear is only asked for issues.
-- Email import is the one feature that uses a Node API, because IMAP needs a TLS socket and Obsidian's own API offers no way to open one. It is reached for lazily and only on desktop, so mobile is unaffected rather than broken.
+- Network access is confined to the optional integrations you configure yourself: the Google Calendar bridge, Feeds, Email, Linear, and GitHub. All are off by default, and none sends vault content anywhere a feed, your mail server, or your own Apps Script deployment does not already require. Linear is only asked for issues, and GitHub only for reviews waiting for you.
+- Email import uses a Node API, because IMAP needs a TLS socket and Obsidian's own API offers no way to open one. It is reached for lazily and only on desktop, so mobile is unaffected rather than broken.
 
 ## Scope
 
