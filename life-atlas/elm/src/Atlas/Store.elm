@@ -32,6 +32,8 @@ type Collection
     | Sleep
     | DailyReadiness
     | DailyActivity
+    | Workout
+    | Session
     | HeartRate
 
 
@@ -39,7 +41,7 @@ type Collection
 -}
 collections : List Collection
 collections =
-    [ DailySleep, Sleep, DailyReadiness, DailyActivity, HeartRate ]
+    [ DailySleep, Sleep, DailyReadiness, DailyActivity, Workout, Session, HeartRate ]
 
 
 {-| The API path and the key in the month file.
@@ -58,6 +60,12 @@ collectionName collection =
 
         DailyActivity ->
             "daily_activity"
+
+        Workout ->
+            "workout"
+
+        Session ->
+            "session"
 
         HeartRate ->
             "heartrate"

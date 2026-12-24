@@ -33,6 +33,7 @@ data =
     , sleeps = [ night [] ]
     , readiness = Just (E.object [ ( "id", E.string "r" ), ( "day", E.string "2026-10-01" ), ( "score", E.int 77 ) ])
     , activity = Just (E.object [ ( "id", E.string "a" ), ( "day", E.string "2026-10-01" ), ( "score", E.int 90 ), ( "steps", E.int 10234 ) ])
+    , sessions = []
     }
 
 
@@ -99,6 +100,8 @@ suite =
                             , ( "oura_readiness", "77" )
                             , ( "oura_activity", "90" )
                             , ( "oura_steps", "10234" )
+                            , ( "oura_workout", "null" )
+                            , ( "oura_meditation", "null" )
                             , ( "oura_hrv", "42" )
                             , ( "oura_lowest_hr", "48" )
                             , ( "oura_sleep_total", "450" )

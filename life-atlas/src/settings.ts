@@ -1,6 +1,7 @@
 import { type App, Notice, PluginSettingTab, SecretComponent, Setting } from "obsidian";
 import type { DailyNoteMode } from "./dailyNotes";
 import { DEFAULT_SCOPES, PROTOCOL_ACTION } from "./domain/oauth";
+import type { CollectionName } from "./elm/core";
 import type LifeAtlasPlugin from "./main";
 import { localDay } from "./vault";
 
@@ -59,6 +60,8 @@ export interface LifeAtlasSettings {
   initialDays: number;
   overlapDays: number;
   lastSyncDay: string | null; // "YYYY-MM-DD"
+  /** Collections added after the first version whose earlier days have been fetched. */
+  backfilled: CollectionName[];
   tokenExpiresAt: number | null;
 }
 
@@ -104,6 +107,7 @@ export const DEFAULT_SETTINGS: LifeAtlasSettings = {
   initialDays: 30,
   overlapDays: 7,
   lastSyncDay: null,
+  backfilled: [],
   tokenExpiresAt: null,
 };
 
@@ -235,6 +239,7 @@ export class LifeAtlasSettingTab extends PluginSettingTab {
       .addButton((b) =>
         b.setButtonText("Reset").onClick(async () => {
           settings.lastSyncDay = null;
+          settings.backfilled = [];
           await this.plugin.saveSettings();
           this.display();
         }),

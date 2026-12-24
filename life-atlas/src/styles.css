@@ -797,6 +797,11 @@ body.is-phone .atlas-readout {
 /* Calendar events: a tinted bar in the calendar's colour with the title on it. */
 .atlas-calendar { fill: var(--atlas-tag); fill-opacity: 0.3; stroke: var(--atlas-tag); stroke-width: 1; }
 .atlas-calendar-label { fill: var(--text-normal); font-size: var(--font-ui-smaller); pointer-events: none; }
+
+/* Oura's workouts and sessions use the same bars, coloured by what they are. */
+.atlas-session-workout { --atlas-tag: var(--atlas-activity-2); }
+.atlas-session-mindful { --atlas-tag: var(--atlas-cat-7); }
+.atlas-session-resting { --atlas-tag: var(--atlas-cat-1); }
 .atlas-calendar-chip {
   padding: 2px 8px;
   border-radius: var(--radius-s);

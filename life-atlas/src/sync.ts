@@ -1,16 +1,23 @@
 import { type App, normalizePath } from "obsidian";
 import type { CollectionName, Core, DayRange, OuraRecord } from "./elm/core";
-import type { OuraApi } from "./oura/api";
+import { type OuraApi, OuraApiError } from "./oura/api";
 import { OuraAuthError } from "./oura/auth";
 import type { LifeAtlasSettings } from "./settings";
 import { ensureFolder } from "./vault";
 
 export interface SyncResult {
   window: DayRange;
+  /** Every day something was fetched for: longer than `window` when a new collection was fetched from the start. */
+  days: DayRange;
   counts: Partial<Record<CollectionName, number>>;
   failed: { collection: CollectionName; message: string }[];
+  /** Collections the Oura connection doesn't allow, which the rest can do without. */
+  notShared: CollectionName[];
   filesWritten: number;
 }
+
+/** Left out without failing the import when Oura refuses them: each has a permission of its own that can be switched off. */
+const OPTIONAL: readonly CollectionName[] = ["workout", "session"];
 
 /**
  * Run the core's import plan and fold the results into the month files. A
@@ -23,16 +30,20 @@ export async function runSync(
   api: OuraApi,
   settings: LifeAtlasSettings,
   today: string,
+  firstStoredDay: string | null,
 ): Promise<SyncResult> {
   const plan = await core.call("importPlan", {
     today,
     lastSyncDay: settings.lastSyncDay,
     initialDays: settings.initialDays,
     overlapDays: settings.overlapDays,
+    firstStoredDay,
+    backfilled: settings.backfilled,
   });
 
   const fetched: Partial<Record<CollectionName, OuraRecord[]>> = {};
   const failed: SyncResult["failed"] = [];
+  const notShared: CollectionName[] = [];
   for (const request of plan.requests) {
     if (failed.some((f) => f.collection === request.collection)) continue;
     try {
@@ -41,6 +52,10 @@ export async function runSync(
     } catch (e) {
       if (e instanceof OuraAuthError) throw e;
       delete fetched[request.collection];
+      if (OPTIONAL.includes(request.collection) && e instanceof OuraApiError && (e.status === 401 || e.status === 403)) {
+        notShared.push(request.collection);
+        continue;
+      }
       failed.push({ collection: request.collection, message: (e as Error).message });
     }
   }
@@ -52,7 +67,7 @@ export async function runSync(
     const path = normalizePath(`${settings.dataFolder}/${month}.json`);
     const file = app.vault.getFileByPath(path);
     const existing = file ? await app.vault.read(file) : null;
-    const result = await core.call("applyMonth", { month, existing, window: plan.window, fetched });
+    const result = await core.call("applyMonth", { month, existing, windows: plan.windows, fetched });
     if (!result.changed) continue;
     if (file) await app.vault.modify(file, result.text);
     else await app.vault.create(path, result.text);
@@ -60,10 +75,13 @@ export async function runSync(
   }
 
   if (failed.length === 0) settings.lastSyncDay = today;
+  settings.backfilled = [...new Set([...settings.backfilled, ...OPTIONAL.filter((collection) => fetched[collection])])];
   return {
     window: plan.window,
+    days: plan.days,
     counts: Object.fromEntries(Object.entries(fetched).map(([c, r]) => [c, r.length])),
     failed,
+    notShared,
     filesWritten,
   };
 }

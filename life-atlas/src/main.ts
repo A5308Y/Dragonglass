@@ -426,7 +426,8 @@ export default class LifeAtlasPlugin extends Plugin {
     this.setSyncing(true);
     const progress = automatic ? null : new Notice("Importing Oura data…", 0);
     try {
-      const result = await runSync(this.app, this.core, this.api, this.settings, localDay());
+      const firstMonth = this.data.months()[0];
+      const result = await runSync(this.app, this.core, this.api, this.settings, localDay(), firstMonth ? `${firstMonth}-01` : null);
       await this.saveSettings();
       const counts = Object.entries(result.counts)
         .map(([name, n]) => `${name}: ${n}`)
@@ -451,13 +452,16 @@ export default class LifeAtlasPlugin extends Plugin {
       }
       const failed =
         result.failed.map((f) => `\n${f.collection} failed: ${f.message}`).join("") + weatherProblem + calendarProblem;
+      const notShared = result.notShared.length
+        ? `\nNot shared by Oura: ${result.notShared.join(", ")}. Connect again in the settings to allow it.`
+        : "";
       const notes = this.dailyNotes.enabled()
-        ? `\n${await this.dailyNotes.update(daysBetween(result.window.start, result.window.end))} daily note(s) updated.`
+        ? `\n${await this.dailyNotes.update(daysBetween(result.days.start, result.days.end))} daily note(s) updated.`
         : "";
       if (!automatic || failed) {
         new Notice(
           `Oura ${result.window.start} → ${result.window.end}\n${counts}\n` +
-            `${result.filesWritten} file(s) updated.${notes}${failed}`,
+            `${result.filesWritten} file(s) updated.${notes}${notShared}${failed}`,
           failed ? 15_000 : 6_000,
         );
       }

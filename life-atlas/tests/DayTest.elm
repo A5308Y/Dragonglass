@@ -84,10 +84,12 @@ suite =
         , describe "plan"
             [ test "asks one more day for daily collections and chunks heart rate" <|
                 \_ ->
-                    Sync.plan (range "2026-09-01" "2026-09-10")
+                    Sync.plan (always (range "2026-09-01" "2026-09-10"))
                         |> List.map (\r -> r.params)
                         |> Expect.equal
                             [ [ ( "start_date", "2026-09-01" ), ( "end_date", "2026-09-11" ) ]
+                            , [ ( "start_date", "2026-09-01" ), ( "end_date", "2026-09-11" ) ]
+                            , [ ( "start_date", "2026-09-01" ), ( "end_date", "2026-09-11" ) ]
                             , [ ( "start_date", "2026-09-01" ), ( "end_date", "2026-09-11" ) ]
                             , [ ( "start_date", "2026-09-01" ), ( "end_date", "2026-09-11" ) ]
                             , [ ( "start_date", "2026-09-01" ), ( "end_date", "2026-09-11" ) ]

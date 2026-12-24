@@ -20,9 +20,10 @@ Formerly called "Oura" (plugin id `oura`). On first start, Life Atlas takes over
 
 ## What it does
 
-- Fetches `daily_sleep`, `sleep`, `daily_readiness`, `daily_activity` and `heartrate`.
+- Fetches `daily_sleep`, `sleep`, `daily_readiness`, `daily_activity`, `workout`, `session` and `heartrate`.
   - The first run fetches the last 30 days.
   - Later runs re-fetch from 7 days before the last import, because Oura revises recent nights.
+  - Workouts and sessions came later: their first import goes back to the first month already stored. They need the scopes `workout` and `session` (in the default list). Without them the import still counts as done, and a manual one says what isn't shared; **Connect** again allows it.
 - Writes `Life Atlas/data/YYYY-MM.json`, one record per line. Within the fetched window, the cache is replaced, so records Oura removed disappear as well.
 - Stores tokens in Obsidian's secret storage (`oura-access-token`, `oura-refresh-token`). Refreshes them automatically.
 - If one collection fails, the others are still written. The last-import day doesn't move, so the next run retries.
@@ -106,6 +107,7 @@ After each import, and whenever you change a tag or log food, the plugin writes 
 | `oura_sleep_total`, `oura_sleep_deep`, `oura_sleep_rem`, `oura_sleep_latency` | Minutes |
 | `oura_bedtime` | When the main sleep started, as `HH:MM` |
 | `oura_activity`, `oura_steps` | Activity score and steps for the day |
+| `oura_workout`, `oura_meditation` | Minutes of workouts, and of meditation, breathing and relaxation sessions, on days with any |
 | `atlas_tags` | Tag types of the day |
 | `atlas_feelings` | The words picked in the day's mood check-ins |
 | `atlas_outside`, `atlas_daylight_outside` | Minutes away from home that day, and how many of them were between sunrise and sunset (see Location) |
@@ -132,6 +134,7 @@ Sleep values are for the night *before* the day, as in the Oura app. Activity an
 - **Tiles:** sleep score, readiness, HRV, lowest heart rate, total and deep sleep for the night before the day, and the day's own numbers. On a phone they start with the six main ones; **All numbers** shows the rest and **Fewer numbers** hides them again (on the desktop too).
 - **Chart:** from 18:00 the evening before until midnight. It has a tag track, the sleep stages (hypnogram) and the heart-rate line, all in local time, DST included.
 - **Activity:** Oura's movement data, separate from heart rate: one bar per 5 minutes, as tall as the MET (metabolic equivalent) above resting, up to 8 MET. The readout adds Oura's class (rest, inactive, low, medium, high); hours without the ring stay empty. The table has an **Avg MET** column.
+- **Sessions:** workouts and sessions (meditation, breathing, naps) from the Oura app, as bars with their names. The readout adds a workout's intensity, calories and distance, or how a session felt; tiles show the day's minutes, and the table has a **Sessions** column. Oura adds some workouts by itself, a longer walk for example. The track is there once the months around the day have any.
 - **Scrolling:** the mouse wheel or trackpad moves the chart through time, across days; on a phone, swipe sideways. The header follows the day in the middle of the chart. The day buttons jump back to a day's own window.
 - **Zoom:** **Day / 12h / 6h** in the bar (on a phone under **More**), ⌘- or Ctrl-scroll or a trackpad pinch on the desktop, a two-finger pinch on a phone. Zoomed in, the day buttons keep the time of day.
 - **Sync** and **Sleep report:** the arrows and moon icons in the view's header. Sync imports new data, like **Life Atlas: Import Oura data** (the arrows turn while it runs); the sleep report is regenerated and opens in a new tab.
@@ -139,7 +142,7 @@ Sleep values are for the night *before* the day, as in the Oura app. Activity an
 - **Calendar:** Google Calendar events in their own track, when turned on (see [Google Calendar](#google-calendar)).
 - **Check-in:** Dragonglass's check-ins and your mood check-ins, when there are any (see [Check-ins](#check-ins) and [Mood check-ins](#mood-check-ins)): a bar as tall as the energy and a dot at the height of the mood. The readout gives all four values, the note, hungry/thirsty/restless and what was chosen next.
 - **Readout:** the strip above the chart shows heart rate, sleep stage, tags, calendar events and the other tracks at the pointer (on a phone: where you tapped). It stays at the top while you scroll.
-- **Folding tracks:** click or tap a track's name (Calendar, Place, Sky, Screen, Food, Check-in, Activity, the sleep stages, HR) to fold it to a thin dotted row, and again to bring it back. Folded tracks are left out of the readout as well. The timeline remembers them per device.
+- **Folding tracks:** click or tap a track's name (Calendar, Place, Sky, Screen, Food, Check-in, Sessions, Activity, the sleep stages, HR) to fold it to a thin dotted row, and again to bring it back. Folded tracks are left out of the readout as well. The timeline remembers them per device.
 - **Keys** (after clicking into the timeline): ← → move through time, `[` `]` previous and next day, `+` `−` zoom, `0` the whole day, `T` today, `N` add a tag.
 - **Table:** **Per hour** under the chart unfolds what the chart shows as numbers per hour, for the visible stretch. The hour under the crosshair is highlighted. On a phone it's a list, one line per hour with only what that hour has.
 - **Location log status:** what the log holds is in the line under the tiles when all numbers are shown. Under the chart it only shows up when there's a problem: lines that weren't understood, or no home coordinates.
@@ -251,6 +254,11 @@ Activity is compared the same way, as three extra rows from Oura's daily activit
 - **steps above median:** more steps than your median day.
 - **active 30m+:** at least 30 minutes of medium or high activity.
 - **evening activity:** at least 15 minutes of medium or high activity after 19:00.
+
+Workouts and sessions add three more, on the same days, once there are any:
+- **workout 20m+:** at least 20 minutes of workouts Oura calls moderate or hard.
+- **evening workout:** such a workout that ended after 19:00.
+- **meditation:** any meditation, breathing or relaxation session.
 
 The day of the week is compared too, as seven rows (**Monday (weekday)** to **Sunday (weekday)**): the night after that day against all other nights. **Friday (weekday)** is the night from Friday to Saturday.
 

@@ -18,6 +18,7 @@ import Atlas.Moods as Moods exposing (Mood)
 import Atlas.Numbers as Numbers
 import Atlas.Report exposing (fixed)
 import Atlas.Screen as Screen
+import Atlas.Sessions as Sessions
 import Atlas.Store as Store exposing (Collection(..))
 import Atlas.Summary as Summary exposing (NightMetrics)
 import Atlas.Tags as Tags exposing (Tag)
@@ -86,6 +87,9 @@ type alias Loaded =
 
     -- Oura's 5-minute activity (MET and class), separate from heart rate.
     , activity : List Activity.Slot
+
+    -- Oura's workouts and sessions, when there are any in the months around the day, and the day's own.
+    , sessions : Maybe { near : List Sessions.Session, today : List Sessions.Session }
 
     -- This Mac's display-on stretches, and the day's screen minutes.
     , screen : Maybe ScreenView
@@ -274,6 +278,7 @@ type Track
     | ScreenTrack
     | FoodTrack
     | CheckInTrack
+    | SessionTrack
     | ActivityTrack
     | SleepTrack
     | HeartTrack
@@ -299,6 +304,9 @@ trackKey track =
 
         CheckInTrack ->
             "checkins"
+
+        SessionTrack ->
+            "sessions"
 
         ActivityTrack ->
             "activity"
@@ -330,6 +338,9 @@ trackName track =
 
         CheckInTrack ->
             "Check-in"
+
+        SessionTrack ->
+            "Sessions"
 
         ActivityTrack ->
             "Activity"
@@ -1042,6 +1053,12 @@ load day today zone months tags locationInput locationPath screenInput foodInput
                         List.concatMap (Store.records Sleep) files
                             |> Timeline.sleepsIn range
                             |> List.concatMap Timeline.hypnogram
+
+                    sessions =
+                        Sessions.fromRecords
+                            { workouts = List.concatMap (Store.records Workout) files
+                            , sessions = List.concatMap (Store.records Session) files
+                            }
                 in
                 { day = day
                 , zone = zone
@@ -1066,6 +1083,15 @@ load day today zone months tags locationInput locationPath screenInput foodInput
                     List.concatMap (Store.records DailyActivity) files
                         |> List.concatMap Activity.slots
                         |> List.filter (\s -> s.start + 300000 > range.start && s.start < range.end)
+                , sessions =
+                    if List.isEmpty sessions then
+                        Nothing
+
+                    else
+                        Just
+                            { near = List.filter (\s -> s.end > range.start && s.start < range.end) sessions
+                            , today = List.filter (\s -> s.day == day) sessions
+                            }
                 , locationStatus = locationStatus locationPath locationInput
                 , screen =
                     screenInput
@@ -1238,6 +1264,8 @@ type alias Layout =
     , screenTop : Float
     , foodTop : Float
     , checkInTop : Float
+    , sessionTop : Float
+    , sessionsPlaced : List PlacedSession
     , activityTop : Float
     , locationTop : Float
     , stagesTop : Float
@@ -1265,6 +1293,12 @@ type alias TrackRow =
 foldedRow : Float
 foldedRow =
     12
+
+
+type alias PlacedSession =
+    { session : Sessions.Session
+    , lane : Int
+    }
 
 
 type alias PlacedEvent =
@@ -1386,7 +1420,7 @@ layoutFor model loaded =
         lanes =
             placed |> List.map (\p -> p.lane + 1) |> List.maximum |> Maybe.withDefault 1
 
-        -- Optional tracks stack under the tags: Calendar, Place, Sky, Screen, Food, Check-in, Activity.
+        -- Optional tracks stack under the tags: Calendar, Place, Sky, Screen, Food, Check-in, Sessions, Activity.
         laneHeight =
             laneHeightFor model.touchDevice
 
@@ -1404,6 +1438,16 @@ layoutFor model loaded =
         calendarLanes =
             calendarPlaced |> List.map (\p -> p.lane + 1) |> List.maximum |> Maybe.withDefault 1
 
+        sessionsPlaced =
+            loaded.sessions
+                |> Maybe.map .near
+                |> Maybe.withDefault []
+                |> Timeline.lanes .start (\s -> max s.end (s.start + round ((labelWidth s.name + 8) / plotWidth * span)))
+                |> List.map (\( s, lane ) -> { session = s, lane = lane })
+
+        sessionLanes =
+            sessionsPlaced |> List.map (\p -> p.lane + 1) |> List.maximum |> Maybe.withDefault 1
+
         hrHeight =
             hrHeightFor model.touchDevice
 
@@ -1414,6 +1458,7 @@ layoutFor model loaded =
             , ( ScreenTrack, loaded.screen /= Nothing )
             , ( FoodTrack, loaded.food /= Nothing )
             , ( CheckInTrack, loaded.checkIns /= Nothing )
+            , ( SessionTrack, loaded.sessions /= Nothing )
             , ( ActivityTrack, not (List.isEmpty loaded.activity) )
             , ( SleepTrack, True )
             , ( HeartTrack, True )
@@ -1440,6 +1485,9 @@ layoutFor model loaded =
 
                 CheckInTrack ->
                     checkInRow
+
+                SessionTrack ->
+                    toFloat sessionLanes * calendarLane
 
                 ActivityTrack ->
                     activityRow
@@ -1523,6 +1571,8 @@ layoutFor model loaded =
     , screenTop = topOf ScreenTrack
     , foodTop = topOf FoodTrack
     , checkInTop = topOf CheckInTrack
+    , sessionTop = topOf SessionTrack
+    , sessionsPlaced = sessionsPlaced
     , activityTop = topOf ActivityTrack
     , locationTop = topOf PlaceTrack
     , stagesTop = topOf SleepTrack
@@ -1776,7 +1826,9 @@ dayNumbers loaded =
         exposure =
             loaded.location |> Maybe.andThen .exposure
     in
-    [ ( "Outside", exposure |> Maybe.map .outside |> minutesText )
+    [ ( "Workout", sessionMinutes Sessions.Workout loaded )
+    , ( "Meditation", sessionMinutes Sessions.Mindful loaded )
+    , ( "Outside", exposure |> Maybe.map .outside |> minutesText )
     , ( "Daylight outside", exposure |> Maybe.andThen .daylightOutside |> minutesText )
     , ( "First daylight", exposure |> Maybe.andThen .firstDaylightOutside |> clock )
     , ( "Outdoor light", exposure |> Maybe.andThen .outdoorLight |> Maybe.map (\l -> fixed 1 l ++ " klx·h") )
@@ -1787,6 +1839,11 @@ dayNumbers loaded =
     , ( "Last meal", loaded.food |> Maybe.andThen (.stats >> .lastMeal) |> clock )
     , ( "Last caffeine", loaded.food |> Maybe.andThen (.stats >> .lastCaffeine) |> clock )
     ]
+
+
+sessionMinutes : Sessions.Kind -> Loaded -> Maybe String
+sessionMinutes kind loaded =
+    loaded.sessions |> Maybe.andThen (.today >> Sessions.minutes kind) |> minutesText
 
 
 {-| Why some of the day's numbers are missing.
@@ -1878,6 +1935,7 @@ chart model loaded =
                             ++ when ScreenTrack (screenMarks layout loaded)
                             ++ when FoodTrack (foodMarks layout loaded)
                             ++ when CheckInTrack (checkInMarks layout loaded)
+                            ++ when SessionTrack (sessionMarks layout)
                             ++ when ActivityTrack (activityMarks layout loaded)
                             ++ when SleepTrack (stageMarks layout loaded)
                             ++ when HeartTrack (heartRateMarks layout loaded)
@@ -2126,6 +2184,56 @@ calendarMarks layout =
 calendarColor : Calendar.Event -> String
 calendarColor event =
     tagColor event.calendarId
+
+
+{-| Workouts and sessions like calendar events, coloured by what they are.
+-}
+sessionMarks : Layout -> List (Svg Msg)
+sessionMarks layout =
+    layout.sessionsPlaced
+        |> List.concatMap
+            (\{ session, lane } ->
+                let
+                    x1 =
+                        layout.x session.start
+
+                    y =
+                        layout.sessionTop + toFloat lane * calendarLane
+                in
+                if session.end < layout.visible.start || session.start > layout.visible.end then
+                    []
+
+                else
+                    [ Svg.rect
+                        [ SA.x (String.fromFloat x1)
+                        , SA.y (String.fromFloat (y + 1))
+                        , SA.width (String.fromFloat (max 2 (layout.x session.end - x1)))
+                        , SA.height (String.fromFloat (calendarLane - 2))
+                        , SA.rx "3"
+                        , SA.class ("atlas-calendar " ++ sessionColor session)
+                        ]
+                        []
+                    , Svg.text_
+                        [ SA.x (String.fromFloat (max x1 layout.plotLeft + 4))
+                        , SA.y (String.fromFloat (y + calendarLane - 5))
+                        , SA.class "atlas-calendar-label"
+                        ]
+                        [ Svg.text session.name ]
+                    ]
+            )
+
+
+sessionColor : Sessions.Session -> String
+sessionColor session =
+    case session.kind of
+        Sessions.Workout ->
+            "atlas-session-workout"
+
+        Sessions.Mindful ->
+            "atlas-session-mindful"
+
+        Sessions.Resting ->
+            "atlas-session-resting"
 
 
 {-| When this Mac's display was on, as bars in the Screen track.
@@ -2504,6 +2612,9 @@ trackLabels layout =
 
                 CheckInTrack ->
                     14
+
+                SessionTrack ->
+                    13
 
                 ActivityTrack ->
                     18
@@ -3048,6 +3159,20 @@ readout model layout loaded =
                                         |> List.take 1
                                         |> List.map (\c -> row c.key c.values c.label)
                                     )
+                                ++ when SessionTrack
+                                    (layout.sessionsPlaced
+                                        |> List.map .session
+                                        |> List.filter (\s -> s.start <= time && time < s.end)
+                                        |> List.map
+                                            (\s ->
+                                                row ("atlas-key-tag " ++ sessionColor s)
+                                                    s.name
+                                                    ([ clockAt loaded.zone s.start ++ "–" ++ clockAt loaded.zone s.end, s.detail ]
+                                                        |> List.filter ((/=) "")
+                                                        |> String.join " · "
+                                                    )
+                                            )
+                                    )
                                 ++ when ActivityTrack
                                     (Activity.slotAt loaded.activity time
                                         |> Maybe.map
@@ -3190,6 +3315,19 @@ table model layout loaded =
                 |> List.filter (\p -> p.end > start && p.start < start + 3600000)
                 |> List.map (.event >> .title)
 
+        onlyWithSessions list =
+            if loaded.sessions == Nothing then
+                []
+
+            else
+                list
+
+        hourSessions start =
+            layout.sessionsPlaced
+                |> List.map .session
+                |> List.filter (\s -> s.end > start && s.start < start + 3600000)
+                |> List.map .name
+
         -- Each entry counted in the hour it was eaten.
         hourKcal start =
             loaded.food
@@ -3228,6 +3366,7 @@ table model layout loaded =
                             || not (List.isEmpty r.stageMinutes)
                             || not (List.isEmpty r.tagTypes)
                             || not (List.isEmpty (hourEvents r.start))
+                            || not (List.isEmpty (hourSessions r.start))
                             || r.outsideMinutes
                             > 0
                             || hourMet r.start
@@ -3260,7 +3399,7 @@ table model layout loaded =
 
         asTable =
             Html.table []
-                [ Html.thead [] [ Html.tr [] (List.map (\h -> Html.th [] [ text h ]) ([ "Hour", "Avg HR", "Min HR", "Max HR", "Avg MET", "Sleep", "Tags" ] ++ onlyWithCalendar [ "Calendar" ] ++ onlyWithLocation [ "Outside" ] ++ onlyWithScreen [ "Screen" ] ++ onlyWithFood [ "Food" ])) ]
+                [ Html.thead [] [ Html.tr [] (List.map (\h -> Html.th [] [ text h ]) ([ "Hour", "Avg HR", "Min HR", "Max HR", "Avg MET", "Sleep", "Tags" ] ++ onlyWithCalendar [ "Calendar" ] ++ onlyWithSessions [ "Sessions" ] ++ onlyWithLocation [ "Outside" ] ++ onlyWithScreen [ "Screen" ] ++ onlyWithFood [ "Food" ])) ]
                 , Html.tbody []
                     (List.map
                         (\r ->
@@ -3274,6 +3413,7 @@ table model layout loaded =
                                  , cell (String.join ", " r.tagTypes)
                                  ]
                                     ++ onlyWithCalendar [ cell (String.join ", " (hourEvents r.start)) ]
+                                    ++ onlyWithSessions [ cell (String.join ", " (hourSessions r.start)) ]
                                     ++ onlyWithLocation [ cell (minutesIf r.outsideMinutes) ]
                                     ++ onlyWithScreen [ cell (minutesIf (hourScreen r.start)) ]
                                     ++ onlyWithFood [ cell (kcalIf (hourKcal r.start)) ]
@@ -3304,6 +3444,7 @@ table model layout loaded =
                                     , sleep r
                                     , String.join ", " r.tagTypes
                                     , String.join ", " (hourEvents r.start)
+                                    , String.join ", " (hourSessions r.start)
                                     , minutesIf r.outsideMinutes |> appendIfAny " outside"
                                     , minutesIf (hourScreen r.start) |> appendIfAny " screen"
                                     , kcalIf (hourKcal r.start)

@@ -1,4 +1,4 @@
-module Atlas.Sync exposing (Request, encodeRequest, plan, syncWindow)
+module Atlas.Sync exposing (Request, addedLater, encodeRequest, plan, syncWindow, windowFor)
 
 {-| What to fetch on an import run.
 -}
@@ -43,6 +43,31 @@ syncWindow { today, lastSync, initialDays, overlapDays } =
             }
 
 
+{-| Collections that came after the first version: a vault with older data has none of them yet.
+-}
+addedLater : List Collection
+addedLater =
+    [ Workout, Session ]
+
+
+{-| A collection's own window: the import's, but for one added later and not fetched before
+(`backfilled` names those that were) it goes back to the first stored day, so the reports have as
+much of it as of the nights.
+-}
+windowFor : { window : Range, firstStored : Maybe Day, backfilled : List Collection } -> Collection -> Range
+windowFor { window, firstStored, backfilled } collection =
+    case firstStored of
+        Just first ->
+            if List.member collection addedLater && not (List.member collection backfilled) && Day.toInt first < Day.toInt window.start then
+                { window | start = first }
+
+            else
+                window
+
+        Nothing ->
+            window
+
+
 {-| Heart rate is limited to a 30-day span per query; stay well below it.
 -}
 heartRateChunkDays : Int
@@ -50,11 +75,15 @@ heartRateChunkDays =
     7
 
 
-plan : Range -> List Request
-plan window =
+plan : (Collection -> Range) -> List Request
+plan rangeOf =
     Store.collections
         |> List.concatMap
             (\collection ->
+                let
+                    window =
+                        rangeOf collection
+                in
                 case collection of
                     HeartRate ->
                         Day.chunk heartRateChunkDays window
