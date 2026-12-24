@@ -26,6 +26,7 @@ import type DragonglassGtdPlugin from "./main";
 import { addImagePathSetting } from "./ui/image-input";
 import { describeImport, describeMailboxState, mailboxState, normalizeMailPort } from "./domain/mail";
 import { ATTACHMENT_LIMIT_MB, MAX_ATTACHMENTS_PER_MESSAGE } from "./domain/mail-attachments";
+import { DEFAULT_GITHUB, describeGithubSync, GITHUB_NEW_TOKEN } from "./domain/github";
 import { DEFAULT_LINEAR, describeLinearSync } from "./domain/linear";
 import { createUlid as createAccountId } from "./utils/ulid";
 import { isPathInDirectory, normalizeVaultPath } from "./utils/path";
@@ -35,6 +36,7 @@ export class GtdSettingTab extends PluginSettingTab {
   private unsubscribeFeedStatus: (() => void) | undefined;
   private unsubscribeMailStatus: (() => void) | undefined;
   private unsubscribeLinearStatus: (() => void) | undefined;
+  private unsubscribeGithubStatus: (() => void) | undefined;
   private feedsExpanded = false;
   private sittingExpanded = false;
   /** mite's projects and services, loaded on request while the settings are open. */
@@ -44,6 +46,7 @@ export class GtdSettingTab extends PluginSettingTab {
   private agentExpanded = false;
   private mailExpanded = false;
   private linearExpanded = false;
+  private githubExpanded = false;
   private calendarExpanded = false;
   private checklistsExpanded = false;
   private partnerExpanded = false;
@@ -67,6 +70,8 @@ export class GtdSettingTab extends PluginSettingTab {
     this.unsubscribeMailStatus = undefined;
     this.unsubscribeLinearStatus?.();
     this.unsubscribeLinearStatus = undefined;
+    this.unsubscribeGithubStatus?.();
+    this.unsubscribeGithubStatus = undefined;
     const { containerEl } = this;
     containerEl.empty();
     containerEl.addClass("dg-settings");
@@ -187,6 +192,7 @@ export class GtdSettingTab extends PluginSettingTab {
     this.displayFeeds(containerEl);
     this.displayMail(containerEl);
     this.displayLinear(containerEl);
+    this.displayGithub(containerEl);
     this.displayAgent(containerEl);
     this.displayCalendar(containerEl);
     const usageLog = this.plugin.settings.usageLog;
@@ -1693,6 +1699,110 @@ export class GtdSettingTab extends PluginSettingTab {
     this.unsubscribeLinearStatus = linear.subscribe(refresh);
   }
 
+  /** Reviews waiting on GitHub, read only. As with Linear, the token is in each device's secret storage. */
+  private displayGithub(containerEl: HTMLElement): void {
+    const { github: settings } = this.plugin.settings;
+    const { github } = this.plugin;
+    const save = () => this.plugin.saveSettings(false);
+    const section = containerEl.createEl("details", { cls: "dg-settings-section" });
+    section.open = this.githubExpanded;
+    sectionSummary(section, "GitHub", () => onOff(settings.enabled, Boolean(settings.tokenSecret)));
+    section.addEventListener("toggle", () => {
+      this.githubExpanded = section.open;
+    });
+    const sectionEl = section.createDiv({ cls: "dg-settings-section-content" });
+    sectionEl.createEl("p", {
+      text: "Pull requests waiting for your review become Next Actions, large ones Projects. Once you have reviewed one it is ticked off here, "
+        + "and one that was merged, closed or given to somebody else is cancelled. Dragonglass only reads from GitHub and never changes anything there.",
+    });
+
+    new Setting(sectionEl)
+      .setName("Read from GitHub")
+      .setDesc("Looks when Obsidian starts and on the interval below.")
+      .addToggle((toggle) => toggle.setValue(settings.enabled).onChange(async (value) => {
+        settings.enabled = value;
+        await save();
+        this.display();
+      }));
+    if (!settings.enabled) return;
+
+    const token = new Setting(sectionEl)
+      .setName("Access token")
+      .setDesc("Pick or create a secret holding a fine-grained access token from GitHub. It covers one owner, so choose the organization whose "
+        + "reviews you do as its resource owner, then the repositories. “Pull requests: Read-only” is the only permission it needs. An organization may "
+        + "have to approve it first; until then no private reviews show. Secrets stay on this device, and one device with the token is enough."
+        + (settings.tokenSecret && this.app.secretStorage.getSecret(settings.tokenSecret) ? "" : " ⚠ Not set on this device."));
+    token.descEl.createEl("br");
+    token.descEl.createEl("a", { text: "Create a token on GitHub", href: GITHUB_NEW_TOKEN });
+    token.addComponent((el) => new SecretComponent(this.app, el).setValue(settings.tokenSecret).onChange(async (value) => {
+      settings.tokenSecret = value ?? "";
+      await save();
+    }));
+
+    new Setting(sectionEl)
+      .setName("Requests to my teams")
+      .setDesc("Off, only reviews asked of you by name come in.")
+      .addToggle((toggle) => toggle.setValue(settings.teams).onChange(async (value) => {
+        settings.teams = value;
+        await save();
+      }));
+
+    new Setting(sectionEl)
+      .setName("Put reviews in focus")
+      .setDesc("New reviews get the star, so they come before other Actions. More than five new ones at once stay without it.")
+      .addToggle((toggle) => toggle.setValue(settings.focus).onChange(async (value) => {
+        settings.focus = value;
+        await save();
+      }));
+
+    const number = (name: string, desc: string, key: "projectLines" | "refreshMinutes", least: number) => new Setting(sectionEl)
+      .setName(name)
+      .setDesc(desc)
+      .addText((text) => {
+        text.inputEl.type = "number";
+        text.inputEl.min = String(least);
+        text.setValue(String(settings[key])).onChange(async (value) => {
+          const typed = Number(value);
+          if (!value.trim() || !Number.isInteger(typed) || typed < least) return;
+          settings[key] = typed;
+          await save();
+        });
+      });
+    number("Lines that make a Project", "A pull request with at least this many changed lines becomes a Project, whose first step is an overview. "
+      + "Lock files and other generated files don't count. 0 makes every review an Action.", "projectLines", 0);
+    number("Interval", "Minutes between looks. Five is the minimum.", "refreshMinutes", 5);
+
+    new Setting(sectionEl)
+      .setName("Status file")
+      .setDesc("Vault-relative JSON file that says which Action stands for which pull request.")
+      .addText((text) => text.setValue(settings.storePath).onChange(async (value) => {
+        settings.storePath = normalizeVaultPath(value) || DEFAULT_GITHUB.storePath;
+        await save();
+      }));
+
+    const now = new Setting(sectionEl)
+      .setName("Look now")
+      .addButton((button) => button.setButtonText("Look now").onClick(async () => {
+        try {
+          new Notice(describeGithubSync(await github.sync()), 10_000);
+        } catch (error) {
+          new Notice(error instanceof Error ? error.message : "GitHub could not be read.");
+        }
+      }));
+    const refresh = () => {
+      const { state, error, checkedAt, waiting = 0 } = github.getStatus();
+      now.setDesc(state === "syncing"
+        ? "Looking…"
+        : state === "error"
+          ? `⚠ ${error}`
+          : checkedAt
+            ? `Last looked ${displayDateTime(new Date(checkedAt))}. ${waiting === 0 ? "No review is" : waiting === 1 ? "1 review is" : `${waiting} reviews are`} waiting for you.`
+            : "Not looked yet since Obsidian started.");
+    };
+    refresh();
+    this.unsubscribeGithubStatus = github.subscribe(refresh);
+  }
+
   /**
    * Email import.
    *
@@ -1732,7 +1842,7 @@ export class GtdSettingTab extends PluginSettingTab {
     new Setting(sectionEl)
       .setName("Context for pull request reviews")
       .setDesc("While processing an Inbox Item that links a GitHub pull request, + Review makes a Next Action with this context, "
-        + "without a Project. + Read on a newsletter uses the reading context of the Feeds settings.")
+        + "without a Project. Reviews read from GitHub take it too. + Read on a newsletter uses the reading context of the Feeds settings.")
       .addText((text) => text.setValue(this.plugin.settings.mail.reviewContext).onChange(async (value) => {
         this.plugin.settings.mail.reviewContext = value.trim() || "Laptop";
         await this.plugin.saveSettings(false);
@@ -2017,6 +2127,8 @@ export class GtdSettingTab extends PluginSettingTab {
     this.unsubscribeMailStatus = undefined;
     this.unsubscribeLinearStatus?.();
     this.unsubscribeLinearStatus = undefined;
+    this.unsubscribeGithubStatus?.();
+    this.unsubscribeGithubStatus = undefined;
     super.hide();
   }
 }

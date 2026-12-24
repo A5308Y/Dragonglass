@@ -37,7 +37,9 @@ import { registerObsidianMarkdown } from "./adapter/obsidian-markdown";
 import { START_VIEW_KEY, VIEW_LINK_ACTION, VIEW_LINK_NAMES, captureRequest, startViewOn, viewLinkName, type ViewLinkName } from "./domain/view-links";
 import { SittingService } from "./sitting/sitting-service";
 import { ChecklistService } from "./checklists/checklist-service";
+import { GithubService } from "./github/github-service";
 import { LinearService } from "./linear/linear-service";
+import { describeGithubSync, parseGithubSettings } from "./domain/github";
 import { describeLinearSync, parseLinearSettings } from "./domain/linear";
 import { MiteSync } from "./sitting/mite-sync";
 import { MailPasswords } from "./mail/mail-passwords";
@@ -94,6 +96,7 @@ export default class DragonglassGtdPlugin extends Plugin {
   physicalInbox!: PhysicalInboxService;
   mite!: MiteSync;
   linear!: LinearService;
+  github!: GithubService;
   mailPasswords!: MailPasswords;
   calendarSecret!: CalendarSecret;
   agent!: AgentService;
@@ -147,6 +150,11 @@ export default class DragonglassGtdPlugin extends Plugin {
     );
     this.linear = new LinearService(this.app, this.repository, () => this.settings.linear, (result) => {
       new Notice(describeLinearSync(result), 10_000);
+    });
+    this.github = new GithubService(this.app, this.repository, () => this.settings.github, () => this.settings.mail.reviewContext, (result) => {
+      new Notice(describeGithubSync(result), 10_000);
+    }, (message) => {
+      new Notice(`${message} Reviews don't come in until there is a new one in Dragonglass settings.`, 15_000);
     });
     this.sitting = new SittingService(
       this.app,
@@ -365,6 +373,7 @@ export default class DragonglassGtdPlugin extends Plugin {
         passwords: isStringMap(saved?.mail?.passwords) ? saved.mail.passwords : {},
       },
       linear: parseLinearSettings(saved?.linear),
+      github: parseGithubSettings(saved?.github),
       sitting: {
         ...defaults.sitting,
         ...(saved?.sitting ?? {}),
@@ -519,6 +528,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.feeds?.schedule(0);
     this.mail?.schedule(0);
     this.linear?.settingsChanged();
+    this.github?.settingsChanged();
     if (!refreshViews) return;
     for (const leaf of this.app.workspace.getLeavesOfType(BOARD_VIEW_TYPE)) {
       if (leaf.view instanceof ActionBoardView) leaf.view.refresh();
@@ -623,6 +633,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     });
     this.addCommand({ id: "import-email", name: "Import Email", callback: () => void this.importMailWithNotice() });
     this.addCommand({ id: "sync-linear", name: "Sync Linear", callback: () => void this.syncLinearWithNotice() });
+    this.addCommand({ id: "sync-github", name: "Sync GitHub reviews", callback: () => void this.syncGithubWithNotice() });
     this.addCommand({
       id: "quick-capture-inbox-item",
       name: "Quick Capture Inbox Item",
@@ -704,6 +715,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     void this.startSavedViews();
     this.register(this.mail.start());
     this.register(this.linear.start());
+    this.register(this.github.start());
     this.register(this.agent.start());
     // Dots on the ribbon icons for views with something to do; the hourly pass catches a new day.
     this.register(this.index.subscribe(() => {
@@ -1122,6 +1134,15 @@ export default class DragonglassGtdPlugin extends Plugin {
       new Notice(describeLinearSync(await this.linear.sync()), 10_000);
     } catch (error) {
       new Notice(error instanceof Error ? error.message : "Linear could not be read.");
+    }
+  }
+
+  private async syncGithubWithNotice(): Promise<void> {
+    if (!this.settings.github.enabled) return void new Notice("GitHub is switched off in Dragonglass settings.");
+    try {
+      new Notice(describeGithubSync(await this.github.sync()), 10_000);
+    } catch (error) {
+      new Notice(error instanceof Error ? error.message : "GitHub could not be read.");
     }
   }
 

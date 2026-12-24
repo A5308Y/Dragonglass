@@ -1,5 +1,6 @@
 import type { TFile } from "obsidian";
 import type { MiteSettings } from "./mite";
+import type { GithubSettings } from "./github";
 import type { LinearSettings } from "./linear";
 import type { TranscriptionSettings } from "./transcription";
 import type { ChatSettings } from "./chat";
@@ -325,6 +326,8 @@ export interface GtdSettings {
   mail: MailSettings;
   /** Reading the person's Linear issues; see `linear.ts`. */
   linear: LinearSettings;
+  /** Reading which GitHub pull requests wait for the person's review; see `github.ts`. */
+  github: GithubSettings;
   sitting: SittingSettings;
   checklists: ChecklistSettings;
   brainstorm: BrainstormSettings;
