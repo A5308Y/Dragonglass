@@ -4361,6 +4361,15 @@ body.is-phone .dg-feed-sections { flex: 1 1 auto; margin: 0; border: 0; border-r
 body.is-phone .dg-feed-row { padding: 10px var(--dg-space-4); }
 body.is-phone .dg-feed-section-header { min-height: 40px; padding-right: var(--dg-space-4); }
 body.is-phone .dg-feed-section-header button.dg-flat-button { height: 40px; min-height: 40px; }
+/* A long feed name wraps between the arrow and Discard instead of pushing each onto a line of its own. */
+body.is-phone .dg-feed-section-header h3 { max-width: calc(100% - 160px); overflow-wrap: anywhere; white-space: normal; }
+/* Keeping and discarding stand side by side on every row: tall enough, and far enough apart, for a finger. */
+body.is-phone .dg-feed-row-actions { gap: var(--dg-space-2); }
+body.is-phone .dg-feed-row-actions button { height: 40px; min-height: 40px; padding-inline: var(--dg-space-2); }
+
+/* The Sitting History: three short totals side by side, so that the Sittings themselves start on the first screen. */
+body.is-phone .dg-sitting-totals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+body.is-phone .dg-sitting-total { padding: var(--dg-space-2); }
 
 /* The Inbox: the search and Process, with Capture as the "+". */
 body.is-phone .dg-inbox-view { position: relative; }
