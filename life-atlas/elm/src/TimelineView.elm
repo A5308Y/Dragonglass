@@ -2409,7 +2409,7 @@ checkInReadouts loaded =
             , key = "atlas-key-mood"
             , values = "Mood " ++ String.fromInt m.mood ++ " of 5"
             , label =
-                case List.filter (not << String.isEmpty) [ Moods.capitalize (String.join ", " m.feelings), m.note ] of
+                case List.filter (not << String.isEmpty) [ Moods.describe m.feelings, m.note ] of
                     [] ->
                         "Mood check-in"
 

@@ -12,8 +12,6 @@ export class MoodModal extends Modal {
   constructor(
     app: App,
     private readonly store: MoodStore,
-    /** The words offered as pills. */
-    private readonly words: string[],
   ) {
     super(app);
   }
@@ -26,7 +24,7 @@ export class MoodModal extends Modal {
     const now = Date.now();
     const elm = Elm.MoodDialog.init({
       node: this.contentEl.createDiv(),
-      flags: { now, zone: zoneEras(now - 2 * DAY, now + DAY), moods: this.store.all(), words: this.words },
+      flags: { now, zone: zoneEras(now - 2 * DAY, now + DAY), moods: this.store.all() },
     });
     const fromElm = (msg: MoodDialogOut) => void this.handle(msg, elm.ports.moodDialogIn.send);
     elm.ports.moodDialogOut.subscribe(fromElm);

@@ -24,6 +24,7 @@ Like meals, a check-in before 4:00 belongs to the evening before.
 
 import Atlas.Day as Day exposing (Day)
 import Atlas.Moods as Moods exposing (Mood)
+import Atlas.Star as Star
 import Atlas.Zone as Zone exposing (Zone)
 import Json.Decode as D
 import Json.Encode as E
@@ -181,7 +182,7 @@ type alias DayMeans =
     , mood : Maybe Float
     , stress : Maybe Float
 
-    -- The words from the mood check-ins, each once.
+    -- The names of the feelings from the mood check-ins, each once.
     , feelings : List String
     }
 
@@ -222,7 +223,7 @@ dayMeans input day =
                 else
                     mean .mood given
             , stress = mean .stress checkIns
-            , feelings = onDay input.moods |> List.concatMap .feelings |> Moods.distinct
+            , feelings = Moods.feelingNames (onDay input.moods)
             }
 
 
@@ -243,7 +244,7 @@ properties means =
             [] ->
                 Nothing
 
-            words ->
-                Just (E.list E.string words)
+            names ->
+                Just (E.list (Star.label >> E.string) names)
       )
     ]

@@ -61,7 +61,7 @@ moodAt hour mood =
         time =
             1796688000000 + hour * 3600000
     in
-    { id = String.fromInt time, time = time, mood = mood, feelings = [ "calm" ], note = "", updatedAt = time, deleted = False }
+    { id = String.fromInt time, time = time, mood = mood, feelings = [ { name = "calm", strength = Nothing } ], note = "", updatedAt = time, deleted = False }
 
 
 suite : Test
@@ -124,6 +124,19 @@ suite =
             \_ ->
                 CheckIns.dayMeans { checkIns = [], moods = [ moodAt 12 2 ], zone = berlin } (day "2026-12-08")
                     |> Expect.equal (Just { energy = Nothing, tiredness = Nothing, mood = Just 2, stress = Nothing, feelings = [ "calm" ] })
+        , test "writes the star's feelings as German nouns, each once" <|
+            \_ ->
+                let
+                    feeling name strength =
+                        { name = name, strength = Just strength }
+
+                    calm =
+                        moodAt 18 4
+                in
+                CheckIns.dayMeans { checkIns = [], moods = [ { calm | id = "a", feelings = [ feeling "ärger" 3, feeling "angst" 8 ] }, { calm | feelings = [ feeling "angst" 2 ] } ], zone = berlin } (day "2026-12-08")
+                    |> CheckIns.properties
+                    |> List.filterMap (\( key, value ) -> Maybe.map (E.encode 0 >> Tuple.pair key) value)
+                    |> Expect.equal [ ( "atlas_mood", "4" ), ( "atlas_feelings", "[\"Ärger\",\"Angst\"]" ) ]
         , test "gives the daily-note properties, and removes them on a day without check-ins" <|
             \_ ->
                 let
