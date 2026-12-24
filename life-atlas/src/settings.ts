@@ -22,8 +22,6 @@ export interface LifeAtlasSettings {
   checkInsFile: string;
   /** Life Atlas's own mood check-ins. */
   moodsFile: string;
-  /** The words the mood dialog offers as pills, separated by commas. */
-  moodWords: string;
   /** Dragonglass's Sittings and usage log, for the day report (read only); empty turns them off. */
   sittingsFile: string;
   usageFolder: string;
@@ -77,7 +75,6 @@ export const DEFAULT_SETTINGS: LifeAtlasSettings = {
   presetsFile: "Life Atlas/Presets.md",
   checkInsFile: "GTD/check-ins.json",
   moodsFile: "Life Atlas/moods.json",
-  moodWords: "happy, content, calm, grateful, motivated, tired, stressed, anxious, sad, irritated, bored, lonely",
   sittingsFile: "GTD/sittings.json",
   usageFolder: "GTD/Usage",
   checkInTag: "nothing notable",
@@ -342,16 +339,6 @@ export class LifeAtlasSettingTab extends PluginSettingTab {
       .addText((text) =>
         text.setValue(settings.moodsFile).onChange(async (value) => {
           settings.moodsFile = value.trim() || DEFAULT_SETTINGS.moodsFile;
-          await this.plugin.saveSettings();
-        }),
-      );
-
-    new Setting(containerEl)
-      .setName("Mood words")
-      .setDesc("The pills in \"Check in mood\", separated by commas. Changing them leaves earlier check-ins as they are.")
-      .addTextArea((text) =>
-        text.setValue(settings.moodWords).onChange(async (value) => {
-          settings.moodWords = value;
           await this.plugin.saveSettings();
         }),
       );

@@ -17,6 +17,7 @@ import Atlas.Dragonglass as Dragonglass exposing (Action, Change, Pickings, Sitt
 import Atlas.Moods as Moods exposing (Mood)
 import Atlas.Numbers as Numbers
 import Atlas.Report as Report
+import Atlas.Star as Star
 import Atlas.Stats as Stats exposing (Comparison)
 import Atlas.Summary exposing (Metric, NightMetrics)
 import Atlas.Weekday as Weekday
@@ -151,6 +152,7 @@ type alias Facts =
     , focus : List { day : Day, minutes : Int, sitting : Sitting }
     , feelings : List { day : Day, minutes : Int, checkIn : CheckIn }
     , moods : List { day : Day, minutes : Int, mood : Int }
+    , moodCheckIns : List { day : Day, minutes : Int, checkIn : Mood }
     , nights : Dict Int NightMetrics
 
     -- From the first completion or Sitting to yesterday.
@@ -214,6 +216,18 @@ gather nights input =
                     )
                 |> List.filter over
 
+        moodCheckIns =
+            input.moodCheckIns
+                |> List.map
+                    (\m ->
+                        let
+                            at =
+                                placed m.time
+                        in
+                        { day = at.day, minutes = at.minutes, checkIn = m }
+                    )
+                |> List.filter over
+
         since list =
             case List.minimum (List.map Day.toInt list) of
                 Just first ->
@@ -227,6 +241,7 @@ gather nights input =
     , focus = focus
     , feelings = feelings
     , moods = moods
+    , moodCheckIns = moodCheckIns
     , nights = nights
     , doneDays = since (List.map .day done)
     , focusDays = since (List.map .day focus)
@@ -262,7 +277,7 @@ standsOut facts =
                 , bestFocusTime facts
                 , mostUsefulView facts
                 ]
-                ++ (splits facts |> List.concatMap (\s -> List.filterMap (clearSentence facts s.poorer) s.rows))
+                ++ (splits facts (measures facts) |> List.concatMap (\s -> List.filterMap (clearSentence facts s.poorer) s.rows))
     in
     [ "## What stands out", "" ]
         ++ (if List.isEmpty found then
@@ -499,16 +514,16 @@ type alias Split =
 {-| Days after the poorer half of the nights against days after the better half, once by sleep score
 and once by length.
 -}
-splits : Facts -> List Split
-splits facts =
-    [ split facts "a night with a sleep score below your median" "By sleep score" (\n _ -> n) .sleepScore
-    , split facts "a night shorter than your median" "By time asleep" (\_ n -> n) .totalSleep
+splits : Facts -> List Measure -> List Split
+splits facts compared =
+    [ split facts compared "a night with a sleep score below your median" "By sleep score" (\n _ -> n) .sleepScore
+    , split facts compared "a night shorter than your median" "By time asleep" (\_ n -> n) .totalSleep
     ]
         |> List.filterMap identity
 
 
-split : Facts -> String -> String -> (String -> String -> String) -> (NightMetrics -> Maybe Int) -> Maybe Split
-split facts poorer heading pickUnit get =
+split : Facts -> List Measure -> String -> String -> (String -> String -> String) -> (NightMetrics -> Maybe Int) -> Maybe Split
+split facts compared poorer heading pickUnit get =
     let
         value day =
             Dict.get (Day.toInt day) facts.nights |> Maybe.andThen get |> Maybe.map toFloat
@@ -530,7 +545,7 @@ split facts poorer heading pickUnit get =
                 in
                 { poorer = poorer
                 , heading = heading ++ " (your median: " ++ show median ++ ")"
-                , rows = List.map (\m -> Stats.compare m.metric (after True m) (after False m)) (measures facts)
+                , rows = List.map (\m -> Stats.compare m.metric (after True m) (after False m)) compared
                 }
             )
 
@@ -554,47 +569,113 @@ measures facts =
 
         focusOn =
             count (List.map (\f -> ( Day.toInt f.day, f.sitting.minutes )) facts.focus)
-
-        felt label higherIsBetter list get =
-            let
-                means =
-                    list
-                        |> List.foldl (\f -> Dict.update (Day.toInt f.day) (Maybe.withDefault [] >> (::) (toFloat (get f)) >> Just)) Dict.empty
-                        |> Dict.map (\_ values -> Stats.mean values)
-            in
-            { metric = metric label "" higherIsBetter
-            , days = Dict.keys means |> List.map Day.fromInt
-            , on = \day -> Dict.get (Day.toInt day) means |> Maybe.andThen identity
-            }
     in
     [ { metric = metric "Actions done" "" True, days = facts.doneDays, on = \day -> Just (Dict.get (Day.toInt day) doneOn |> Maybe.withDefault 0) }
     , { metric = metric "Focused time" "min" True, days = facts.focusDays, on = \day -> Just (Dict.get (Day.toInt day) focusOn |> Maybe.withDefault 0) }
-    , felt "Energy (1–5)" True facts.feelings (.checkIn >> .energy)
-    , felt "Mood (1–5)" True facts.moods .mood
-    , felt "Stress (1–5)" False facts.feelings (.checkIn >> .stress)
+    , averageADay "Energy (1–5)" True facts.feelings (.checkIn >> .energy)
+    , averageADay "Mood (1–5)" True facts.moods .mood
+    , averageADay "Stress (1–5)" False facts.feelings (.checkIn >> .stress)
     ]
 
 
-{-| The words from the mood check-ins, the most frequent first. Only in the note: anyone can add
-words of their own, so they don't go into the numbers for someone else.
+{-| The average of a day's entries, on the days that have any.
+-}
+averageADay : String -> Bool -> List { a | day : Day } -> ({ a | day : Day } -> Int) -> Measure
+averageADay label higherIsBetter list get =
+    let
+        means =
+            list
+                |> List.foldl (\f -> Dict.update (Day.toInt f.day) (Maybe.withDefault [] >> (::) (toFloat (get f)) >> Just)) Dict.empty
+                |> Dict.map (\_ values -> Stats.mean values)
+    in
+    { metric = metric label "" higherIsBetter
+    , days = Dict.keys means |> List.map Day.fromInt
+    , on = \day -> Dict.get (Day.toInt day) means |> Maybe.andThen identity
+    }
+
+
+{-| What came up in the mood check-ins, the most frequent first. Only in the note: feelings are too personal for the
+numbers for someone else.
 -}
 feelingsSection : Facts -> List String
 feelingsSection facts =
     let
-        finished =
-            List.filter (\m -> Day.toInt (CheckIns.dayOf facts.input.zone m.time) < Day.toInt facts.input.today) facts.input.moodCheckIns
+        with name =
+            List.filter (\f -> List.any (.name >> (==) name) f.checkIn.feelings) facts.moodCheckIns
 
-        with word =
-            List.filter (\m -> List.member word m.feelings) finished
+        times =
+            with >> List.length
     in
-    case finished |> List.concatMap .feelings |> Moods.distinct |> List.sortBy (\word -> ( -(List.length (with word)), word )) of
+    case Moods.feelingNames (List.map .checkIn facts.moodCheckIns) |> List.sortBy (\name -> ( -(times name), name )) of
         [] ->
             []
 
-        words ->
-            [ "## How you felt", "", "The words you picked in mood check-ins, and the average mood that went with them.", "" ]
-                ++ table [ "Feeling", "Times", "Mood (1–5)" ]
-                    (List.map (\word -> [ Moods.capitalize word, String.fromInt (List.length (with word)), feltCell .mood (with word) ]) words)
+        names ->
+            [ "## How you felt", "", "The feelings from your mood check-ins, how strong they were and the average mood that went with them.", "" ]
+                ++ table [ "Feeling", "Times", "Strength (1–10)", "Mood (1–5)" ]
+                    (List.map
+                        (\name ->
+                            [ feelingCell name
+                            , String.fromInt (times name)
+                            , feltCell identity (List.filterMap (.checkIn >> strengthOf name) (with name))
+                            , feltCell (.checkIn >> .mood) (with name)
+                            ]
+                        )
+                        names
+                    )
+                ++ starSection facts (List.filter (\name -> List.member name Star.rays) names)
+
+
+strengthOf : String -> Mood -> Maybe Int
+strengthOf name checkIn =
+    List.filter (\f -> f.name == name) checkIn.feelings |> List.head |> Maybe.andThen .strength
+
+
+{-| When the star's feelings come up. Only check-ins that used the star say that a feeling wasn't there; those from
+before it, and those with the 1 to 5 alone, don't.
+-}
+starSection : Facts -> List String -> List String
+starSection facts names =
+    let
+        onStar =
+            List.filter
+                (\f -> List.any (\feeling -> feeling.strength /= Nothing || feeling.name == Star.neutral) f.checkIn.feelings)
+                facts.moodCheckIns
+
+        inBlocks =
+            blocks
+                |> List.map (\b -> ( b.label, List.filter (within b) onStar ))
+                |> List.filter (\( _, list ) -> not (List.isEmpty list))
+
+        shareWith name list =
+            percent (List.length (List.filter (.checkIn >> strengthOf name >> (/=) Nothing) list)) (List.length list)
+
+        measure name =
+            averageADay (Star.label name)
+                (List.member name [ "freude", "zuneigung" ])
+                onStar
+                (.checkIn >> strengthOf name >> Maybe.withDefault 0)
+    in
+    if List.isEmpty names then
+        []
+
+    else
+        [ "### By time of day", "", "The share of the check-ins at that time that had the feeling. The number of check-ins is in brackets.", "" ]
+            ++ table ("Feeling" :: List.map (\( label, list ) -> label ++ " (" ++ String.fromInt (List.length list) ++ ")") inBlocks)
+                (List.map (\name -> Star.label name :: List.map (\( _, list ) -> shareWith name list) inBlocks) names)
+            ++ (case splits facts (List.map measure names) of
+                    [] ->
+                        []
+
+                    found ->
+                        [ "### After a good or a poor night", "", "The average strength on the day after, 0 to 10, where a feeling that you didn't mark counts as 0. The number of days is in brackets.", "" ]
+                            ++ List.concatMap (splitTable facts) found
+               )
+
+
+feelingCell : String -> String
+feelingCell =
+    Star.label >> Moods.capitalize >> Report.cell
 
 
 count : List ( Int, Float ) -> Dict Int Float
@@ -605,30 +686,31 @@ count =
 nightsSection : Facts -> List String
 nightsSection facts =
     [ "## After a good or a poor night", "" ]
-        ++ (case splits facts of
+        ++ (case splits facts (measures facts) of
                 [] ->
                     [ "No nights to compare with yet. They come from Oura: **Life Atlas: Import Oura data**.", "" ]
 
                 found ->
                     [ "The day after a night in the poorer half of your nights, against the day after one in the better half. The number of days is in brackets.", "" ]
-                        ++ List.concatMap
-                            (\s ->
-                                [ "**" ++ s.heading ++ "**", "" ]
-                                    ++ table [ "On the day after", "Poorer night", "Better night", "Difference", "95% CI" ]
-                                        (List.map
-                                            (\c ->
-                                                [ c.metric.label ++ warning facts (min c.withN c.withoutN)
-                                                , Report.withN c.metric c.withMean c.withN
-                                                , Report.withN c.metric c.withoutMean c.withoutN
-                                                , Report.difference c
-                                                , Report.interval c
-                                                ]
-                                            )
-                                            s.rows
-                                        )
-                            )
-                            found
+                        ++ List.concatMap (splitTable facts) found
            )
+
+
+splitTable : Facts -> Split -> List String
+splitTable facts s =
+    [ "**" ++ s.heading ++ "**", "" ]
+        ++ table [ "On the day after", "Poorer night", "Better night", "Difference", "95% CI" ]
+            (List.map
+                (\c ->
+                    [ c.metric.label ++ warning facts (min c.withN c.withoutN)
+                    , Report.withN c.metric c.withMean c.withN
+                    , Report.withN c.metric c.withoutMean c.withoutN
+                    , Report.difference c
+                    , Report.interval c
+                    ]
+                )
+                s.rows
+            )
 
 
 

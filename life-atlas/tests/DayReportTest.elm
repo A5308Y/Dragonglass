@@ -82,19 +82,32 @@ checkIn at energy extra =
 -}
 moodOn : Int -> Int -> String -> E.Value
 moodOn dayOfMonth mood text =
+    feltOn dayOfMonth mood text [ ( "feelings", E.list E.string [ "secret word" ] ) ]
+
+
+{-| The same with feelings from the star.
+-}
+starOn : Int -> Int -> List ( String, Int ) -> E.Value
+starOn dayOfMonth mood feelings =
+    feltOn dayOfMonth mood "" [ ( "feelings", E.list (Tuple.first >> E.string) feelings ), ( "strengths", E.object (List.map (Tuple.mapSecond E.int) feelings) ) ]
+
+
+feltOn : Int -> Int -> String -> List ( String, E.Value ) -> E.Value
+feltOn dayOfMonth mood text feelings =
     let
         time =
             1796083200000 + ((dayOfMonth - 1) * 24 + 9) * 3600000
     in
     E.object
-        [ ( "id", E.string (String.fromInt time) )
-        , ( "at", E.int time )
-        , ( "mood", E.int mood )
-        , ( "feelings", E.list E.string [ "secret word" ] )
-        , ( "note", E.string text )
-        , ( "updatedAt", E.int time )
-        , ( "deleted", E.bool False )
-        ]
+        ([ ( "id", E.string (String.fromInt time) )
+         , ( "at", E.int time )
+         , ( "mood", E.int mood )
+         , ( "note", E.string text )
+         , ( "updatedAt", E.int time )
+         , ( "deleted", E.bool False )
+         ]
+            ++ feelings
+        )
 
 
 pick : String -> String -> E.Value
@@ -245,8 +258,19 @@ suite =
                             [ has "| Mood (1–5) ⚠︎ | 2.0 (n=1) | 5.0 (n=1) | -3.0 |"
                             , has "| 9:00–12:00 | 1 (100%) | 0 | – | 2.0 (n=1) | 3.0 (n=3) |"
                             , has "| – | 5.0 (n=1) |"
-                            , has "| Secret word | 2 | 3.0 (n=2) |"
+                            , has "| Secret word | 2 | – | 3.0 (n=2) |"
                             , has "1 check-in, 2 mood check-ins and 2 nights"
+                            ]
+            , test "says when the star's feelings come up, counting those not marked as 0" <|
+                \_ ->
+                    note (nights [ ( "2026-12-20", 60 ), ( "2026-12-21", 80 ) ])
+                        { nothing | moods = [ moodOn 19 3 "", starOn 20 2 [ ( "angst", 8 ), ( "ärger", 3 ) ], starOn 21 4 [ ( "angst", 2 ) ] ] }
+                        |> Expect.all
+                            [ has "| Angst | 2 | 5.0 (n=2) | 3.0 (n=2) |"
+                            , has "| Feeling | 9:00–12:00 (2) |"
+                            , has "| Ärger | 50% |"
+                            , has "| Angst ⚠︎ | 8.0 (n=1) | 2.0 (n=1) | +6.0 |"
+                            , has "| Ärger ⚠︎ | 3.0 (n=1) | 0.0 (n=1) | +3.0 |"
                             ]
             ]
         , describe "Actions"
@@ -336,7 +360,7 @@ not a line
                             , action "Secret title" "done" "2026-11-01" (Just "2026-11-02T10:00:00.000Z") []
                             ]
                         , checkIns = [ checkIn "2026-12-21T08:00:00.000Z" 3 [ ( "note", E.string "Secret note" ), ( "chosen", pick "Secret list" "2026-12-21T08:01:00.000Z" ) ] ]
-                        , moods = [ moodOn 21 4 "Secret mood note" ]
+                        , moods = [ moodOn 21 4 "Secret mood note", starOn 20 4 [ ( "angst", 5 ) ] ]
                     }
-                    |> Expect.all [ hasNot "Secret", hasNot "secret", hasNot "2026", has "| No estimate | 2 | 50% | 1 | 0 | 1 |", has "| From your lists | 1 | 0 |" ]
+                    |> Expect.all [ hasNot "Secret", hasNot "secret", hasNot "Angst", hasNot "2026", has "| No estimate | 2 | 50% | 1 | 0 | 1 |", has "| From your lists | 1 | 0 |" ]
         ]

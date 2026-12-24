@@ -8,6 +8,7 @@ import Atlas.Calendar as Calendar
 import Atlas.CheckIns as CheckIns
 import Atlas.Day as Day exposing (Day, Range)
 import Atlas.Sessions as Sessions exposing (Session)
+import Atlas.Star as Star
 import Atlas.Tags as Tags exposing (Span)
 import Atlas.Zone as Zone exposing (Zone)
 import Dict exposing (Dict)
@@ -144,14 +145,18 @@ feelingCues : CheckIns.Input -> Day -> List ( Day, Cue )
 feelingCues checkIns day =
     let
         cue key names =
-            ( day, { key = "felt " ++ key, label = "you felt " ++ key, names = names, span = { start = Nothing, end = Nothing } } )
+            ( day, { key = "felt " ++ key, label = "you felt " ++ Star.label key, names = names, span = { start = Nothing, end = Nothing } } )
 
         when test value =
             Maybe.map test value |> Maybe.withDefault False
     in
     case CheckIns.dayMeans checkIns day of
         Just means ->
-            List.map (\word -> cue word [ word ]) means.feelings
+            (means.feelings
+                -- Indifference says that nothing much was going on.
+                |> List.filter ((/=) Star.neutral)
+                |> List.map (\name -> cue name [ name ])
+            )
                 ++ (if when (\s -> s >= 4) means.stress then
                         [ cue "stressed" [ "stress", "stressed" ] ]
 

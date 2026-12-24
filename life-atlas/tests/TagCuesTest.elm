@@ -97,7 +97,7 @@ suite =
                         | checkIns =
                             Just
                                 { checkIns = []
-                                , moods = [ { id = "1", time = at friday 12, mood = 2, feelings = [ "tired" ], note = "", updatedAt = 1, deleted = False } ]
+                                , moods = [ { id = "1", time = at friday 12, mood = 2, feelings = [ { name = "tired", strength = Nothing }, { name = "gleichgültigkeit", strength = Nothing } ], note = "", updatedAt = 1, deleted = False } ]
                                 , zone = zone
                                 }
                     }

@@ -332,7 +332,7 @@ export default class LifeAtlasPlugin extends Plugin {
   }
 
   openMoodDialog(): void {
-    new MoodModal(this.app, this.moods, this.settings.moodWords.split(",").map((word) => word.trim()).filter(Boolean)).open();
+    new MoodModal(this.app, this.moods).open();
   }
 
   /**

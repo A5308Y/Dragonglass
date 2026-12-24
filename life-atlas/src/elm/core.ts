@@ -45,14 +45,16 @@ export interface MoodJson {
   at: number;
   /** 1 (low) … 5 (good). */
   mood: number;
-  /** Words picked in the dialog, lower-case. */
+  /** Feelings picked on the star, or words from before it, lower-case. */
   feelings: string[];
+  /** How strong those from the star are, 1–10, by name. */
+  strengths?: Record<string, number>;
   note: string;
   updatedAt: number;
   deleted: boolean;
 }
 
-export type MoodEdit = { save: { mood: number; feelings: string[]; note: string } } | { remove: string };
+export type MoodEdit = { save: Pick<MoodJson, "mood" | "feelings" | "strengths" | "note"> } | { remove: string };
 
 interface MoodsResult {
   moods: MoodJson[];

@@ -2,6 +2,7 @@
 // with the messages each port carries. The generated declarations type every port as
 // `unknown`; these say what this plugin's programs actually send and expect.
 import type { ElmApp, InPort, OutPort } from "obsidian-elm-kit";
+import type { MoodEdit } from "./core";
 import { Elm as compiled } from "../../.generated/elm-runtime.js";
 
 export type { ElmApp, InPort, OutPort };
@@ -17,7 +18,7 @@ export interface TagDialogPorts {
   tagDialogIn: InPort<{ tags: unknown[] } | { cues: unknown[] } | { saved: true } | { error: string }>;
 }
 
-export type MoodDialogOut = { save: { mood: number; feelings: string[]; note: string } } | { remove: string };
+export type MoodDialogOut = MoodEdit;
 
 export interface MoodDialogPorts {
   moodDialogOut: OutPort<MoodDialogOut>;

@@ -496,11 +496,19 @@ for (const day of gtdDays.slice(0, -1)) {
     if (chance(share)) visit(at(day, between(8, 21)), view, Math.round(between(20, 600)), chance(led));
   }
 }
-// Mood check-ins made in Life Atlas itself, in the evening, lower after a poor night.
+// Mood check-ins made in Life Atlas itself, in the evening, lower after a poor night. The earliest have the words from
+// before the star.
+const wordsFor = (mood) => ({ feelings: chance(0.8) ? [pick(mood > 3 ? ["happy", "calm", "motivated"] : ["tired", "stressed", "sad"])] : [] });
+const starFor = (mood) => {
+  if (chance(0.1)) return { feelings: ["gleichgültigkeit"] };
+  const likely = mood > 3 ? ["freude", "zuneigung"] : ["trauer", "angst", "ärger", "niedergeschlagenheit"];
+  const feelings = [...new Set([pick(likely), ...(chance(0.5) ? [pick([...likely, "scham", "abneigung"])] : [])])];
+  return { feelings, strengths: Object.fromEntries(feelings.map((name) => [name, Math.round(between(2, 9))])) };
+};
 const moods = days.filter(() => chance(0.6)).map((day) => {
   const time = at(day, between(17, 22)).getTime();
   const mood = Math.min(5, Math.max(1, Math.round(between(2.5, 5) - (poorNight(day) ? 1 : 0))));
-  return { id: `mood-${day}`, at: time, mood, feelings: chance(0.8) ? [pick(mood > 3 ? ["happy", "calm", "motivated"] : ["tired", "stressed", "sad"])] : [], note: chance(0.3) ? pick(["Long walk", "Good talk with a friend", "Headache"]) : "", updatedAt: time, deleted: false };
+  return { id: `mood-${day}`, at: time, mood, ...(day < days[Math.floor(days.length / 3)] ? wordsFor(mood) : starFor(mood)), note: chance(0.3) ? pick(["Long walk", "Good talk with a friend", "Headache"]) : "", updatedAt: time, deleted: false };
 }).filter((mood) => mood.at <= Date.now());
 write("Life Atlas/moods.json", JSON.stringify({ schema: 1, moods }, null, 2));
 write("GTD/sittings.json", JSON.stringify({ version: 1, active: null, sessions }, null, 2));

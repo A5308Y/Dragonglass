@@ -190,7 +190,7 @@ body.is-phone .atlas-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   width: auto;
 }
 
-/* The mood dialog: five equal buttons from low to good, a note, and today's check-ins like the day's tags. */
+/* The mood dialog: five equal buttons from low to good, the star, a note, and today's check-ins like the day's tags. */
 .modal.atlas-mood-modal { width: min(440px, calc(100vw - 32px)); }
 .atlas-mood-scale {
   display: grid;
@@ -218,18 +218,55 @@ body.is-phone .atlas-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   font-weight: var(--font-semibold);
 }
 
-.atlas-mood-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: var(--atlas-space-3);
+/* The star (Atlas.Star): eight rays filled from the middle as far as the feeling is strong. Taps land on the face. */
+.atlas-star { position: relative; margin-bottom: var(--atlas-space-3); }
+.atlas-star-face { max-width: 400px; margin: 0 auto; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.atlas-star-face svg { display: block; width: 100%; height: auto; pointer-events: none; user-select: none; -webkit-user-select: none; }
+
+/* Neighbours keep apart in hue, on the palette the tags use. */
+.atlas-star-1 { --atlas-ray: var(--atlas-cat-1); }
+.atlas-star-2 { --atlas-ray: var(--atlas-cat-2); }
+.atlas-star-3 { --atlas-ray: var(--atlas-cat-4); }
+.atlas-star-4 { --atlas-ray: var(--atlas-cat-5); }
+.atlas-star-5 { --atlas-ray: var(--atlas-cat-7); }
+.atlas-star-6 { --atlas-ray: var(--atlas-cat-6); }
+.atlas-star-7 { --atlas-ray: var(--atlas-cat-8); }
+.atlas-star-8 { --atlas-ray: var(--atlas-cat-3); }
+
+.atlas-star-track { fill: var(--atlas-ray); opacity: 0.16; }
+.atlas-star-fill { fill: var(--atlas-ray); }
+.atlas-star-name { fill: var(--text-muted); font-size: 12px; }
+.atlas-star-name.is-active { fill: var(--text-normal); font-weight: var(--font-semibold); }
+.atlas-star-name.is-focused { text-decoration: underline; text-underline-offset: 3px; }
+.atlas-star-middle { fill: var(--background-modifier-border); }
+.atlas-star-middle.is-active { fill: var(--text-muted); }
+.atlas-star:has(.atlas-star-keys button:focus-visible) .atlas-star-middle { stroke: var(--text-normal); stroke-width: 2; }
+
+/* For the keyboard and screen readers only: the star shows what they set. */
+.atlas-star-keys {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
-/* Only read out; out of the flow, so the first pill starts at the edge. */
-#atlas-mood-pills-label { position: absolute; }
+/* As tall empty as with one row, so the first tap doesn't move the star. */
+.atlas-star-picked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+}
 
-/* Real pills, unlike the other buttons: they mark words that fit, not steps to take. */
+.atlas-star-hint { color: var(--text-muted); font-size: var(--font-ui-smaller); text-align: center; }
+
+/* Real pills, unlike the other buttons: they say what is picked. */
 .atlas-mood-dialog button.atlas-mood-pill {
+  gap: 6px;
   height: auto;
   min-height: 30px;
   padding: var(--atlas-space-1) 12px;
@@ -238,11 +275,6 @@ body.is-phone .atlas-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 body.is-phone .atlas-mood-dialog button.atlas-mood-pill { min-height: 38px; padding-inline: 14px; }
-
-.atlas-mood-dialog button.atlas-mood-pill.is-active {
-  background: var(--interactive-accent) !important;
-  color: var(--text-on-accent);
-}
 
 .atlas-mood-problem { margin-top: var(--atlas-space-2); color: var(--text-error); }
 .atlas-mood-dialog h6 { margin: var(--atlas-space-5) 0 var(--atlas-space-1); }

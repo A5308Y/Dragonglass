@@ -123,7 +123,7 @@ After each import, and whenever you change a tag or log food, the plugin writes 
 | `oura_activity`, `oura_steps` | Activity score and steps for the day |
 | `oura_workout`, `oura_meditation` | Minutes of workouts, and of meditation, breathing and relaxation sessions, on days with any |
 | `atlas_tags` | Tag types of the day |
-| `atlas_feelings` | The words picked in the day's mood check-ins |
+| `atlas_feelings` | The feelings from the day's mood check-ins |
 | `atlas_outside`, `atlas_daylight_outside` | Minutes away from home that day, and how many of them were between sunrise and sunset (see Location) |
 | `atlas_first_daylight_outside` | When you were first outside in daylight, as `HH:MM` |
 | `atlas_outdoor_light` | Estimated light from time outside, in kilolux-hours (see Weather) |
@@ -174,13 +174,17 @@ Dragonglass's **What to do next?** starts with a short check-in: energy, tiredne
 
 ## Mood check-ins
 
-**Life Atlas: Check in mood** (or the smile icon in the ribbon and in the timeline's header) asks for one tap from 1 (low) to 5 (good). Pills with common moods (happy, calm, stressed…) can be added, as many as fit, and a note. The words are yours to change (setting **Mood words**). It counts for the moment you save it. The dialog lists the day's mood check-ins below, where a slip can be deleted. It works on the phone as well as on the Mac.
+**Life Atlas: Check in mood** (or the smile icon in the ribbon and in the timeline's header) asks for one tap from 1 (low) to 5 (good). Below it is Stavemann's **Gefühlsstern**, for what the number can't say: eight rays for Trauer, Scham, Freude, Zuneigung, Niedergeschlagenheit, Abneigung, Ärger and Angst. A tap on a ray sets the feeling and, by the distance from the middle, its strength from 1 to 10. Tap again elsewhere on the ray to correct it, or tap the feeling below the star to take it off. Several can go together. A tap in the middle (Gleichgültigkeit) means that nothing much is going on. The star and a note are optional. With the keyboard, Tab goes from ray to ray and the arrow keys set the strength.
+
+It counts for the moment you save it. The dialog lists the day's mood check-ins below, where a slip can be deleted. It works on the phone as well as on the Mac.
 
 They count together with the moods from Dragonglass's check-ins, on the same scale:
 
-- **Timeline:** a dot in the **Check-in** track, as high as the mood. The readout gives the mood, the words and the note.
-- **Daily notes:** `atlas_feelings` lists the day's words, and `atlas_mood` averages both sources. A quick look in Dragonglass repeats the mood from the check-in before, so it only counts on days without any other.
-- **Day report:** mood by time of day, by weekday and after a good or a poor night, and how often you picked each word, with the average mood that went with it. The words aren't part of the copied numbers.
+- **Timeline:** a dot in the **Check-in** track, as high as the mood. The readout gives the mood, the feelings with their strength ("Angst 7, Trauer 3") and the note.
+- **Daily notes:** `atlas_feelings` lists the day's feelings, and `atlas_mood` averages both sources. A quick look in Dragonglass repeats the mood from the check-in before, so it only counts on days without any other.
+- **Day report:** mood by time of day, by weekday and after a good or a poor night, and under **How you felt** how often each feeling came up, how strong it was, at what time of day, and how strong it was after a good or a poor night. The feelings aren't part of the copied numbers.
+
+Earlier check-ins keep the words they were saved with (happy, calm…), which have no strength.
 
 They are saved to `Life Atlas/moods.json` (setting **Moods file**) and merged on every change, like the tags. Dragonglass's file stays untouched: an entry there is a whole survey, so a mood alone would read as average energy and stress, and Dragonglass would base its next suggestions on it.
 
@@ -289,6 +293,7 @@ Settings:
 - **What stands out:** the few findings with enough data behind them.
 - **When things get done:** finished Actions, Sittings, reached goals, energy and mood by time of day and by weekday.
 - **After a good or a poor night:** Actions done, focused time, energy, mood and stress on the day after a night in the poorer half of your nights against the better half, by sleep score and by time asleep. Compared as in the sleep report.
+- **How you felt:** the feelings from your mood check-ins (see [Mood check-ins](#mood-check-ins)).
 - **Which Actions get done:** the share done within two weeks, by size, energy, context and mode, and the ten that have been open the longest.
 - **What gets picked in "What to do next?"**, and what kept you away from the system.
 - **Which views help:** visits, their length, and how many led to something. This needs Dragonglass's usage log.
