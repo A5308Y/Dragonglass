@@ -1,6 +1,6 @@
 import { type App, Modal, Notice } from "obsidian";
 import { Elm } from "../elm/compiled.js";
-import type { TagDraft, TagJson } from "../elm/core";
+import type { DayCues, TagDraft, TagJson } from "../elm/core";
 import type { TagStore } from "../tagStore";
 import { localDay } from "../vault";
 
@@ -14,12 +14,15 @@ export interface TagDialogOptions {
 /** Hosts the Elm tag dialog (elm/src/TagDialog.elm) in a modal. */
 export class TagModal extends Modal {
   private cleanup: (() => void) | null = null;
+  /** Counts the requests for cues; only the latest day's are sent. */
+  private cuesToken = 0;
 
   constructor(
     app: App,
     private readonly store: TagStore,
     /** The tag that marks a day as reviewed when nothing happened. */
     private readonly checkInTag: string,
+    private readonly readCues: (day: string) => Promise<DayCues[]>,
     private readonly options: TagDialogOptions = {},
   ) {
     super(app);
@@ -43,7 +46,10 @@ export class TagModal extends Modal {
       },
     });
 
-    const fromElm = (msg: { save?: unknown; remove?: string }) => void this.handle(msg, elm.ports.tagDialogIn.send);
+    const fromElm = (msg: { save?: unknown; remove?: string; cues?: string }) => {
+      if (msg.cues) void this.sendCues(msg.cues, elm.ports.tagDialogIn.send);
+      else void this.handle(msg, elm.ports.tagDialogIn.send);
+    };
     elm.ports.tagDialogOut.subscribe(fromElm);
     const ref = this.store.on("changed", () => elm.ports.tagDialogIn.send({ tags: this.store.all() }));
     this.cleanup = () => {
@@ -53,8 +59,16 @@ export class TagModal extends Modal {
   }
 
   override onClose(): void {
+    this.cuesToken++;
     this.cleanup?.();
     this.contentEl.empty();
+  }
+
+  /** Without them the dialog still suggests from earlier tags. */
+  private async sendCues(day: string, send: (m: { cues: DayCues[] }) => void): Promise<void> {
+    const token = ++this.cuesToken;
+    const cues = await this.readCues(day);
+    if (token === this.cuesToken) send({ cues });
   }
 
   private async handle(

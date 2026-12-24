@@ -12,8 +12,9 @@ export interface CorePorts {
 }
 
 export interface TagDialogPorts {
-  tagDialogOut: OutPort<{ save?: unknown; remove?: string }>;
-  tagDialogIn: InPort<{ tags: unknown[] } | { saved: true } | { error: string }>;
+  /** `cues` asks for what the data up to that day says about the days. */
+  tagDialogOut: OutPort<{ save?: unknown; remove?: string; cues?: string }>;
+  tagDialogIn: InPort<{ tags: unknown[] } | { cues: unknown[] } | { saved: true } | { error: string }>;
 }
 
 export type MoodDialogOut = { save: { mood: number; feelings: string[]; note: string } } | { remove: string };

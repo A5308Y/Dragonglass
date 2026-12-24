@@ -23,6 +23,7 @@ import Atlas.Store as Store
 import Atlas.Summary as Summary
 import Atlas.Sun as Sun
 import Atlas.Sync as Sync
+import Atlas.TagCues as TagCues
 import Atlas.TagSuggestions as TagSuggestions
 import Atlas.Tags as Tags
 import Atlas.Weather as Weather
@@ -102,6 +103,9 @@ handler op =
 
         "suggestTags" ->
             Just suggestTags
+
+        "tagCues" ->
+            Just tagCues
 
         "loadMoods" ->
             Just loadMoods
@@ -714,10 +718,48 @@ editTags =
 -}
 suggestTags : D.Decoder (Result String E.Value)
 suggestTags =
-    D.map3 (\day tags checkInTag -> Ok (E.list TagSuggestions.encode (TagSuggestions.suggest checkInTag day tags)))
+    D.map4
+        (\day tags checkInTag cues ->
+            Ok (E.list TagSuggestions.encode (TagSuggestions.suggest { checkInTag = checkInTag, day = day, tags = tags, cues = cues }))
+        )
         (D.field "day" Day.decoder)
         (D.field "tags" (D.list Tags.decoder))
         (D.field "checkInTag" D.string)
+        (D.field "cues" TagCues.decoder)
+
+
+{-| What the data of the days in `range` says about them, for suggesting tags. A damaged month file
+only costs its own workouts.
+-}
+tagCues : D.Decoder (Result String E.Value)
+tagCues =
+    D.map6
+        (\range months calendar checkIns zone now ->
+            let
+                files =
+                    List.filterMap
+                        (\( name, text ) -> Day.monthFromString name |> Maybe.andThen (\month -> Store.parse month text |> Result.toMaybe))
+                        months
+
+                records collection =
+                    List.concatMap (Store.records collection) files
+            in
+            { events = Maybe.withDefault [] calendar
+            , sessions = Sessions.fromRecords { workouts = records Store.Workout, sessions = records Store.Session }
+            , checkIns = checkIns
+            , zone = zone
+            , now = now
+            }
+                |> TagCues.find range
+                |> TagCues.encode
+                |> Ok
+        )
+        (D.field "range" Day.rangeDecoder)
+        (D.field "months" (D.keyValuePairs D.string))
+        (D.field "calendar" (D.nullable Calendar.filesDecoder))
+        (D.field "checkIns" (D.nullable CheckIns.inputDecoder))
+        (D.field "zone" Zone.decoder)
+        (D.field "now" D.int)
 
 
 type Edit

@@ -5,10 +5,12 @@ the host saves the tags and sends the updated list back.
 -}
 
 import Atlas.Day as Day exposing (Day)
+import Atlas.TagCues as TagCues exposing (Cue)
 import Atlas.TagSuggestions as TagSuggestions exposing (Suggestion)
 import Atlas.Tags as Tags exposing (Clock, Tag)
 import Browser
 import Browser.Dom as Dom
+import Dict exposing (Dict)
 import Html exposing (Html, button, datalist, div, form, input, option, text)
 import Html.Attributes exposing (class, classList, id, list, placeholder, type_, value)
 import Html.Events exposing (onClick, onInput, onSubmit)
@@ -46,6 +48,12 @@ type alias Model =
 
     -- The tag that marks a day as reviewed when nothing happened.
     , checkInTag : String
+
+    -- What the days up to `day` say about themselves; empty until the host has read them.
+    , cues : Dict Int (List Cue)
+
+    -- Kept here rather than worked out in the view, which runs on every key press.
+    , suggested : List Suggestion
     , problem : Maybe String
     , saving : Bool
     }
@@ -97,14 +105,19 @@ init value =
                     , problem = Nothing
                     , saving = False
                     , checkInTag = Tags.normalizeType flags.checkInTag
+                    , cues = Dict.empty
+                    , suggested = []
                     }
-            in
-            case flags.edit of
-                Just tag ->
-                    ( startEditing tag model, focusType )
 
-                Nothing ->
-                    ( model, focusType )
+                started =
+                    case flags.edit of
+                        Just tag ->
+                            startEditing tag model
+
+                        Nothing ->
+                            suggestAgain model
+            in
+            ( started, Cmd.batch [ focusType, askForCues started.day ] )
 
         Err err ->
             -- Only reachable through a host bug; show it rather than a blank dialog.
@@ -118,6 +131,8 @@ init value =
               , problem = Just (D.errorToString err)
               , saving = False
               , checkInTag = "nothing notable"
+              , cues = Dict.empty
+              , suggested = []
               }
             , Cmd.none
             )
@@ -132,7 +147,7 @@ update msg model =
         SetDay s ->
             case Day.fromString s of
                 Just day ->
-                    ( { model | day = day }, Cmd.none )
+                    ( suggestAgain { model | day = day }, askForCues day )
 
                 Nothing ->
                     ( model, Cmd.none )
@@ -172,7 +187,13 @@ update msg model =
             ( reset model, focusType )
 
         Edit tag ->
-            ( startEditing tag model, focusType )
+            ( startEditing tag model
+            , if tag.day == model.day then
+                focusType
+
+              else
+                Cmd.batch [ focusType, askForCues tag.day ]
+            )
 
         -- Fills the form rather than saving: the usual time may not be this day's.
         Use suggestion ->
@@ -192,7 +213,10 @@ update msg model =
         FromHost value ->
             case D.decodeValue hostDecoder value of
                 Ok (TagsChanged tags) ->
-                    ( { model | tags = tags }, Cmd.none )
+                    ( suggestAgain { model | tags = tags }, Cmd.none )
+
+                Ok (CuesRead cues) ->
+                    ( suggestAgain { model | cues = cues }, Cmd.none )
 
                 Ok Saved ->
                     ( reset { model | saving = False }, focusType )
@@ -209,6 +233,7 @@ update msg model =
 
 type FromHost
     = TagsChanged (List Tag)
+    | CuesRead (Dict Int (List Cue))
     | Saved
     | Failed String
 
@@ -217,6 +242,7 @@ hostDecoder : D.Decoder FromHost
 hostDecoder =
     D.oneOf
         [ D.field "tags" (D.list Tags.decoder) |> D.map TagsChanged
+        , D.field "cues" TagCues.decoder |> D.map CuesRead
         , D.field "saved" D.bool |> D.map (always Saved)
         , D.field "error" D.string |> D.map Failed
         ]
@@ -246,19 +272,35 @@ validate model =
 
 startEditing : Tag -> Model -> Model
 startEditing tag model =
-    { model
-        | editing = Just tag.id
-        , tagType = tag.tagType
-        , day = tag.day
-        , time = Tags.spanInput tag.span
-        , note = tag.note
-        , problem = Nothing
-    }
+    suggestAgain
+        { model
+            | editing = Just tag.id
+            , tagType = tag.tagType
+            , day = tag.day
+            , time = Tags.spanInput tag.span
+            , note = tag.note
+            , problem = Nothing
+        }
 
 
 reset : Model -> Model
 reset model =
     { model | editing = Nothing, tagType = "", note = "", problem = Nothing }
+
+
+suggestAgain : Model -> Model
+suggestAgain model =
+    { model
+        | suggested =
+            TagSuggestions.suggest { checkInTag = model.checkInTag, day = model.day, tags = model.tags, cues = model.cues }
+    }
+
+
+{-| The host reads the calendar, workouts and check-ins up to that day and sends the cues.
+-}
+askForCues : Day -> Cmd Msg
+askForCues day =
+    tagDialogOut (E.object [ ( "cues", Day.encode day ) ])
 
 
 focusType : Cmd Msg
@@ -347,12 +389,12 @@ field name description control =
         ]
 
 
-{-| Tags this day probably had, from earlier ones; a tap fills tag and time.
+{-| Tags this day probably had, from its own data and earlier tags; a tap fills tag and time.
 Hidden while a tag is being edited.
 -}
 suggestions : Model -> Html Msg
 suggestions model =
-    case ( model.editing, TagSuggestions.suggest model.checkInTag model.day model.tags ) of
+    case ( model.editing, model.suggested ) of
         ( Nothing, (_ :: _) as suggested ) ->
             div [ class "atlas-tag-suggestions" ]
                 (Html.span [ class "setting-item-description" ] [ text "Maybe:" ]
