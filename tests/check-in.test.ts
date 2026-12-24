@@ -4,6 +4,7 @@ import {
   QUICK_ENERGY,
   addCheckIn,
   chooseInCheckIn,
+  capacityLevel,
   defaultAnswers,
   dismissInCheckIn,
   emptyCheckInStore,
@@ -14,7 +15,6 @@ import {
   recentCheckIn,
   type CheckInStore,
 } from "../src/domain/check-in";
-import { capacityLevel } from "../src/domain/next-move";
 
 const at = (iso: string) => new Date(iso);
 

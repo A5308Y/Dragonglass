@@ -66,6 +66,9 @@ type alias View =
 type alias Suggestions =
     { sitting : Maybe { id : String, actionId : String, title : String, focus : Bool, detail : String, imageUrl : String, minutes : Int }
     , other : Maybe { id : String, actionId : String, title : String, focus : Bool, detail : String, imageUrl : String, kind : String }
+
+    -- The sleep score they are light for, until the person says how they are.
+    , poorNight : Maybe Int
     }
 
 
@@ -853,7 +856,9 @@ suggestionsView gathered =
                                 [ suggestionRow "" "" False "Nothing to suggest right now" "Say how you are, and look again" "" ]
 
                             ( sitting, other ) ->
-                                [ Ui.maybeView sitting
+                                [ Ui.maybeView suggestions.poorNight
+                                    (\score -> p [ class "dg-day-question" ] [ text ("Lighter things first: your sleep score is " ++ String.fromInt score ++ ".") ])
+                                , Ui.maybeView sitting
                                     (\entry ->
                                         div [ class "dg-day-sitting-card" ]
                                             [ button [ class "dg-flat-button dg-day-main", onClick (Send (Command.OpenSuggestion entry.id)) ]
@@ -1480,13 +1485,14 @@ suggestionsDecoder =
                     Decode.succeed Nothing
 
                 else
-                    Decode.map2 (\sitting other -> Just { sitting = sitting, other = other })
+                    Decode.map3 (\sitting other poorNight -> Just { sitting = sitting, other = other, poorNight = poorNight })
                         (Decode.at [ "suggestions", "sitting" ]
                             (Decode.nullable (entry (\id_ actionId title focused detail imageUrl minutes -> { id = id_, actionId = actionId, title = title, focus = focused, detail = detail, imageUrl = imageUrl, minutes = minutes }) "minutes" Decode.int))
                         )
                         (Decode.at [ "suggestions", "other" ]
                             (Decode.nullable (entry (\id_ actionId title focused detail imageUrl kind -> { id = id_, actionId = actionId, title = title, focus = focused, detail = detail, imageUrl = imageUrl, kind = kind }) "kind" Decode.string))
                         )
+                        (Decode.at [ "suggestions", "poorNight" ] (Decode.nullable Decode.int))
             )
 
 

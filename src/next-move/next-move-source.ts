@@ -4,7 +4,7 @@ import type { CheckInService } from "../check-ins/check-in-service";
 import type { ChecklistService } from "../checklists/checklist-service";
 import { isDoable } from "../domain/action-status";
 import {
-  cleanAnswers, defaultAnswers, recentCheckIn, startedCheckIn, type CheckIn, type CheckInAnswers, type DayHealth,
+  QUICK_ENERGY, capacityLevel, cleanAnswers, defaultAnswers, poorNight, recentCheckIn, startedCheckIn, type CheckIn, type CheckInAnswers, type DayHealth,
 } from "../domain/check-in";
 import { clock, commitments, freeTime, type Commitments, type TimeSource } from "../domain/commitments";
 import { unreadItems } from "../domain/feed";
@@ -30,6 +30,8 @@ export interface Asked {
   answers: CheckInAnswers;
   time: TimeSource;
   health: DayHealth;
+  /** The sleep score the answers' low energy is guessed from, or `null` when the person gave the energy. */
+  poorNight: number | null;
   /** The suggestion tapped on Today, which comes first. */
   lead?: string;
 }
@@ -40,6 +42,8 @@ export interface ForToday {
   other: { candidate: Candidate; minutes: number; kind: TodaySuggestions["otherKind"] } | null;
   /** The Action being done from "What to do next?", or empty. */
   startedId: string;
+  /** The sleep score they are light for, or `null`. */
+  poorNight: number | null;
 }
 
 /**
@@ -57,11 +61,18 @@ export class NextMoveSource {
     private readonly calendar: CalendarReader,
   ) {}
 
-  /** What the view opens on: an Action started and still open, else the last recent check-in's answers without its note, or the middle. */
-  opening(now = new Date()): { answers: CheckInAnswers; started: CheckIn | undefined } {
+  /** What the view opens on: an Action started and still open, else the last recent check-in's answers without its note, or the middle: low after a poor night. */
+  opening(now = new Date()): { answers: CheckInAnswers; started: CheckIn | undefined; health: DayHealth; poorNight: number | null } {
+    const health = this.health();
     const started = startedCheckIn(this.checkIns.getStore(), now, (id) => this.isOpen(id));
     const recent = started ?? recentCheckIn(this.checkIns.getStore(), now);
-    return { answers: recent ? { ...cleanAnswers(recent), note: "", away: [] } : defaultAnswers(), started };
+    const poor = poorNight(health, this.services.getSettings().nextMove.poorNightBelow, this.checkIns.getStore(), now);
+    if (recent) {
+      // A quick look recorded with the guessed energy is still a guess; a full check-in isn't.
+      const guessed = recent.quick === true && capacityLevel(recent) === "low";
+      return { answers: { ...cleanAnswers(recent), note: "", away: [] }, started, health, poorNight: guessed ? poor : null };
+    }
+    return { answers: { ...defaultAnswers(), ...(poor === null ? {} : QUICK_ENERGY.low) }, started, health, poorNight: poor };
   }
 
   health(): DayHealth {
@@ -78,8 +89,8 @@ export class NextMoveSource {
   /** A Sitting and something else for now, by the answers the view would open with. */
   async forToday(): Promise<ForToday> {
     await this.checkIns.load();
-    const { answers, started } = this.opening();
-    const asked: Asked = { checkInId: started?.id ?? "", answers, time: "auto", health: this.health() };
+    const { answers, started, health, poorNight } = this.opening();
+    const asked: Asked = { checkInId: started?.id ?? "", answers, time: "auto", health, poorNight };
     const input = await this.input(asked);
     const startedId = started?.chosen ? `${started.chosen.bucket}:${started.chosen.ref}` : "";
     const aside = new Set(started?.dismissed.map((pick) => `${pick.bucket}:${pick.ref}`));
@@ -90,6 +101,7 @@ export class NextMoveSource {
       sitting: sitting && { candidate: sitting, minutes: Math.max(1, Math.floor(length)) },
       other: other && { candidate: other, minutes: sliceMinutes(other, answers, input.minutes), kind: otherKind },
       startedId,
+      poorNight,
     };
   }
 
@@ -128,6 +140,7 @@ export class NextMoveSource {
       answers,
       minutes: this.time(session, now).minutes,
       health,
+      guessedLow: session.poorNight !== null,
       actions: snapshot.actions,
       projectsById: snapshot.projectsById,
       focusedProjects: focusedProjects(snapshot, this.sitting.getStore().sessions),

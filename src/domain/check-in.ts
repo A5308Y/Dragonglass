@@ -9,6 +9,7 @@
  * the file follows Life Atlas's convention for shared stores (`schema`, `updatedAt`, `deleted`).
  */
 
+import { localDate } from "../utils/date";
 import { byKey, mergeKeyed } from "./merge";
 
 export const CHECK_IN_SCHEMA = 1;
@@ -192,12 +193,38 @@ export function newCheckIn(id: string, answers: CheckInAnswers, health: DayHealt
   };
 }
 
+export type EnergyNeed = "low" | "normal" | "high";
+
+/** How much the person has in them now: energy, less for tiredness, 1 to 5. */
+export function capacity(answers: Pick<CheckInAnswers, "energy" | "tiredness">): number {
+  return (answers.energy + (6 - answers.tiredness)) / 2;
+}
+
+export function capacityLevel(answers: Pick<CheckInAnswers, "energy" | "tiredness">): EnergyNeed {
+  const value = capacity(answers);
+  return value <= 2.25 ? "low" : value >= 3.75 ? "high" : "normal";
+}
+
 /** Energy and tiredness for a quick look's energy level, so `capacityLevel` reads it back as given. */
-export const QUICK_ENERGY: Record<"low" | "normal" | "high", Pick<CheckInAnswers, "energy" | "tiredness">> = {
+export const QUICK_ENERGY: Record<EnergyNeed, Pick<CheckInAnswers, "energy" | "tiredness">> = {
   low: { energy: 2, tiredness: 4 },
   normal: { energy: 3, tiredness: 3 },
   high: { energy: 4, tiredness: 2 },
 };
+
+/**
+ * The sleep score of a poor night, when the view should open on low energy for it, or `null`. Only a
+ * guess until the person says how they are: any check-in today with more energy than low ends it for the
+ * day. `below` is the score a night counts as poor under; 0 never guesses.
+ */
+export function poorNight(health: DayHealth, below: number, store: CheckInStore, now: Date): number | null {
+  const score = health.sleepScore;
+  if (score === undefined || score >= below) return null;
+  const today = localDate(now);
+  const saidOtherwise = store.entries.some((entry) =>
+    !entry.deleted && localDate(new Date(entry.at)) === today && capacityLevel(entry) !== "low");
+  return saidOtherwise ? null : score;
+}
 
 export function addCheckIn(store: CheckInStore, checkIn: CheckIn): CheckInStore {
   return { ...store, entries: sortEntries([checkIn, ...store.entries.filter((entry) => entry.id !== checkIn.id)]).slice(0, CHECK_IN_LIMIT) };

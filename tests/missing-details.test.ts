@@ -180,7 +180,7 @@ describe("the card in What to do next?", () => {
   const session = {
     checkInId: "", quick: true, calm: false, level: "normal",
     answers: { energy: 3, tiredness: 3, mood: 3, stress: 3, available: "1h", hungry: false, thirsty: false, restless: false, mode: "", contexts: [], note: "", away: [] },
-    health: [], ranking: "none", rankingNote: "", picks: [], modelSlice: null, wildcard: null,
+    health: [], poorNight: null, ranking: "none", rankingNote: "", picks: [], modelSlice: null, wildcard: null,
     suggestions: [], chosen: "", dismissed: [],
   };
   const flags = (fields: object) => ({ today: [], recent: null, planReady: false, session, calendar: { now: null, next: null, problem: "" }, modes: [], contexts: [], fillIn: { detail: "energy", count: 12 }, ...fields });

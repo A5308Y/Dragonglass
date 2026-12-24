@@ -11,6 +11,7 @@ import type { SittingService } from "../sitting/sitting-service";
 import {
   ACTION_BUCKETS,
   cleanAnswers,
+  capacityLevel,
   defaultAnswers,
   QUICK_ENERGY,
   RECENT_CHECK_IN_MINUTES,
@@ -26,7 +27,6 @@ import { isBrainstormTopic } from "../domain/brainstorm-topics";
 import {
   calmRank,
   keepOrder,
-  capacityLevel,
   contextsInUse,
   modesInUse,
   sameKey,
@@ -77,6 +77,8 @@ export interface NextMoveHooks {
 
 /** One check-in's suggestions while the view shows them. */
 interface Session extends Asked {
+  /** As the view opened it: nothing was changed by hand. */
+  asOpened?: true;
   /** A quick look: energy and time only, the view's opening screen. */
   quick: boolean;
   /** When the suggestions were gathered, so a quick look left open for hours is gathered again. */
@@ -153,7 +155,8 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
     // Time passes too: a commitment starts, an Action no longer fits before the next one.
     const clockTimer = window.setInterval(() => {
       void this.calendar.refresh();
-      void this.regather();
+      if (this.nightArrived()) void this.startQuick(this.session?.lead).then(() => this.refresh());
+      else void this.regather();
     }, CALENDAR_CHECK_MS);
     this.listen(() => window.clearInterval(clockTimer));
     const vault = services.app.vault;
@@ -226,13 +229,20 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
     const session = this.session;
     if (!session) return;
     void this.calendar.refresh();
-    const old = Date.now() - session.gatheredAt >= RECENT_CHECK_IN_MINUTES * 60_000;
+    const old = Date.now() - session.gatheredAt >= RECENT_CHECK_IN_MINUTES * 60_000 || this.nightArrived();
     if ((old || lead) && session.quick && (!session.checkInId || this.finishedItsAction(session))) {
       void this.startQuick(lead).then(() => this.refresh());
     } else {
       if (lead) session.lead = lead;
       void this.regather();
     }
+  }
+
+  /** Whether Life Atlas brought a poor night after the view opened, which nobody has touched since. */
+  private nightArrived(): boolean {
+    const session = this.session;
+    return session?.asOpened === true && !session.checkInId && !session.calm && session.poorNight === null
+      && this.source.opening().poorNight !== null;
   }
 
   /** Whether the last thing started from this session was an Action that is no longer open. */
@@ -289,6 +299,7 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
           level: capacityLevel(session.answers),
           answers: this.shownAnswers(session.answers, session.time),
           health: healthLines(session.health),
+          poorNight: session.poorNight,
           ranking: session.ranking,
           rankingNote: session.rankingNote,
           picks: session.model?.picks ?? [],
@@ -454,8 +465,9 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
   /** The opening quick look: the last recent check-in's answers without its note, or the middle. */
   private async startQuick(lead = ""): Promise<void> {
     // An Action started here and still open is what the view goes on with, in the check-in it was started from.
-    const { answers, started } = this.source.opening();
-    await this.gatherQuick(answers, "auto", started, lead);
+    const { answers, started, health, poorNight } = this.source.opening();
+    await this.gatherQuick(answers, "auto", health, poorNight, started, lead);
+    if (this.session?.quick) this.session.asOpened = true;
   }
 
   /** The quick look again with another energy level, time, mode or contexts; the rest stays as it was. */
@@ -463,22 +475,26 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
     const base = this.session?.answers ?? defaultAnswers();
     const time = this.session?.time ?? "auto";
     const shown = { ...base, ...(capacityLevel(base) === level ? {} : QUICK_ENERGY[level]), mode, contexts, note: "", away: [], available };
+    // Changing anything else leaves the energy a guess.
+    const poorNight = capacityLevel(base) === level ? this.session?.poorNight ?? null : null;
+    const health = this.source.health();
     // Changing anything else sends the time as it was shown, which isn't picking it.
-    if (available === this.shownAnswers(base, time).available) return this.gatherQuick({ ...shown, available: base.available }, time);
+    if (available === this.shownAnswers(base, time).available) return this.gatherQuick({ ...shown, available: base.available }, time, health, poorNight);
     const picked = this.answered(shown, base.available);
-    await this.gatherQuick(picked.answers, picked.time);
+    await this.gatherQuick(picked.answers, picked.time, health, poorNight);
   }
 
-  private async gatherQuick(answers: CheckInAnswers, time: TimeSource, started?: CheckIn, lead = ""): Promise<void> {
-    const health = this.source.health();
-    const session = await this.gather(answers, time, health, started?.id ?? "", true, lead);
+  private async gatherQuick(
+    answers: CheckInAnswers, time: TimeSource, health: DayHealth, poorNight: number | null, started?: CheckIn, lead = "",
+  ): Promise<void> {
+    const session = await this.gather(answers, time, health, started?.id ?? "", true, lead, poorNight);
     if (this.session !== session) return;
     // Not asked by itself: the view may open on every start. "Ask ChatGPT" asks; elsewhere the column stays away.
     session.rankingNote = "";
   }
 
   /** A new session with the rules' column gathered; the model's column is empty until asked. */
-  private async gather(answers: CheckInAnswers, time: TimeSource, health: DayHealth, checkInId: string, quick: boolean, lead = ""): Promise<Session> {
+  private async gather(answers: CheckInAnswers, time: TimeSource, health: DayHealth, checkInId: string, quick: boolean, lead = "", poorNight: number | null = null): Promise<Session> {
     this.stopAsking();
     const session: Session = {
       checkInId,
@@ -487,6 +503,7 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
       answers,
       time,
       health,
+      poorNight,
       ruled: [],
       calm: null,
       ranking: "none",

@@ -39,7 +39,7 @@ const candidate = (id: string, title: string, fields: object = {}) => ({ id: `ac
 const suggestions = (fields: object = {}) => ({
   sitting: { candidate: candidate("N1", "Prune the roses", { project: "Garden > Beds", context: "Outside", facts: ["in focus", "due today"], focus: true }), minutes: 25 },
   other: { candidate: candidate("N2", "Order seeds", { context: "Laptop" }), minutes: 5, kind: "short" },
-  startedId: "", ...fields,
+  startedId: "", poorNight: null, ...fields,
 });
 
 /** Looked at this week, unless a test says otherwise. */
@@ -322,6 +322,8 @@ describe("Today", () => {
     await suggest(suggestions({ other: { candidate: { id: "body:break", act: { kind: "none" }, title: "Take a break", facts: [] }, minutes: 10, kind: "break" } }));
     expect(node.content).toContain("Or take a break");
     expect(node.content).not.toContain("Mark “Take a break” done");
+    await suggest(suggestions({ poorNight: 58 }));
+    expect(node.content).toContain("Lighter things first: your sleep score is 58.");
     await suggest(suggestions({ sitting: null, other: null }));
     expect(node.content).toContain("Nothing to suggest right now");
   });
