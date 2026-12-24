@@ -14,6 +14,7 @@ import {
   parseLinearStore,
   projectStatusFor,
   selfAssigned,
+  startedParts,
   storedIssue,
   type FetchedIssue,
   type LinearHandled,
@@ -170,7 +171,8 @@ export class LinearService {
     await this.load();
     // What another device brought in since counts before anything is brought in here.
     await this.file.reload();
-    const { viewerId, issues: assigned } = await this.assignedIssues();
+    const { viewerId, issues } = await this.assignedIssues();
+    const assigned = await this.withParts(issues);
     const result: LinearSyncResult = { projects: 0, inbox: 0, baselined: null };
 
     if (!this.store.baselines.includes(viewerId)) {
@@ -215,7 +217,7 @@ export class LinearService {
     for (let from = 0; from < others.length; from += 100) {
       const ids = others.slice(from, from + 100);
       const data = await this.ask(LINEAR_QUERIES.byId, { ids });
-      for (const issue of issuesIn(data.issues, viewerOf(data))) fresh.set(issue.id, issue);
+      for (const issue of await this.withParts(issuesIn(data.issues, viewerOf(data)))) fresh.set(issue.id, issue);
       // Asked for and not there: deleted, or no longer visible to the person.
       for (const id of ids) if (!fresh.has(id) && this.store.issues[id]) fresh.set(id, gone(this.store.issues[id]!));
     }
@@ -235,7 +237,7 @@ export class LinearService {
     if (!name) throw new Error("Paste the address of a Linear issue, or its number such as ENG-123.");
     await this.load();
     const data = await this.ask(LINEAR_QUERIES.one, { id: name });
-    const issue = parseIssue(data.issue, viewerOf(data));
+    const [issue] = await this.withParts(issuesIn({ nodes: [data.issue] }, viewerOf(data)));
     if (!issue) throw new Error(`Linear has no issue ${name} that you can see.`);
     const other = this.repository.index.getSnapshot().projects.find((project) => project.linearIssueId === issue.id && project.id !== projectId);
     if (other) throw new Error(`${issue.identifier} is already linked to “${other.title}”.`);
@@ -263,6 +265,14 @@ export class LinearService {
       if (page.hasNextPage !== true || typeof page.endCursor !== "string" || page.endCursor === after) return { viewerId, issues };
       after = page.endCursor;
     }
+  }
+
+  /** The issues with how full their status's symbol is. Without an answer they stay half full; that is no reason to fail. */
+  private async withParts(issues: FetchedIssue[]): Promise<FetchedIssue[]> {
+    if (!issues.some((issue) => issue.stateType === "started")) return issues;
+    const data = await this.ask(LINEAR_QUERIES.started, {}).catch(() => ({}));
+    const parts = startedParts(record(record(data).workflowStates).nodes);
+    return issues.map((issue) => ({ ...issue, statePart: parts.get(issue.stateId) ?? issue.statePart }));
   }
 
   private async isSelfAssigned(issue: FetchedIssue, viewerId: string): Promise<boolean> {
@@ -354,7 +364,7 @@ function issuesIn(connection: unknown, viewerId: string): FetchedIssue[] {
 }
 
 function gone(issue: LinearIssue): FetchedIssue {
-  return { ...issue, state: "Not found in Linear", stateType: "canceled", description: "", creatorId: "" };
+  return { ...issue, state: "Not found in Linear", stateType: "canceled", stateColor: "", description: "", creatorId: "", stateId: "" };
 }
 
 function record(value: unknown): Record<string, unknown> {

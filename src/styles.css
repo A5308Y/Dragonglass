@@ -4623,6 +4623,25 @@ body:not(.is-phone) :is(.dg-board-view, .dg-projects-view:not(.is-missing-detail
 .dg-project-linear button.dg-flat-button { height: auto; padding: 0; color: var(--text-accent); font-size: inherit; }
 .dg-project-linear-state { padding: var(--dg-chip-padding); border-radius: var(--dg-chip-radius); background: var(--background-modifier-hover); color: var(--text-normal); font-size: var(--dg-chip-font); line-height: var(--dg-chip-line); }
 .dg-detail-heading .dg-project-linear { flex: 1 0 100%; }
+/* Linear's symbols for a status, in the color it has there: a dashed ring for the backlog, an empty one for what isn't
+   started, a pie for what is, and a full disc with a sign cut out for triage and what is over. */
+.dg-linear-icon {
+  --dg-linear-color: var(--text-muted);
+  display: inline-block; box-sizing: border-box; position: relative; width: 14px; height: 14px; margin-right: 5px;
+  border: 1.5px solid var(--dg-linear-color); border-radius: 50%; vertical-align: -2px;
+}
+/* Linear's usual color for these two is a light gray that a light page would swallow. */
+.dg-linear-icon:is(.is-backlog, .is-unstarted) { border-color: color-mix(in srgb, var(--dg-linear-color) 65%, var(--text-normal)); }
+.dg-linear-icon.is-backlog { border-style: dashed; }
+.dg-linear-icon.is-started::before {
+  content: ""; position: absolute; inset: 1.5px; border-radius: 50%;
+  background: conic-gradient(var(--dg-linear-color) var(--dg-linear-part, 50%), transparent 0);
+}
+.dg-linear-icon:is(.is-triage, .is-completed, .is-canceled, .is-duplicate) { background: var(--dg-linear-color); }
+.dg-linear-icon:is(.is-triage, .is-completed, .is-canceled, .is-duplicate)::before { content: ""; position: absolute; inset: 1.5px; background: var(--background-primary); }
+.dg-linear-icon.is-triage::before { clip-path: polygon(0 50%, 34% 18%, 34% 40%, 66% 40%, 66% 18%, 100% 50%, 66% 82%, 66% 60%, 34% 60%, 34% 82%); }
+.dg-linear-icon.is-completed::before { clip-path: polygon(8% 52%, 22% 38%, 40% 57%, 78% 19%, 92% 33%, 40% 85%); }
+.dg-linear-icon:is(.is-canceled, .is-duplicate)::before { clip-path: polygon(12% 26%, 26% 12%, 50% 36%, 74% 12%, 88% 26%, 64% 50%, 88% 74%, 74% 88%, 50% 64%, 26% 88%, 12% 74%, 36% 50%); }
 .dg-project-hero-outcome,
 .dg-project-hero-empty { max-width: 68ch; margin: 10px 0 0; font-size: var(--font-ui-medium); line-height: 1.55; }
 .dg-project-hero-purpose { display: flex; gap: 0.35em; max-width: 78ch; margin-top: var(--dg-space-1); font-size: var(--font-ui-small); line-height: 1.5; }

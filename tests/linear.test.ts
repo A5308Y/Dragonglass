@@ -121,10 +121,10 @@ describe("the issue on a Project", () => {
 
   it("shows its status, and who has it when that isn't the person", () => {
     expect(linearIssueView({}, emptyLinearStore())).toBeNull();
-    expect(linearIssueView({ linearIssueId: "1" }, store({}))).toMatchObject({ identifier: "ENG-1", state: "In Progress", done: false, facts: [] });
+    expect(linearIssueView({ linearIssueId: "1" }, store({}))).toMatchObject({ identifier: "ENG-1", state: "In Progress", icon: { kind: "started", color: "", part: 50 }, facts: [] });
     expect(linearIssueView({ linearIssueId: "1" }, store({ assignee: { id: "max", displayName: "Max" } }))!.facts).toEqual(["Assigned to Max"]);
     expect(linearIssueView({ linearIssueId: "1" }, store({ state: { name: "Shipped", type: "completed" }, assignee: null, dueDate: "2026-12-30" })))
-      .toMatchObject({ state: "Shipped", done: true, facts: [] });
+      .toMatchObject({ state: "Shipped", icon: { kind: "completed" }, facts: [] });
   });
 
   it("falls back on the note while its status isn't known", () => {

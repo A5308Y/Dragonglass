@@ -406,6 +406,8 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - Read only: `LINEAR_QUERIES` (`src/domain/linear.ts`) holds every request there is, and a test checks that none is a
   mutation. The user asked for read only, and for an issue linked to a Project, not to an Action.
 - An issue's status is shown and never acts: it doesn't complete, park or activate the Project.
+- The status's symbol is drawn in CSS (`.dg-linear-icon`) after Linear's, by the status's kind and color; how full a started one is
+  (`startedParts`) follows its place among the team's started statuses, since Linear's API doesn't give it.
 - Who assigned it comes from the issue's history (`selfAssigned`); anything uncertain goes to the Inbox.
 - `linear_issue_id` is Linear's own id, since `ENG-123` changes when an issue moves to another team. One issue, one Project.
 - The store (`GTD/linear.json`) is written only when something changed, or every look would make the vault sync. The note is

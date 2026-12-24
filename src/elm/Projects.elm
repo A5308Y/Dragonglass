@@ -65,7 +65,13 @@ type alias ProjectMeta =
 {-| A Linear issue as last seen. Dragonglass only shows it; nothing here changes with its status.
 -}
 type alias LinearIssue =
-    { identifier : String, url : String, state : String, done : Bool, facts : List String }
+    { identifier : String, url : String, state : String, icon : Maybe LinearIcon, facts : List String }
+
+
+{-| Linear's symbol for a status: its kind, its color (empty for the kind's usual one) and how full it is in percent.
+-}
+type alias LinearIcon =
+    { kind : String, color : String, part : Int }
 
 
 type alias DiaryEntry =
@@ -2255,7 +2261,7 @@ rowDetails model project =
                 |> Maybe.withDefault []
 
         linear =
-            Ui.maybeList meta.linear (\issue -> plain (issue.identifier ++ " " ++ linearState issue))
+            Ui.maybeList meta.linear (\issue -> span [] (text (issue.identifier ++ " ") :: linearState issue))
 
         activates =
             if project.status == ProjectStatus.Someday then
@@ -2301,7 +2307,6 @@ viewProjectCardContent model project =
                 , countOf meta.activeSubprojects (\count -> Ui.plural count "sub-project")
                 , countOf meta.supportFiles (\count -> Ui.plural count "file")
                 , Maybe.map (\reviewed -> "Reviewed " ++ Date.display reviewed) project.reviewed
-                , Maybe.map (\issue -> issue.identifier ++ " " ++ linearState issue) meta.linear
                 ]
 
         countOf count describe =
@@ -2374,6 +2379,8 @@ viewProjectCardContent model project =
 
       else
         div [ class "dg-project-facts" ] [ text (String.join " · " facts) ]
+    , Ui.maybeView meta.linear
+        (\issue -> div [ class "dg-project-facts" ] (text (issue.identifier ++ " ") :: linearState issue))
     , if project.status == ProjectStatus.Someday then
         Ui.maybeView project.activateAt (\date -> div [ class "dg-project-reviewed" ] [ text ("Activates " ++ Date.display date) ])
 
@@ -2652,19 +2659,46 @@ viewLinear model project =
                             button [ class "dg-flat-button", onClick (Send IgnoreReply (Command.OpenLink issue.url)) ]
                                 [ text issue.identifier, span [ attribute "aria-hidden" "true" ] [ text "\u{00A0}↗" ], Ui.srOnly " in Linear" ]
                        )
-                    :: span [ class "dg-project-linear-state" ] [ text (linearState issue) ]
+                    :: span [ class "dg-project-linear-state" ] (linearState issue)
                     :: List.map (\words -> span [] [ text words ]) issue.facts
+                    ++ [ if (projectMeta project.id model).canLinkLinear then
+                            button [ class "dg-flat-button", onClick (Send IgnoreReply (Command.LinkLinearIssue project.id)) ]
+                                [ text "Change…", Ui.srOnly " the Linear issue" ]
+
+                         else
+                            text ""
+                       ]
                 )
         )
 
 
-linearState : LinearIssue -> String
+{-| The status as Linear shows it: its symbol and its name.
+-}
+linearState : LinearIssue -> List (Html Msg)
 linearState issue =
-    if issue.done then
-        "✓ " ++ issue.state
+    [ Ui.maybeView issue.icon
+        (\icon ->
+            span
+                [ class ("dg-linear-icon is-" ++ icon.kind)
+                , attribute "aria-hidden" "true"
 
-    else
-        issue.state
+                -- Elm's own `style` drops custom properties.
+                , attribute "style"
+                    ((if String.isEmpty icon.color then
+                        ""
+
+                      else
+                        "--dg-linear-color: " ++ icon.color ++ "; "
+                     )
+                        ++ "--dg-linear-part: "
+                        ++ String.fromInt icon.part
+                        ++ "%"
+                    )
+                ]
+                []
+        )
+    , text issue.state
+    ]
 
 
 {-| Under More: links the Project to a Linear issue, or ends that.
@@ -4732,8 +4766,16 @@ linearDecoder =
         (Decode.field "identifier" Decode.string)
         (Decode.field "url" Decode.string)
         (Decode.field "state" Decode.string)
-        (Decode.field "done" Decode.bool)
+        (Decode.field "icon" (Decode.nullable linearIconDecoder))
         (Decode.field "facts" (Decode.list Decode.string))
+
+
+linearIconDecoder : Decoder LinearIcon
+linearIconDecoder =
+    Decode.map3 LinearIcon
+        (Decode.field "kind" Decode.string)
+        (Decode.field "color" Decode.string)
+        (Decode.field "part" Decode.int)
 
 
 diaryDecoder : Decoder DiaryEntry

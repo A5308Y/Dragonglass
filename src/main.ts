@@ -184,7 +184,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       openFile: (file) => this.openFile(file),
       quickCapture: () => this.quickCapture(),
       openInbox: () => void this.activateView(INBOX_VIEW_TYPE),
-      promptForText: (title, placeholder) => this.promptForText(title, placeholder),
+      promptForText: (title, placeholder, value) => this.promptForText(title, placeholder, value),
       createAction: (projectId) => this.createAction(projectId),
       scheduleAction: (id) => this.scheduleAction(id),
       importActions: (projectId) => this.importActions(projectId),
@@ -1084,10 +1084,10 @@ export default class DragonglassGtdPlugin extends Plugin {
   }
 
   /** Asks for one line of text. A dismissed prompt answers with `""` rather than hanging. */
-  private promptForText(title: string, placeholder: string): Promise<string> {
+  private promptForText(title: string, placeholder: string, value = ""): Promise<string> {
     return new Promise<string>((resolve) => {
       let answered = false;
-      new ElmModal(this.services, { kind: "prompt", title, placeholder }, {
+      new ElmModal(this.services, { kind: "prompt", title, placeholder, value }, {
         onPrompt: (value) => {
           answered = true;
           resolve(value);

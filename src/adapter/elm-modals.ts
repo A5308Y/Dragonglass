@@ -29,7 +29,7 @@ import {
 
 /** Which form the Elm modal program should open with. */
 export type ElmModalForm =
-  | { kind: "prompt"; title: string; placeholder: string }
+  | { kind: "prompt"; title: string; placeholder: string; value?: string }
   | { kind: "capture" }
   | { kind: "new-action"; projectId?: string; title?: string }
   | { kind: "edit-action"; actionId: string; allowProjectConversion: boolean; status?: Action["status"] }

@@ -64,6 +64,10 @@ export interface LinearIssue {
   state: string;
   /** What kind of status that is: `triage`, `backlog`, `unstarted`, `started`, `completed`, `canceled` or `duplicate`. */
   stateType: string;
+  /** The status's color in Linear as `#rrggbb`, or `""`. */
+  stateColor: string;
+  /** How full the symbol of a `started` status is, in percent. */
+  statePart: number;
   /** "Urgent", "High", "Medium" or "Low", or `""` without one. */
   priority: string;
   /** `YYYY-MM-DD`, or `""`. */
@@ -79,6 +83,7 @@ export interface LinearIssue {
 export interface FetchedIssue extends LinearIssue {
   description: string;
   creatorId: string;
+  stateId: string;
 }
 
 /** What became of an assigned issue: `before` was there when Linear was connected and stayed out. */
@@ -113,6 +118,8 @@ export function parseLinearStore(raw: unknown): LinearStoreData {
       url: linearUrl(value.url),
       state: text(value.state),
       stateType: text(value.stateType),
+      stateColor: hexColor(value.stateColor),
+      statePart: typeof value.statePart === "number" ? value.statePart : HALF,
       priority: text(value.priority),
       due: text(value.due),
       assignee: text(value.assignee),
@@ -147,7 +154,7 @@ export function mergeLinearStores(base: LinearStoreData, mine: LinearStoreData, 
 // Queries only: `tests/linear.test.ts` checks that none of them could change anything.
 
 const ISSUE_FIELDS = "id identifier title url description priority priorityLabel dueDate updatedAt "
-  + "state { name type } assignee { id displayName } creator { id }";
+  + "state { id name type color } assignee { id displayName } creator { id }";
 
 export const LINEAR_QUERIES = {
   assigned: `query Assigned($after: String) { viewer { id assignedIssues(first: 100, after: $after, `
@@ -157,6 +164,8 @@ export const LINEAR_QUERIES = {
   byId: `query Linked($ids: [ID!]) { viewer { id } issues(first: 100, includeArchived: true, filter: { id: { in: $ids } }) { nodes { ${ISSUE_FIELDS} } } }`,
   /** `$id` may be the identifier too. */
   one: `query One($id: String!) { viewer { id } issue(id: $id) { ${ISSUE_FIELDS} } }`,
+  /** Where each team's started statuses stand, which is how full Linear draws their symbols. */
+  started: `query Started { workflowStates(first: 250, filter: { type: { eq: "started" } }) { nodes { id position team { id } } } }`,
   history: `query History($id: String!) { issue(id: $id) { history(first: 100) `
     + `{ nodes { createdAt actorId toAssigneeId triageResponsibilityAutoAssigned botActor { id } } pageInfo { hasNextPage } } } }`,
 } as const;
@@ -172,6 +181,9 @@ export function parseIssue(node: unknown, viewerId: string): FetchedIssue | null
     url: linearUrl(node.url),
     state: text(state.name),
     stateType: text(state.type),
+    stateColor: hexColor(state.color),
+    statePart: HALF,
+    stateId: text(state.id),
     priority: typeof node.priority === "number" && node.priority > 0 ? text(node.priorityLabel) : "",
     due: text(node.dueDate),
     assignee: text(assignee.displayName),
@@ -183,8 +195,25 @@ export function parseIssue(node: unknown, viewerId: string): FetchedIssue | null
 }
 
 /** The part of a fetched issue that is kept. */
-export function storedIssue({ description: _description, creatorId: _creatorId, ...issue }: FetchedIssue): LinearIssue {
+export function storedIssue({ description: _description, creatorId: _creatorId, stateId: _stateId, ...issue }: FetchedIssue): LinearIssue {
   return issue;
+}
+
+const HALF = 50;
+
+/**
+ * How full the symbol of each started status is, by its id: half for a team's only one, half and three
+ * quarters for two, and even steps for more.
+ */
+export function startedParts(nodes: unknown): Map<string, number> {
+  const teams = new Map<string, { id: string; position: number }[]>();
+  for (const node of (Array.isArray(nodes) ? nodes : []).filter(isRecord)) {
+    const team = isRecord(node.team) ? text(node.team.id) : "";
+    teams.set(team, [...teams.get(team) ?? [], { id: text(node.id), position: Number(node.position) || 0 }]);
+  }
+  return new Map([...teams.values()].flatMap((states) => states
+    .sort((left, right) => left.position - right.position)
+    .map(({ id }, index) => [id, states.length <= 2 ? HALF + index * 25 : Math.round(((index + 1) / (states.length + 1)) * 100)] as const)));
 }
 
 /**
@@ -257,6 +286,9 @@ function issueFacts(issue: Pick<LinearIssue, "priority" | "due">): string[] {
   ];
 }
 
+const STATE_KINDS = ["triage", "backlog", "unstarted", "started", "completed", "canceled", "duplicate"] as const;
+export type LinearStateKind = typeof STATE_KINDS[number];
+
 /** An issue as a Project's page and row show it. */
 export interface LinearIssueView {
   identifier: string;
@@ -264,8 +296,8 @@ export interface LinearIssueView {
   url: string;
   /** The status as Linear names it, or that it isn't known yet. */
   state: string;
-  /** Completed in Linear, so a ✓ stands with the words. */
-  done: boolean;
+  /** Linear's symbol for the status: its kind, its color (`""` for the kind's usual one) and how full it is; `null` when it isn't known. */
+  icon: { kind: LinearStateKind; color: string; part: number } | null;
   /** Priority, due day, and who has it if that isn't the person. */
   facts: string[];
 }
@@ -276,14 +308,15 @@ export function linearIssueView(project: Pick<Project, "linearIssueId" | "linear
   const issue = store.issues[project.linearIssueId];
   if (!issue) {
     const link = parseExternalLink(project.linearIssue ?? "");
-    return { identifier: link && link.title !== link.url ? link.title : "Linear issue", url: linearUrl(link?.url), state: "Status not known", done: false, facts: [] };
+    return { identifier: link && link.title !== link.url ? link.title : "Linear issue", url: linearUrl(link?.url), state: "Status not known", icon: null, facts: [] };
   }
+  const kind = STATE_KINDS.find((known) => known === issue.stateType);
   const open = !["completed", "canceled", "duplicate"].includes(issue.stateType);
   return {
     identifier: issue.identifier,
     url: issue.url,
     state: issue.state,
-    done: issue.stateType === "completed",
+    icon: kind ? { kind, color: issue.stateColor, part: issue.statePart } : null,
     facts: open ? [...issueFacts(issue), ...(issue.mine ? [] : [issue.assignee ? `Assigned to ${issue.assignee}` : "Assigned to nobody"])] : [],
   };
 }
@@ -318,6 +351,10 @@ export function describeLinearSync({ projects, inbox, baselined }: LinearSyncRes
 /** Only Linear's own pages are ever linked to. */
 function linearUrl(value: unknown): string {
   return typeof value === "string" && /^https:\/\/linear\.app\/[^\s()<>[\]"\\]+$/.test(value) ? value : "";
+}
+
+function hexColor(value: unknown): string {
+  return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value : "";
 }
 
 function text(value: unknown): string {

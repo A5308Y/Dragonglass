@@ -276,7 +276,7 @@ buildForm snapshot images spec =
             in
             case kind of
                 "prompt" ->
-                    PromptForm { title = stringField "title", placeholder = stringField "placeholder", value = "" }
+                    PromptForm { title = stringField "title", placeholder = stringField "placeholder", value = stringField "value" }
 
                 "capture" ->
                     CaptureForm ""
