@@ -23,6 +23,7 @@ import type { SittingService } from "./sitting/sitting-service";
 import type { MiteSync } from "./sitting/mite-sync";
 import type { FeedService } from "./feeds/feed-service";
 import type { GtdServices } from "./ui/services";
+import type { UsageLog } from "./usage/usage-log";
 
 export const BOARD_VIEW_TYPE = "dragonglass-action-board";
 export const BRAINSTORM_VIEW_TYPE = "dragonglass-brainstorm";
@@ -227,14 +228,19 @@ export class GtdStatisticsView extends GtdView<ElmStatisticsHost> {
     services: GtdServices,
     private readonly sitting: SittingService,
     private readonly checkIns: CheckInService,
+    private readonly usageLog: UsageLog,
   ) {
     super(leaf, services);
+    // The usage log grows while other views are open, and tells nobody.
+    this.registerEvent(this.app.workspace.on("active-leaf-change", (active) => { if (active === this.leaf) this.refreshUsage(); }));
   }
+  /** Also called when an open tab is revealed, which Obsidian doesn't count as a change of leaf. */
+  refreshUsage(): void { void this.surface?.refreshUsage(); }
   getViewType(): string { return STATISTICS_VIEW_TYPE; }
   getDisplayText(): string { return "Statistics"; }
   getIcon(): string { return "bar-chart-3"; }
   protected mount(node: HTMLElement): ElmStatisticsHost {
-    return new ElmStatisticsHost(node, this.services, this.sitting, this.checkIns);
+    return new ElmStatisticsHost(node, this.services, this.sitting, this.checkIns, this.usageLog);
   }
 }
 

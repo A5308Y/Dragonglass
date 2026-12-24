@@ -1,6 +1,6 @@
 port module Statistics exposing (main)
 
-{-| What got done over the last year, drawn: a view to look at, with nothing to do in it.
+{-| What got done over the last year and which views were used, drawn: a view to look at, with nothing to do in it.
 The numbers come ready from the host (`src/domain/statistics.ts`).
 
 A day of the year and a week of the graphs can be picked. The line below then says what it held,
@@ -41,6 +41,7 @@ type alias Statistics =
     , weeks : List Week
     , areas : List Area
     , contexts : List ContextCount
+    , usage : Usage
     }
 
 
@@ -55,7 +56,22 @@ type alias Week =
     , focus : List Int
     , energy : Maybe Float
     , mood : Maybe Float
+    , usage : WeekUsage
     }
+
+
+type alias WeekUsage =
+    { seconds : Int, visits : Int }
+
+
+{-| How much each view was used in the weeks shown, from the usage log.
+-}
+type alias Usage =
+    { logging : Bool, since : Maybe String, views : List ViewCount, unopened : List String }
+
+
+type alias ViewCount =
+    { name : String, seconds : Int, visits : Int, changes : Int }
 
 
 type alias Area =
@@ -85,7 +101,7 @@ main =
 init : Decode.Value -> Model
 init flags =
     receive (Decode.decodeValue statisticsDecoder flags)
-        { statistics = { today = "", days = [], totals = Totals 0 0 0 0, weeks = [], areas = [], contexts = [] }
+        { statistics = { today = "", days = [], totals = Totals 0 0 0 0, weeks = [], areas = [], contexts = [], usage = Usage True Nothing [] [] }
         , pickedDay = Nothing
         , pickedWeek = Nothing
         , error = Nothing
@@ -147,6 +163,8 @@ view model =
                     , focusView model
                     , contextsView model.statistics.contexts
                     , feelingsView model
+                    , viewsView model.statistics.usage
+                    , timeView model
                     ]
             )
         ]
@@ -370,6 +388,115 @@ feelingsView model =
             , weekReadout model said
             ]
         )
+
+
+viewsView : Usage -> Html Msg
+viewsView usage =
+    let
+        most =
+            usage.views |> List.map .seconds |> List.maximum |> Maybe.withDefault 0 |> max 1
+
+        -- What a screen reader hears after a number, since the heading is a row of its own.
+        cell number said =
+            span [ class "dg-stat-number" ] [ text number, Ui.srOnly (" " ++ said) ]
+
+        row view_ =
+            div [ class "dg-stat-row is-view" ]
+                [ span [ class "dg-stat-row-name" ] [ text view_.name ]
+                , div [ class "dg-stat-row-track" ]
+                    [ div [ class "dg-stat-row-bar", style "width" (percent (toFloat view_.seconds / toFloat most)) ] [] ]
+                , cell (duration view_.seconds) "open"
+                , cell (String.fromInt view_.visits) "visits"
+                , cell
+                    (if view_.changes == 0 then
+                        "–"
+
+                     else
+                        String.fromInt view_.changes
+                    )
+                    "changes"
+                ]
+    in
+    graph "Which views you use"
+        [ text (usagePeriod usage ++ ", with the changes made from each") ]
+        (if List.isEmpty usage.views then
+            [ nothingYet (nothingLogged usage) ]
+
+         else
+            div [ class "dg-stat-row is-view is-heading", attribute "aria-hidden" "true" ]
+                [ span [] []
+                , span [] []
+                , span [ class "dg-stat-number" ] [ text "Time" ]
+                , span [ class "dg-stat-number" ] [ text "Visits" ]
+                , span [ class "dg-stat-number" ] [ text "Changes" ]
+                ]
+                :: List.map row usage.views
+                ++ (if List.isEmpty usage.unopened then
+                        []
+
+                    else
+                        [ p [ class "dg-stat-unopened" ] [ text ("Not opened: " ++ String.join ", " usage.unopened) ] ]
+                   )
+        )
+
+
+timeView : Model -> Html Msg
+timeView model =
+    let
+        { usage, weeks } =
+            model.statistics
+
+        hours week =
+            toFloat week.usage.seconds / 3600
+
+        axis =
+            axisUpTo (weeks |> List.map hours |> List.maximum |> Maybe.withDefault 0)
+
+        said week =
+            case week.usage.visits of
+                0 ->
+                    "no visits"
+
+                1 ->
+                    duration week.usage.seconds ++ " in 1 visit"
+
+                visits ->
+                    duration week.usage.seconds ++ " in " ++ String.fromInt visits ++ " visits"
+
+        bar week =
+            [ div [ class "dg-stat-stack", style "height" (percent (hours week / axis.top)) ]
+                [ div [ class "is-series-1", style "flex-grow" "1" ] [] ]
+            ]
+    in
+    graph "Time in Dragonglass"
+        [ text "Hours in its views a week, on all your devices" ]
+        (if List.isEmpty usage.views then
+            [ nothingYet (nothingLogged usage) ]
+
+         else
+            [ columnChart model axis (\tick -> String.fromInt tick ++ "h") said bar
+            , weekReadout model said
+            ]
+        )
+
+
+usagePeriod : Usage -> String
+usagePeriod usage =
+    case usage.since of
+        Just day ->
+            "Since " ++ Date.display day
+
+        Nothing ->
+            "The last 12 weeks"
+
+
+nothingLogged : Usage -> String
+nothingLogged usage =
+    if usage.logging then
+        "No visits in the last 12 weeks."
+
+    else
+        "The usage log is switched off. Settings → Usage log switches it on."
 
 
 nothingYet : String -> Html Msg
@@ -634,7 +761,10 @@ oneDecimal value =
 -}
 duration : Int -> String
 duration seconds =
-    if seconds < 3570 then
+    if seconds > 0 && seconds < 30 then
+        "<1 min"
+
+    else if seconds < 3570 then
         String.fromInt (round (toFloat seconds / 60)) ++ " min"
 
     else if seconds < 35820 then
@@ -661,7 +791,7 @@ dayAndMonth date =
 
 statisticsDecoder : Decoder Statistics
 statisticsDecoder =
-    Decode.map6 Statistics
+    Decode.map7 Statistics
         (Decode.field "today" Decode.string)
         (Decode.field "days" (Decode.list Days.dayDecoder))
         (Decode.field "totals"
@@ -679,14 +809,34 @@ statisticsDecoder =
         (Decode.field "contexts"
             (Decode.list (Decode.map2 ContextCount (Decode.field "name" Decode.string) (Decode.field "done" Decode.int)))
         )
+        (Decode.field "usage"
+            (Decode.map4 Usage
+                (Decode.field "logging" Decode.bool)
+                (Decode.field "since" (Decode.nullable Decode.string))
+                (Decode.field "views" (Decode.list viewCountDecoder))
+                (Decode.field "unopened" (Decode.list Decode.string))
+            )
+        )
+
+
+viewCountDecoder : Decoder ViewCount
+viewCountDecoder =
+    Decode.map4 ViewCount
+        (Decode.field "name" Decode.string)
+        (Decode.field "seconds" (Decode.map round Decode.float))
+        (Decode.field "visits" Decode.int)
+        (Decode.field "changes" Decode.int)
 
 
 weekDecoder : Decoder Week
 weekDecoder =
-    Decode.map6 Week
+    Decode.map7 Week
         (Decode.field "start" Decode.string)
         (Decode.field "added" Decode.int)
         (Decode.field "finished" Decode.int)
         (Decode.field "focus" (Decode.list (Decode.map round Decode.float)))
         (Decode.field "energy" (Decode.nullable Decode.float))
         (Decode.field "mood" (Decode.nullable Decode.float))
+        (Decode.field "usage"
+            (Decode.map2 WeekUsage (Decode.field "seconds" (Decode.map round Decode.float)) (Decode.field "visits" Decode.int))
+        )

@@ -227,7 +227,7 @@ export default class DragonglassGtdPlugin extends Plugin {
         openMissing: (detail) => void this.showMissing(detail),
       },
     }));
-    this.registerView(STATISTICS_VIEW_TYPE, (leaf) => new GtdStatisticsView(leaf, this.services, this.sitting, this.checkIns));
+    this.registerView(STATISTICS_VIEW_TYPE, (leaf) => new GtdStatisticsView(leaf, this.services, this.sitting, this.checkIns, this.usageLog));
     this.registerView(TODAY_VIEW_TYPE, (leaf) => new GtdTodayView(leaf, this.services, {
       suggestions: new NextMoveSource(this.services, this.checkIns, this.sitting, this.checklists, this.feeds, this.calendarReader),
       sitting: this.sitting,
@@ -1022,12 +1022,14 @@ export default class DragonglassGtdPlugin extends Plugin {
       await leaf.setViewState({ type, active: true });
     }
     await this.app.workspace.revealLeaf(leaf);
+    this.usageLog.showActive();
     if (type === FEEDS_VIEW_TYPE) await this.markFeedsViewed();
     // A review left open for days asks for what is due today, also where the overview was left open.
     if (leaf.view instanceof GtdProjectReviewView) {
       leaf.view.showOverview(false);
       leaf.view.refresh();
     }
+    if (leaf.view instanceof GtdStatisticsView) leaf.view.refreshUsage();
     return leaf;
   }
 

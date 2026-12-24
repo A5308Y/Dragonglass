@@ -2,7 +2,9 @@ import { normalizePath, Platform, type App, type Plugin } from "obsidian";
 import { ensureFolder, parentPath } from "obsidian-elm-kit";
 import {
   VisitClock,
+  parseUsageLines,
   usageFile,
+  usageFileMonth,
   usageLine,
   usageView,
   type GtdChange,
@@ -25,6 +27,8 @@ export class UsageLog {
   private failed = false;
 
   constructor(private readonly app: App, private readonly getSettings: () => UsageLogSettings) {}
+
+  get enabled(): boolean { return this.getSettings().enabled; }
 
   /** Follows the open view until the plugin unloads. */
   start(plugin: Plugin): void {
@@ -49,6 +53,19 @@ export class UsageLog {
     this.add({ at: localDateTime(new Date(now)), kind: "change", ...change, view: automatic ? null : this.clock.view(now) });
   }
 
+  /** What every device noted from the month of `day` on, this one's latest visit included. */
+  async read(day: string): Promise<UsageEntry[]> {
+    // Ends the visit to the view left for the reader's, should its own event come later.
+    this.showActive();
+    await this.flush();
+    const { adapter } = this.app.vault;
+    const directory = normalizePath(this.getSettings().directory);
+    if (!await adapter.exists(directory)) return [];
+    const { files } = await adapter.list(directory);
+    const wanted = files.filter((path) => (usageFileMonth(path.slice(path.lastIndexOf("/") + 1)) ?? "") >= day.slice(0, 7));
+    return (await Promise.all(wanted.map(async (path) => parseUsageLines(await adapter.read(path))))).flat();
+  }
+
   private follow(plugin: Plugin, target: Document): void {
     const touched = () => this.add(this.clock.touch(Date.now()));
     for (const event of ["pointerdown", "keydown", "wheel", "touchmove"] as const) {
@@ -56,7 +73,11 @@ export class UsageLog {
     }
   }
 
-  private showActive(): void {
+  /**
+   * Takes note of the view in front. Obsidian says so itself when another tab becomes the active one, but not when a
+   * tab that was open already is only revealed, so whoever reveals one calls this.
+   */
+  showActive(): void {
     const type = document.hidden ? undefined : this.app.workspace.getMostRecentLeaf()?.view.getViewType();
     this.add(this.clock.show(usageView(type), Date.now()));
   }

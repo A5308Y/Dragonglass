@@ -75,6 +75,28 @@ export function usageFile(directory: string, device: string, at: string): string
   return `${directory}/${at.slice(0, 7)} ${device}.jsonl`;
 }
 
+/** The month of one of the log's files, whichever device wrote it; `null` for any other file. */
+export function usageFileMonth(name: string): string | null {
+  return /^(\d{4}-\d{2}) .+\.jsonl$/.exec(name)?.[1] ?? null;
+}
+
+/** Reads a file of the log. A line that isn't an entry, such as one cut off by a sync, is left out. */
+export function parseUsageLines(text: string): UsageEntry[] {
+  return text.split("\n").flatMap((line) => {
+    if (!line.trim()) return [];
+    try {
+      const entry = JSON.parse(line) as Record<keyof UsageVisit, unknown> | null;
+      if (!entry || typeof entry.at !== "string" || !/^\d{4}-\d{2}-\d{2}/.test(entry.at)) return [];
+      const known = entry.kind === "visit"
+        ? typeof entry.view === "string" && Number.isFinite(entry.seconds)
+        : entry.kind === "change" && (typeof entry.view === "string" || entry.view === null);
+      return known ? [entry as unknown as UsageEntry] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
 /** Without a click, a key or a scroll for this long, the view was only left standing there. */
 export const IDLE_MS = 5 * 60_000;
 /** A view passed through on the way to another one is no visit. */

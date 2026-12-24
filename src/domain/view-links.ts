@@ -54,7 +54,7 @@ export const VIEW_GUIDE: readonly { question: string; views: readonly { view: Ex
     { view: "feeds", name: "RSS Feeds", about: "New articles, to keep or discard" },
   ] },
   { question: "How has it been?", views: [
-    { view: "statistics", name: "Statistics", about: "What got done over the last year" },
+    { view: "statistics", name: "Statistics", about: "What got done, and which views you use" },
   ] },
 ];
 
