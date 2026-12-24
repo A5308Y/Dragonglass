@@ -293,9 +293,12 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
       case "create-project-image":
         return createProjectImage(this.services, command.projectId);
       case "link-linear-issue": {
-        const reference = await this.services.promptForText("Link a Linear issue", "Its address, or its number such as ENG-123");
-        if (!reference.trim()) return;
-        const issue = await this.services.linear.link(this.project(command.projectId).id, reference);
+        const project = this.project(command.projectId);
+        const linked = this.services.linear.view(project);
+        const before = linked?.url || linked?.identifier || "";
+        const reference = await this.services.promptForText(linked ? "Change the Linear issue" : "Link a Linear issue", "Its address, or its number such as ENG-123", before);
+        if (!reference.trim() || reference.trim() === before) return;
+        const issue = await this.services.linear.link(project.id, reference);
         new Notice(`Linked to ${issue.identifier}: ${issue.title}`);
         return;
       }

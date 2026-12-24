@@ -23,7 +23,8 @@ export interface GtdServices {
   quickCapture: () => void;
   openInbox: () => void;
   /** Asks for one line of text, resolving to `""` when the prompt is dismissed. */
-  promptForText: (title: string, placeholder: string) => Promise<string>;
+  /** `value` is what the field starts with. */
+  promptForText: (title: string, placeholder: string, value?: string) => Promise<string>;
   createAction: (projectId?: string) => void;
   scheduleAction: (id: string) => void;
   importActions: (projectId?: string) => void;

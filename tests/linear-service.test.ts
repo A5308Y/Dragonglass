@@ -14,6 +14,7 @@ function setup(options: { key?: string; file?: LinearStoreData; projects?: Proje
   const issues = new Map<string, Node>();
   const histories: Record<string, unknown[]> = {};
   const requests: Array<{ query: string; variables: Record<string, unknown> }> = [];
+  const states: unknown[] = [];
   const failure: { status?: number; text?: string } = {};
   const add = (id: string, fields: Record<string, unknown> = {}, assignedBy = "max") => {
     issues.set(id, linearNode(id, fields) as Node);
@@ -27,6 +28,7 @@ function setup(options: { key?: string; file?: LinearStoreData; projects?: Proje
       const from = Number(variables.after ?? 0);
       return { viewer: { id: "me", assignedIssues: { nodes: open.slice(from, from + 2), pageInfo: { hasNextPage: from + 2 < open.length, endCursor: String(from + 2) } } } };
     }
+    if (query.startsWith("query Started")) return { workflowStates: { nodes: states } };
     if (query.startsWith("query Linked")) return { viewer: { id: "me" }, issues: { nodes: all.filter((issue) => (variables.ids as string[]).includes(issue.id as string)) } };
     if (query.startsWith("query History")) return { issue: { history: { nodes: histories[variables.id as string], pageInfo: { hasNextPage: false } } } };
     return { viewer: { id: "me" }, issue: all.find((issue) => issue.identifier === variables.id) };
@@ -74,7 +76,7 @@ function setup(options: { key?: string; file?: LinearStoreData; projects?: Proje
   const settings = { ...DEFAULT_LINEAR, enabled: true, apiKeySecret: "linear" };
   const service = new LinearService(app, repository, () => settings, undefined, request);
   const stored = () => parseLinearStore(JSON.parse(files["GTD/linear.json"]!));
-  return { service, add, issues, projects, inboxItems, settings, stored, written, requests, failure };
+  return { service, add, issues, states, projects, inboxItems, settings, stored, written, requests, failure };
 }
 
 describe("reading Linear", () => {
@@ -128,12 +130,12 @@ describe("reading Linear", () => {
 
     linear.add("7", { state: { name: "Done", type: "completed" }, updatedAt: "2026-12-02T00:00:00Z" });
     await linear.service.sync();
-    expect(shown()).toMatchObject({ state: "Done", done: true });
+    expect(shown()).toMatchObject({ state: "Done", icon: { kind: "completed" } });
     expect(linear.requests.filter(({ query }) => query.startsWith("query Linked")).at(-1)!.variables.ids).toEqual(["7"]);
 
     linear.issues.delete("7");
     await linear.service.sync();
-    expect(shown()).toMatchObject({ state: "Not found in Linear", done: false });
+    expect(shown()).toMatchObject({ state: "Not found in Linear", icon: { kind: "canceled" } });
     expect(linear.projects[0]!.status).toBe("active");
   });
 
@@ -145,6 +147,30 @@ describe("reading Linear", () => {
     expect(linear.service.view(linear.projects[0]!)).toMatchObject({ identifier: "ENG-9", facts: ["Assigned to nobody"] });
     await expect(linear.service.link("P2", "ENG-9")).rejects.toThrow("already linked");
     await expect(linear.service.link("P2", "ENG-404")).rejects.toThrow("no issue ENG-404");
+  });
+
+  it("links another issue instead of the one before", async () => {
+    const linear = setup({ projects: [project("P1", { linearIssueId: "8" })] });
+    linear.add("8");
+    linear.add("9");
+    await linear.service.link("P1", "ENG-9");
+    expect(linear.projects[0]!.linearIssueId).toBe("9");
+    expect(linear.service.view(linear.projects[0]!)).toMatchObject({ identifier: "ENG-9" });
+  });
+
+  it("draws a started status as full as it stands among the team's started ones", async () => {
+    const linear = setup({ projects: [project("P1", { linearIssueId: "7" })] });
+    linear.states.push({ id: "review", position: 3, team: { id: "T" } }, { id: "progress", position: 1, team: { id: "T" } }, { id: "other", position: 2, team: { id: "U" } });
+    const icon = () => linear.service.view(linear.projects[0]!)!.icon;
+    linear.add("7", { state: { id: "progress", name: "In Progress", type: "started", color: "#f2c94c" } });
+    await linear.service.sync();
+    expect(icon()).toEqual({ kind: "started", color: "#f2c94c", part: 50 });
+    linear.add("7", { state: { id: "review", name: "In Review", type: "started", color: "#0f783c" } });
+    await linear.service.sync();
+    expect(icon()).toEqual({ kind: "started", color: "#0f783c", part: 75 });
+    linear.add("7", { state: { id: "other", name: "Doing", type: "started", color: "url(x)" } });
+    await linear.service.sync();
+    expect(icon()).toEqual({ kind: "started", color: "", part: 50 });
   });
 
   it("says what is wrong with the key or the answer, and keeps what it knew", async () => {

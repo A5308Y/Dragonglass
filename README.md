@@ -259,14 +259,14 @@ While processing, an Item that links a GitHub pull request (`github.com/owner/re
 
 Reads your [Linear](https://linear.app) issues; it never changes anything there. Off by default. Turn it on in the settings under **Linear** and pick a secret holding a personal API key (in Linear: Settings → Account → Security & access). The key only needs the **Read** permission. If you can't create one, your workspace's admin has to allow member API keys.
 
-One issue belongs to one Project, never to an Action. The Project is run like any other, and shows the issue's number, status, priority, due day and, if it isn't you, who has it: under its title on its page, and with the status on the Projects board. The number opens the issue. A status changed in Linear only shows; it never completes or moves the Project.
+One issue belongs to one Project, never to an Action. The Project is run like any other, and shows the issue's number, status with Linear's symbol and color, priority, due day and, if it isn't you, who has it: under its title on its page, and with the status on the Projects board. The number opens the issue. A status changed in Linear only shows; it never completes or moves the Project.
 
 Each issue newly assigned to you comes in once:
 
 - **You assigned it to yourself:** it becomes a Project, Active, or Backlog if the issue is in Linear's backlog or triage. Its first step is yours to choose; **Today** asks for it. Settings can send these to the Inbox too.
 - **Someone else did, or Linear doesn't say who:** it becomes an Inbox Item. **+ Project ENG-123** above the decision buttons makes the linked Project in one press. A new Project made from the Item in the usual way is linked too; an existing one isn't.
 
-What was already assigned when you connected stays out; **Bring them in** in the settings adds it. **Link Linear issue…** under **More** on a Project's page links an existing Project by the issue's address or number, and **Unlink** ends that.
+What was already assigned when you connected stays out; **Bring them in** in the settings adds it. **Link Linear issue…** under **More** on a Project's page links an existing Project by the issue's address or number. **Change…** beside the issue links another one, and **Unlink** under **More** ends the link.
 
 It looks when Obsidian starts, every ten minutes, and with **GTD: Sync Linear**. The status is kept in `GTD/linear.json`, so one device with the key is enough and the others show what it found. In the Project's note, `linear_issue_id` is what counts and `linear_issue` is the link for you and Bases.
 

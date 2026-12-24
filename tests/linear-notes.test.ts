@@ -90,7 +90,7 @@ describe("a Linear issue on screen", () => {
     elm = await loadElm();
   });
 
-  const linear = { identifier: "ENG-7", url: "https://linear.app/acme/issue/ENG-7/x", state: "In Review", done: false, facts: ["High priority"] };
+  const linear = { identifier: "ENG-7", url: "https://linear.app/acme/issue/ENG-7/x", state: "In Review", icon: { kind: "started", color: "#0f783c", part: 75 }, facts: ["High priority"] };
   const meta = (fields: object) => [{ id: "P1", breadcrumb: "P1", activeSubprojects: 0, supportFiles: 0, imageUrl: "", actionIssue: null, blockers: [], ...fields }];
   const page = (fields: object, initialProjectId: string | null = "P1") => {
     const snapshot = elmSnapshot(vault([project("P1")]), defaultSettings(), "2026-12-24", () => "");
@@ -103,13 +103,15 @@ describe("a Linear issue on screen", () => {
   it("shows its status on the Project's page and in its row, and a new status at once", async () => {
     const { drawn, ports, sent } = page({ linear, canLinkLinear: true });
     const shown = () => drawn.withClass("dg-project-linear")[0]!.content;
-    expect(shown()).toBe("Linear issue: ENG-7\u00a0↗ in LinearIn ReviewHigh priority");
+    expect(shown()).toBe("Linear issue: ENG-7\u00a0↗ in LinearIn ReviewHigh priorityChange… the Linear issue");
     drawn.click("ENG-7\u00a0↗ in Linear");
     await handedOver();
     expect(JSON.stringify(sent.at(-1))).toContain(linear.url);
-    ports.projectsFromHost!.send({ type: "project-meta", projectMeta: meta({ linear: { ...linear, state: "Done", done: true, facts: [] } }) });
+    ports.projectsFromHost!.send({ type: "project-meta", projectMeta: meta({ linear: { ...linear, state: "Done", icon: { kind: "completed", color: "", part: 50 }, facts: [] } }) });
     drawFrame();
-    expect(shown()).toContain("✓ Done");
+    expect(shown()).toContain("Done");
+    const icon = drawn.withClass("dg-linear-icon")[0]!;
+    expect([icon.className || icon.attributes.class, icon.attributes.style]).toEqual(["dg-linear-icon is-completed", "--dg-linear-part: 50%"]);
     expect(page({ linear }, null).drawn.content).toContain("ENG-7 In Review");
   });
 
@@ -117,6 +119,7 @@ describe("a Linear issue on screen", () => {
     expect(page({ linear: null, canLinkLinear: true }).drawn.buttons("Link Linear issue…")).toHaveLength(1);
     expect(page({ linear: null, canLinkLinear: false }).drawn.buttons("Link Linear issue…")).toHaveLength(0);
     expect(page({ linear, canLinkLinear: false }).drawn.buttons("Unlink ENG-7")).toHaveLength(1);
+    expect(page({ linear, canLinkLinear: false }).drawn.buttons("Change… the Linear issue")).toHaveLength(0);
   });
 
   it("offers the Project while processing", async () => {
