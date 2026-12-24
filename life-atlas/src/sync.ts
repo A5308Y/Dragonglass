@@ -14,6 +14,8 @@ export interface SyncResult {
   /** Collections the Oura connection doesn't allow, which the rest can do without. */
   notShared: CollectionName[];
   filesWritten: number;
+  /** Whether last night's sleep score is there: Oura has it once the ring has synced. */
+  nightIn: boolean;
 }
 
 /** Left out without failing the import when Oura refuses them: each has a permission of its own that can be switched off. */
@@ -22,7 +24,8 @@ const OPTIONAL: readonly CollectionName[] = ["workout", "session"];
 /**
  * Run the core's import plan and fold the results into the month files. A
  * collection that fails is left untouched on disk, and the last-sync day only
- * moves forward when everything succeeded, so the next run retries.
+ * moves forward when everything succeeded, so the next run retries. A `light` run
+ * only looks at yesterday and today: the day's later runs, after a whole one.
  */
 export async function runSync(
   app: App,
@@ -31,14 +34,16 @@ export async function runSync(
   settings: LifeAtlasSettings,
   today: string,
   firstStoredDay: string | null,
+  light = false,
 ): Promise<SyncResult> {
   const plan = await core.call("importPlan", {
     today,
     lastSyncDay: settings.lastSyncDay,
     initialDays: settings.initialDays,
-    overlapDays: settings.overlapDays,
+    overlapDays: light ? Math.min(1, settings.overlapDays) : settings.overlapDays,
     firstStoredDay,
-    backfilled: settings.backfilled,
+    // Going back to the first stored day is for the whole run.
+    backfilled: light ? [...OPTIONAL] : settings.backfilled,
   });
 
   const fetched: Partial<Record<CollectionName, OuraRecord[]>> = {};
@@ -75,7 +80,9 @@ export async function runSync(
   }
 
   if (failed.length === 0) settings.lastSyncDay = today;
-  settings.backfilled = [...new Set([...settings.backfilled, ...OPTIONAL.filter((collection) => fetched[collection])])];
+  if (!light) {
+    settings.backfilled = [...new Set([...settings.backfilled, ...OPTIONAL.filter((collection) => fetched[collection])])];
+  }
   return {
     window: plan.window,
     days: plan.days,
@@ -83,5 +90,6 @@ export async function runSync(
     failed,
     notShared,
     filesWritten,
+    nightIn: (fetched.daily_sleep ?? []).some((record) => record.day === today && typeof record.score === "number"),
   };
 }

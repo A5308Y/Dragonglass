@@ -19,6 +19,7 @@ export class TimelineView extends ItemView {
   private loadToken = 0;
   private syncAction: HTMLElement | null = null;
   private hidden: string[] = [];
+  private freshText = "";
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -88,6 +89,9 @@ export class TimelineView extends ItemView {
 
     this.registerEvent(this.plugin.tags.on("changed", () => void this.refresh()));
     this.showSyncing(this.plugin.isSyncing());
+    this.showFreshness();
+    // The line says "yesterday" and "last night", which change with the clock.
+    this.registerInterval(window.setInterval(() => this.showFreshness(), 60_000));
     await this.refresh();
   }
 
@@ -102,6 +106,15 @@ export class TimelineView extends ItemView {
     if (!action) return;
     action.toggleClass("atlas-syncing", syncing);
     action.setAttribute("aria-label", syncing ? "Syncing Oura data…" : "Sync Oura data");
+  }
+
+  /** The quiet line under the numbers: when the data came in, and whether last night is in it. */
+  showFreshness(): void {
+    const line = this.plugin.freshnessLine();
+    const text = line?.text ?? "";
+    if (text === this.freshText) return;
+    this.freshText = text;
+    this.elm?.ports.timelineIn.send({ fresh: line });
   }
 
   /**

@@ -1,8 +1,18 @@
 import { Notice, Plugin, TFile } from "obsidian";
 import { configureKit } from "obsidian-elm-kit";
+import {
+  dueOnReturn,
+  freshnessLine,
+  imported,
+  NEVER_IMPORTED,
+  nextImport,
+  type Freshness,
+  type FreshnessLine,
+  type Source,
+} from "./domain/freshness";
 import { PROTOCOL_ACTION } from "./domain/oauth";
 import { OuraApi } from "./oura/api";
-import { OuraAuth } from "./oura/auth";
+import { OuraAuth, OuraAuthError } from "./oura/auth";
 import { AuthorizationFlow } from "./oura/authFlow";
 import { DEFAULT_SETTINGS, LifeAtlasSettingTab, type LifeAtlasSettings } from "./settings";
 import { CalorieCatalog } from "./calorieCatalog";
@@ -15,17 +25,25 @@ import { ScreenLog } from "./screen";
 import { WeatherData } from "./weather";
 import { CalendarData } from "./calendar";
 import { OuraData } from "./ouraData";
-import { runSync } from "./sync";
+import { runSync, type SyncResult } from "./sync";
 import { buildDayReport } from "./dayReport";
 import { createTagReport } from "./tagReport";
 import { MoodStore } from "./moodStore";
 import { TagStore } from "./tagStore";
+import { writeTodayNote } from "./todayNote";
 import { CALORIES_VIEW, CaloriesView } from "./ui/caloriesView";
 import { MoodModal } from "./ui/moodModal";
 import { TagModal, type TagDialogOptions } from "./ui/tagModal";
 import { TIMELINE_VIEW, TimelineView } from "./ui/timelineView";
 import type { FoodInput } from "./elm/core";
 import { localDay, openReport } from "./vault";
+
+/** Where each device keeps when it last imported, in Obsidian's local storage. */
+const FRESHNESS_KEY = "life-atlas-freshness";
+/** Failed automatic imports in a row before a notice; until then only the timeline says so. */
+const FAILURES_BEFORE_NOTICE = 3;
+/** Weather only feeds the light estimate, so automatic imports fetch it less often. */
+const WEATHER_EVERY = 3 * 3_600_000;
 
 export default class LifeAtlasPlugin extends Plugin {
   override settings: LifeAtlasSettings = { ...DEFAULT_SETTINGS };
@@ -45,12 +63,12 @@ export default class LifeAtlasPlugin extends Plugin {
   checkIns!: CheckInLog;
   private flow: AuthorizationFlow | null = null;
   private syncing = false;
-  /** The day an automatic sync was last attempted, so a failing one isn't retried all day. */
-  private autoSyncDay: string | null = null;
+  private freshness: Freshness = NEVER_IMPORTED;
 
   override async onload(): Promise<void> {
     configureKit({ pluginId: this.manifest.id, name: "Life Atlas", prefix: "atlas" });
     await this.loadSettings();
+    this.freshness = { ...NEVER_IMPORTED, ...(this.app.loadLocalStorage(FRESHNESS_KEY) as Partial<Freshness> | null) };
     this.auth = new OuraAuth(this.app, () => this.settings, () => this.saveSettings());
     this.api = new OuraApi((force) => this.auth.accessToken(force));
     this.core = new Core();
@@ -182,10 +200,16 @@ export default class LifeAtlasPlugin extends Plugin {
       this.registerEvent(this.app.vault.on("create", onFileChange));
       this.registerEvent(this.app.vault.on("modify", onFileChange));
       this.registerEvent(this.app.vault.on("delete", onFileChange));
-      // Once a day: at startup, and checked every half hour for Obsidian left open overnight.
-      this.maybeAutoSync();
+      // At startup, on coming back to Obsidian or online, and whenever the next import is due.
+      this.autoSyncOnReturn();
       void this.refreshScreen(true);
-      this.registerInterval(window.setInterval(() => this.maybeAutoSync(), 30 * 60_000));
+      this.registerInterval(window.setInterval(() => this.autoSyncIfDue(), 60_000));
+      this.registerDomEvent(window, "focus", () => this.autoSyncOnReturn());
+      this.registerDomEvent(window, "online", () => this.autoSyncOnReturn());
+      // On a phone, the app coming to the front is no focus event.
+      this.registerDomEvent(document, "visibilitychange", () => {
+        if (document.visibilityState === "visible") this.autoSyncOnReturn();
+      });
       // The tag reminder: checked every minute, shown at most once a day.
       this.maybeRemind();
       this.registerInterval(window.setInterval(() => this.maybeRemind(), 60_000));
@@ -284,6 +308,12 @@ export default class LifeAtlasPlugin extends Plugin {
       return;
     }
     this.flow.start();
+  }
+
+  /** On purpose, so the timeline doesn't ask to connect again. */
+  async disconnect(): Promise<void> {
+    await this.auth.disconnect();
+    this.setFreshness(NEVER_IMPORTED);
   }
 
   openTagDialog(options: TagDialogOptions = {}): void {
@@ -405,15 +435,33 @@ export default class LifeAtlasPlugin extends Plugin {
     return this.syncing;
   }
 
-  /** Imports once a day if enabled; quiet unless something fails. */
-  private maybeAutoSync(): void {
-    const today = localDay();
+  private autoSyncIfDue(): void {
+    if (Date.now() >= nextImport(this.freshness, new Date())) this.autoSync();
+  }
+
+  private autoSyncOnReturn(): void {
+    if (dueOnReturn(this.freshness, new Date())) this.autoSync();
+  }
+
+  private autoSync(): void {
     if (!this.settings.autoSync || !this.auth.isConnected() || this.syncing) return;
-    if (this.settings.lastSyncDay === today || this.autoSyncDay === today) return;
-    this.autoSyncDay = today;
     void this.sync({ automatic: true });
   }
 
+  /** How fresh the data is, for the timeline and the settings; null when nothing was imported on this device. */
+  freshnessLine(): FreshnessLine | null {
+    const { autoSync, calendarEnabled } = this.settings;
+    return freshnessLine(
+      this.freshness,
+      { connected: this.auth.isConnected(), automatic: autoSync, calendar: calendarEnabled },
+      new Date(),
+    );
+  }
+
+  /**
+   * Oura first, then weather and calendar, which only add to it: each can fail without the others.
+   * An automatic import is quiet, unless it keeps failing or the person has to sign in again.
+   */
   async sync({ automatic = false }: { automatic?: boolean } = {}): Promise<void> {
     if (this.syncing) {
       if (!automatic) new Notice("Oura import is already running.");
@@ -425,59 +473,100 @@ export default class LifeAtlasPlugin extends Plugin {
     }
     this.setSyncing(true);
     const progress = automatic ? null : new Notice("Importing Oura data…", 0);
+    const today = localDay();
+    const ok: Source[] = [];
+    const failed: Source[] = [];
+    const problems: string[] = [];
+    let result: SyncResult | null = null;
+    let signInAgain = false;
     try {
-      const firstMonth = this.data.months()[0];
-      const result = await runSync(this.app, this.core, this.api, this.settings, localDay(), firstMonth ? `${firstMonth}-01` : null);
-      await this.saveSettings();
-      const counts = Object.entries(result.counts)
-        .map(([name, n]) => `${name}: ${n}`)
-        .join(", ");
-      await this.refreshScreen(true);
-      // Weather only feeds the light estimate; a failure there doesn't fail the import.
-      let weatherProblem = "";
       try {
-        await this.weather.sync(localDay(), result.window);
+        result = await this.importOura(today, automatic);
+        problems.push(...result.failed.map((f) => `${f.collection} failed: ${f.message}`));
+        (result.failed.length ? failed : ok).push("oura");
       } catch (e) {
-        console.error("Oura: weather fetch failed", e);
-        weatherProblem = `\nWeather failed: ${(e as Error).message}`;
+        console.error("Oura import failed", e);
+        problems.push(`Oura import failed: ${(e as Error).message}`);
+        failed.push("oura");
+        signInAgain = e instanceof OuraAuthError;
       }
-      // Likewise the calendar, which only adds a track to the timeline.
-      let calendarProblem = "";
+      await this.refreshScreen(!automatic);
+      const window = result?.window ?? { start: previousDay(today), end: today };
+      if (!automatic || this.freshness.failed.includes("weather") || Date.now() - (this.freshness.at.weather ?? 0) >= WEATHER_EVERY) {
+        try {
+          await this.weather.sync(today, window);
+          ok.push("weather");
+        } catch (e) {
+          console.error("Life Atlas: weather fetch failed", e);
+          problems.push(`Weather failed: ${(e as Error).message}`);
+          failed.push("weather");
+        }
+      }
       try {
-        const calendar = await this.calendar.sync(localDay(), result.window);
-        calendarProblem = (calendar?.problems ?? []).map((p) => `\nCalendar ${p}`).join("");
+        const calendar = await this.calendar.sync(today, window);
+        const calendarProblems = calendar?.problems ?? [];
+        problems.push(...calendarProblems.map((p) => `Calendar ${p}`));
+        if (calendarProblems.length) failed.push("calendar");
+        else if (calendar) ok.push("calendar");
       } catch (e) {
         console.error("Life Atlas: calendar fetch failed", e);
-        calendarProblem = `\nCalendar failed: ${(e as Error).message}`;
+        problems.push(`Calendar failed: ${(e as Error).message}`);
+        failed.push("calendar");
       }
-      const failed =
-        result.failed.map((f) => `\n${f.collection} failed: ${f.message}`).join("") + weatherProblem + calendarProblem;
-      const notShared = result.notShared.length
-        ? `\nNot shared by Oura: ${result.notShared.join(", ")}. Connect again in the settings to allow it.`
-        : "";
-      const notes = this.dailyNotes.enabled()
-        ? `\n${await this.dailyNotes.update(daysBetween(result.days.start, result.days.end))} daily note(s) updated.`
-        : "";
-      if (!automatic || failed) {
-        new Notice(
-          `Oura ${result.window.start} → ${result.window.end}\n${counts}\n` +
-            `${result.filesWritten} file(s) updated.${notes}${notShared}${failed}`,
-          failed ? 15_000 : 6_000,
-        );
-      }
+      const notes = result ? await this.updateDays(daysBetween(result.days.start, result.days.end)) : 0;
+      this.setFreshness(imported(this.freshness, { ok, failed, night: result?.nightIn ? today : null }, Date.now()));
+
+      const tell = !automatic || (failed.length > 0 && (signInAgain || this.freshness.failures === FAILURES_BEFORE_NOTICE));
+      if (tell) new Notice([...this.importedText(result, notes), ...problems].join("\n"), problems.length ? 15_000 : 6_000);
     } catch (e) {
-      console.error("Oura import failed", e);
-      new Notice(`Oura import failed: ${(e as Error).message}`, 10_000);
+      // Reading or writing the vault, not a source: the daily notes, say.
+      console.error("Life Atlas: import failed", e);
+      this.setFreshness(imported(this.freshness, { ok, failed: ["oura"], night: null }, Date.now()));
+      if (!automatic || this.freshness.failures === FAILURES_BEFORE_NOTICE) {
+        new Notice(`Import failed: ${(e as Error).message}`, 10_000);
+      }
     } finally {
       progress?.hide();
       this.setSyncing(false);
     }
   }
 
+  /** The first import of a day looks back over the last week; the automatic ones after it only fetch what is new. */
+  private async importOura(today: string, automatic: boolean): Promise<SyncResult> {
+    const { settings } = this;
+    const saved = JSON.stringify([settings.lastSyncDay, settings.backfilled]);
+    const firstMonth = this.data.months()[0];
+    const light = automatic && settings.lastSyncDay === today;
+    const result = await runSync(this.app, this.core, this.api, settings, today, firstMonth ? `${firstMonth}-01` : null, light);
+    if (JSON.stringify([settings.lastSyncDay, settings.backfilled]) !== saved) await this.saveSettings();
+    return result;
+  }
+
+  private importedText(result: SyncResult | null, notes: number): string[] {
+    if (!result) return [];
+    const counts = Object.entries(result.counts).map(([name, n]) => `${name}: ${n}`);
+    return [
+      `Oura ${result.window.start} → ${result.window.end}`,
+      counts.join(", "),
+      `${result.filesWritten} file(s) updated.`,
+      ...(this.dailyNotes.enabled() ? [`${notes} daily note(s) updated.`] : []),
+      ...(result.notShared.length
+        ? [`Not shared by Oura: ${result.notShared.join(", ")}. Connect again in the settings to allow it.`]
+        : []),
+    ];
+  }
+
+  private setFreshness(freshness: Freshness): void {
+    this.freshness = freshness;
+    this.app.saveLocalStorage(FRESHNESS_KEY, freshness);
+  }
+
   private setSyncing(syncing: boolean): void {
     this.syncing = syncing;
     for (const leaf of this.app.workspace.getLeavesOfType(TIMELINE_VIEW)) {
-      if (leaf.view instanceof TimelineView) leaf.view.showSyncing(syncing);
+      if (!(leaf.view instanceof TimelineView)) continue;
+      leaf.view.showSyncing(syncing);
+      leaf.view.showFreshness();
     }
   }
 
@@ -502,9 +591,19 @@ export default class LifeAtlasPlugin extends Plugin {
     }
   }
 
+  /** Writes the days' values into their daily notes, and today's into the note that is always there. */
+  private async updateDays(days: string[]): Promise<number> {
+    const today = localDay();
+    if (days.includes(today)) {
+      const values = await this.dailyNotes.values(today);
+      if (values) await writeTodayNote(this.app, today, values);
+    }
+    return this.dailyNotes.update(days);
+  }
+
   private async updateDailyNotes(days: string[]): Promise<void> {
     try {
-      await this.dailyNotes.update(days);
+      await this.updateDays(days);
     } catch (e) {
       console.error("Oura: could not update daily notes", e);
       new Notice(`Could not update daily notes: ${(e as Error).message}`, 10_000);
