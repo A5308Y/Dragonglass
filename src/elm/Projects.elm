@@ -55,7 +55,17 @@ type alias ProjectMeta =
 
     -- The one Project an Action would unstick; none when several lack one.
     , issueProjectId : Maybe ProjectId
+
+    -- The Linear issue this Project is, and whether one could be linked on this device.
+    , linear : Maybe LinearIssue
+    , canLinkLinear : Bool
     }
+
+
+{-| A Linear issue as last seen. Dragonglass only shows it; nothing here changes with its status.
+-}
+type alias LinearIssue =
+    { identifier : String, url : String, state : String, done : Bool, facts : List String }
 
 
 type alias DiaryEntry =
@@ -2244,6 +2254,9 @@ rowDetails model project =
                     )
                 |> Maybe.withDefault []
 
+        linear =
+            Ui.maybeList meta.linear (\issue -> plain (issue.identifier ++ " " ++ linearState issue))
+
         activates =
             if project.status == ProjectStatus.Someday then
                 Ui.maybeList project.activateAt (\date -> plain ("Activates " ++ Date.display date))
@@ -2266,10 +2279,10 @@ rowDetails model project =
                 []
     in
     if project.status == ProjectStatus.Active then
-        blocked ++ now ++ lineage ++ area
+        blocked ++ linear ++ now ++ lineage ++ area
 
     else
-        blocked ++ activates ++ lineage ++ area
+        blocked ++ linear ++ activates ++ lineage ++ area
 
 
 viewProjectCardContent : Model -> Project -> List (Html Msg)
@@ -2288,6 +2301,7 @@ viewProjectCardContent model project =
                 , countOf meta.activeSubprojects (\count -> Ui.plural count "sub-project")
                 , countOf meta.supportFiles (\count -> Ui.plural count "file")
                 , Maybe.map (\reviewed -> "Reviewed " ++ Date.display reviewed) project.reviewed
+                , Maybe.map (\issue -> issue.identifier ++ " " ++ linearState issue) meta.linear
                 ]
 
         countOf count describe =
@@ -2436,6 +2450,7 @@ viewPageDetail model project =
                     , button [ onClick (Send IgnoreReply (Command.ImportActionsModal project.id)) ] [ text "Import Actions…" ]
                     , button [ onClick (Send IgnoreReply (Command.ImportSubprojectsModal project.id)) ] [ text "Import sub-projects…" ]
                     , newImageButton model project
+                    , linearButton model project
                     ]
                 ]
 
@@ -2512,6 +2527,7 @@ viewHero model project =
                   else
                     text ""
                 ]
+            , viewLinear model project
             , if model.detail == Nothing then
                 span [ class "dg-muted" ] [ text "Loading…" ]
 
@@ -2619,6 +2635,55 @@ newImageButton model project =
 
     else
         text ""
+
+
+{-| The Linear issue a Project is: its number, which opens it, then its status and what else matters there.
+-}
+viewLinear : Model -> Project -> Html Msg
+viewLinear model project =
+    Ui.maybeView (projectMeta project.id model).linear
+        (\issue ->
+            div [ class "dg-project-linear" ]
+                (Ui.srOnly "Linear issue: "
+                    :: (if String.isEmpty issue.url then
+                            span [] [ text issue.identifier ]
+
+                        else
+                            button [ class "dg-flat-button", onClick (Send IgnoreReply (Command.OpenLink issue.url)) ]
+                                [ text issue.identifier, span [ attribute "aria-hidden" "true" ] [ text "\u{00A0}↗" ], Ui.srOnly " in Linear" ]
+                       )
+                    :: span [ class "dg-project-linear-state" ] [ text (linearState issue) ]
+                    :: List.map (\words -> span [] [ text words ]) issue.facts
+                )
+        )
+
+
+linearState : LinearIssue -> String
+linearState issue =
+    if issue.done then
+        "✓ " ++ issue.state
+
+    else
+        issue.state
+
+
+{-| Under More: links the Project to a Linear issue, or ends that.
+-}
+linearButton : Model -> Project -> Html Msg
+linearButton model project =
+    let
+        meta =
+            projectMeta project.id model
+    in
+    case ( meta.linear, meta.canLinkLinear ) of
+        ( Just issue, _ ) ->
+            button [ onClick (Send IgnoreReply (Command.UnlinkLinearIssue project.id)) ] [ text ("Unlink " ++ issue.identifier) ]
+
+        ( Nothing, True ) ->
+            button [ onClick (Send IgnoreReply (Command.LinkLinearIssue project.id)) ] [ text "Link Linear issue…" ]
+
+        ( Nothing, False ) ->
+            text ""
 
 
 {-| A section's title with its count, and what can be done there on the right.
@@ -2985,6 +3050,7 @@ viewPhoneDetail model project =
                     text ""
                 , focusToggle project
                 , progressRing model project
+                , viewLinear model project
                 ]
             , div [ class "dg-header-actions" ]
                 [ button [ onClick (Send IgnoreReply (Command.PlanProject project.id)) ] [ text "Plan…" ]
@@ -2992,6 +3058,7 @@ viewPhoneDetail model project =
                 , button [ class "dg-bar-main", onClick (Send IgnoreReply (Command.OpenSitting project.id)) ] [ text "Start Sitting" ]
                 , button [ onClick (Send IgnoreReply (Command.OpenFile project.file.path)) ] [ text "Open note" ]
                 , button [ onClick (Send IgnoreReply (Command.EditProjectModal project.id)) ] [ text "Edit" ]
+                , linearButton model project
                 , Ui.moreToggle { open = model.controlsOpen, active = 0 } ToggleControls
                 ]
             ]
@@ -4530,6 +4597,8 @@ projectMeta projectId model =
             , created = ""
             , missingOutcome = False
             , issueProjectId = Nothing
+            , linear = Nothing
+            , canLinkLinear = False
             }
 
 
@@ -4653,6 +4722,18 @@ projectMetaDecoder =
         (Decode.oneOf [ Decode.field "created" Decode.string, Decode.succeed "" ])
         |> andMap (Decode.oneOf [ Decode.field "missingOutcome" Decode.bool, Decode.succeed False ])
         |> andMap (Decode.maybe (Decode.field "issueProjectId" Decode.string))
+        |> andMap (Decode.maybe (Decode.field "linear" linearDecoder))
+        |> andMap (Decode.oneOf [ Decode.field "canLinkLinear" Decode.bool, Decode.succeed False ])
+
+
+linearDecoder : Decoder LinearIssue
+linearDecoder =
+    Decode.map5 LinearIssue
+        (Decode.field "identifier" Decode.string)
+        (Decode.field "url" Decode.string)
+        (Decode.field "state" Decode.string)
+        (Decode.field "done" Decode.bool)
+        (Decode.field "facts" (Decode.list Decode.string))
 
 
 diaryDecoder : Decoder DiaryEntry

@@ -25,6 +25,7 @@ type Command
       -- A Next Action to review the pull request the Item links, then the Item is deleted.
     | ReviewPullRequest InboxItemId
     | ReadNewsletter InboxItemId
+    | CreateLinearProject InboxItemId
     | ProcessInbox InboxItemId Disposition InboxInput
       -- Several Items into one Action, parked Project or reference.
     | CombineInboxItems (List InboxItemId) Disposition InboxInput
@@ -93,6 +94,9 @@ encode command =
 
             ReadNewsletter itemId ->
                 Base.ReadNewsletter itemId
+
+            CreateLinearProject itemId ->
+                Base.CreateLinearProject itemId
 
             ProcessInbox itemId disposition input ->
                 Base.ProcessInbox itemId (dispositionToBase disposition) input

@@ -1,5 +1,6 @@
 import type { TFile } from "obsidian";
 import type { MiteSettings } from "./mite";
+import type { LinearSettings } from "./linear";
 import type { TranscriptionSettings } from "./transcription";
 import type { ChatSettings } from "./chat";
 import type { NextMoveSettings } from "./next-move";
@@ -61,6 +62,10 @@ export interface InboxItem {
   raw?: boolean;
   /** The `Message-ID` of the email this Item was imported from, which links back to it. */
   messageId?: string;
+  /** The Linear issue it came from (`linear_issue_id`); see `linear.ts`. */
+  linearIssueId?: string;
+  /** That issue as a link (`linear_issue`), for people and Bases. */
+  linearIssue?: string;
 }
 
 export interface Action {
@@ -126,6 +131,17 @@ export interface Project {
   externalLinks?: string[];
   /** What is pinned and grouped in its Support Material; absent when nothing is. */
   supportLayout?: SupportLayout;
+  /** The Linear issue this Project is (`linear_issue_id`); see `linear.ts`. */
+  linearIssueId?: string;
+  /** That issue as a link (`linear_issue`), for people and Bases; `linearIssueId` is what counts. */
+  linearIssue?: string;
+}
+
+/** A Linear issue as a note's properties name it. */
+export interface LinearIssueLink {
+  id: string;
+  /** `[ENG-123](https://linear.app/…)`. */
+  link: string;
 }
 
 export interface ActionInput {
@@ -307,6 +323,8 @@ export interface GtdSettings {
   googleCalendar: GoogleCalendarSettings;
   feeds: FeedSettings;
   mail: MailSettings;
+  /** Reading the person's Linear issues; see `linear.ts`. */
+  linear: LinearSettings;
   sitting: SittingSettings;
   checklists: ChecklistSettings;
   brainstorm: BrainstormSettings;

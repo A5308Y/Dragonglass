@@ -115,6 +115,7 @@ parent_project: "[[GTD/Projects/Replace heating system|Replace heating system]]"
 - **GTD: Open RSS Feeds**
 - **GTD: Fetch RSS Feeds**
 - **GTD: Import Email**
+- **GTD: Sync Linear**
 - **GTD: Quick Capture Inbox Item** (Cmd/Ctrl+Shift+C by default)
 - **GTD: New Action**
 - **GTD: New Project**
@@ -251,6 +252,22 @@ Importing needs the desktop app: Obsidian on mobile cannot open an IMAP connecti
 
 
 While processing, an Item that links a GitHub pull request (`github.com/owner/repo/pull/123`, as GitHub's notification emails do) offers **+ Review repo#123** above the buttons. It makes a Next Action "Review [repo#123: title](link)" without a Project, titled from the email subject without GitHub's decoration, with the context set in the Email settings (**Context for pull request reviews**, "Laptop" by default), and deletes the Item with Undo. GitHub sends an email for every review request, comment and push; when an open Action already links the pull request, no second one is made and only the email goes. Undo brings the Item back but leaves a review Action it made.
+
+## Linear
+
+Reads your [Linear](https://linear.app) issues; it never changes anything there. Off by default. Turn it on in the settings under **Linear** and pick a secret holding a personal API key (in Linear: Settings → Account → Security & access). The key only needs the **Read** permission. If you can't create one, your workspace's admin has to allow member API keys.
+
+One issue belongs to one Project, never to an Action. The Project is run like any other, and shows the issue's number, status, priority, due day and, if it isn't you, who has it: under its title on its page, and with the status on the Projects board. The number opens the issue. A status changed in Linear only shows; it never completes or moves the Project.
+
+Each issue newly assigned to you comes in once:
+
+- **You assigned it to yourself:** it becomes a Project, Active, or Backlog if the issue is in Linear's backlog or triage. Its first step is yours to choose; **Today** asks for it. Settings can send these to the Inbox too.
+- **Someone else did, or Linear doesn't say who:** it becomes an Inbox Item. **+ Project ENG-123** above the decision buttons makes the linked Project in one press. A new Project made from the Item in the usual way is linked too; an existing one isn't.
+
+What was already assigned when you connected stays out; **Bring them in** in the settings adds it. **Link Linear issue…** under **More** on a Project's page links an existing Project by the issue's address or number, and **Unlink** ends that.
+
+It looks when Obsidian starts, every ten minutes, and with **GTD: Sync Linear**. The status is kept in `GTD/linear.json`, so one device with the key is enough and the others show what it found. In the Project's note, `linear_issue_id` is what counts and `linear_issue` is the link for you and Bases.
+
 ## Google Calendar
 
 Google Calendar integration is an optional one-way mirror for Calendar Actions and scheduled Project activations. **What to do next?** also reads your events through it, to know how much time you have; they are kept in memory and never written to the vault. It uses a user-owned Apps Script bridge and a dedicated calendar, so Dragonglass never stores a Google OAuth refresh token. Configure the bridge using [the setup guide](integrations/google-calendar/README.md), then enter its deployment URL and shared secret in plugin settings.
@@ -362,7 +379,7 @@ The last view uses `file.backlinks` and the convenience `project` wiki-link. Obs
 - The in-memory index can always be rebuilt from Markdown files.
 - The plugin uses no external database, Electron API, telemetry, or custom synchronization.
 - The usage log (`GTD/Usage/`, one file per device and month) notes which Dragonglass view was open and for how long, and which note was created, changed or reviewed from it. It holds ids and times, no titles or text, and is never sent anywhere; The Statistics view and Life Atlas's day report read it. Settings → Usage log switches it off or moves it.
-- Network access is confined to the three optional integrations you configure yourself: the Google Calendar bridge, Feeds, and Email. All three are off by default, and none sends vault content anywhere a feed, your mail server, or your own Apps Script deployment does not already require.
+- Network access is confined to the optional integrations you configure yourself: the Google Calendar bridge, Feeds, Email, and Linear. All are off by default, and none sends vault content anywhere a feed, your mail server, or your own Apps Script deployment does not already require. Linear is only asked for issues.
 - Email import is the one feature that uses a Node API, because IMAP needs a TLS socket and Obsidian's own API offers no way to open one. It is reached for lazily and only on desktop, so mobile is unaffected rather than broken.
 
 ## Scope

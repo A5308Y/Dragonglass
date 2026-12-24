@@ -308,11 +308,11 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 
 ## JSON stores shared between devices
 
-- `GTD/feeds.json`, `GTD/mail.json`, `GTD/sittings.json`, `GTD/checklists.json`, `GTD/physical-inbox.json` and `GTD/views.json` are written by every
+- `GTD/feeds.json`, `GTD/mail.json`, `GTD/linear.json`, `GTD/sittings.json`, `GTD/checklists.json`, `GTD/physical-inbox.json` and `GTD/views.json` are written by every
   device through `SyncedJsonFile` (`src/state/synced-json-file.ts`): each write is a
   three-way merge of the file as last seen, this device's copy and the file now, and a
   change from sync is merged into the copy in memory. Never write these files directly.
-- The merges are pure (`mergeFeedStores`, `mergeMailStores`, `mergeSittingStores`,
+- The merges are pure (`mergeFeedStores`, `mergeMailStores`, `mergeLinearStores`, `mergeSittingStores`,
   `mergeChecklistStores`, `mergeSavedViewStores`, tested in `tests/synced-stores.test.ts`): resolved and handled keys only grow, except
   where this device deliberately took them back (Undo, reopening a mail backlog).
   A new field in a store needs a rule there too, or one device's value silently wins.
@@ -395,6 +395,17 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - The subject carries `[DG-XXXXXXXX]` (the end of the Action's ULID, `delegationKey`). The mail import
   starts a reply's Inbox Item with a link to that Action (`replyAboutLine`). A reply never changes the
   Action: mail is an open channel. Rules: `src/domain/email-delegation.ts`, dialog `src/ui/delegate-action.ts`.
+
+## Linear
+
+- Read only: `LINEAR_QUERIES` (`src/domain/linear.ts`) holds every request there is, and a test checks that none is a
+  mutation. The user asked for read only, and for an issue linked to a Project, not to an Action.
+- An issue's status is shown and never acts: it doesn't complete, park or activate the Project.
+- Who assigned it comes from the issue's history (`selfAssigned`); anything uncertain goes to the Inbox.
+- `linear_issue_id` is Linear's own id, since `ENG-123` changes when an issue moves to another team. One issue, one Project.
+- The store (`GTD/linear.json`) is written only when something changed, or every look would make the vault sync. The note is
+  written before the store says it was handled, as with mail.
+- Titles and descriptions are other people's text: they go through `issueTitle` and `issueNote`.
 
 ## Mail attachments
 

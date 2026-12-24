@@ -4,6 +4,7 @@ import { openInMail } from "../ui/open-mail";
 import { findPullRequest, linksPullRequest, pullRequestLabel, reviewActionTitle } from "../domain/pull-request";
 import { findNewsletter, linksNewsletter, readActionTitle } from "../domain/newsletter";
 import { cutAtWord, plainTitle } from "../domain/text";
+import { parseExternalLink } from "../domain/external-links";
 import { projectsWithIssues } from "../domain/attention";
 import { askProcessingPartner, processingPartnerAvailable, type PartnerKeys } from "../inbox/processing-partner";
 import { ElmSurface } from "obsidian-elm-kit";
@@ -101,7 +102,8 @@ export class ElmInboxHost extends ElmSurface<ElmInboxEvent> {
         const text = await this.services.repository.readInboxBody(item);
         const { from, text: words } = await this.services.repository.readInboxPreview(item);
         const pr = findPullRequest(text);
-        return { text, preview: cutAtWord([from, words].filter(Boolean).join(" · "), PREVIEW_LENGTH), pullRequest: pr ? pullRequestLabel(pr) : null, newsletter: findNewsletter(text)?.source ?? null };
+        return { text, preview: cutAtWord([from, words].filter(Boolean).join(" · "), PREVIEW_LENGTH), pullRequest: pr ? pullRequestLabel(pr) : null, newsletter: findNewsletter(text)?.source ?? null,
+          linearIssue: item.linearIssueId ? parseExternalLink(item.linearIssue ?? "")?.title ?? "from Linear" : null };
       }
       case "show-project-issues":
         this.services.showProjectIssues();
@@ -110,6 +112,8 @@ export class ElmInboxHost extends ElmSurface<ElmInboxEvent> {
         return this.reviewPullRequest(this.item(command.itemId));
       case "read-newsletter":
         return this.readNewsletter(this.item(command.itemId));
+      case "create-linear-project":
+        return this.createLinearProject(this.item(command.itemId));
       case "read-desired-outcome": {
         const project = this.services.repository.index.getSnapshot().projectsById.get(command.projectId);
         if (!project) throw new Error("This Project no longer exists.");
@@ -194,6 +198,15 @@ export class ElmInboxHost extends ElmSurface<ElmInboxEvent> {
     if (!link) throw new Error("This Inbox Item doesn't link a newsletter issue.");
     const context = this.services.getSettings().feeds.readingContext.trim() || "Read/Review";
     await this.actionFromLink(item, readActionTitle(link, item.title), context, (title) => linksNewsletter(title, link));
+  }
+
+  /** The same for a Linear issue, which is a Project: its text becomes the Project's notes, and the Item goes. */
+  private async createLinearProject(item: InboxItem): Promise<void> {
+    const repository = this.services.repository;
+    const { project, created } = await repository.createProjectFromLinearItem(item, "active");
+    await trashWithUndo(this.services.app, item.file, created
+      ? `Made the Project “${project.title}” and deleted the Item. Its first step is still to be chosen.`
+      : `“${project.title}” is this issue already; deleted the Item.`, () => repository.trashInboxItem(item));
   }
 
   /**
