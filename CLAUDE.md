@@ -517,9 +517,12 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   `src/domain/brainstorm-stimuli.ts`). After `stallSeconds` without writing, the question, Project, image and
   words change by themselves. "Your ideas" counts lines against a soft aim (20, then the next ten); nothing is kept.
 - The ideas box is the centre of a session: large in the middle, with the stimuli on both sides
-  (`.dg-brainstorm-stage`), the partner below it, and Purpose, Desired outcome and Project material below that. Under
-  900px it is one column: the question, the ideas, then the rest. The user asked for this, so put nothing else above
-  the ideas. Every session, a plan too, starts with the cursor in them (`focusFromTop`).
+  (`.dg-brainstorm-stage`), the partner below it, and Project material below that. In a Project's session Purpose
+  comes first in the middle, then Desired outcome, then the ideas (`whyView`). The user asked for this, so put nothing
+  else above the ideas. Under 900px it is one column in that order; without a Project one question stands above the ideas.
+- Purpose and Desired outcome each say their question ("Why does it matter?", "What is true once it is done?") and an
+  example: the user couldn't tell them apart. Keep the same questions in Organise (`Plan.elm`).
+- The cursor starts in the first of Purpose, Desired outcome and ideas that is empty (`focusFirstMissing`).
 - The vault's material (`brainstorm-material`, `ElmBrainstormHost.material`) is read only: a Project's cover and
   support-folder images go before the inspiration folder's, and the excerpt (`noteExcerpt`) comes from its support
   notes, else from a note untouched for 30 days outside Dragonglass's own folders. It is never sent to the partner.

@@ -3603,7 +3603,12 @@ body.is-phone .dg-today-list { max-height: 35vh; overflow-y: auto; }
 .dg-brainstorm-beside,
 .dg-brainstorm-centre { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .dg-brainstorm-stage .dg-ideas-field textarea { min-height: max(240px, 46vh); font-size: var(--font-ui-medium); }
-.dg-brainstorm-why { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 12px; }
+/* A Project's Purpose and Desired outcome come before the ideas: two lines each, growing with their text. */
+.dg-brainstorm-why { display: flex; flex-direction: column; gap: 12px; }
+.dg-brainstorm-why label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--dg-space-2); }
+.dg-brainstorm-field-question { color: var(--text-muted); font-size: var(--font-ui-small); font-weight: var(--font-normal); }
+.dg-brainstorm-why textarea { display: block; min-height: 60px; max-height: 30vh; font-size: var(--font-ui-medium); field-sizing: content; }
+.dg-brainstorm-why + .dg-ideas-field textarea { min-height: max(200px, 30vh); }
 .dg-brainstorm-view:has(.dg-brainstorm-stage) { --dg-bar-inset: calc(max(0px, (100% - 1280px) / 2) + 14px); }
 .dg-brainstorm-content:has(.dg-brainstorm-stage) { width: min(1280px, 100%); }
 .dg-brainstorm-content:has(.dg-brainstorm-stage) > * { width: 100%; }
@@ -3612,11 +3617,11 @@ body.is-phone .dg-today-list { max-height: 35vh; overflow-y: auto; }
   .dg-brainstorm-content > .dg-workflow-footer { position: sticky; bottom: -14px; margin: 0 0 -14px; padding: var(--dg-space-3) 0; border-top: 1px solid var(--background-modifier-border); background: var(--background-primary); }
 }
 @container dg-pane (max-width: 899px) {
-  /* Too narrow for the sides: one question above the ideas, everything else below them. */
+  /* Too narrow for the sides: one column, with one question above the ideas unless Purpose and Desired outcome are there. */
   .dg-brainstorm-stage { display: flex; flex-direction: column; }
   .dg-brainstorm-beside { display: contents; }
-  .dg-brainstorm-stage .is-question { order: -1; }
-  .dg-brainstorm-beside > :not(.is-question) { order: 1; }
+  .dg-brainstorm-beside > * { order: 1; }
+  .dg-brainstorm-stage:not(:has(.dg-brainstorm-why)) .is-question { order: -1; }
   .dg-brainstorm-stage .dg-ideas-field textarea { min-height: max(190px, 34vh); }
 }
 .dg-brainstorm-stimulus {
