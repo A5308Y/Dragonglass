@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { GtdChange } from "../src/domain/usage-log";
-import { changeCue, CueFilter, soundLevel } from "../src/themes/cues";
+import { changeCue, CueFilter, fileCue, fitSound, soundLevel } from "../src/themes/cues";
 import { moodOf, playingTime, shuffled } from "../src/themes/shuffle";
 import { resolveAssets, themeClass } from "../src/themes/theme";
 import { THEMES } from "../src/themes/themes";
@@ -52,6 +52,25 @@ describe("Theme files", () => {
 
   it("says which file a stylesheet lacks", () => {
     expect(() => resolveAssets('a { src: asset("gone.webp"); }', () => undefined)).toThrow("gone.webp");
+  });
+});
+
+describe("Sounds of one's own", () => {
+  it("knows the moment by the file's name, further takes included", () => {
+    expect(fileCue("select")).toBe("select");
+    expect(fileCue("Hover-2")).toBe("hover");
+    expect(fileCue("segment-01")).toBe("segment");
+    expect(fileCue("Gloved_fingertip_tap_2")).toBeNull();
+  });
+
+  it("starts a press at its hit, a slow sound where it begins, and evens out the level", () => {
+    const quiet = Float32Array.from({ length: 1000 }, (_, i) => i < 100 ? 0 : i < 400 ? 0.001 : i === 500 ? -0.02 : 0.001);
+    const press = fitSound("select", quiet, 1000);
+    expect(press.start).toBeCloseTo(0.496);
+    expect(press.gain * 0.02).toBeCloseTo(0.6);
+    expect(fitSound("open", quiet, 1000).start).toBeCloseTo(0.096);
+    expect(fitSound("hover", quiet, 1000).gain).toBeLessThan(press.gain / 3);
+    expect(fitSound("hover", new Float32Array(10), 1000)).toEqual({ start: 0, gain: 1 });
   });
 });
 

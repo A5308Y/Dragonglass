@@ -1,22 +1,32 @@
-import { CueFilter } from "./cues";
-import type { Cue, Theme } from "./theme";
+import { CueFilter, fitSound } from "./cues";
+import { CUES, type Cue, type Theme } from "./theme";
 
 /** After this long without a sound the audio engine sleeps, so silence costs nothing. */
 const IDLE_MS = 4_000;
 /** An MP3 decoder puts a little silence in front; a sound starts where it gets louder than this. */
 const SILENCE = 0.002;
 
+interface Take {
+  buffer: AudioBuffer;
+  start: number;
+  gain: number;
+}
+
 /** Plays a theme's finished sound files. Nothing is synthesised live, and nothing is decoded before it is needed. */
 export class MenuSounds {
   private context: AudioContext | null = null;
   private volume: GainNode | null = null;
-  private takes = new Map<Cue, Array<{ buffer: AudioBuffer; start: number }>>();
+  private takes = new Map<Cue, Take[]>();
   private readonly lastTake = new Map<Cue, number>();
   private readonly filter = new CueFilter();
   private theme: Theme | null = null;
   private gain = 0;
   private busyUntil = 0;
+  private reading = 0;
   private sleep: number | null = null;
+
+  /** `own` reads the person's sounds for a theme; each replaces the theme's for that cue. */
+  constructor(private readonly own: (theme: Theme) => Promise<Map<Cue, ArrayBuffer[]>>) {}
 
   get on(): boolean { return this.theme !== null && this.gain > 0; }
 
@@ -58,15 +68,22 @@ export class MenuSounds {
     if (context.state !== "running") void context.resume().catch(() => undefined);
     const index = (step ?? (this.lastTake.get(cue) ?? -1) + 1) % takes.length;
     this.lastTake.set(cue, index);
-    const { buffer, start } = takes[index]!;
+    const { buffer, start, gain } = takes[index]!;
     const source = context.createBufferSource();
     source.buffer = buffer;
     // A hair higher or lower each time, as a real switch would be.
     if (step === undefined) source.playbackRate.value = 0.985 + Math.random() * 0.03;
-    source.connect(volume);
+    const level = context.createGain();
+    // The start may lie inside a recording's noise, so it fades in, too fast to be heard as such.
+    level.gain.setValueAtTime(0, context.currentTime);
+    level.gain.linearRampToValueAtTime(gain, context.currentTime + 0.002);
+    source.connect(level).connect(volume);
     source.start(0, start);
     this.stayAwake(buffer.duration * 1000);
   }
+
+  /** The person's own sounds changed. */
+  reload(): void { void this.decode(); }
 
   close(): void {
     if (this.sleep !== null) window.clearTimeout(this.sleep);
@@ -89,16 +106,30 @@ export class MenuSounds {
   private async decode(): Promise<void> {
     const { context, theme } = this;
     if (!context || !theme) return;
-    await Promise.all(Object.entries(theme.sounds).map(async ([cue, files]) => {
+    const reading = ++this.reading;
+    const current = () => this.context === context && this.reading === reading;
+    const read = async (cue: Cue, files: readonly ArrayBuffer[], fit: (buffer: AudioBuffer) => Omit<Take, "buffer">): Promise<boolean> => {
       try {
-        // `decodeAudioData` takes the bytes away from whoever hands them over, so it gets a copy.
-        const buffers = await Promise.all(files.map((bytes) => context.decodeAudioData(bytes.slice().buffer)));
-        if (this.context === context && this.theme === theme) {
-          this.takes.set(cue as Cue, buffers.map((buffer) => ({ buffer, start: firstSound(buffer) })));
-        }
+        const buffers = await Promise.all(files.map((bytes) => context.decodeAudioData(bytes)));
+        if (current()) this.takes.set(cue, buffers.map((buffer) => ({ buffer, ...fit(buffer) })));
+        return true;
       } catch (error) {
-        if (this.context === context) console.error(`[Dragonglass] The sound “${cue}” could not be read.`, error);
+        if (current()) console.error(`[Dragonglass] The sound “${cue}” could not be read.`, error);
+        return false;
       }
+    };
+    const own = await this.own(theme).catch((error: unknown) => {
+      console.error("[Dragonglass] The vault's menu sounds could not be read.", error);
+      return new Map<Cue, ArrayBuffer[]>();
+    });
+    if (!current()) return;
+    await Promise.all(CUES.map(async (cue) => {
+      const mine = own.get(cue);
+      if (mine && await read(cue, mine, (buffer) => fitSound(cue, buffer.getChannelData(0), buffer.sampleRate))) return;
+      // `decodeAudioData` takes the bytes away from whoever hands them over, so it gets copies.
+      const files = theme.sounds[cue];
+      if (files) await read(cue, files.map((bytes) => bytes.slice().buffer), (buffer) => ({ start: firstSound(buffer), gain: 1 }));
+      else if (current()) this.takes.delete(cue);
     }));
   }
 }

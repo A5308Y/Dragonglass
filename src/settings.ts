@@ -16,7 +16,7 @@ import { DEFAULT_NEXT_MOVE, parseCalendarIds, parsePoorNight } from "./domain/ne
 import { DEFAULT_USAGE_LOG } from "./domain/usage-log";
 import { START_VIEW_KEY, startView, startViewOn } from "./domain/view-links";
 import { SOUND_LEVELS, soundLevel } from "./themes/cues";
-import { PLAIN_THEME } from "./themes/theme";
+import { CUES, PLAIN_THEME } from "./themes/theme";
 import { THEMES } from "./themes/themes";
 import { projectBreadcrumbs } from "./domain/project-hierarchy";
 import type { MiteChoice } from "./sitting/mite-sync";
@@ -107,7 +107,7 @@ export class GtdSettingTab extends PluginSettingTab {
     if (this.plugin.themes.id) {
       new Setting(containerEl)
         .setName("Menu sounds (this device)")
-        .setDesc("The theme's sounds for menus, decisions and finished work.")
+        .setDesc(`The theme's sounds for menus, decisions and finished work. Sounds of your own go in “${this.plugin.themes.soundFolder}”, named after the moment: ${CUES.join(", ")}.`)
         .addDropdown((dropdown) => dropdown
           .addOptions(Object.fromEntries(Object.entries(SOUND_LEVELS).map(([id, { name }]) => [id, name])))
           .setValue(this.plugin.themes.level)

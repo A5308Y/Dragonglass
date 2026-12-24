@@ -25,7 +25,7 @@ import { withExternalLink } from "../domain/mite";
 import { SyncedJsonFile } from "../state/synced-json-file";
 import { showUndoNotice } from "../ui/undo";
 import { TickSound } from "./tick-sound";
-import { FolderSound } from "./folder-sound";
+import { FolderSound, SOUND_EXTENSIONS } from "./folder-sound";
 import { isPathInDirectory } from "../utils/path";
 
 /**
@@ -35,7 +35,6 @@ import { isPathInDirectory } from "../utils/path";
  * Sitting view is closed and survives a restart: the store file records when the
  * current stretch began, and time is always derived from that, never counted.
  */
-const SOUND_EXTENSIONS = new Set(["mp3", "m4a", "aac", "wav", "ogg", "oga", "flac"]);
 
 export class SittingService {
   private store: SittingStore = emptySittingStore();

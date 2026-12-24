@@ -1,6 +1,8 @@
 import { Platform, type App, type Plugin, type View } from "obsidian";
 import type { GtdChange } from "../domain/usage-log";
-import { changeCue, SOUND_LEVELS, soundLevel, type SoundLevel } from "./cues";
+import { isPathInDirectory } from "../utils/path";
+import { SOUND_EXTENSIONS } from "../sitting/folder-sound";
+import { changeCue, fileCue, SOUND_LEVELS, soundLevel, type SoundLevel } from "./cues";
 import { MenuSounds } from "./menu-sounds";
 import { MusicPlayer } from "./music-player";
 import { moodOf } from "./shuffle";
@@ -27,7 +29,7 @@ export interface SittingState {
 export class ThemeSwitch {
   private readonly documents = new Set<Document>();
   private readonly styles = new Map<Document, HTMLStyleElement>();
-  private readonly sounds = new MenuSounds();
+  private readonly sounds = new MenuSounds((theme) => this.ownSounds(theme));
   private readonly music = new MusicPlayer();
   private shown: View | null = null;
   private theme: Theme | null;
@@ -45,6 +47,9 @@ export class ThemeSwitch {
 
   /** A phone starts without music: it would play out loud wherever it is opened. */
   get musicLevel(): SoundLevel { return soundLevel(this.app.loadLocalStorage(MUSIC_KEY), Platform.isMobile ? "off" : "normal"); }
+
+  /** Where the vault can hold sounds that replace the theme's. */
+  get soundFolder(): string { return this.theme ? soundFolder(this.theme) : ""; }
 
   get hasMusic(): boolean { return Boolean(this.theme?.music); }
 
@@ -65,6 +70,16 @@ export class ThemeSwitch {
     }));
     this.shown = this.app.workspace.getMostRecentLeaf()?.view ?? null;
     plugin.registerEvent(this.app.workspace.on("active-leaf-change", () => this.showActive()));
+    const changed = ({ path }: { path: string }) => {
+      if (this.theme && isPathInDirectory(path, soundFolder(this.theme))) this.sounds.reload();
+    };
+    plugin.registerEvent(this.app.vault.on("create", changed));
+    plugin.registerEvent(this.app.vault.on("modify", changed));
+    plugin.registerEvent(this.app.vault.on("delete", changed));
+    plugin.registerEvent(this.app.vault.on("rename", (file, path) => {
+      changed(file);
+      changed({ path });
+    }));
     plugin.registerDomEvent(document, "visibilitychange", () => this.score());
     plugin.register(() => {
       this.theme = null;
@@ -146,6 +161,20 @@ export class ThemeSwitch {
     if (cue) this.cue(cue);
   }
 
+  /** Sounds the person put in the vault for a theme, by the moment their names say. */
+  private async ownSounds(theme: Theme): Promise<Map<Cue, ArrayBuffer[]>> {
+    const folder = soundFolder(theme);
+    const sounds = new Map<Cue, ArrayBuffer[]>();
+    const files = this.app.vault.getFiles()
+      .filter((file) => SOUND_EXTENSIONS.has(file.extension.toLowerCase()) && isPathInDirectory(file.path, folder))
+      .sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
+    for (const file of files) {
+      const cue = fileCue(file.basename);
+      if (cue) sounds.set(cue, [...sounds.get(cue) ?? [], await this.app.vault.readBinary(file)]);
+    }
+    return sounds;
+  }
+
   private stored(): Theme | null {
     const id = this.app.loadLocalStorage(THEME_KEY) as unknown;
     return THEMES.find((theme) => theme.id === id) ?? null;
@@ -219,6 +248,11 @@ export class ThemeSwitch {
     this.hovered = reached;
     if (reached) this.cue("hover");
   }
+}
+
+/** Where someone's own sounds for a theme are: in the vault, since not every licence allows them in the repository. */
+function soundFolder(theme: { name: string }): string {
+  return `Dragonglass/Menu Sounds/${theme.name}`;
 }
 
 function pressable(target: EventTarget | null): Element | null {

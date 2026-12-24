@@ -1,3 +1,7 @@
+export const CUES = [
+  "hover", "select", "back", "open", "alert", "stamp", "focus", "done", "clear", "launch", "segment",
+] as const satisfies readonly Cue[];
+
 /** The moments a theme can give a sound. A theme leaves out what it has no sound for. */
 export type Cue =
   /** The pointer or the keyboard reaches something that can be pressed. */

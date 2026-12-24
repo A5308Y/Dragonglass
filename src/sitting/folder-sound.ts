@@ -1,3 +1,6 @@
+/** The files of a vault folder that can be played. */
+export const SOUND_EXTENSIONS = new Set(["mp3", "m4a", "aac", "wav", "ogg", "oga", "flac"]);
+
 /**
  * Plays the audio files of a vault folder one after another, each next one chosen at
  * random (never the one that just ended, when there is another), for as long as a

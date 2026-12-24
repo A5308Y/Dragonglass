@@ -1,5 +1,5 @@
 import type { GtdChange } from "../domain/usage-log";
-import type { Cue } from "./theme";
+import { CUES, type Cue } from "./theme";
 
 /** How loud the menu sounds, or the music, are on this device. */
 export type SoundLevel = "off" | "quiet" | "normal" | "loud";
@@ -13,6 +13,29 @@ export const SOUND_LEVELS: Readonly<Record<SoundLevel, { name: string; gain: num
 
 export function soundLevel(stored: unknown, otherwise: SoundLevel = "normal"): SoundLevel {
   return typeof stored === "string" && Object.hasOwn(SOUND_LEVELS, stored) ? stored as SoundLevel : otherwise;
+}
+
+/** The moment a sound file in the vault is for, by its name: “select”, or “select-2” for a further take. */
+export function fileCue(basename: string): Cue | null {
+  const name = basename.toLowerCase().replace(/-\d+$/, "");
+  return CUES.find((cue) => cue === name) ?? null;
+}
+
+/** The highest peak a sound of one's own gets, so that a hover stays below a press however the files were recorded. */
+const PEAK: Readonly<Record<Cue, number>> = {
+  hover: 0.15, select: 0.6, back: 0.4, open: 0.5, alert: 0.7, stamp: 0.9, focus: 0.5, done: 0.8, clear: 0.8, launch: 0.9, segment: 0.4,
+};
+/** These answer a finger, so they start with the hit itself and not with the rustle before it. */
+const IMMEDIATE: ReadonlySet<Cue> = new Set<Cue>(["hover", "select", "back", "stamp", "focus", "done", "segment"]);
+
+/** Where to start a sound of one's own, in seconds, and how much louder or quieter to play it. */
+export function fitSound(cue: Cue, samples: Float32Array, sampleRate: number): { start: number; gain: number } {
+  let peak = 0;
+  for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
+  if (peak === 0) return { start: 0, gain: 1 };
+  const from = peak * (IMMEDIATE.has(cue) ? 0.25 : 0.02);
+  const first = samples.findIndex((sample) => Math.abs(sample) >= from);
+  return { start: Math.max(0, first / sampleRate - 0.004), gain: PEAK[cue] / peak };
 }
 
 /** What a change to a GTD note sounds like, or `null` for one that makes no sound. */

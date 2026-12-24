@@ -132,6 +132,8 @@ Assign any command to an Obsidian hotkey. A plugin's default hotkey is only a su
 
 A theme can bring menu sounds: for reaching and pressing buttons, dialogs, decisions, focus, a finished Action, a completed Project and "All clear". **Menu sounds (this device)** sets how loud they are, or turns them off. On an iPhone they mix with music that is playing and keep quiet while the phone is on silent.
 
+You can use sounds of your own: put them in the vault folder `Dragonglass/Menu Sounds/Command`, named after the moment they are for. The names are `hover`, `select` (pressing a button), `back`, `open`, `alert`, `stamp` (a decision), `focus`, `done`, `clear`, `launch` (a Sitting starts) and `segment` (a step in its report). `select.mp3` replaces Command's sound for a press; with `select-2.mp3` beside it, the two take turns. Moments without a file keep the theme's sound, and a new file is heard right away. Files can go in as they were recorded: Dragonglass skips what comes before the sound and evens out how loud they are.
+
 Command also has four music tracks, shuffled, that play while a Dragonglass view is in front. **Music (this device)** sets how loud they are; on a phone it starts off. The music gets denser on the boards and during a Sitting, and stays quiet while a Sitting plays a sound of its own. When a Sitting starts, two gates close on its intention and open again; when it ends, a short report shows what got done and how far the Project is. With reduced motion in the system settings, the gates are left out and the report appears at once.
 
 ## Links to views

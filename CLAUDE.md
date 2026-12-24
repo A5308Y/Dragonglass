@@ -223,6 +223,8 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   minified (`minify` in `obsidian-elm.config.mjs`); set it to `false` for a readable error.
 - To replace a sound, overwrite its file in `sounds/`, keeping the name; any length will do, and silence in front is skipped. A further take
   (`select-4.mp3`) also needs its line in `index.ts`.
+- Sounds in the vault's `Dragonglass/Menu Sounds/<theme name>/` replace the theme's, by cue (`fileCue`). Sounds whose licence
+  doesn't allow passing on the files, such as ElevenLabs', belong there and never in this public repository.
 - What sounds when: `cues.ts` (tested). Hovering, pressing and dialogs are heard in one place (`theme-switch.ts`), and
   what changes in a note comes from the repository's `onChange`. Don't play sounds from single views.
 - Music is layers (bed, pulse, drums) of one loop; `mix` says how loud each is in a mood (`shuffle.ts`, tested). The files
