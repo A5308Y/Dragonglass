@@ -30,6 +30,16 @@ To deploy every build into additional local vaults, copy `.dragonglass-vaults.ex
 
 The local configuration is ignored by Git. `mise exec -- npm run deploy` pulls the newest `main` of Dragonglass and of the kit beside it, builds, and copies the plugin into those vaults. It stops without changing anything if `main` can't be fast-forwarded, and deploys another branch as it is. Each build copies real plugin files into every configured vault's `.obsidian/plugins/dragonglass-gtd` directory, so Obsidian Sync can carry the plugin to mobile. After the first build, enable **Dragonglass GTD** in that vault; after later builds, reload Obsidian to load the update. `mise exec -- npm run deploy:vaults` redeploys existing build artifacts without rebuilding. `mise exec -- npm run deploy:reload` pulls, builds, deploys and reloads the plugin in those vaults; it needs Obsidian's command line tool (Settings → General → Command line interface).
 
+## Dragonglass themes
+
+Click the **palette icon** in any Dragonglass tab to switch between **Plain** and **Horizon**. You can also choose **Settings → Dragonglass GTD → Theme (this device)** or assign a hotkey to **Switch between Plain and Horizon themes**. The choice applies immediately to all Dragonglass tabs in this vault on this device. Switching keeps your edits and any running Sitting. It leaves Obsidian’s global theme alone.
+
+**Plain** is the default and follows Obsidian’s appearance. If you enabled the earlier Horizon demo, that choice carries over. Switching to Plain removes Horizon’s navigation bar, background and timeline and silences its audio. Imported files are kept.
+
+**Horizon** adds a lake backdrop and a navigation bar. The grid opens the complete view list, **+** captures an item, and the waveform menu includes **Switch to Plain theme**. Today shows decision counts and a timeline built from scheduled Actions and calendar events. Gaps open **What to do next?**. If the calendar reports a problem, the timeline omits free-time estimates. To try the original mockups with fictional data, open the [standalone concept study](examples/today/index.html).
+
+For audio, choose **Import Horizon audio…** from the waveform menu and select the four generated WAVs together. The original filenames work, as do `score.wav`, `open.wav`, `select.wav` and `confirm.wav`. Import copies recognised files into the plugin’s `horizon/` subfolder and replaces previous copies for those slots. These files can sync with the plugin folder. **Background music** and **Sound effects** start off and can be enabled separately for this session. They pause outside Dragonglass, in a hidden window and during a Sitting. Existing Sitting sounds and the optional Action completion chime retain their own settings.
+
 ## Files are the database
 
 New files use these default destinations:

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 /** The build (obsidian-elm-kit): see the kit's README. */
 export default {
   prefix: "dg",
@@ -23,6 +25,10 @@ export default {
   },
   styles: "src/styles.css",
   // When this build was made, shown in the settings so two devices can be compared.
-  define: { __DRAGONGLASS_BUILD__: "build-time" },
+  define: {
+    __DRAGONGLASS_BUILD__: "build-time",
+    __DRAGONGLASS_HORIZON__: "data:image/webp;base64," +
+      readFileSync(new URL("./examples/today/assets/horizon.webp", import.meta.url)).toString("base64"),
+  },
   vaults: ".dragonglass-vaults.json",
 };

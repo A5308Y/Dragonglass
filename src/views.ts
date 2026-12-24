@@ -46,8 +46,24 @@ export const TODAY_VIEW_TYPE = "dragonglass-today";
  * leave for Obsidian's title bar, navigation bar and status bar.
  */
 abstract class GtdView<S extends Surface> extends ElmItemView<S> {
+  private readonly themeSwitcher: HTMLElement;
+  private unmountTheme: (() => void) | undefined;
+
+  protected override elmNode(): HTMLElement {
+    const node = super.elmNode();
+    this.unmountTheme = this.services.themes?.mount(this.contentEl, this.getViewType(), this.themeSwitcher, () => this.refresh());
+    return node;
+  }
+
+  override async onClose(): Promise<void> {
+    this.unmountTheme?.();
+    this.unmountTheme = undefined;
+    await super.onClose();
+  }
+
   constructor(leaf: WorkspaceLeaf, protected readonly services: GtdServices, options: ElmItemViewOptions = {}) {
     super(leaf, options);
+    this.themeSwitcher = this.addAction("palette", "Switch Dragonglass theme", () => this.services.themes?.toggle());
   }
 }
 

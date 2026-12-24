@@ -14,6 +14,7 @@ import { weeklyReviewFinished } from "./domain/weekly-review";
 import { unreadItems } from "./domain/feed";
 import { parseCodeAgentSettings } from "./domain/delegation";
 import { NextMoveSource } from "./next-move/next-move-source";
+import { DragonglassThemes, THEMES } from "./ui/themes";
 import { RibbonAttention } from "./ui/ribbon-attention";
 import { describeImport, normalizeMailPort } from "./domain/mail";
 import { ATTACHMENT_LIMIT_MB } from "./domain/mail-attachments";
@@ -105,6 +106,7 @@ export default class DragonglassGtdPlugin extends Plugin {
   private checkIns!: CheckInService;
   private usageLog!: UsageLog;
   private services!: GtdServices;
+  themes!: DragonglassThemes;
   private activationRun: Promise<void> | null = null;
   savedViews!: SavedViewService;
   /**
@@ -176,7 +178,9 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.chat = new ChatService(this.app, this.chatPlan, () => this.settings.chat, projectBriefReader(this.index, this.repository));
     this.register(this.chat.start());
     this.checkIns = new CheckInService(this.app, () => this.settings.nextMove);
+    this.themes = new DragonglassThemes(this, LINKED_VIEWS, name => this.openNamedView(name), () => this.quickCapture(), this.sitting);
     this.services = {
+      themes: this.themes,
       app: this.app,
       repository: this.repository,
       agent: this.agent,
@@ -601,6 +605,14 @@ export default class DragonglassGtdPlugin extends Plugin {
   }
 
   private registerCommands(): void {
+    this.addCommand({
+      // Preserve shortcuts assigned to the original demo command.
+      id: "toggle-horizon", name: "Switch between Plain and Horizon themes",
+      callback: () => {
+        this.themes.toggle();
+        new Notice(`Dragonglass theme: ${THEMES[this.themes.current]}`, 1500);
+      },
+    });
     this.addCommand({ id: "open-today", name: "Open Today", callback: () => void this.activateView(TODAY_VIEW_TYPE) });
     this.addCommand({ id: "open-action-board", name: "Open Action Board", callback: () => void this.openList(BOARD_VIEW_TYPE) });
     this.addCommand({ id: "open-inbox", name: "Open Inbox", callback: () => void this.openInbox() });

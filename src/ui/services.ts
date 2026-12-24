@@ -5,8 +5,10 @@ import type { LinearService } from "../linear/linear-service";
 import type { Transcriber } from "../inbox/transcriber";
 import type { GtdRepository } from "../repository/gtd-repository";
 import type { SavedViewService } from "../state/saved-view-service";
+import type { DragonglassThemes } from "./themes";
 
 export interface GtdServices {
+  themes?: DragonglassThemes;
   app: App;
   repository: GtdRepository;
   /** Runs delegated Project trees in the agent sandbox. */

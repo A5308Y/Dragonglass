@@ -53,6 +53,10 @@ type alias Stalled =
     { projectId : String, actionId : String, title : String, detail : String }
 
 
+type alias Slot =
+    { time : String, title : String, minutes : Int, free : Bool }
+
+
 type alias Fixed =
     { time : String, title : String, when : String }
 
@@ -106,6 +110,7 @@ type alias State =
     , canUndo : Bool
     , forToday : List Entry
     , stalled : List Stalled
+    , horizon : Maybe (List Slot)
     , fixed : List Fixed
     , suggestions : Maybe Suggestions
     , sitting : Maybe Sitting
@@ -253,6 +258,7 @@ emptyState =
     , canUndo = False
     , forToday = []
     , stalled = []
+    , horizon = Nothing
     , fixed = []
     , suggestions = Nothing
     , sitting = Nothing
@@ -599,12 +605,17 @@ todayScreen model =
 
             Nothing ->
                 suggestionsView state.suggestions
+        , Ui.maybeView state.horizon horizonSchedule
         , let
             rows =
                 List.map entryRow state.forToday ++ List.map stalledRow state.stalled
           in
           part "For today" "dg-day-for" rows (ul [ class "dg-day-rows" ] rows)
-        , part "Fixed today" "dg-day-fixed" state.fixed (ul [ class "dg-day-rows" ] (List.map fixedRow state.fixed))
+        , if state.horizon == Nothing then
+            part "Fixed today" "dg-day-fixed" state.fixed (ul [ class "dg-day-rows" ] (List.map fixedRow state.fixed))
+
+          else
+            text ""
         , if state.calendarProblem == "" then
             text ""
 
@@ -626,6 +637,9 @@ standing state =
     let
         count =
             List.length state.decisions
+
+        briefing =
+            state.horizon /= Nothing && count > 0 && state.read
 
         -- All that Dragonglass can see is settled.
         settled =
@@ -703,8 +717,29 @@ standing state =
 
           else
             mist state
-        , h2 [ id "dg-day-headline", attribute "tabindex" "-1" ] [ text headline ]
-        , p [] [ text line ]
+        , h2 [ id "dg-day-headline", attribute "tabindex" "-1" ]
+            [ text
+                (if briefing then
+                    "Today"
+
+                 else
+                    headline
+                )
+            ]
+        , p []
+            [ text
+                (if briefing then
+                    headline ++ " · " ++ line
+
+                 else
+                    line
+                )
+            ]
+        , if briefing then
+            horizonCounts state.decisions
+
+          else
+            text ""
         , if count > 0 then
             mainStep state (Show Decide) "Decide now"
 
@@ -820,6 +855,49 @@ aboutLine line =
 
     else
         span [ class "dg-day-about" ] (Ui.starred line)
+
+
+horizonCounts : List Decision -> Html Msg
+horizonCounts pending =
+    let
+        count kind name destination =
+            let
+                n =
+                    List.length (List.filter (\item -> item.kind == kind) pending)
+            in
+            if n == 0 then
+                text ""
+
+            else
+                button [ class "dg-flat-button", onClick (Send (Command.OpenView destination)) ]
+                    [ strong [] [ text (String.padLeft 2 '0' (String.fromInt n)) ], text (" " ++ name) ]
+    in
+    div [ class "dg-horizon-counts" ]
+        [ count "inbox" "Inbox" "inbox"
+        , count "follow-up" "Follow-ups" "board"
+        , count "passed" "Past due" "board"
+        , count "stuck" "Projects" "projects"
+        ]
+
+
+horizonSchedule : List Slot -> Html Msg
+horizonSchedule slots =
+    let
+        slot entry =
+            li
+                [ classList [ ( "is-free", entry.free ) ]
+                , attribute "style" ("flex-grow:" ++ String.fromInt entry.minutes)
+                ]
+                [ span [] [ text entry.time ]
+                , if entry.free then
+                    button [ class "dg-flat-button", onClick (Send (Command.OpenView "next")) ]
+                        [ text (entry.title ++ " ›") ]
+
+                  else
+                    strong [] [ text entry.title ]
+                ]
+    in
+    part "Fixed today" "dg-day-fixed" slots (ul [ class "dg-horizon-track" ] (List.map slot slots))
 
 
 fixedRow : Fixed -> Html Msg
@@ -1435,6 +1513,7 @@ stateDecoder =
         |> with "canUndo" Decode.bool
         |> with "forToday" (Decode.list (Decode.map5 Entry (Decode.field "id" Decode.string) (Decode.field "title" Decode.string) (Decode.field "focus" Decode.bool) (Decode.field "detail" Decode.string) (Decode.field "imageUrl" Decode.string)))
         |> with "stalled" (Decode.list (Decode.map4 Stalled (Decode.field "projectId" Decode.string) (Decode.field "actionId" Decode.string) (Decode.field "title" Decode.string) (Decode.field "detail" Decode.string)))
+        |> with "horizon" (Decode.nullable (Decode.list (Decode.map4 Slot (Decode.field "time" Decode.string) (Decode.field "title" Decode.string) (Decode.field "minutes" Decode.int) (Decode.field "free" Decode.bool))))
         |> with "fixed" (Decode.list (Decode.map3 Fixed (Decode.field "time" Decode.string) (Decode.field "title" Decode.string) (Decode.field "when" Decode.string)))
         |> Decode.map2 (|>) suggestionsDecoder
         |> with "sitting" (Decode.nullable sittingDecoder)

@@ -5533,3 +5533,247 @@ body:not(.is-mobile) .dg-board-aside .dg-card > .dg-card-meta:not(:empty) { over
   .dg-feed-pane-actions { gap: 6px; }
   .dg-feed-pane-actions > button { gap: 6px; padding-inline: var(--dg-space-2); font-size: var(--font-ui-small); }
 }
+
+/* Horizon is opt-in per device. The Obsidian shell and other plugins keep their own theme. */
+.dg-modal-shell.dg-horizon,
+.workspace-leaf-content[data-type^="dragonglass-"] .view-content.dg-horizon {
+  --background-primary: #0a1a26;
+  --background-primary-alt: #102532;
+  --background-secondary: #102330;
+  --background-secondary-alt: #162f3d;
+  --background-modifier-border: #b6e2fc38;
+  --background-modifier-border-hover: #9adef884;
+  --background-modifier-form-field: #081722eb;
+  --background-modifier-hover: #8adfff1c;
+  --background-modifier-active-hover: #8adfff30;
+  --text-normal: #f0f7fc;
+  --text-muted: #b8ceda;
+  --text-faint: #93afbe;
+  --text-accent: #a7e8f4;
+  --text-accent-hover: #d7faff;
+  --text-on-accent: #03151f;
+  --text-error: #ffaba2;
+  --interactive-normal: #183143;
+  --interactive-hover: #244b60;
+  --interactive-accent: #a7e8f4;
+  --interactive-accent-hover: #d7faff;
+  --icon-color: var(--text-muted);
+  --icon-color-hover: var(--text-normal);
+  --dg-horizon-shade: linear-gradient(110deg, #03101be6 8%, #04121fc2 54%, #04121f94);
+  --dg-horizon-panel: #081a26df;
+  --dg-panel-radius: 5px;
+  --dg-horizon-serif: Baskerville, "Iowan Old Style", Georgia, serif;
+  color-scheme: dark;
+  color: var(--text-normal);
+}
+.dg-modal-shell.dg-horizon {
+  background: var(--background-primary);
+  border-top: 2px solid var(--text-accent);
+}
+.workspace-leaf-content[data-type^="dragonglass-"] .view-content.dg-horizon {
+  display: flex;
+  flex-direction: column;
+  background: #04111b var(--dg-horizon-art) 76% 32% / cover no-repeat;
+}
+.dg-horizon > .dg-view {
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto;
+  background: var(--dg-horizon-shade);
+}
+.dg-horizon :is(h2,h3,h4,strong) { color: inherit; }
+.dg-horizon button.mod-cta { color: var(--text-on-accent); background: var(--interactive-accent); box-shadow: none; }
+.dg-horizon button.mod-cta:hover { background: var(--interactive-accent-hover); }
+.dg-horizon :is(input:not([type="checkbox"],[type="radio"],[type="range"]),textarea,select) { color: var(--text-normal); }
+.dg-horizon :focus-visible { outline-color: var(--text-accent); }
+.dg-horizon-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: clamp(4px, 1cqw, 18px);
+  padding: 6px clamp(10px, 3cqw, 50px);
+  min-height: 56px;
+  background: linear-gradient(90deg, #04111afd, #061928e6);
+  border-bottom: 1px solid var(--background-modifier-border);
+  overflow-x: auto;
+}
+.dg-horizon-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-right: 1.4cqw;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .24em;
+  text-transform: uppercase;
+}
+.dg-horizon-brand::before {
+  content: "";
+  width: 23px;
+  height: 32px;
+  background: var(--text-accent);
+  clip-path: polygon(50% 0, 0 62%, 41% 100%, 22% 62%, 50% 19%, 35% 64%, 53% 100%, 60% 41%, 78% 64%, 65% 99%, 100% 62%);
+}
+.dg-horizon-bar button.dg-flat-button {
+  flex: none;
+  height: 40px;
+  padding-inline: 8px;
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+  border-radius: 2px;
+}
+.dg-horizon-bar button:is(:hover,[aria-current]) {
+  color: var(--text-accent);
+  background: var(--background-modifier-hover) !important;
+  box-shadow: inset 0 -2px var(--text-accent) !important;
+}
+.dg-horizon-bar time {
+  margin-left: auto;
+  color: var(--text-muted);
+  font: 12px var(--font-monospace);
+  white-space: nowrap;
+}
+.dg-horizon-bar svg { width: 18px; height: 18px; }
+@container dg-pane (max-width: 1030px) {
+  .dg-horizon-bar time { font-size: 0; }
+}
+@container dg-pane (max-width: 860px) {
+  .dg-horizon-brand { display: none; }
+}
+@container dg-pane (max-width: 590px) {
+  .dg-horizon-bar { padding: 0 6px; min-height: 46px; gap: 0; }
+  .dg-horizon-bar button.dg-flat-button { min-width: 44px; height: 44px; }
+  .dg-horizon-bar button[data-view]:not([data-view="today"],[aria-current]) { display: none; }
+}
+
+/* Boards and working surfaces keep their existing scroll, column widths and keyboard focus. */
+.dg-horizon :is(.dg-view-header,.dg-one-bar,.dg-chat-header,.dg-look-answers,.dg-workflow-footer) {
+  background: var(--dg-horizon-panel);
+  border-color: var(--background-modifier-border);
+}
+.dg-horizon .dg-view-header h2,
+.dg-horizon .dg-stat-page h2 {
+  font: 400 clamp(23px, 3cqw, 34px)/1.15 var(--dg-horizon-serif);
+  letter-spacing: -.025em;
+}
+body:not(.is-phone) .dg-horizon .dg-view .dg-board .dg-column,
+.dg-horizon :is(.dg-column,.dg-inbox-list,.dg-feed-pane,.dg-chat-list,.dg-review-panel,.dg-sitting-card,
+  .dg-checklist-card,.dg-next-move-hero,.dg-brainstorm-start-field,.dg-someday-review-list,.dg-choice-card) {
+  background: var(--dg-horizon-panel);
+  border-radius: 5px;
+  border-top: 1px solid #98dcf578;
+  box-shadow: none;
+}
+.dg-horizon .dg-column-header { background: #112939; color: var(--text-accent); }
+.dg-horizon .dg-card:not(.is-selected,:focus,:hover) { background-color: #132a38bf; }
+.dg-horizon :is(.dg-day-heading,.dg-checklists-section h3,.dg-sitting-history-heading h3,.dg-stat-page h3,.dg-next-move-section-heading) {
+  font: 600 12px/1.5 var(--font-interface);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--text-accent);
+}
+.dg-horizon :is(.dg-day-clock,.dg-inbox-timer,.dg-look-count,.dg-stat-row-bar) { font-variant-numeric: tabular-nums; }
+.dg-horizon :is(.dg-sitting-view,.dg-next-move-view,.dg-brainstorm-view) {
+  background: linear-gradient(110deg, #03101bdd, #06162294 75%);
+}
+
+/* Today. Keep the ridge open beside the briefing, then shade the reading area below it. */
+.dg-horizon .dg-day-view:has(.dg-day-standing) {
+  --dg-page: 1120px;
+  background: linear-gradient(90deg, #020f1bd9, #04142196 45%, transparent 85%),
+              linear-gradient(transparent 25%, #03111bc7 64%, #03111bf5);
+}
+.dg-horizon .dg-day-page:has(.dg-day-standing) { padding-inline: clamp(16px, 5cqw, 80px); }
+.dg-horizon .dg-day-page .dg-day-standing {
+  position: relative;
+  isolation: isolate;
+  padding-block: clamp(32px, 5cqw, 78px) 12px;
+  min-height: clamp(208px, 26cqw, 360px);
+}
+.dg-horizon .dg-day-standing > .dg-day-picture { display: none; }
+body:not(.is-mobile) .dg-horizon .dg-day-standing > .dg-day-mist {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  z-index: -1;
+  background: radial-gradient(ellipse 52% 28% at 62% 91%, #bbdff756, transparent);
+  opacity: var(--dg-mist);
+  pointer-events: none;
+}
+.dg-horizon .dg-day-mist::before, .dg-horizon .dg-day-mist::after { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .dg-horizon .dg-day-mist { transition: opacity 1s ease; }
+}
+.dg-horizon .dg-day-standing h2 {
+  font: 400 clamp(36px, 5.2cqw, 76px)/1.07 var(--dg-horizon-serif);
+  letter-spacing: -.035em;
+  max-width: 16em;
+}
+.dg-horizon .dg-day-standing p { max-width: 38em; font-size: clamp(15px, 1.7cqw, 20px); color: #d6e6f0; }
+.dg-horizon .dg-day-standing > button.dg-day-decide {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  border-radius: 0;
+  box-shadow: none;
+  clip-path: polygon(0 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 600;
+}
+.dg-horizon .dg-day-standing > button.dg-day-decide:is(:hover,:focus-visible) { background: #fff; }
+.dg-horizon-counts { display: flex; flex-wrap: wrap; gap: 0 1.3em; margin-top: 10px; }
+.dg-horizon-counts button.dg-flat-button { height: 40px; padding: 0; font-size: 15px; }
+.dg-horizon-counts strong { color: var(--text-accent); font: 18px var(--font-monospace); }
+.dg-horizon .dg-day-page .dg-day-sitting-card {
+  background: linear-gradient(90deg, #061825ee, #0b2433b8 72%, #0b243359);
+  border: none;
+  border-left: 2px solid var(--text-accent);
+  border-radius: 0;
+}
+.dg-horizon .dg-day-sitting-title { font-size: clamp(19px, 2.2cqw, 28px); font-weight: 500; }
+.dg-horizon .dg-day-view .dg-day-sitting-card > button.dg-day-start {
+  background: #041727db;
+  border: 1px solid #a7e8f48c;
+  color: var(--text-accent);
+}
+.dg-horizon .dg-day-view .dg-day-sitting-card > button.dg-day-start:hover { background: var(--interactive-accent); color: var(--text-on-accent); }
+@container dg-pane (min-width: 740px) {
+  .dg-horizon .dg-day-sitting-card:not(:has(.dg-day-cover)) { flex-direction: row; align-items: center; gap: 2em; }
+  .dg-horizon .dg-day-sitting-card:not(:has(.dg-day-cover)) > .dg-day-main { flex: 1; min-width: 0; }
+  .dg-horizon .dg-day-page .dg-day-guide { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 0 32px; }
+  .dg-horizon .dg-day-guide > h3 { grid-column: 1 / -1; }
+}
+.dg-horizon .dg-day-page > section:not(.dg-day-standing) { text-shadow: 0 1px 5px #03101b; }
+.dg-horizon .dg-day-page > section:not(.dg-day-standing,[aria-labelledby="dg-day-now"],[aria-labelledby="dg-day-fixed"]) {
+  background: #051620e8;
+  padding: 1px 18px 12px;
+}
+.dg-horizon .dg-day-capture { background: #061521f2; border-top: 1px solid var(--background-modifier-border); }
+.dg-horizon-track {
+  display: flex;
+  overflow-x: auto;
+  list-style: none;
+  margin: 0;
+  padding: 10px 6px;
+  background: #04141fd9;
+}
+.dg-horizon-track li { position: relative; flex-basis: 0; min-width: 152px; padding: 0 12px 0 5px; }
+.dg-horizon-track li::before, .dg-horizon-track li::after { content: ""; position: absolute; top: 29px; left: 0; }
+.dg-horizon-track li::before { right: 0; height: 4px; background: #c1e3f2a6; }
+.dg-horizon-track li.is-free::before { height: 1px; top: 30px; }
+.dg-horizon-track li::after { width: 7px; height: 7px; top: 27px; background: #d7effa; transform: rotate(45deg); }
+.dg-horizon-track li > span { display: block; margin-bottom: 24px; font: 13px/18px var(--font-monospace); color: var(--text-muted); }
+.dg-horizon-track li > strong { display: block; font-weight: 500; overflow-wrap: anywhere; }
+.dg-horizon-track li > button.dg-flat-button { color: var(--text-accent); height: auto; padding: 0; }
+@container dg-pane (max-width: 600px) {
+  .dg-horizon .dg-day-view:has(.dg-day-standing) { background: linear-gradient(#0212206e, #041626d4 45%, #03111bf5); }
+  .dg-horizon-track { flex-direction: column; padding: 8px 14px; }
+  .dg-horizon-track li { flex: none; padding: 8px 0 8px 18px; }
+  .dg-horizon-track li::before { inset: 0 auto 0 3px; width: 1px; height: auto; }
+  .dg-horizon-track li.is-free::before { top: 0; height: auto; }
+  .dg-horizon-track li::after { top: 14px; }
+  .dg-horizon-track li > span { margin-bottom: 3px; }
+  .dg-horizon-track li > button.dg-flat-button { min-height: 44px; }
+  .dg-horizon-counts button.dg-flat-button { height: 44px; }
+}

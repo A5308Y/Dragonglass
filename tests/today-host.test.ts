@@ -46,7 +46,7 @@ const suggestions = (fields: object = {}) => ({
 const project = (id: string, fields: Partial<Project> = {}) => anyProject(id, { reviewed: "2026-12-21", ...fields });
 
 /** A vault of notes that hold their record as JSON, so putting a note back puts the record back. */
-function world(records: { actions?: Action[]; projects?: Project[]; inbox?: InboxItem[]; unread?: boolean; tray?: PhysicalInboxState | null }) {
+function world(records: { horizon?: boolean; actions?: Action[]; projects?: Project[]; inbox?: InboxItem[]; unread?: boolean; tray?: PhysicalInboxState | null }) {
   const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).buffer as ArrayBuffer;
   const files = new Map<string, { file: TFile; data: ArrayBuffer }>();
   type Entry = Action | Project | InboxItem;
@@ -140,8 +140,9 @@ function world(records: { actions?: Action[]; projects?: Project[]; inbox?: Inbo
   const createAction = vi.fn();
   const node = new FakeNode();
   const page = node.appendChild(new FakeNode());
+  const themes = { current: records.horizon ? "horizon" : "plain" };
   const host = new ElmTodayHost(page as unknown as HTMLElement, {
-    app, repository, getSettings: () => settings, showProjectDetail: opened.project, editAction: vi.fn(), createAction,
+    app, repository, themes, getSettings: () => settings, showProjectDetail: opened.project, editAction: vi.fn(), createAction,
   } as never, {
     suggestions: { forToday: async () => shown as never, checkIns: { subscribe: (listener: () => void) => { heard.add(listener); return () => heard.delete(listener); } } },
     sitting: {
@@ -180,13 +181,29 @@ function world(records: { actions?: Action[]; projects?: Project[]; inbox?: Inbo
     field.fire("input", { target: { value }, stopPropagation: () => undefined });
     await settle();
   };
-  return { type, setTray, tray: () => tray, read, pass, begin, sittings: () => sittings, suggest, node, host, tap, settle, snapshot, repository, opened, stored, files, createAction };
+  return { themes, type, setTray, tray: () => tray, read, pass, begin, sittings: () => sittings, suggest, node, host, tap, settle, snapshot, repository, opened, stored, files, createAction };
 }
 
 const late = () => action("A1", { title: "Send the meter reading", due: "2026-12-21" });
 const next = (id = "N1") => action(id, { context: "Phone", projectId: "P1" });
 
 describe("Today", () => {
+  it("shows real counts and calendar gaps in Horizon and uses the existing view commands", async () => {
+    const call = action("call", { title: "Call Kim", status: "scheduled", scheduledStart: new Date(2026, 11, 23, 15).toISOString(), durationMinutes: 30 });
+    const { node, tap, opened } = world({ horizon: true, actions: [late(), call], inbox: [inboxItem("Inbox/Idea.md")] });
+    expect(node.withClass("dg-horizon-counts")[0]?.content).toContain("01 Inbox");
+    expect(node.withClass("dg-horizon-counts")[0]?.content).toContain("01 Past due");
+    expect(node.withClass("dg-horizon-track")[0]?.content).toContain("15:00 – 15:30Call Kim");
+    await tap("60 min free");
+    expect(opened.view).toHaveBeenCalledWith("next");
+    await tap("01 Inbox");
+    expect(opened.view).toHaveBeenCalledWith("inbox");
+    const standard = world({ actions: [late(), call] }).node;
+    expect(standard.withClass("dg-horizon-track")).toHaveLength(0);
+    expect(standard.withClass("dg-horizon-counts")).toHaveLength(0);
+    expect(standard.content).toContain("Call Kim");
+  });
+
   it("says all clear when everything has its place", () => {
     const { node } = world({ actions: [next()], projects: [project("P1")] });
     expect(node.content).toContain("All clear");
@@ -396,11 +413,19 @@ describe("Today", () => {
     expect(opened.context).toHaveBeenCalledWith("Phone");
   });
 
-  it("captures without leaving", async () => {
-    const { node, repository, settle } = world({});
+  it("keeps a capture draft when switching themes in place", async () => {
+    const { node, repository, settle, host, themes } = world({ actions: [late()] });
     const field = node.all().find((entry) => entry.attributes.type === "text" || (entry as unknown as { type?: string }).type === "text")!;
     field.fire("input", { target: { value: " Window seals " }, stopPropagation: () => undefined });
     await settle();
+    themes.current = "horizon";
+    host.refresh();
+    await settle();
+    expect(node.withClass("dg-horizon-counts")).toHaveLength(1);
+    themes.current = "plain";
+    host.refresh();
+    await settle();
+    expect(node.withClass("dg-horizon-counts")).toHaveLength(0);
     node.buttons("+Capture")[0]!.press();
     await settle();
     expect(repository.createInboxItem).toHaveBeenCalledWith("Window seals");

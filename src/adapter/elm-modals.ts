@@ -60,6 +60,8 @@ interface ElmModalHandlers {
  * Elm owns the form inside it.
  */
 export class ElmModal extends KitElmModal<ModalsSurface> {
+  private unmountTheme: (() => void) | undefined;
+
   constructor(
     private readonly services: GtdServices,
     private readonly form: ElmModalForm,
@@ -69,10 +71,12 @@ export class ElmModal extends KitElmModal<ModalsSurface> {
   }
 
   protected mount(node: HTMLElement): ModalsSurface {
+    this.unmountTheme = this.services.themes?.mountModal(this.modalEl);
     return new ModalsSurface(node, this.services, this.form, this.handlers, () => this.close());
   }
 
   protected dismissed(): void {
+    this.unmountTheme?.();
     this.handlers.onDismissed?.();
   }
 }

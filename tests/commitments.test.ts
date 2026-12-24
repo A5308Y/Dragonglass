@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availableFor, commitments, freeTime, minutesUntil, type CalendarEvent } from "../src/domain/commitments";
+import { availableFor, commitments, freeTime, horizonSchedule, minutesUntil, type CalendarEvent } from "../src/domain/commitments";
 import { action } from "./fake-elm";
 
 /** A Tuesday at 10:00, local time. */
@@ -43,5 +43,21 @@ describe("The time there is", () => {
 
   it("is recorded as the answer that doesn't promise more", () => {
     expect([5, 40, 60, 150, 240].map(availableFor)).toEqual(["15m", "15m", "1h", "2h", "open"]);
+  });
+});
+
+describe("Horizon schedule", () => {
+  it("only shows actual gaps, including when a meeting falls inside another", () => {
+    const meeting = { ...next(-20), end: new Date(at(11)) };
+    const slots = horizonSchedule([meeting, next(5), next(75)], now, "");
+    expect(slots.map(slot => [slot.free, slot.minutes])).toEqual([[false, 60], [false, 30], [true, 15], [false, 30]]);
+    expect(slots[2]?.time).toBe("11:00");
+    expect(horizonSchedule([], now, "")).toEqual([]);
+  });
+
+  it("keeps appointments but avoids promising free time for an unavailable calendar", () => {
+    expect(horizonSchedule([next(10)], now, "Offline")).toEqual([
+      { title: "Dentist", time: "10:10 – 10:40", free: false, minutes: 30 },
+    ]);
   });
 });

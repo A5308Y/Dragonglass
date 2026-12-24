@@ -1,0 +1,293 @@
+* { box-sizing: border-box }
+:root {
+  color: #f5f4ec;
+  background: #070e12;
+  font: 16px/1.35 "Avenir Next", "Segoe UI", Arial, sans-serif;
+  --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --line: 1px solid #e6f4ff42;
+  --muted: #c1cdd1;
+  --ink: #08151a;
+}
+body { margin: 0; height: 100vh; height: 100dvh; display: grid; grid-template-rows: minmax(0, 1fr) auto; --accent: #ffda99 }
+body.table { --accent: #85ecf3 }
+button, input { font: inherit; color: inherit; border: 0; background: none; padding: 0 }
+button { cursor: pointer; transition: background-color .17s, color .17s, border-color .17s }
+button:hover { color: var(--accent) }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
+h1,h2,p { margin: 0; font-weight: 400 }
+h1,h2 { line-height: 1.07 }
+svg { flex-shrink: 0; width: 1.3em; height: 1.3em; vertical-align: middle }
+kbd { font: 11px var(--mono); padding: 3px 6px; border: var(--line); border-radius: 3px }
+.label, time, .cta, .brand {
+  display: flex; align-items: center; gap: .75em; font-size: 12px; font-weight: 600;
+  letter-spacing: .16em; text-transform: uppercase; line-height: 1.4;
+}
+.label { color: var(--accent); margin-bottom: .7rem }
+.dot { height: 6px; width: 6px; margin-left: .7em; display: inline-block; vertical-align: middle; background: #ffc370; box-shadow: 0 0 9px #ffaf4999; border-radius: 50% }
+#stage { position: relative; overflow: auto; isolation: isolate; display: flex; flex-direction: column; --side: 5vw }
+#stage::before, #stage::after, .mist { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none }
+#stage::before { background: center / cover no-repeat }
+header, .utilities, .capture, .start, .subject, .dock, footer, footer nav, .tools, footer button { display: flex; align-items: center }
+header { position: relative; z-index: 1; justify-content: space-between; padding: 0 var(--side); min-height: clamp(72px, 11vh, 118px); gap: 1.5em }
+.brand { font: 600 clamp(14px,1.15vw,19px) "Avenir Next", Arial, sans-serif; letter-spacing: .29em; gap: .65em }
+.brand svg { width: 2em; height: 2.4em }
+.utilities { gap: 2.4vw }
+time { font: 14px var(--mono); letter-spacing: .08em; white-space: nowrap }
+time span { color: #d3dcdf; border-right: var(--line); padding-right: 1em }
+.capture { font-size: 15px; gap: .5em; padding: .6em 1em; border: var(--line); background: #0a161c77 }
+.capture:hover { background: #071519cc; border-color: var(--accent) }
+.capture kbd { margin-left: .5em }
+.start, .cta { padding: 1em 1.4em; justify-content: center; gap: .85em; white-space: nowrap; background: var(--accent); color: var(--ink); font-weight: 600 }
+.start { font-size: 15px }
+.start:hover, .cta:hover { color: #060c11; background: #fff }
+.subject { flex-direction: column; align-items: flex-start; text-align: left; font-size: clamp(17px, 1.55vw, 25px) }
+.subject .label { font-size: 11px }
+footer { justify-content: space-between; border-top: 1px solid #394147; background: #101417; padding: 0 3vw env(safe-area-inset-bottom); color: #a7b3b9; font-size: 13px }
+footer nav, .tools { gap: 1.8vw }
+footer button { position: relative; gap: .6em; min-height: 52px; justify-content: center }
+footer button:hover, footer button[aria-pressed=true] { color: #fff }
+footer nav [aria-pressed=true]::before { content: ''; position: absolute; inset: 0 0 auto; height: 2px; background: #f7f8f2 }
+.tools button:last-child { min-width: 24px; font: 16px var(--mono) }
+.switch { display: inline-block; width: 28px; padding: 3px; border-radius: 12px; background: #48555c }
+.switch::before { content: ''; display: block; width: 10px; height: 10px; background: white; border-radius: 100% }
+[aria-pressed=true] .switch { background: #477d73 }
+[aria-pressed=true] .switch::before { margin-left: auto }
+
+/* Observatory */
+.lake #stage::before { background-image: url(assets/lake.webp) }
+.lake #stage::after { background: linear-gradient(90deg, #030f17ad, #040d1400 64%), linear-gradient(#030c146e, transparent 19%, transparent 64%, #030c13eb) }
+:is(.lake,.horizon) .mist { background: radial-gradient(ellipse 66% 17% at 52% 62%, #b1c6d15e, transparent), radial-gradient(ellipse 60% 19% at 72% 54%, #9daebd48, transparent); opacity: var(--fog); animation: breathe 16s ease-in-out infinite alternate }
+@keyframes breathe { to { opacity: calc(.5 * var(--fog)); background-position: 8vw 0, -6vw 0 } }
+.lake-menu { margin: auto var(--side); width: clamp(300px, 28vw, 460px); padding: 2vh 0 3vh }
+.lake h1 { font: 400 clamp(62px, 10.5vh, 124px)/1 Baskerville, "Times New Roman", serif; letter-spacing: -.035em }
+.lake-menu p { font-size: clamp(16px,1.33vw,22px); margin: .7em 0 1.5em; color: #e2e8e9 }
+.lake-menu button { display: flex; align-items: center; width: 100%; padding: 0 1.1em; min-height: clamp(36px, 5.2vh, 62px); font-size: clamp(17px,1.36vw,22px); text-align: left; border-left: 2px solid transparent }
+.lake-menu button svg { width: 1.12em; opacity: 0; margin-left: auto }
+.lake-menu .lead, .lake-menu button:is(:hover,:focus-visible) { color: var(--accent); border-color: currentColor; background: linear-gradient(90deg, #f8d49c30, #efd49f0a) }
+.lake-menu .lead { font-weight: 600; margin-bottom: 5px }
+.lake-menu :is(.lead,:hover,:focus-visible) svg { opacity: 1 }
+.lake-menu nav:has(button:not(.lead):is(:hover,:focus-visible)) .lead { background: none; color: inherit; border-color: transparent }
+.lake-menu nav:has(button:not(.lead):is(:hover,:focus-visible)) .lead svg { opacity: 0 }
+.lake-bottom { display: flex; align-items: center; gap: 2.6vw; margin: 0 var(--side); padding: 3.4vh 0 4.5vh; border-top: var(--line) }
+.appointment { margin-left: auto; display: block; font-size: clamp(16px, 1.3vw, 21px) }
+.appointment b { font: 1em var(--mono); margin-right: .4em }
+.lake .start { background: #07111866; border: 1px solid #ffda9999; color: var(--accent) }
+.lake .start:hover { background: var(--accent); color: var(--ink) }
+.preview:not(:empty) { position: absolute; right: var(--side); bottom: 23%; padding: 1.2em; max-width: 32vw; border-left: 2px solid var(--accent); background: #08151ad9; font-size: 18px; overflow-wrap: anywhere; max-height: 38%; overflow: auto; pointer-events: none }
+.clear.lake #stage::after { opacity: .76 }
+
+/* Command Table */
+.table { font-family: "DIN Alternate", "Segoe UI", sans-serif }
+.table #stage { --side: 4vw }
+.table #stage::before { background-image: url(assets/table.webp); filter: brightness(.76) }
+.table #stage::after { background: linear-gradient(90deg, #020f14f7, #02141ae6 24%, #03131735 47%, #0112184d 56%, #021319ed 78%, #031217fa), repeating-linear-gradient(#a3eeff16 0 1px, transparent 1px 5vw), repeating-linear-gradient(90deg, #a3eeff16 0 1px, transparent 1px 5vw) }
+.table header, .dock { background: #041319db; border-bottom: 1px solid #7ddfee55 }
+.table header nav, .dock { display: flex; align-self: stretch; gap: 2.5vw; text-transform: uppercase; letter-spacing: .105em; font-size: 14px }
+.table header nav > * { display: flex; align-items: center; text-transform: inherit; letter-spacing: inherit; border-bottom: 3px solid transparent }
+.table header nav span { border-color: currentColor; color: var(--accent) }
+.table .label { font: 12px var(--mono) }
+.console { display: grid; flex: 1; grid-template-columns: 24% 38% 24%; justify-content: space-between; align-items: center; padding: 4vh var(--side) }
+.console > section { position: relative }
+.situation, .focus { padding: 2.6vh 0; border-top: 2px solid #87d9e584; border-bottom: 1px solid #87d9e560 }
+.situation h1 { font: 400 clamp(68px, 11vh, 128px)/1 var(--mono); letter-spacing: -.07em; color: #ffce83 }
+.clear .situation h1 { font: 400 clamp(38px, 4vw, 75px)/1.2 "DIN Alternate", sans-serif; color: #eaf8f7 }
+.situation p { color: var(--muted); font-size: 17px; margin-top: .5em }
+.counts { margin: 2.4vh 0 }
+.counts button, .pager, .event, .gap, .now, .project { display: flex; justify-content: space-between; align-items: center }
+.counts button { width: 100%; padding: 1.1vh 0; border-top: var(--line); font-size: clamp(16px, 1.3vw, 22px) }
+.counts b { font: 1em var(--mono) }
+.waiting b { color: #ffce83 }
+.table :is(.cta,.start) { width: 100%; text-transform: uppercase; letter-spacing: .1em; font-size: 14px; clip-path: polygon(0 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%) }
+.review { text-align: left; margin-top: 4vh; font-size: 18px }
+.timeline { padding: 4vh 1vw; text-shadow: 0 1px 4px #000 }
+.timeline > .label { padding: 1em; color: #fff; background: #021319d6; justify-content: center; margin-bottom: 4vh }
+.track { border-left: 1px solid #7ee9ffba; margin-left: 25% }
+.track > * { position: relative; width: 100%; padding: 1.2vh 1.4vw; text-align: left; font-size: clamp(16px,1.5vw,24px); background: #03151bee }
+.track b { position: absolute; right: calc(100% + 1vw); top: 0; padding: 1.4vh .4vw; font: 16px var(--mono); background: #01141bdd }
+.track :is(.event,.now)::before { content: ''; position: absolute; top: 2.3vh; left: -5px; width: 9px; height: 9px; background: currentColor; transform: rotate(45deg); box-shadow: 0 0 12px currentColor }
+.track .now { color: var(--accent); text-transform: uppercase; letter-spacing: .15em; font-size: 15px; border-top: 1px solid }
+.track .gap { margin: 1vh 0; min-height: 8vh; color: var(--accent); background: #032f37c9; border: 1px dashed #85ecf370; font-size: clamp(15px,1.2vw,20px) }
+.track .long { min-height: 13vh }
+.track button:hover { background: #0c4851f7; border-color: var(--accent) }
+.track .event { display: block }
+.event small, dialog small { display: block; color: var(--muted); font-size: 14px; margin-top: 5px }
+.pager { justify-content: flex-start; gap: .6em; color: var(--muted); font: 14px var(--mono); margin: 2vh 0 }
+.pager button { border: var(--line); width: 36px; line-height: 32px; font-size: 22px }
+.project { gap: .5em; text-align: left; font-size: clamp(24px, 2.65vw, 48px); line-height: 1.1; padding-bottom: 4vh; border-bottom: var(--line); margin-bottom: 4vh }
+.project svg { width: .7em }
+.focus h2 { font-size: clamp(20px, 1.8vw, 32px); line-height: 1.3; margin-bottom: 3vh }
+.dock { justify-content: center; border-top: 1px solid #7ddfee55; padding: 0 var(--side); gap: 4vw }
+.dock button { min-height: 68px; letter-spacing: inherit; text-transform: inherit }
+
+/* Horizon. Keep the ridge open and place the time scale over the water. */
+.horizon { --accent: #a7e8f4; color: #f0f8fc; background: #04111b }
+.horizon #stage::before { background-image: url(assets/horizon.webp); background-position: 76% 32% }
+.horizon #stage::after {
+  background: linear-gradient(90deg, #020f1bc4, #0514245e 34%, transparent 64%),
+    linear-gradient(#03101cd4, transparent 20%, transparent 51%, #01101c80 71%, #020d18eb);
+}
+.horizon .mist { background: radial-gradient(ellipse 52% 12% at 55% 49%, #c3e1f860, transparent) }
+.horizon .dot { background: var(--accent); box-shadow: 0 0 8px #8cdffc8c }
+.horizon header nav, .choices, .tally, .current, .focus-line { display: flex; align-items: center }
+.horizon header nav { gap: clamp(20px, 2.4vw, 48px); font-size: 15px; text-shadow: 0 1px 5px #051626 }
+.horizon header nav button { min-height: 44px; text-shadow: inherit }
+.horizon .capture { background: #06202e70; border-color: #b7eefc61 }
+.briefing { margin: auto var(--side); padding: 5vh 0 7vh; text-shadow: 0 2px 12px #020e1c99; align-self: flex-start }
+.briefing h1 { font: 400 clamp(74px, 11.6vh, 132px)/.98 Baskerville, "Times New Roman", serif; letter-spacing: -.042em; margin-left: -.035em }
+.briefing p { margin: .85em 0; font-size: clamp(18px, 1.5vw, 26px); color: #e0edf3 }
+.tally { gap: 1.4em; margin: .4em 0 1.5em }
+.tally button { display: flex; align-items: center; gap: .55em; min-height: 42px; color: #c4d6e0; font-size: 15px }
+.tally b { order: -1; color: #91a2ae; font: 18px var(--mono) }
+.tally .waiting b, .tally button:hover { color: var(--accent) }
+.choices { gap: 1.8rem }
+.choices .cta { min-height: 48px; gap: 2em; font-size: 13px; letter-spacing: .11em; clip-path: polygon(0 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%) }
+.choices button + button { font-size: 16px; padding: 10px 0; text-shadow: 0 1px 6px #041422 }
+.outlook { margin: 0 var(--side) clamp(24px, 4.8vh, 66px); text-shadow: 0 2px 6px #00101b }
+.current { gap: 3vw; margin-bottom: clamp(22px, 3.5vh, 48px) }
+.focus-line { gap: 1em; margin-bottom: .35em; font-size: 15px; color: #d6e3ea }
+.focus-line button, .focus-action { text-shadow: inherit }
+.focus-line .label { margin: 0; font-size: 11px }
+.cycle { padding: .5em; color: var(--accent); font: 13px var(--mono) }
+.cycle:hover { background: #9eddec24; color: white }
+.focus-action { font-size: clamp(21px, 2vw, 34px); text-align: left; letter-spacing: -.015em }
+.current .start { align-self: flex-end; background: #051823ad; border: 1px solid #acecfc8a; color: var(--accent) }
+.current .start:is(:hover,:focus-visible) { background: var(--accent); color: #05141d }
+.horizon-track { position: relative; display: grid; grid-template-columns: 78fr 60fr 150fr 60fr; padding-right: 3.5rem }
+.horizon-track button { display: grid; grid-template-rows: 1rem auto; align-content: start; position: relative; text-align: left; gap: 1.55rem; padding: .4rem 0; min-width: 0; text-shadow: inherit }
+.horizon-track span { font: 14px/1rem var(--mono); letter-spacing: .04em; color: #d5e0e7 }
+.horizon-track strong { font-weight: 500; font-size: clamp(16px, 1.25vw, 21px) }
+.horizon-track .free { color: var(--accent) }
+.horizon-track .free:hover, .horizon-track .free:focus-visible { color: #fff }
+.horizon-track button::before, .horizon-track button::after, .finish::before { content: ''; position: absolute; top: 2.15rem; left: 0 }
+.horizon-track button::before { right: 0; height: 1px; background: #b9dce6a0 }
+.horizon-track .booked::before { height: 5px; background: #c1e3f2a6; transform: translateY(-2px) }
+.horizon-track button::after, .finish::before { width: 7px; height: 7px; transform: translate(-50%, -45%) rotate(45deg); background: #d7effa }
+.horizon-track button:first-child::after { background: var(--accent); box-shadow: 0 0 0 4px #a0f4ff31, 0 0 16px #75ebff; width: 9px; height: 9px }
+.horizon-track button:is(:hover,:focus-visible)::before { background: currentColor; box-shadow: 0 0 12px currentColor; height: 3px }
+.horizon-track .finish { position: absolute; top: 0; right: 0; width: 3.5rem; padding-top: .4rem }
+.horizon-track .finish::before { width: 5px; height: 5px }
+/* Preview the 25-minute Sitting within the first 78-minute window. */
+.outlook:has(.start:is(:hover,:focus-visible)) .free:first-child::before {
+  background: linear-gradient(90deg, var(--accent) calc(100% * 25 / 78), #c2efff44 0);
+  height: 5px; transform: translateY(-2px);
+}
+@media (max-width: 1120px) {
+  .horizon time span, .horizon .capture kbd { display: none }
+  .horizon header nav { gap: 1.7vw }
+}
+@media (max-width: 900px) {
+  .horizon header { flex-shrink: 0; flex-wrap: wrap; padding-top: 12px }
+  .horizon header nav { order: 1; width: 100%; gap: 0; justify-content: space-between }
+  .horizon #stage::after { background: linear-gradient(#011320de, #03182855 28%, #03122066 47%, #02111dda 88%) }
+  .briefing { padding: 4vh 0 6vh }
+  .horizon-track strong { font-size: 14px }
+}
+@media (max-width: 680px) {
+  .horizon header nav { font-size: 14px }
+  .horizon #stage::before { background-position: 85% center }
+  .horizon #stage::after { background: linear-gradient(90deg, #020f1980, transparent), linear-gradient(#030f1de0, #02122136 22%, #031320b8 48%, #01131fdd 88%) }
+  .briefing { padding: 6vh 0 4vh; align-self: stretch }
+  .briefing h1 { font-size: 62px }
+  .briefing p { font-size: 16px; margin-bottom: .5em }
+  .tally { gap: .8em; margin: 0 0 .75em; flex-wrap: wrap }
+  .tally button { font-size: 13px; gap: .35em; min-height: 44px }
+  .tally b { font-size: 15px }
+  .choices { gap: 1rem; flex-wrap: wrap }
+  .choices .cta { font-size: 12px; gap: 1em; padding-inline: 1em }
+  .choices button + button { font-size: 14px }
+  .current { align-items: stretch; flex-direction: column; gap: 14px; margin-bottom: 16px }
+  .focus-line { font-size: 13px; gap: .6em; flex-wrap: wrap; margin: 0 }
+  .focus-line button { min-height: 44px }
+  .cycle { margin-left: auto }
+  .current .start { align-self: stretch; min-height: 44px; padding: .8em }
+  .horizon-track { display: flex; flex-direction: column; padding: 0 0 0 5px }
+  .horizon-track button { display: flex; align-items: center; gap: 1em; min-height: 44px; padding: 0 0 0 1.4rem }
+  .horizon-track button::before, .horizon-track .booked::before, .outlook:has(.start:is(:hover,:focus-visible)) .free:first-child::before {
+    top: 50%; left: 0; width: 1px; height: 100%; background: #c2efff88; transform: none;
+  }
+  .horizon-track button::after, .horizon-track .finish::before { top: 50% }
+  .horizon-track .finish { position: relative; width: auto; padding: 0 0 0 1.4rem; line-height: 44px }
+}
+
+/* Shared task previews, independent of vault or network. */
+dialog { width: min(460px, 92vw); max-height: 80dvh; padding: clamp(24px, 3vw, 42px); background: #0b181efc; border: var(--line); border-top: 2px solid var(--accent); color: inherit; overflow-wrap: anywhere; box-shadow: 0 24px 80px #0008 }
+dialog::backdrop { background: #02080dc2; backdrop-filter: blur(6px) }
+dialog[open] { animation: enter .2s ease-out }
+@keyframes enter { from { opacity: 0; transform: translateY(8px) } }
+dialog h2 { font-size: 30px; margin: 18px 0 24px }
+dialog .close { position: absolute; top: 10px; right: 10px; width: 44px; height: 44px }
+dialog p { color: #d3dddf; margin-bottom: 20px; line-height: 1.6 }
+dialog .link, .row { text-align: left; display: flex; justify-content: space-between; align-items: center; gap: .75em; width: 100%; padding: .85em 0; border-top: var(--line); margin: 0 }
+dialog input { width: 100%; background: #050e13; padding: 1em; border: var(--line) }
+dialog .cta, dialog .start { width: 100%; margin-top: 18px }
+dialog small { margin-top: 1.2em }
+#notice:not(:empty) { position: fixed; bottom: 105px; left: 50%; transform: translateX(-50%); background: #e7efef; color: var(--ink); padding: 12px 22px; box-shadow: 0 8px 26px #0005; pointer-events: none }
+.sitting #stage::after { background: #020c13aa; backdrop-filter: blur(6px) }
+.sitting #stage::before { animation: arrive 1.3s ease-out; background-position: 76% 50% }
+@keyframes arrive { from { opacity: .35 } }
+.timer { margin: auto; text-align: center; padding: 4vw; max-width: 90%; overflow-wrap: anywhere }
+.timer .label { justify-content: center }
+.timer #clock { font: 400 clamp(60px,11vw,168px)/1.2 var(--mono); letter-spacing: -.05em }
+.timer h2 { margin: .5em 0 2em; font-size: clamp(22px,2.4vw,36px) }
+.timer button { display: inline-block; width: auto; margin: 0 .8rem 1rem; min-width: 110px; min-height: 44px }
+
+@media (max-width: 1100px) {
+  .table header nav { gap: 1.4vw; font-size: 12px }
+  .table time span, .capture kbd { display: none }
+  .lake-bottom { gap: 2vw }
+  .lake-bottom .start { padding: .85em; font-size: 14px }
+}
+@media (max-width: 900px) {
+  header { gap: .7rem; min-height: 68px }
+  time span, .table header nav, .appointment, .preview, footer kbd { display: none }
+  .table .console { grid-template-columns: 44% 49%; padding-top: 0; align-items: start; gap: 4vw 0 }
+  .timeline { grid-row: 2; grid-column: 1 / -1; width: min(480px, 100%); margin: auto }
+  .lake-bottom { justify-content: space-between }
+  .table .cta { white-space: normal }
+  .tools, footer nav { gap: 2.4vw }
+  .table .dock { font-size: 12px }
+}
+@media (max-width: 680px) {
+  header { min-height: 62px }
+  .brand { font-size: 12px; letter-spacing: .2em }
+  .brand svg { width: 1.8em }
+  .capture { font-size: 14px; padding: .5em .72em; min-height: 44px }
+  .utilities { gap: 3vw }
+  time { font-size: 12px; letter-spacing: 0 }
+  #stage { --side: 5vw }
+  .lake #stage::before, .lake #stage::after { height: 100% }
+  .lake #stage::before { background-position: 75% center }
+  .lake #stage::after { background: linear-gradient(#0006, #02121c55 25%, #02121ce8 60%, #02121c) }
+  .lake-menu { width: auto; padding: 13vh 0 2vh }
+  .lake h1 { font-size: 54px }
+  .lake-menu p { margin: .5em 0 1em }
+  .lake-menu button { min-height: 44px; padding: 0 .75em }
+  .lake-bottom { display: grid; grid-template-columns: 1fr auto; gap: 14px; padding: 18px 0 }
+  .lake-bottom .subject { font-size: 15px }
+  .lake-bottom .label { font-size: 10px; margin-bottom: 6px }
+  .lake-bottom .start { gap: .5em; padding: .8em; min-height: 44px; font-size: 13px }
+  .table .console { display: flex; flex-direction: column; padding: 2vh 6vw; gap: 30px }
+  .console > section { width: 100% }
+  .situation h1 { font-size: 50px }
+  .counts button { min-height: 44px }
+  .review, .focus .pager { margin-top: 1.5vh }
+  .focus { order: 1 }
+  .project { padding-bottom: 2vh; margin-bottom: 2vh }
+  .timeline { order: 2; padding: 0 }
+  .track > * { padding-left: 16px; padding-right: 12px }
+  .table .dock { flex-wrap: wrap; gap: 0 5vw; padding: 10px }
+  .dock button { min-height: 44px }
+  footer { flex-direction: column; padding-inline: 5vw; font-size: 12px }
+  footer nav, .tools { width: 100%; justify-content: space-between; gap: 0 }
+  footer button { min-height: 42px }
+  .tools { border-top: var(--line); justify-content: center; gap: 10vw }
+  .tools button:last-child { min-width: 44px }
+  #notice:not(:empty) { width: max-content; max-width: 90vw }
+}
+@media (max-width: 370px) {
+  time, .start svg { display: none }
+  .lake-bottom { grid-template-columns: 1fr }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important }
+}

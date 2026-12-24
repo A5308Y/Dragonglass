@@ -19,6 +19,7 @@ import { projectBreadcrumbs } from "./domain/project-hierarchy";
 import type { MiteChoice } from "./sitting/mite-sync";
 import { displayDateTime, localDate } from "./utils/date";
 import { parseFeedCheckTimes } from "./domain/attention";
+import { THEMES } from "./ui/themes";
 import { BUILD_TIME } from "./build-info";
 import { CodexLoginModal } from "./ui/codex-login";
 import { ACTION_STATUSES, type ActionStatus } from "./domain/types";
@@ -82,6 +83,14 @@ export class GtdSettingTab extends PluginSettingTab {
           + "different builds for a while: if two devices disagree, compare this first.",
       });
     }
+    new Setting(containerEl)
+      .setName("Theme (this device)")
+      .setDesc("Plain uses Obsidian’s appearance. Horizon adds the lake, navigation bar, timeline and optional audio. Use the palette icon in any Dragonglass tab to switch instantly.")
+      .addDropdown(dropdown => dropdown
+        .addOptions(THEMES)
+        .setValue(this.plugin.themes.current)
+        .onChange(value => this.plugin.themes.select(value === "horizon" ? "horizon" : "plain")));
+
     new Setting(containerEl)
       .setName("Open on start (this device)")
       .setDesc("What Dragonglass opens when Obsidian starts here; a running Sitting opens instead. A phone opens Today unless you choose otherwise. Each device keeps its "

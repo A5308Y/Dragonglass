@@ -1,0 +1,189 @@
+import { Menu, Notice, setIcon, type Plugin } from "obsidian";
+import { VIEW_GUIDE, type ViewLinkName } from "../domain/view-links";
+import type { SittingService } from "../sitting/sitting-service";
+import { HorizonAudio } from "./horizon-audio";
+
+declare const __DRAGONGLASS_HORIZON__: string;
+const STORAGE_KEY = "dragonglass-theme";
+const DEMO_KEY = "dragonglass-horizon-demo";
+export const THEMES = { plain: "Plain", horizon: "Horizon" } as const;
+export type Theme = keyof typeof THEMES;
+const primary = ["today", "inbox", "board", "projects", "review"] as const;
+const destinations = new Map<ViewLinkName, string>([["today", "Today"], ["next", "What to do next?"]]);
+for (const group of VIEW_GUIDE) for (const entry of group.views) destinations.set(entry.view, entry.name);
+
+type Pane = { type: string; refresh: () => void; switcher: HTMLElement; bar?: HTMLElement };
+
+/** A sibling of the Elm root. Changing presentation never replaces an editor or its draft. */
+export class DragonglassThemes {
+  private panes = new Map<HTMLElement, Pane>();
+  private audio: HorizonAudio;
+  private selected: Theme;
+  private modals = new Set<HTMLElement>();
+  private timer?: number;
+
+  constructor(
+    private readonly plugin: Plugin,
+    private readonly types: Record<ViewLinkName, string>,
+    private readonly open: (name: ViewLinkName) => void,
+    private readonly capture: () => void,
+    private readonly sitting: Pick<SittingService, "getStore" | "subscribe">,
+  ) {
+    const { app, manifest } = plugin;
+    // Retain a previous demo choice until the first explicit theme selection.
+    const stored = app.loadLocalStorage(STORAGE_KEY);
+    this.selected = stored === "horizon" || (stored == null && app.loadLocalStorage(DEMO_KEY) === true)
+      ? "horizon" : "plain";
+    const dir = manifest.dir ?? `${app.vault.configDir}/plugins/${manifest.id}`;
+    this.audio = new HorizonAudio(app.vault.adapter, dir + "/horizon", message => new Notice(message));
+    plugin.registerEvent(app.workspace.on("active-leaf-change", this.sync));
+    plugin.registerEvent(app.workspace.on("layout-change", this.sync));
+    plugin.registerDomEvent(document, "visibilitychange", this.sync);
+    plugin.register(sitting.subscribe(this.sync));
+    plugin.register(() => {
+      window.clearInterval(this.timer);
+      for (const [root, pane] of this.panes) this.clear(root, pane);
+      this.panes.clear();
+      for (const modal of this.modals) modal.classList.remove("dg-horizon");
+      this.modals.clear();
+      this.audio.destroy();
+    });
+    this.update();
+  }
+
+  get current(): Theme { return this.selected; }
+
+  toggle(): void {
+    this.select(this.current === "plain" ? "horizon" : "plain");
+  }
+
+  select(theme: Theme): void {
+    if (theme === this.current) return;
+    this.plugin.app.saveLocalStorage(STORAGE_KEY, theme);
+    this.selected = theme;
+    this.update();
+    for (const modal of this.modals) modal.classList.toggle("dg-horizon", theme === "horizon");
+    for (const [root, pane] of this.panes) {
+      this.decorate(root, pane);
+      if (pane.type === this.types.today) pane.refresh();
+    }
+  }
+
+  private update(): void {
+    window.clearInterval(this.timer);
+    if (this.current === "horizon") {
+      void this.audio.load().catch(() => new Notice("Could not read Horizon audio."));
+      this.timer = window.setInterval(() => {
+        for (const { bar } of this.panes.values()) {
+          const time = bar?.querySelector("time");
+          if (time) time.textContent = this.date();
+        }
+      }, 30_000);
+    }
+    this.sync();
+  }
+
+  private sync = (): void => {
+    const leaf = this.plugin.app.workspace.activeLeaf;
+    const inView = leaf && Object.values(this.types).includes(leaf.view.getViewType());
+    this.audio.setActive(Boolean(this.current === "horizon" && inView && !document.hidden && !this.sitting.getStore().active));
+  };
+
+  mountModal(modal: HTMLElement): () => void {
+    this.modals.add(modal);
+    modal.classList.toggle("dg-horizon", this.current === "horizon");
+    return () => { this.modals.delete(modal); };
+  }
+
+  mount(root: HTMLElement, type: string, switcher: HTMLElement, refresh: () => void): () => void {
+    const pane = { type, switcher, refresh };
+    this.panes.set(root, pane);
+    this.decorate(root, pane);
+    this.sync();
+    return () => {
+      this.clear(root, pane);
+      this.panes.delete(root);
+      if (!this.panes.size) this.audio.setActive(false);
+    };
+  }
+
+  private clear(root: HTMLElement, pane: Pane): void {
+    pane.bar?.remove();
+    delete pane.bar;
+    root.classList.remove("dg-horizon");
+    root.style.removeProperty("--dg-horizon-art");
+    root.removeEventListener("click", this.onClick, true);
+  }
+
+  private onClick = (event: MouseEvent): void => {
+    const target = (event.target as Element | null)?.closest("button");
+    if (!target || target.disabled || target.closest(".dg-horizon-bar")) return;
+    this.audio.cue(target.matches(".mod-cta, .dg-day-decide") ? "confirm" : "select");
+  };
+
+  private date(): string {
+    return new Date().toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  }
+
+  private decorate(root: HTMLElement, pane: Pane): void {
+    const next = this.current === "plain" ? "Horizon" : "Plain";
+    pane.switcher.setAttribute("aria-label", `Switch to ${next} theme`);
+    if (this.current === "plain") return this.clear(root, pane);
+    root.classList.add("dg-horizon");
+    root.style.setProperty("--dg-horizon-art", `url("${__DRAGONGLASS_HORIZON__}")`);
+    root.addEventListener("click", this.onClick, true);
+    const bar = pane.bar = root.createEl("nav", { cls: "dg-horizon-bar", attr: { "aria-label": "Dragonglass" } });
+    root.prepend(bar);
+    bar.createSpan({ cls: "dg-horizon-brand", text: "Dragonglass" });
+    const button = (text: string, run: (event: MouseEvent) => void, icon?: string) => {
+      const el = bar.createEl("button", { cls: "dg-flat-button", attr: { "aria-label": text, title: text } });
+      if (icon) setIcon(el, icon);
+      else el.textContent = text;
+      el.addEventListener("click", run);
+      return el;
+    };
+    const go = (key: ViewLinkName) => {
+      this.audio.cue("open");
+      this.open(key);
+    };
+    for (const key of primary) {
+      const el = button(key === "review" ? "Review" : destinations.get(key)!, () => go(key));
+      el.dataset.view = key;
+      if (this.types[key] === pane.type) el.setAttribute("aria-current", "page");
+    }
+    button("All views", event => {
+      const menu = new Menu();
+      for (const [key, name] of destinations) {
+        menu.addItem(item => item.setTitle(name).setChecked(pane.type === this.types[key]).onClick(() => go(key)));
+      }
+      menu.showAtMouseEvent(event);
+    }, "layout-grid");
+    bar.createEl("time", { text: this.date() });
+    button("Quick Capture", () => { this.audio.cue("open"); this.capture(); }, "plus");
+    button("Horizon sound and theme options", event => {
+      new Menu()
+        .addItem(item => item.setTitle("Background music").setChecked(this.audio.music).onClick(() => this.audio.toggle("music")))
+        .addItem(item => item.setTitle("Sound effects").setChecked(this.audio.effects).onClick(() => this.audio.toggle("effects")))
+        .addItem(item => item.setTitle("Import Horizon audio…").onClick(() => this.importAudio(root.ownerDocument)))
+        .addSeparator()
+        .addItem(item => item.setTitle("Switch to Plain theme").setIcon("palette").onClick(() => this.select("plain")))
+        .showAtMouseEvent(event);
+    }, "audio-lines");
+  }
+
+  private importAudio(doc: Document): void {
+    const input = doc.createElement("input");
+    input.type = "file";
+    input.multiple = true;
+    input.accept = ".wav";
+    input.hidden = true;
+    doc.body.append(input);
+    input.oncancel = () => input.remove();
+    input.onchange = () => {
+      const files = Array.from(input.files ?? []);
+      input.remove();
+      void this.audio.import(files).catch(() => new Notice("Could not save Horizon audio in the plugin folder."));
+    };
+    input.click();
+  }
+}

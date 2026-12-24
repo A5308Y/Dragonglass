@@ -100,3 +100,29 @@ export function availableFor(minutes: number): AvailableTime {
 export function clock(date: Date): string {
   return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 }
+
+export interface HorizonSlot {
+  time: string;
+  title: string;
+  minutes: number;
+  free: boolean;
+}
+
+/** Start-sorted commitments from upcomingToday. Only show known gaps, never assume a free evening. */
+export function horizonSchedule(entries: readonly Commitment[], now: Date, calendarProblem: string): HorizonSlot[] {
+  const slots: HorizonSlot[] = [];
+  let cursor = now;
+  for (const entry of entries) {
+    const gap = minutesUntil(entry, cursor);
+    if (gap > 0 && !calendarProblem) {
+      slots.push({ time: clock(cursor), title: `${gap} min free`, minutes: gap, free: true });
+    }
+    const start = Math.max(now.getTime(), entry.start.getTime());
+    slots.push({
+      time: `${clock(entry.start)} – ${clock(entry.end)}`, title: entry.title,
+      minutes: Math.max(1, Math.round((entry.end.getTime() - start) / 60_000)), free: false,
+    });
+    if (entry.end > cursor) cursor = entry.end;
+  }
+  return slots;
+}

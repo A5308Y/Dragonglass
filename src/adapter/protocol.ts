@@ -1859,6 +1859,8 @@ export interface ElmTodaySittingDto {
 
 /** What Today and Decide show; built in `src/adapter/elm-today.ts`. */
 export interface ElmTodayDto {
+  /** Null in Plain. An empty list means Horizon has no scheduled events. */
+  horizon: import("../domain/commitments").HorizonSlot[] | null;
   /** Whether the vault was read yet: before that, nothing waiting means nothing known. */
   read: boolean;
   /** Whether the physical inbox was called empty today, left for tomorrow, or is still to ask about. */

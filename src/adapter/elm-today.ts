@@ -4,7 +4,7 @@ import type { CalendarReader } from "../calendar/calendar-reader";
 import type { ChecklistService } from "../checklists/checklist-service";
 import { isDoable } from "../domain/action-status";
 import type { Attention } from "../domain/attention";
-import { clock, minutesUntil, type Commitment, upcomingToday } from "../domain/commitments";
+import { clock, horizonSchedule, minutesUntil, type Commitment, upcomingToday } from "../domain/commitments";
 import {
   anotherWeekChanges, askedToday, decisionMinutes, decisions, doTodayChanges, forToday, scheduledDay,
   type Decision, type DecisionChoice,
@@ -194,7 +194,10 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
     const focused = focusedProjects(snapshot, this.hooks.sitting.getStore().sessions);
     // A Project brings one step at a time: none here when one of its steps is suggested above.
     const along = broughtAlong(focused.filter(({ steps }) => !steps.some((action) => suggested.has(action.id))));
+    const fixed = upcomingToday(snapshot.actions, this.hooks.calendar.getEvents(), now);
+    const calendarProblem = this.hooks.calendar.problem();
     return {
+      horizon: this.services.themes?.current === "horizon" ? horizonSchedule(fixed, now, calendarProblem) : null,
       read: snapshot.revision > 0 && physicalInbox !== null,
       physicalInbox: physicalInbox ?? "ask",
       decisions: open,
@@ -212,12 +215,12 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
         imageUrl: this.imageUrl(action),
       })),
       stalled: stalledProjects(focused).flatMap((entry) => stalledRow(entry, today)),
-      fixed: upcomingToday(snapshot.actions, this.hooks.calendar.getEvents(), now).map((entry) => ({
+      fixed: fixed.map((entry) => ({
         time: clock(entry.start), title: entry.title, when: whenText(entry, now),
       })),
       ...(suggestions ? { suggestions } : {}),
       sitting: this.running(snapshot, now),
-      calendarProblem: this.hooks.calendar.problem(),
+      calendarProblem,
       contexts: contextCounts(snapshot.actions, snapshot.projectsById, settings.feeds.readingContext.trim() || "Read/Review"),
       review: { due: reviews.due.length, done: total - reviews.due.length - reviews.later.length, total },
       overview: { due: overviewDue(settings.lastOverview, today), daysAgo: settings.lastOverview ? daysBetween(settings.lastOverview, today) : -1 },
