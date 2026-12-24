@@ -1637,8 +1637,8 @@ viewWhy config world model =
                         ]
                 )
             )
-        , field purposeId "Purpose" config.purpose "Why does this Project exist?" config.purposeChanged
-        , field "dg-plan-outcome" "Desired outcome" config.desiredOutcome "What is true when it is done?" config.outcomeChanged
+        , field purposeId "Purpose" config.purpose "Why does it matter?" config.purposeChanged
+        , field "dg-plan-outcome" "Desired outcome" config.desiredOutcome "What is true once it is done?" config.outcomeChanged
         ]
 
 

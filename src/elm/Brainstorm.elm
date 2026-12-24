@@ -1203,14 +1203,36 @@ newSession model =
         ( loaded, detailCmd ) =
             loadProjectDetail withMaterial
     in
-    ( loaded, Cmd.batch [ shuffleCmd, materialCmd, detailCmd, focusFromTop ] )
+    ( loaded, Cmd.batch [ shuffleCmd, materialCmd, detailCmd, focusFromTop "dg-brainstorm-ideas" ] )
 
 
-{-| Puts the cursor into the ideas, then shows the session from the top: focusing alone may scroll past the topic.
+{-| Once a new session knows what its Project says already, the cursor goes to the first thing missing:
+Purpose, then Desired outcome, then the ideas. Never once something was written.
 -}
-focusFromTop : Cmd Msg
-focusFromTop =
-    Browser.Dom.focus "dg-brainstorm-ideas"
+focusFirstMissing : Model -> Model -> Cmd Msg
+focusFirstMissing before model =
+    let
+        blank =
+            String.trim >> String.isEmpty
+    in
+    if before.projectDetail /= Nothing || before.timerStarted || not (blank before.ideas) || model.page /= Ideas then
+        Cmd.none
+
+    else if blank model.purpose then
+        focusFromTop "dg-brainstorm-purpose"
+
+    else if blank model.desiredOutcome then
+        focusFromTop "dg-brainstorm-outcome"
+
+    else
+        Cmd.none
+
+
+{-| Puts the cursor into a field, then shows the session from the top: focusing alone may scroll past the topic.
+-}
+focusFromTop : String -> Cmd Msg
+focusFromTop fieldId =
+    Browser.Dom.focus fieldId
         |> Task.onError (\_ -> Task.succeed ())
         |> Task.andThen (\_ -> Browser.Dom.setViewportOf "dg-brainstorm-content" 0 0)
         |> Task.attempt (\_ -> Focused)
@@ -1366,21 +1388,23 @@ receiveHost value model =
         Ok (ProjectDetailEvent detail) ->
             if Just detail.projectId == (currentProject model |> Maybe.map .id) then
                 -- Only fill an empty field, so a refresh never overwrites restored or typed text.
-                ( { model
-                    | projectDetail = Just detail
-                    , support =
-                        case model.projectDetail of
-                            Just before ->
-                                Support.follow before.material detail.material model.support
+                let
+                    filled =
+                        { model
+                            | projectDetail = Just detail
+                            , support =
+                                case model.projectDetail of
+                                    Just before ->
+                                        Support.follow before.material detail.material model.support
 
-                            Nothing ->
-                                model.support
-                    , purpose = orElse detail.purpose model.purpose
-                    , desiredOutcome = orElse detail.desiredOutcome model.desiredOutcome
-                  }
-                    |> followDetail
-                , Cmd.none
-                )
+                                    Nothing ->
+                                        model.support
+                            , purpose = orElse detail.purpose model.purpose
+                            , desiredOutcome = orElse detail.desiredOutcome model.desiredOutcome
+                          }
+                            |> followDetail
+                in
+                ( filled, focusFirstMissing model filled )
 
             else if Just detail.projectId == (model.plan |> Maybe.andThen Plan.target) then
                 -- A Project chosen for a topic of one's own brings what it says already.
@@ -1883,7 +1907,8 @@ viewSession model session =
         , div [ class "dg-brainstorm-stage" ]
             [ div [ class "dg-brainstorm-beside" ] [ questionView model, crossoverView model, wordsView model ]
             , div [ class "dg-brainstorm-centre" ]
-                [ section [ class "dg-brainstorm-field dg-ideas-field" ]
+                [ Ui.maybeView project (\_ -> whyView model)
+                , section [ class "dg-brainstorm-field dg-ideas-field" ]
                     [ div [ class "dg-ideas-heading" ]
                         [ label [ for "dg-brainstorm-ideas" ] [ text "Your ideas" ]
                         , ideaCounter model.ideas
@@ -1906,21 +1931,26 @@ viewSession model session =
                 ]
             , div [ class "dg-brainstorm-beside" ] [ Ui.maybeView (currentInspiration model) inspirationView, excerptView model ]
             ]
-        , Ui.maybeView project
-            (\_ ->
-                div [ class "dg-brainstorm-why" ]
-                    [ section [ class "dg-brainstorm-field" ]
-                        [ label [ for "dg-brainstorm-purpose" ] [ text "Purpose" ]
-                        , textarea [ id "dg-brainstorm-purpose", value model.purpose, placeholder "Why does this Project exist? What is it for?", onInput PurposeChanged ] []
-                        ]
-                    , section [ class "dg-brainstorm-field" ]
-                        [ label [ for "dg-brainstorm-outcome" ] [ text "Desired outcome" ]
-                        , textarea [ id "dg-brainstorm-outcome", value model.desiredOutcome, placeholder "What future state are you working toward?", onInput OutcomeChanged ] []
-                        ]
-                    ]
-            )
         , Ui.maybeView project (projectContextView model)
         , ideasFooter model { planning = planning, standalone = standalone } project
+        ]
+
+
+{-| Why the Project matters and what is true at its end, before the ideas. Each says its question and an
+example, because the two are easily taken for the same thing.
+-}
+whyView : Model -> Html Msg
+whyView model =
+    let
+        field key name question current example changed =
+            section [ class "dg-brainstorm-field" ]
+                [ label [ for key ] [ text name, span [ class "dg-brainstorm-field-question" ] [ text question ] ]
+                , textarea [ id key, value current, placeholder example, onInput changed ] []
+                ]
+    in
+    div [ class "dg-brainstorm-why" ]
+        [ field "dg-brainstorm-purpose" "Purpose" "Why does it matter?" model.purpose "For example: get to know the neighbours" PurposeChanged
+        , field "dg-brainstorm-outcome" "Desired outcome" "What is true once it is done?" model.desiredOutcome "For example: everyone on the street has been to our garden party" OutcomeChanged
         ]
 
 

@@ -47,7 +47,7 @@ function open(projects: Project[], actions: Action[]) {
 const places = (page: FakeNode) => page.withClass("dg-plan-idea-place").map((node) => node.content);
 
 describe("A brainstorm session", () => {
-  it("has the ideas in the middle, prompts on both sides, and the Project's own fields below", () => {
+  it("has the ideas in the middle, prompts on both sides, and Purpose and Desired outcome first", () => {
     const { page } = open([project("P1", { title: "Party" })], [action("A1", { title: "Brainstorm the party", projectId: "P1" })]);
     page.withClass("dg-brainstorm-topic")[0]!.press();
     drawFrame();
@@ -58,9 +58,13 @@ describe("A brainstorm session", () => {
       return found;
     };
     expect(at("dg-brainstorm-beside")).toBeLessThan(at("dg-brainstorm-centre"));
-    expect(at("dg-brainstorm-ideas")).toBeLessThan(at("dg-brainstorm-purpose"));
+    expect(at("dg-brainstorm-purpose")).toBeLessThan(at("dg-brainstorm-outcome"));
+    expect(at("dg-brainstorm-outcome")).toBeLessThan(at("dg-brainstorm-ideas"));
+    expect(page.content).toContain("PurposeWhy does it matter?");
+    expect(page.content).toContain("Desired outcomeWhat is true once it is done?");
     expect(page.withClass("dg-brainstorm-beside")).toHaveLength(2);
     expect(page.withClass("dg-brainstorm-centre")[0]!.all()).toContain(byId(page, "dg-brainstorm-ideas"));
+    expect(page.withClass("dg-brainstorm-centre")[0]!.all()).toContain(byId(page, "dg-brainstorm-purpose"));
   });
 });
 
