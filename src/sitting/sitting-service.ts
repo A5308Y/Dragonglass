@@ -54,6 +54,8 @@ export class SittingService {
     private readonly getSettings: () => SittingSettings,
     private readonly onFinished: (session: SittingSession) => Promise<void>,
     private readonly onOpen: () => void,
+    /** A Sitting starts here, on this device, because the person asked for it. */
+    private readonly onBegin: (intention: string) => void = () => undefined,
   ) {
     this.file = new SyncedJsonFile(app, {
       path: () => this.storePath(),
@@ -107,7 +109,9 @@ export class SittingService {
     // Sound may only start from something the person did: starting a session is that.
     this.prepareSound();
     await this.load();
-    await this.update(startSitting(this.store, start, new Date()));
+    const next = startSitting(this.store, start, new Date());
+    this.onBegin(start.intention);
+    await this.update(next);
   }
 
   async pause(): Promise<void> {
@@ -203,25 +207,25 @@ export class SittingService {
   }
 
   /** Whether the session is running right now, not paused and not past its time. */
-  private running(): boolean {
+  isRunning(): boolean {
     const active = this.store.active;
     return Boolean(active?.resumedAt) && remainingSeconds(active!, new Date()) > 0;
   }
 
   private playTick(): void {
     const settings = this.getSettings();
-    if (settings.sound === "ticking" && this.running()) this.tick.play(settings.soundVolume / 100);
+    if (settings.sound === "ticking" && this.isRunning()) this.tick.play(settings.soundVolume / 100);
   }
 
   /** The folder's sound plays while the session runs, pauses with it, and stops at its end. */
   private syncSound(): void {
     const settings = this.getSettings();
     const paused = Boolean(this.store.active) && !this.store.active!.resumedAt;
-    if (settings.sound === "folder" && this.running()) this.folder.play(settings.soundVolume / 100);
+    if (settings.sound === "folder" && this.isRunning()) this.folder.play(settings.soundVolume / 100);
     // Paused keeps the place in the file; anything else (finished, time up, another sound) ends it.
     else if (settings.sound === "folder" && paused) this.folder.pause();
     else this.folder.stop();
-    if (!(settings.sound === "ticking" && this.running())) this.tick.suspend();
+    if (!(settings.sound === "ticking" && this.isRunning())) this.tick.suspend();
   }
 
   /** The sound folder's audio files, as addresses the player can load. */

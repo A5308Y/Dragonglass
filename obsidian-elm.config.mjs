@@ -25,4 +25,6 @@ export default {
   // When this build was made, shown in the settings so two devices can be compared.
   define: { __DRAGONGLASS_BUILD__: "build-time" },
   vaults: ".dragonglass-vaults.json",
+  // The themes' sounds and music are in main.js, so the code is kept small.
+  minify: true,
 };

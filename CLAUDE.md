@@ -210,6 +210,32 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   that each device migrates on start; never write new passwords there.
   The Google Calendar shared secret works the same way (`CalendarSecret`).
 
+## Themes
+
+- A theme (`src/themes/`) is one folder: `theme.css`, its pictures and fonts, `sounds/`, `music/`, and an `index.ts` that lists them
+  all; `themes.ts` lists the themes. "Dragonglass" is no theme: with it, nothing is added to the page. So
+  `src/styles.css` must never assume a theme, and a new part of a view draws with Obsidian's variables and the `--dg-*`
+  ones, never with a fixed colour, or it stays wrong in every theme.
+- Every rule in a `theme.css` starts with `body.dg-theme-<id>` (tested). `ThemeSwitch` puts the stylesheet and that class
+  on every window. Obsidian's own tabs, sidebars, menus and settings stay as they are.
+- A vault receives only `main.js` and `styles.css`, so the files are built into `main.js`
+  (`import … with { type: "bytes" }`). Keep them small: every device syncs and loads them. Because of them the code is
+  minified (`minify` in `obsidian-elm.config.mjs`); set it to `false` for a readable error.
+- To replace a sound, overwrite its file in `sounds/`, keeping the name; any length will do, and silence in front is skipped. A further take
+  (`select-4.mp3`) also needs its line in `index.ts`.
+- What sounds when: `cues.ts` (tested). Hovering, pressing and dialogs are heard in one place (`theme-switch.ts`), and
+  what changes in a note comes from the repository's `onChange`. Don't play sounds from single views.
+- Music is layers (bed, pulse, drums) of one loop; `mix` says how loud each is in a mood (`shuffle.ts`, tested). The files
+  are 32 kHz, 64 kbit/s MP3s that start 0.1 s before the loop and run 0.4 s past its end, so that a decoder's silence in
+  front can't open a gap. `music-player.ts` shuffles the tracks. It plays only while a Dragonglass view is in front, and
+  never over a Sitting's own sound. Whoever reveals an open tab calls `showActive`, as for the usage log.
+- A theme may give a Sitting a start (`gate`) and an end (`report`, `src/ui/sitting-report.ts`). Dragonglass's own look has
+  neither. The start plays only on the device where the Sitting was started.
+- No endless animation, no canvas, no live synthesis: a first version with those made the user's fan spin up. The audio engine sleeps
+  after four quiet seconds.
+- The theme and both volumes are per device (local storage), since a phone wants other sounds than a Mac. Music starts off
+  on a phone.
+
 ## Progress and rewards on the Action Board
 
 - The rules are in `src/domain/progress.ts` (tested in `tests/progress.test.ts`): counts per day, the
@@ -221,7 +247,7 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   shows no moment.
 - Rewards are for finished work: a check, a note for a Project's last open Action or finishing on time,
   and now and then an inspiration image or an Action finished about a month ago. No points, badges or
-  levels. The chime (`src/ui/done-chime.ts`, setting `doneSound`) is off by default.
+  levels. The chime (`src/ui/done-chime.ts`, setting `doneSound`) is off by default. It keeps quiet while a theme plays its own "done".
 - Completing a Project from a view (`setProjectStatus` / `moveProject`) shows its story (`src/ui/project-finished.ts`,
   rules in `src/domain/project-story.ts`): cover, days since `created`, the tree's Done Actions, finished sub-projects,
   Sitting time, first and last Action. Read from the index and the Sitting log, never stored.

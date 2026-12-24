@@ -15,6 +15,9 @@ import { codeRepositoryLabel, type CodeRepository } from "./domain/delegation";
 import { DEFAULT_NEXT_MOVE, parseCalendarIds, parsePoorNight } from "./domain/next-move";
 import { DEFAULT_USAGE_LOG } from "./domain/usage-log";
 import { START_VIEW_KEY, startView, startViewOn } from "./domain/view-links";
+import { SOUND_LEVELS, soundLevel } from "./themes/cues";
+import { PLAIN_THEME } from "./themes/theme";
+import { THEMES } from "./themes/themes";
 import { projectBreadcrumbs } from "./domain/project-hierarchy";
 import type { MiteChoice } from "./sitting/mite-sync";
 import { displayDateTime, localDate } from "./utils/date";
@@ -90,6 +93,35 @@ export class GtdSettingTab extends PluginSettingTab {
         .addOptions({ "": "Nothing", today: "Today", next: "What to do next?", board: "Action Board", inbox: "Inbox" })
         .setValue(startViewOn(this.app.loadLocalStorage(START_VIEW_KEY), Platform.isPhone) ?? "")
         .onChange((value) => this.app.saveLocalStorage(START_VIEW_KEY, startView(value) ?? "")));
+
+    new Setting(containerEl)
+      .setName("Theme (this device)")
+      .setDesc("How Dragonglass's views and dialogs look. The rest of Obsidian keeps its own theme. The command “Switch theme” changes it too.")
+      .addDropdown((dropdown) => dropdown
+        .addOptions(Object.fromEntries([PLAIN_THEME, ...THEMES].map(({ id, name }) => [id, name])))
+        .setValue(this.plugin.themes.id)
+        .onChange((value) => {
+          this.plugin.themes.choose(value);
+          this.display();
+        }));
+    if (this.plugin.themes.id) {
+      new Setting(containerEl)
+        .setName("Menu sounds (this device)")
+        .setDesc("The theme's sounds for menus, decisions and finished work.")
+        .addDropdown((dropdown) => dropdown
+          .addOptions(Object.fromEntries(Object.entries(SOUND_LEVELS).map(([id, { name }]) => [id, name])))
+          .setValue(this.plugin.themes.level)
+          .onChange((value) => this.plugin.themes.chooseLevel(soundLevel(value))));
+      if (this.plugin.themes.hasMusic) {
+        new Setting(containerEl)
+          .setName("Music (this device)")
+          .setDesc("Plays while a Dragonglass view is in front, its tracks in shuffled order. A Sitting with a sound of its own keeps the music quiet.")
+          .addDropdown((dropdown) => dropdown
+            .addOptions(Object.fromEntries(Object.entries(SOUND_LEVELS).map(([id, { name }]) => [id, name])))
+            .setValue(this.plugin.themes.musicLevel)
+            .onChange((value) => this.plugin.themes.chooseMusicLevel(soundLevel(value))));
+      }
+    }
 
     containerEl.createEl("p", { text: "Directories are creation destinations. Existing GTD files are discovered by their type property anywhere in the vault." });
 
@@ -169,7 +201,8 @@ export class GtdSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Sound when an Action is done")
-      .setDesc("A soft chime when an Action is ticked off on the Action Board, a little brighter for the last open Action of a Project.")
+      .setDesc("A soft chime when an Action is ticked off on the Action Board, a little brighter for the last open Action of a Project. "
+        + "While a theme's menu sounds are on, its own sound plays instead.")
       .addToggle((toggle) => toggle.setValue(this.plugin.settings.doneSound).onChange(async (value) => {
         this.plugin.settings.doneSound = value;
         await this.plugin.saveSettings();

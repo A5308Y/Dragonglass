@@ -5533,3 +5533,30 @@ body:not(.is-mobile) .dg-board-aside .dg-card > .dg-card-meta:not(:empty) { over
   .dg-feed-pane-actions { gap: 6px; }
   .dg-feed-pane-actions > button { gap: 6px; padding-inline: var(--dg-space-2); font-size: var(--font-ui-small); }
 }
+
+/* A SITTING'S REPORT
+   Shown at the end of a Sitting while a theme asks for it (`src/ui/sitting-report.ts`). The lines and the steps of the
+   meter come up one after another; the numbers are in the text too. */
+.dg-report-modal { width: min(520px, 92vw); }
+.dg-report-kicker { margin: 0; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.dg-report-title { margin: var(--dg-space-1) 0 var(--dg-space-3); font-size: var(--h1-size); line-height: 1.2; }
+.dg-report-lines { margin: 0; }
+.dg-report-line {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: var(--dg-space-3);
+  padding: var(--dg-space-2) 0;
+  border-top: 1px solid var(--background-modifier-border);
+  opacity: 0;
+}
+.dg-report-line.is-shown { opacity: 1; }
+.dg-report-line dt { color: var(--text-muted); }
+.dg-report-line dd { margin: 0; overflow-wrap: anywhere; }
+.dg-report-meter { display: flex; gap: 4px; height: 24px; margin-top: var(--dg-space-3); }
+.dg-report-step { flex: 1 1 0; background: var(--background-modifier-border); }
+.dg-report-step.is-done { background: var(--interactive-accent); }
+.dg-report-step.is-new { background: var(--color-green); }
+.dg-report-modal button.dg-report-close { width: 100%; height: 44px; margin-top: var(--dg-space-5); }
+@media (prefers-reduced-motion: no-preference) {
+  .dg-report-line { transition: opacity 160ms ease-out; }
+}

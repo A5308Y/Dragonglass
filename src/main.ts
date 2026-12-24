@@ -61,6 +61,8 @@ import { ChatService } from "./chat/chat-service";
 import { CheckInService } from "./check-ins/check-in-service";
 import { projectBriefReader } from "./chat/project-brief";
 import { parseUsageLogSettings } from "./domain/usage-log";
+import { ThemeSwitch } from "./themes/theme-switch";
+import { showSittingReport } from "./ui/sitting-report";
 import { UsageLog } from "./usage/usage-log";
 import { Transcriber } from "./inbox/transcriber";
 
@@ -105,6 +107,7 @@ export default class DragonglassGtdPlugin extends Plugin {
   private checkIns!: CheckInService;
   private usageLog!: UsageLog;
   private services!: GtdServices;
+  themes!: ThemeSwitch;
   private activationRun: Promise<void> | null = null;
   savedViews!: SavedViewService;
   /**
@@ -138,7 +141,15 @@ export default class DragonglassGtdPlugin extends Plugin {
       new Notice(`“${actionTitle}” is still to do, so ${quotedTitles(projects)} ${projects.length === 1 ? "is" : "are"} Active again.`);
     };
     this.usageLog = new UsageLog(this.app, () => this.settings.usageLog);
-    this.repository.onChange = (change) => this.usageLog.record(change);
+    this.themes = new ThemeSwitch(this.app, () => ({
+      running: this.sitting?.isRunning() ?? false,
+      quiet: this.settings.sitting.sound !== "off",
+    }));
+    this.themes.start(this);
+    this.repository.onChange = (change) => {
+      this.usageLog.record(change);
+      this.themes.changed(change);
+    };
     this.calendarSync = new GoogleCalendarSync(this.app, this.index, () => this.calendarSecret.settings());
     this.calendarReader = new CalendarReader(() => this.calendarSecret.settings(), () => this.settings.nextMove.calendarIds);
     this.feeds = new FeedService(this.app, () => this.settings.feeds);
@@ -161,6 +172,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       () => this.settings.sitting,
       (session) => this.sittingFinished(session),
       () => void this.openSitting(),
+      (intention) => this.themes.launch(intention),
     );
     this.checklists = new ChecklistService(this.app, () => this.settings.checklists, async (oldPath, newPath) => {
       const settings = this.settings.checklists;
@@ -169,7 +181,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       if (settings.focusReset === oldPath) settings.focusReset = newPath;
       await this.saveSettings(false);
     });
-    this.physicalInbox = new PhysicalInboxService(this.app);
+    this.physicalInbox = new PhysicalInboxService(this.app, () => this.themes.cue("clear"));
     this.mite = new MiteSync(this.app, this.sitting, () => this.settings.sitting.mite, () => this.index.getSnapshot().projects);
     this.agent = new AgentService(this.app, this.repository, () => this.settings.agent);
     this.chatPlan = new ChatGptPlan(this.app);
@@ -179,6 +191,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.services = {
       app: this.app,
       repository: this.repository,
+      themes: this.themes,
       agent: this.agent,
       linear: this.linear,
       transcriber: new Transcriber(this.app, () => this.settings.transcription),
@@ -263,6 +276,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     // Uncaught errors from Dragonglass's code show above its views, not only in the console.
     new ErrorBar(this.app, Object.values(LINKED_VIEWS)).register(this);
     this.register(this.sitting.start(this.addStatusBarItem()));
+    this.register(this.sitting.subscribe(() => this.themes.score()));
     this.addRibbonIcon("sun", "Open Today", () => void this.activateView(TODAY_VIEW_TYPE));
     const board = this.addRibbonIcon("list-checks", "Open GTD Action Board", () => void this.openList(BOARD_VIEW_TYPE));
     const inbox = this.addRibbonIcon("inbox", "Open GTD Inbox", () => void this.activateView(INBOX_VIEW_TYPE));
@@ -601,6 +615,7 @@ export default class DragonglassGtdPlugin extends Plugin {
   }
 
   private registerCommands(): void {
+    this.addCommand({ id: "switch-theme", name: "Switch theme", callback: () => void new Notice(`Theme: ${this.themes.next()}`) });
     this.addCommand({ id: "open-today", name: "Open Today", callback: () => void this.activateView(TODAY_VIEW_TYPE) });
     this.addCommand({ id: "open-action-board", name: "Open Action Board", callback: () => void this.openList(BOARD_VIEW_TYPE) });
     this.addCommand({ id: "open-inbox", name: "Open Inbox", callback: () => void this.openInbox() });
@@ -938,6 +953,8 @@ export default class DragonglassGtdPlugin extends Plugin {
   }
 
   private async sittingFinished(session: SittingSession): Promise<void> {
+    if (session.outcome !== "missed") this.themes.cue("done");
+    if (this.themes.reports) showSittingReport(this.services, session);
     await this.logSitting(session);
     void this.sendToMite(false);
   }
@@ -945,6 +962,7 @@ export default class DragonglassGtdPlugin extends Plugin {
   /** The settings changed the Sitting sound; a running session hears the change at once. */
   sittingSoundChanged(): void {
     this.sitting.soundChanged();
+    this.themes.score();
   }
 
   /** Every Project, for the settings' mite mapping. */
@@ -1051,6 +1069,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     }
     await this.app.workspace.revealLeaf(leaf);
     this.usageLog.showActive();
+    this.themes.showActive();
     if (type === FEEDS_VIEW_TYPE) await this.markFeedsViewed();
     // A review left open for days asks for what is due today, also where the overview was left open.
     if (leaf.view instanceof GtdProjectReviewView) {
