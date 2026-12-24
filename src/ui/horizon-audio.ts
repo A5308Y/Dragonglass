@@ -16,35 +16,63 @@ export function horizonClip(name: string): Clip | undefined {
   return clips.find(key => match?.[1]?.toLowerCase() === key || match?.[1] === originals[key]);
 }
 
+/** Crossfade the decoded tail in place and return the next sample's time. */
+export function prepareHorizonLoop(buffer: Pick<AudioBuffer, "length" | "sampleRate" | "numberOfChannels" | "getChannelData">): number {
+  const { length, sampleRate } = buffer;
+  const fade = Math.min(3 * sampleRate, Math.floor(length / 4));
+  if (fade < 2) return 0;
+
+  // The 92s score opens quietly. Blend 89–92s into 11.75–14.75s, just
+  // before the first strong downbeat. Other imports blend into their opening.
+  const start = Math.abs(length - 92 * sampleRate) <= 1 ? Math.round(14.75 * sampleRate) : fade;
+  for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+    const data = buffer.getChannelData(channel);
+    for (let i = 0; i < fade; i++) {
+      const angle = (i / (fade - 1)) * Math.PI / 2;
+      const tail = length - fade + i;
+      data[tail] = data[tail]! * Math.cos(angle) + data[start - fade + i]! * Math.sin(angle);
+    }
+  }
+  return start / sampleRate;
+}
+
 /** One player per clip for the whole plugin, even with multiple panes open. */
 export class HorizonAudio {
-  private players = new Map<Clip, HTMLAudioElement>();
+  private players = new Map<Effect, HTMLAudioElement>();
+  private hasScore = false;
+  private score: { context: AudioContext; playing: boolean } | undefined;
   private active = false;
   private disposed = false;
   music = false;
   effects = false;
 
   constructor(
-    private readonly adapter: Pick<DataAdapter, "exists" | "writeBinary" | "getResourcePath" | "mkdir">,
+    private readonly adapter: Pick<DataAdapter, "exists" | "readBinary" | "writeBinary" | "getResourcePath" | "mkdir">,
     private readonly folder: string,
     private readonly report: (message: string) => void,
     private readonly makePlayer = (url: string) => new Audio(url),
+    private readonly makeContext = () => new AudioContext(),
   ) {}
 
   private path(key: Clip): string { return `${this.folder}/${key}.wav`; }
 
   async load(): Promise<void> {
     await Promise.all(clips.map(async key => {
-      if (await this.adapter.exists(this.path(key)) && !this.disposed && !this.players.has(key)) this.attach(key);
+      if (!await this.adapter.exists(this.path(key)) || this.disposed) return;
+      if (key === "score" ? !this.hasScore : !this.players.has(key)) this.attach(key);
     }));
   }
 
   private attach(key: Clip): void {
+    if (key === "score") {
+      this.closeScore();
+      this.hasScore = true;
+      return;
+    }
     this.players.get(key)?.pause();
     const player = this.makePlayer(this.adapter.getResourcePath(this.path(key)));
-    player.preload = key === "score" ? "none" : "auto";
-    player.loop = key === "score";
-    player.volume = key === "score" ? 0.18 : 0.35;
+    player.preload = "auto";
+    player.volume = 0.35;
     this.players.set(key, player);
   }
 
@@ -62,17 +90,17 @@ export class HorizonAudio {
       this.attach(key);
       imported.add(key);
     }
-    this.sync();
+    void this.sync();
     this.report(imported.size ? `Horizon audio imported: ${[...imported].join(", ")}.` : "Choose the Horizon WAV files (score, open, select and confirm).");
   }
 
   toggle(kind: "music" | "effects"): void {
-    if (kind === "music" ? !this.players.has("score") : !clips.some(key => key !== "score" && this.players.has(key))) {
+    if (kind === "music" ? !this.hasScore : !this.players.size) {
       this.report("Use Import Horizon audio to choose the downloaded WAV files first.");
       return;
     }
     this[kind] = !this[kind];
-    this.sync();
+    void this.sync();
     if (kind === "effects" && this.effects) this.cue("open");
     if (kind === "effects" && !this.effects) this.stopEffects();
   }
@@ -80,18 +108,49 @@ export class HorizonAudio {
   setActive(active: boolean): void {
     this.active = active;
     if (!active) this.stopEffects();
-    this.sync();
+    void this.sync();
   }
 
-  private sync(): void {
-    const score = this.players.get("score");
-    if (!score) return;
-    if (!this.active || !this.music) score.pause();
-    else if (score.paused) void score.play().catch(error => {
-      if (this.players.get("score") !== score || !this.active || !this.music || error?.name === "AbortError") return;
+  private async sync(): Promise<void> {
+    const playing = this.active && this.music;
+    if (this.disposed || playing === (this.score?.playing ?? false)) return;
+    let score = this.score;
+    try {
+      // Suspending this dedicated context preserves the playhead, even mid-fade.
+      if (score) {
+        score.playing = playing;
+        await (playing ? score.context.resume() : score.context.suspend());
+        return;
+      }
+
+      const context = this.makeContext();
+      score = { context, playing };
+      this.score = score;
+      const [, buffer] = await Promise.all([
+        context.resume(),
+        this.adapter.readBinary(this.path("score")).then(bytes => context.decodeAudioData(bytes)),
+      ]);
+      if (this.score !== score) return;
+      const source = context.createBufferSource();
+      source.loopStart = prepareHorizonLoop(buffer);
+      source.buffer = buffer;
+      source.loop = true;
+      const gain = context.createGain();
+      gain.gain.value = 0.18;
+      source.connect(gain);
+      gain.connect(context.destination);
+      source.start();
+    } catch {
+      if (this.score !== score) return;
+      this.closeScore();
       this.music = false;
       this.report("Horizon music could not start. Try enabling it again from the sound menu.");
-    });
+    }
+  }
+
+  private closeScore(): void {
+    void this.score?.context.close().catch(() => undefined);
+    this.score = undefined;
   }
 
   cue(effect: Effect): void {
@@ -103,11 +162,12 @@ export class HorizonAudio {
   }
 
   private stopEffects(): void {
-    for (const [key, player] of this.players) if (key !== "score") player.pause();
+    for (const player of this.players.values()) player.pause();
   }
 
   destroy(): void {
     this.disposed = true;
+    this.closeScore();
     this.setActive(false);
     this.players.clear();
   }
