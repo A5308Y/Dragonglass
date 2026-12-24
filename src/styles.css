@@ -5143,6 +5143,12 @@ body.is-phone .dg-stat-page { padding-bottom: calc(var(--safe-area-inset-bottom,
 .dg-decide h2:focus { outline: none; }
 .dg-day-standing p { margin: var(--dg-space-2) 0 0; color: var(--text-muted); }
 .dg-day-decide { margin-top: var(--dg-space-4); height: 44px; padding-inline: var(--dg-space-5); }
+/* Whether the physical inbox is empty: the last question before "All clear". */
+.dg-day-tray { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dg-space-2); margin-top: var(--dg-space-4); }
+.dg-day-tray > .dg-day-decide { margin-top: 0; }
+/* On a line of its own there, so it starts where the buttons do. */
+@container dg-pane (max-width: 600px) { .dg-day-view .dg-day-tray > button.dg-decide-later { padding-inline: 0; } }
+.dg-tray-noted { margin: var(--dg-space-4) 0 0; overflow-wrap: anywhere; }
 .dg-day-heading { margin: var(--dg-space-5) 0 var(--dg-space-1); font-size: var(--font-ui-medium); font-weight: var(--font-semibold); }
 .dg-day-rows { margin: 0; padding: 0; list-style: none; }
 .dg-day-rows > li { border-bottom: 1px solid var(--background-modifier-border); }

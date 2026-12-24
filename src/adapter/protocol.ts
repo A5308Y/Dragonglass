@@ -46,6 +46,7 @@ import { ACTION_STATUSES, BOARD_PROJECT_STATUSES, ENERGY_LEVELS, SITTING_SOUNDS,
 import type { ActionDetail, FillIn } from "../domain/missing-details";
 import { broughtAlong, focusedProjects, projectInFocus } from "../domain/project-focus";
 import type { ProjectReviewHealth, ReviewLook } from "../domain/project-review";
+import type { PhysicalInboxState } from "../domain/physical-inbox";
 import type { Overview, OverviewProject } from "../domain/overview";
 import type {
   Action,
@@ -914,6 +915,8 @@ export type ElmNonMenuCommand =
   | { type: "decide"; key: string; choice: DecisionChoice; words: string; context: string }
   /** "Not now": asks again tomorrow. */
   | { type: "put-off-decision"; key: string }
+  /** Whether the tray on the desk is empty, or that is left for tomorrow; `words` is one more thing from it for the Inbox. */
+  | { type: "answer-physical-inbox"; empty: boolean; words: string }
   /** Takes back the latest decision, then the one before it. */
   | { type: "undo-decision" }
   | { type: "open-view"; view: ViewLinkName }
@@ -1085,7 +1088,7 @@ export const SURFACE_COMMANDS = {
     "open-file",
   ],
   nextMove: ["check-in", "quick-look", "calm", "take-suggestion", "dismiss-suggestion", "finish-suggestion", "open-suggestion", "open-link", "open-note-link", "rank-again", "new-check-in", "back-to-suggestions", "open-fill-in", "dismiss-fill-in"],
-  today: ["create-action", "decide", "put-off-decision", "undo-decision", "open-view", "open-overview", "open-today-suggestion", "start-action-sitting", "finish-action-sitting", "pause-sitting", "resume-sitting", "open-context", "capture-inbox-item", "set-action-status", "edit-action", "open-mail"],
+  today: ["create-action", "decide", "put-off-decision", "undo-decision", "answer-physical-inbox", "open-view", "open-overview", "open-today-suggestion", "start-action-sitting", "finish-action-sitting", "pause-sitting", "resume-sitting", "open-context", "capture-inbox-item", "set-action-status", "edit-action", "open-mail"],
   modals: [
     "save-new-action", "save-action", "schedule-action", "convert-action-to-subproject", "save-new-project", "save-project",
     "trash-project", "add-project-tags", "set-projects-parent", "set-project-blockers", "parse-import-list",
@@ -1579,6 +1582,8 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
       return typeof value.id === "string";
     case "start-action-sitting":
       return typeof value.actionId === "string" && Number.isInteger(value.minutes) && Number(value.minutes) >= 1 && Number(value.minutes) <= 180;
+    case "answer-physical-inbox":
+      return typeof value.empty === "boolean" && typeof value.words === "string";
     case "finish-action-sitting":
       return typeof value.done === "boolean";
     case "open-view":
@@ -1838,6 +1843,8 @@ export interface ElmTodaySittingDto {
 export interface ElmTodayDto {
   /** Whether the vault was read yet: before that, nothing waiting means nothing known. */
   read: boolean;
+  /** Whether the physical inbox was called empty today, left for tomorrow, or is still to ask about. */
+  physicalInbox: PhysicalInboxState;
   /** The open decisions, the one asked now first. */
   decisions: Decision[];
   minutes: number;

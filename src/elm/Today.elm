@@ -4,6 +4,7 @@ port module Today exposing (main)
 done where, and every other view with what it is for. A Sitting starts here with one tap, on the
 Action suggested for it, and stands in place of the rest until it is over. "Decide now" asks the open decisions one at a
 time, each answered with one tap; once they are through, everything has its place and Today says so.
+Before that it asks once a day whether the physical inbox is empty, which only the user can see.
 The host finds the decisions (`src/domain/decisions.ts`) and carries them out; this only asks.
 -}
 
@@ -80,8 +81,17 @@ type alias Sitting =
     }
 
 
+{-| Today's answer about the physical inbox.
+-}
+type PhysicalInbox
+    = Unasked
+    | Emptied
+    | LeftForTomorrow
+
+
 type alias State =
     { read : Bool
+    , physicalInbox : PhysicalInbox
     , decisions : List Decision
     , minutes : Int
     , putOff : Int
@@ -109,6 +119,8 @@ type alias State =
 type Screen
     = Today
     | Decide
+      -- Going through the physical inbox.
+    | Tray
 
 
 {-| The choice that asks for words and a context, while they are given.
@@ -128,6 +140,10 @@ type alias Model =
     , wording : Maybe Wording
     , draft : String
 
+    -- What is in hand from the physical inbox, and what went to the Inbox from there.
+    , inHand : String
+    , noted : List String
+
     -- A new question takes no answer for a moment, so a double tap can't answer two.
     , ready : Bool
     , asked : Int
@@ -145,6 +161,8 @@ type alias Model =
 type Pending
     = Deciding
     | Capturing
+    | Noting String
+    | Answering
     | Starting
     | Finishing
     | Other
@@ -162,6 +180,9 @@ type Msg
     | Later Decision
     | SetDraft String
     | Capture
+    | SetInHand String
+    | Note
+    | AnswerTray Bool
     | Send Command
     | StartSitting { actionId : String, minutes : Int }
     | FinishSitting Bool
@@ -199,7 +220,7 @@ init : Decode.Value -> ( Model, Cmd Msg )
 init flags =
     let
         model state error =
-            { state = state, screen = Today, wording = Nothing, draft = "", ready = True, asked = 0, nowMs = sittingNow 0 state, stopping = False, aside = False, closed = False, requests = Host.noRequests, error = error }
+            { state = state, screen = Today, wording = Nothing, draft = "", inHand = "", noted = [], ready = True, asked = 0, nowMs = sittingNow 0 state, stopping = False, aside = False, closed = False, requests = Host.noRequests, error = error }
     in
     case Decode.decodeValue stateDecoder flags of
         Ok state ->
@@ -212,6 +233,7 @@ init flags =
 emptyState : State
 emptyState =
     { read = False
+    , physicalInbox = Unasked
     , decisions = []
     , minutes = 0
     , putOff = 0
@@ -243,7 +265,7 @@ update msg model =
             receiveHost value model
 
         Show screen ->
-            ( { model | screen = screen, wording = Nothing, error = Nothing, ready = True }
+            ( { model | screen = screen, wording = Nothing, noted = [], error = Nothing, ready = True }
             , focus
                 (case screen of
                     Today ->
@@ -251,6 +273,9 @@ update msg model =
 
                     Decide ->
                         "dg-decide-title"
+
+                    Tray ->
+                        "dg-tray-words"
                 )
             )
 
@@ -312,6 +337,25 @@ update msg model =
 
             else
                 send Capturing (Command.Capture (String.trim model.draft)) model
+
+        SetInHand words ->
+            ( { model | inHand = words }, Cmd.none )
+
+        Note ->
+            if String.isEmpty (String.trim model.inHand) then
+                ( model, Cmd.none )
+
+            else
+                -- The field is free for the next one at once.
+                send (Noting (String.trim model.inHand)) (Command.Capture (String.trim model.inHand)) { model | inHand = "" }
+                    |> Tuple.mapSecond (\sent -> Cmd.batch [ sent, focus "dg-tray-words" ])
+
+        AnswerTray empty ->
+            if model.ready && not (List.member Answering (Host.pending model.requests)) then
+                send Answering (Command.AnswerPhysicalInbox { empty = empty, words = String.trim model.inHand }) model
+
+            else
+                ( model, Cmd.none )
 
         Send command ->
             send Other command model
@@ -450,24 +494,44 @@ receiveHost value model =
                 in
                 case outcome.result of
                     Err message ->
-                        ( { next | error = Just message, ready = True }, Cmd.none )
+                        ( { next
+                            | error = Just message
+                            , ready = True
+                            , inHand =
+                                case pending of
+                                    Just (Noting words) ->
+                                        -- Beside what was typed since.
+                                        String.trim (words ++ " " ++ model.inHand)
+
+                                    _ ->
+                                        model.inHand
+                          }
+                        , Cmd.none
+                        )
 
                     Ok _ ->
-                        if pending == Just Capturing then
-                            ( { next | draft = "" }, Cmd.none )
+                        case pending of
+                            Just Capturing ->
+                                ( { next | draft = "" }, Cmd.none )
 
-                        else if pending == Just Starting then
-                            ( next, focus "dg-day-sitting" )
+                            Just (Noting words) ->
+                                ( { next | noted = model.noted ++ [ words ] }, Cmd.none )
 
-                        else if pending == Just Finishing then
-                            ( next, focus "dg-day-headline" )
+                            Just Answering ->
+                                ( { next | screen = Today, inHand = "", noted = [] }, focus "dg-day-headline" )
 
-                        else if pending == Just Deciding then
-                            -- An answer that leads elsewhere, such as "Open the Project", leaves the question as it was.
-                            ( next, readySoon model.asked )
+                            Just Starting ->
+                                ( next, focus "dg-day-sitting" )
 
-                        else
-                            ( next, Cmd.none )
+                            Just Finishing ->
+                                ( next, focus "dg-day-headline" )
+
+                            Just Deciding ->
+                                -- An answer that leads elsewhere, such as "Open the Project", leaves the question as it was.
+                                ( next, readySoon model.asked )
+
+                            _ ->
+                                ( next, Cmd.none )
 
             Err error ->
                 ( { model | error = Just (Decode.errorToString error) }, Cmd.none )
@@ -493,6 +557,9 @@ view model =
 
             Decide ->
                 [ decideScreen model ]
+
+            Tray ->
+                [ trayScreen model ]
         )
 
 
@@ -544,8 +611,12 @@ standing state =
         count =
             List.length state.decisions
 
-        allClear =
+        -- All that Dragonglass can see is settled.
+        settled =
             state.read && count == 0 && state.putOff == 0 && state.review.due == 0
+
+        allClear =
+            settled && state.physicalInbox == Emptied
 
         projectsDue =
             Ui.plural state.review.due "Project"
@@ -600,7 +671,15 @@ standing state =
                 ( "Enough decided for now", putOff )
 
             else
-                ( "All clear", "Every open thing is decided and has its place." )
+                case state.physicalInbox of
+                    Unasked ->
+                        ( "Is your physical inbox empty?", "Everything in Dragonglass is decided and has its place." )
+
+                    LeftForTomorrow ->
+                        ( "Clear, except your physical inbox", "Today asks about it again tomorrow." )
+
+                    Emptied ->
+                        ( "All clear", "Every open thing is decided and has its place." )
     in
     section [ classList [ ( "dg-day-standing", True ), ( "is-clear", count == 0 ), ( "has-picture", allClear ) ] ]
         [ if allClear then
@@ -615,6 +694,16 @@ standing state =
 
           else if reviewLeads state then
             mainStep state (Send (Command.OpenView "review")) "Look at Projects"
+
+          else if settled && state.physicalInbox == Unasked then
+            div [ class "dg-day-tray", attribute "role" "group", attribute "aria-labelledby" "dg-day-headline" ]
+                [ mainStep state (AnswerTray True) "Yes, it’s empty"
+                , button [ class "dg-day-decide", onClick (Show Tray) ] [ text "Go through it" ]
+                , button [ class "dg-flat-button dg-decide-later", onClick (AnswerTray False) ] [ text "Not today" ]
+                ]
+
+          else if settled && state.physicalInbox == LeftForTomorrow then
+            button [ class "dg-day-decide", onClick (Show Tray) ] [ text "Go through it now" ]
 
           else
             text ""
@@ -1179,6 +1268,49 @@ theEnd state =
         ]
 
 
+{-| The physical inbox, one item at a time. Most of them end in the hand (thrown away, filed, done), so only
+one that needs a decision costs any typing, and nothing has to be ticked off.
+-}
+trayScreen : Model -> Html Msg
+trayScreen model =
+    div [ class "dg-decide" ]
+        [ header [ class "dg-decide-bar" ]
+            [ button [ class "dg-flat-button dg-icon-button", onClick (Show Today) ] (Ui.iconLabel "←" "Back to Today") ]
+        , div [ class "dg-decide-body" ]
+            [ div [ class "dg-decide-question" ]
+                [ div [ class "dg-decide-card" ]
+                    [ p [ class "dg-decide-source" ] [ text "Physical inbox" ]
+                    , h2 [ id "dg-decide-title", attribute "tabindex" "-1" ] [ text "Pick up the top item" ]
+                    , p [ class "dg-decide-note" ] [ text "Throw it away, file it, or do it now if it takes less than two minutes. Then take the next one." ]
+                    , if List.isEmpty model.noted then
+                        text ""
+
+                      else
+                        p [ class "dg-tray-noted", attribute "role" "status" ] [ text ("Now in your Inbox: " ++ String.join ", " model.noted) ]
+                    ]
+                , errorView model
+                , div [ class "dg-decide-answers" ]
+                    [ Html.label [ class "dg-decide-ask", Html.Attributes.for "dg-tray-words" ] [ text "Needs more than that? Say what it is" ]
+                    , div [ class "dg-decide-elsewhere" ]
+                        [ input
+                            [ id "dg-tray-words"
+                            , type_ "text"
+                            , placeholder "Letter from the insurance"
+                            , value model.inHand
+                            , onInput SetInHand
+                            , Ui.onEnter { enter = Note, ignore = NoOp }
+                            ]
+                            []
+                        , button [ onClick Note, disabled (String.isEmpty (String.trim model.inHand)) ] [ text "To the Inbox" ]
+                        ]
+                    , button [ class "mod-cta dg-day-start", onClick (AnswerTray True) ] [ text "It’s empty now" ]
+                    , button [ class "dg-flat-button dg-decide-later", onClick (AnswerTray False) ] [ text "Leave the rest for tomorrow" ]
+                    ]
+                ]
+            ]
+        ]
+
+
 {-| What was decided last, with the way back: in the page rather than in a notice, which would
 cover the next question and take back a whole run at once.
 -}
@@ -1227,6 +1359,7 @@ stateDecoder =
     in
     Decode.succeed State
         |> with "read" Decode.bool
+        |> with "physicalInbox" physicalInboxDecoder
         |> with "decisions" (Decode.list decisionDecoder)
         |> with "minutes" Decode.int
         |> with "putOff" Decode.int
@@ -1244,6 +1377,26 @@ stateDecoder =
         |> with "review" (Decode.map3 (\due done total -> { due = due, done = done, total = total }) (Decode.field "due" Decode.int) (Decode.field "done" Decode.int) (Decode.field "total" Decode.int))
         |> with "overview" (Decode.map2 (\due daysAgo -> { due = due, daysAgo = daysAgo }) (Decode.field "due" Decode.bool) (Decode.field "daysAgo" Decode.int))
         |> with "guide" (pair "question" "views" (Decode.list viewDecoder))
+
+
+physicalInboxDecoder : Decoder PhysicalInbox
+physicalInboxDecoder =
+    Decode.string
+        |> Decode.andThen
+            (\state ->
+                case state of
+                    "ask" ->
+                        Decode.succeed Unasked
+
+                    "empty" ->
+                        Decode.succeed Emptied
+
+                    "later" ->
+                        Decode.succeed LeftForTomorrow
+
+                    _ ->
+                        Decode.fail ("Unknown state of the physical inbox: " ++ state)
+            )
 
 
 suggestionsDecoder : Decoder (Maybe Suggestions)

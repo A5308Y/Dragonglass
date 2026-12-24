@@ -308,7 +308,7 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 
 ## JSON stores shared between devices
 
-- `GTD/feeds.json`, `GTD/mail.json`, `GTD/sittings.json`, `GTD/checklists.json` and `GTD/views.json` are written by every
+- `GTD/feeds.json`, `GTD/mail.json`, `GTD/sittings.json`, `GTD/checklists.json`, `GTD/physical-inbox.json` and `GTD/views.json` are written by every
   device through `SyncedJsonFile` (`src/state/synced-json-file.ts`): each write is a
   three-way merge of the file as last seen, this device's copy and the file now, and a
   change from sync is merged into the copy in memory. Never write these files directly.
@@ -864,6 +864,10 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - Projects due for a look keep "All clear" away too, by the Project Review's own rule and its own "Not now"
   (`dueReviews`, `readPutOff`). They are one calm line and a button, not decisions: Decide never asks about them.
   Before the vault is read (`read`), Today claims nothing.
+- The physical inbox is the last question before "All clear", asked only when nothing else is left: once a day, every
+  day (Andy's choice), so no setting. The answer is one for all devices (`PhysicalInboxService`, `GTD/physical-inbox.json`;
+  rules in `src/domain/physical-inbox.ts`). "Not today" says "Clear, except your physical inbox", never "All clear".
+  Going through it (`trayScreen`) asks for words only about what needs a decision; don't add a tap per item.
 - Every answer must settle its question: what it writes may not leave the same thing asking again at once.
 - Decide has its own Undo, in the page, one decision at a time: the notice of `showUndoNotice` would cover the next
   question and takes back a whole run. `rememberNote` (`src/ui/note-restore.ts`) puts a note back byte for byte and
