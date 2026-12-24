@@ -5,7 +5,7 @@ import type { Action, GtdSnapshot, Project } from "../src/domain/types";
 import type { GtdIndex } from "../src/repository/gtd-index";
 import { GtdRepository } from "../src/repository/gtd-repository";
 import { defaultSettings } from "../src/state/defaults";
-import { action, project } from "./fake-elm";
+import { action, inboxItem, project } from "./fake-elm";
 
 // The one function the stub doesn't have that writing a note needs.
 vi.mock("obsidian", async (original) => ({ ...await original<typeof import("obsidian")>(), stringifyYaml: () => "" }));
@@ -17,23 +17,25 @@ function repository(actions: Action[], projects: Project[] = [project("P1")]) {
     actionsById: new Map(actions.map((item) => [item.id, item])), projectsById: new Map(projects.map((item) => [item.id, item])),
   } as GtdSnapshot;
   const frontmatter: Record<string, unknown> = {};
+  const written: string[] = [];
   const app = {
     vault: {
       getAbstractFileByPath: () => null,
       createFolder: async (path: string) => ({ path }),
       getAllLoadedFiles: () => [],
       adapter: { stat: async () => null },
-      create: async (path: string) => ({ path }) as TFile,
+      create: async (path: string, content: string) => { written.push(content); return { path } as TFile; },
     },
     fileManager: {
       processFrontMatter: async (_file: TFile, change: (frontmatter: Record<string, unknown>) => void) => change(frontmatter),
       trashFile: async () => undefined,
+      renameFile: async (file: TFile, path: string) => { file.path = path; },
     },
   } as unknown as App;
   const changes: GtdChange[] = [];
   const result = new GtdRepository(app, { getSnapshot: () => snapshot } as unknown as GtdIndex, defaultSettings);
   result.onChange = (change) => changes.push(change);
-  return { repository: result, changes, frontmatter };
+  return { repository: result, changes, frontmatter, written };
 }
 
 describe("the changes a repository reports", () => {
@@ -41,6 +43,18 @@ describe("the changes a repository reports", () => {
     const { repository: gtd, changes } = repository([]);
     const id = await gtd.createAction({ title: "Call", status: "next", context: "Phone" });
     expect(changes).toEqual([{ entity: "action", id, change: "created", to: "next" }]);
+  });
+
+  it("keeps the picture a Next Action was made from, and shows it in the Action's note", async () => {
+    const { repository: gtd, changes, written } = repository([]);
+    const item = inboxItem("GTD/Inbox/Photo 2026-12-24 06.51.jpg");
+    await gtd.processInboxPictureAsNextAction(item, { nextAction: "Pay the gas bill", context: "Laptop" });
+    expect(item.file.path).toBe("General Reference/Pay the gas bill.jpg");
+    expect(written[0]).toContain("![[General Reference/Pay the gas bill.jpg]]");
+    expect(changes.at(-1)).toEqual({ entity: "inbox-item", id: item.id, change: "processed", to: "action" });
+    const other = inboxItem("GTD/Inbox/Photo 2.jpg");
+    await expect(gtd.processInboxPictureAsNextAction(other, { nextAction: "Pay", context: " " })).rejects.toThrow("context");
+    expect(other.file.path).toBe("GTD/Inbox/Photo 2.jpg");
   });
 
   it("tells a finished Action from one put in focus and one edited", async () => {

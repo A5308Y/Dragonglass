@@ -885,7 +885,12 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - The physical inbox is the last question before "All clear", asked only when nothing else is left: once a day, every
   day (Andy's choice), so no setting. The answer is one for all devices (`PhysicalInboxService`, `GTD/physical-inbox.json`;
   rules in `src/domain/physical-inbox.ts`). "Not today" says "Clear, except your physical inbox", never "All clear".
-  Going through it (`trayScreen`) asks for words only about what needs a decision; don't add a tap per item.
+  Going through it (`trayScreen`) only sorts, and never asks for a decision: what needs one is photographed with the phone's
+  own camera, and all photos are added at once. Andy chose that over a camera button, so as not to get sidetracked; don't
+  add a tap per item.
+- Each photo is an Inbox Item of its own (`src/ui/photos.ts` makes it smaller; a file over 5 MB may not sync). It has no
+  name until something is made of it, so Decide shows the picture and starts from no words. As a Next Action it isn't
+  consumed: the paper may be gone, so it moves to the reference folder and the Action's note embeds it.
 - Every answer must settle its question: what it writes may not leave the same thing asking again at once.
 - Decide has its own Undo, in the page, one decision at a time: the notice of `showUndoNotice` would cover the next
   question and takes back a whole run. `rememberNote` (`src/ui/note-restore.ts`) puts a note back byte for byte and

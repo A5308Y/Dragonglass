@@ -12,7 +12,7 @@ import Browser
 import Browser.Dom as Dom
 import Gtd.Command.Today as Command exposing (Command)
 import Gtd.Ui as Ui
-import Html exposing (Html, button, div, footer, h2, h3, header, input, li, ol, p, section, span, strong, text, ul)
+import Html exposing (Html, button, div, footer, h2, h3, header, img, input, li, ol, p, section, span, strong, text, ul)
 import Html.Attributes exposing (attribute, class, classList, disabled, id, placeholder, type_, value)
 import Html.Events exposing (onClick, onInput)
 import Html.Keyed as Keyed
@@ -97,6 +97,8 @@ type alias State =
     , putOff : Int
     , note : { from : String, text : String }
     , mailItemId : String
+    , picture : { url : String, path : String }
+    , savingPhotos : Int
     , log : List ( String, String )
     , canUndo : Bool
     , forToday : List Entry
@@ -143,6 +145,7 @@ type alias Model =
     -- What is in hand from the physical inbox, and what went to the Inbox from there.
     , inHand : String
     , noted : List String
+    , photos : Int
 
     -- A new question takes no answer for a moment, so a double tap can't answer two.
     , ready : Bool
@@ -162,6 +165,7 @@ type Pending
     = Deciding
     | Capturing
     | Noting String
+    | AddingPhotos
     | Answering
     | Starting
     | Finishing
@@ -183,6 +187,7 @@ type Msg
     | SetInHand String
     | Note
     | AnswerTray Bool
+    | AddPhotos
     | Send Command
     | StartSitting { actionId : String, minutes : Int }
     | FinishSitting Bool
@@ -220,7 +225,7 @@ init : Decode.Value -> ( Model, Cmd Msg )
 init flags =
     let
         model state error =
-            { state = state, screen = Today, wording = Nothing, draft = "", inHand = "", noted = [], ready = True, asked = 0, nowMs = sittingNow 0 state, stopping = False, aside = False, closed = False, requests = Host.noRequests, error = error }
+            { state = state, screen = Today, wording = Nothing, draft = "", inHand = "", noted = [], photos = 0, ready = True, asked = 0, nowMs = sittingNow 0 state, stopping = False, aside = False, closed = False, requests = Host.noRequests, error = error }
     in
     case Decode.decodeValue stateDecoder flags of
         Ok state ->
@@ -239,6 +244,8 @@ emptyState =
     , putOff = 0
     , note = { from = "", text = "" }
     , mailItemId = ""
+    , picture = { url = "", path = "" }
+    , savingPhotos = 0
     , log = []
     , canUndo = False
     , forToday = []
@@ -265,7 +272,7 @@ update msg model =
             receiveHost value model
 
         Show screen ->
-            ( { model | screen = screen, wording = Nothing, noted = [], error = Nothing, ready = True }
+            ( { model | screen = screen, wording = Nothing, noted = [], photos = 0, error = Nothing, ready = True }
             , focus
                 (case screen of
                     Today ->
@@ -275,7 +282,7 @@ update msg model =
                         "dg-decide-title"
 
                     Tray ->
-                        "dg-tray-words"
+                        "dg-decide-title"
                 )
             )
 
@@ -349,6 +356,9 @@ update msg model =
                 -- The field is free for the next one at once.
                 send (Noting (String.trim model.inHand)) (Command.Capture (String.trim model.inHand)) { model | inHand = "" }
                     |> Tuple.mapSecond (\sent -> Cmd.batch [ sent, focus "dg-tray-words" ])
+
+        AddPhotos ->
+            send AddingPhotos Command.AddPhotos model
 
         AnswerTray empty ->
             if model.ready && not (List.member Answering (Host.pending model.requests)) then
@@ -509,13 +519,16 @@ receiveHost value model =
                         , Cmd.none
                         )
 
-                    Ok _ ->
+                    Ok answer ->
                         case pending of
                             Just Capturing ->
                                 ( { next | draft = "" }, Cmd.none )
 
                             Just (Noting words) ->
                                 ( { next | noted = model.noted ++ [ words ] }, Cmd.none )
+
+                            Just AddingPhotos ->
+                                ( { next | photos = model.photos + Result.withDefault 0 (Decode.decodeValue Decode.int answer) }, Cmd.none )
 
                             Just Answering ->
                                 ( { next | screen = Today, inHand = "", noted = [] }, focus "dg-day-headline" )
@@ -1175,6 +1188,12 @@ question model decision =
         [ div [ class "dg-decide-card" ]
             [ p [ class "dg-decide-source" ] [ text decision.source ]
             , h2 [ id "dg-decide-title", attribute "tabindex" "-1" ] [ text decision.title ]
+            , if model.state.picture.url == "" then
+                text ""
+
+              else
+                button [ class "dg-flat-button dg-decide-picture", onClick (Send (Command.OpenFile model.state.picture.path)) ]
+                    [ img [ Html.Attributes.src model.state.picture.url, Html.Attributes.alt "" ] [], Ui.srOnly "Open the picture" ]
             , optional "dg-decide-from" model.state.note.from
             , optional "dg-decide-note" model.state.note.text
             , if model.state.mailItemId /= "" then
@@ -1288,8 +1307,8 @@ theEnd state =
         ]
 
 
-{-| The physical inbox, one item at a time. Most of them end in the hand (thrown away, filed, done), so only
-one that needs a decision costs any typing, and nothing has to be ticked off.
+{-| The physical inbox is only sorted here, never decided on: what needs thinking about is photographed with the phone's
+own camera, all of it in one go, and the photos are added together. Nothing else has to be typed or ticked off.
 -}
 trayScreen : Model -> Html Msg
 trayScreen model =
@@ -1300,22 +1319,21 @@ trayScreen model =
             [ div [ class "dg-decide-question" ]
                 [ div [ class "dg-decide-card" ]
                     [ p [ class "dg-decide-source" ] [ text "Physical inbox" ]
-                    , h2 [ id "dg-decide-title", attribute "tabindex" "-1" ] [ text "Pick up the top item" ]
-                    , p [ class "dg-decide-note" ] [ text "Throw it away, file it, or do it now if it takes less than two minutes. Then take the next one." ]
-                    , if List.isEmpty model.noted then
-                        text ""
-
-                      else
-                        p [ class "dg-tray-noted", attribute "role" "status" ] [ text ("Now in your Inbox: " ++ String.join ", " model.noted) ]
+                    , h2 [ id "dg-decide-title", attribute "tabindex" "-1" ] [ text "Does it need thinking about?" ]
+                    , p [ class "dg-decide-note" ] [ strong [] [ text "No: " ], text "throw it away, file it, or do it now." ]
+                    , p [ class "dg-decide-note" ] [ strong [] [ text "Yes: " ], text "take a photo with your phone’s camera, and go on to the next item." ]
+                    , p [ class "dg-decide-note" ] [ text "At the end of the pile, add all the photos at once. You decide on them later." ]
+                    , p [ class "dg-tray-noted", attribute "role" "status" ] [ text (trayNews model) ]
                     ]
                 , errorView model
                 , div [ class "dg-decide-answers" ]
-                    [ Html.label [ class "dg-decide-ask", Html.Attributes.for "dg-tray-words" ] [ text "Needs more than that? Say what it is" ]
+                    [ button [ class "dg-day-start", onClick AddPhotos, disabled (model.state.savingPhotos > 0) ] [ text "Add photos" ]
+                    , Html.label [ class "dg-decide-ask", Html.Attributes.for "dg-tray-words" ] [ text "Or say what it is" ]
                     , div [ class "dg-decide-elsewhere" ]
                         [ input
                             [ id "dg-tray-words"
                             , type_ "text"
-                            , placeholder "Letter from the insurance"
+                            , placeholder "Broken lamp"
                             , value model.inHand
                             , onInput SetInHand
                             , Ui.onEnter { enter = Note, ignore = NoOp }
@@ -1329,6 +1347,27 @@ trayScreen model =
                 ]
             ]
         ]
+
+
+trayNews : Model -> String
+trayNews model =
+    if model.state.savingPhotos > 0 then
+        "Adding " ++ Ui.plural model.state.savingPhotos "photo" ++ "…"
+
+    else if model.photos == 0 && List.isEmpty model.noted then
+        ""
+
+    else
+        "Now in your Inbox: "
+            ++ String.join ", "
+                ((if model.photos == 0 then
+                    []
+
+                  else
+                    [ Ui.plural model.photos "photo" ]
+                 )
+                    ++ model.noted
+                )
 
 
 {-| What was decided last, with the way back: in the page rather than in a notice, which would
@@ -1385,6 +1424,8 @@ stateDecoder =
         |> with "putOff" Decode.int
         |> with "note" (Decode.map2 (\from words -> { from = from, text = words }) (Decode.field "from" Decode.string) (Decode.field "text" Decode.string))
         |> with "mailItemId" Decode.string
+        |> with "picture" (Decode.map2 (\url path -> { url = url, path = path }) (Decode.field "url" Decode.string) (Decode.field "path" Decode.string))
+        |> with "savingPhotos" Decode.int
         |> with "log" (pair "title" "result" Decode.string)
         |> with "canUndo" Decode.bool
         |> with "forToday" (Decode.list (Decode.map5 Entry (Decode.field "id" Decode.string) (Decode.field "title" Decode.string) (Decode.field "focus" Decode.bool) (Decode.field "detail" Decode.string) (Decode.field "imageUrl" Decode.string)))

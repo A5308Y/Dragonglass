@@ -14,6 +14,14 @@ const vault = (actions: Action[], projects: Project[] = [], inboxItems: InboxIte
 });
 
 describe("what needs a decision", () => {
+  it("asks about photos in the order they were taken in, without their file names", () => {
+    const names = ["10", "2", ""].map((count) => `Inbox/Photo 2026-12-24 06.51${count && ` ${count}`}.jpg`);
+    const photos = decisions(vault([], [], names.map(inboxItem)), "2026-12-24");
+    expect(photos.map((decision) => decision.id)).toEqual([...names].reverse());
+    expect(photos[0]).toMatchObject({ title: "Photo", words: "" });
+    expect(photos[0]!.options.map(({ choice }) => choice)).toEqual(["next-step", "did-it", "delete", "open"]);
+  });
+
   it("asks for passed days, follow-ups, stuck Projects and the Inbox, in that order", () => {
     const all = decisions(vault(
       [

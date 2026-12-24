@@ -94,7 +94,7 @@ export class GtdRepository {
    * recording or a scan dropped there is). `fileName` must already be safe; see
    * `attachmentFileName`. Returns the vault path it was saved under.
    */
-  async createInboxFile(fileName: string, data: Uint8Array): Promise<string> {
+  async createInboxFile(fileName: string, data: Uint8Array, options: { automatic: boolean } = { automatic: true }): Promise<string> {
     const directory = await this.ensureFolder(normalizeVaultPath(this.getSettings().inboxDirectory) || "GTD/Inbox");
     const dot = fileName.lastIndexOf(".");
     const stem = dot > 0 ? fileName.slice(0, dot) : fileName;
@@ -105,7 +105,7 @@ export class GtdRepository {
     }
     const buffer = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
     const file = await this.app.vault.createBinary(path, buffer);
-    this.changed({ entity: "inbox-item", id: rawInboxId(file.path), change: "created", automatic: true });
+    this.changed({ entity: "inbox-item", id: rawInboxId(file.path), change: "created", ...(options.automatic ? { automatic: true } : {}) });
     return file.path;
   }
 
@@ -382,6 +382,28 @@ export class GtdRepository {
     const file = await this.convertInboxItemToAction(item, processingActionInput(title, context, input, project), project);
     await this.reopenForOpenAction(project?.id, status, title);
     return file;
+  }
+
+  /**
+   * Makes a Next Action of a picture, which says what the words leave out (the letter itself may be in the bin by now):
+   * it moves to the reference folder under the Action's name, and the Action's note shows it.
+   */
+  async processInboxPictureAsNextAction(item: InboxItem, input: { nextAction: string; context: string }): Promise<TFile> {
+    const title = requiredProcessingValue(input.nextAction, "An Action is required.");
+    const context = requiredProcessingValue(input.context, "A context is required.");
+    const directory = await this.ensureFolder(normalizeVaultPath(this.getSettings().referenceDirectory) || "General Reference");
+    const from = item.file.path;
+    const target = this.freeFilePath(directory, safeName(plainTitle(title)), item.file.extension);
+    await this.app.fileManager.renameFile(item.file, target);
+    let action: TFile;
+    try {
+      action = await this.createActionFile(title, { title, context, status: "next", body: `![[${target}]]` }, item.created);
+    } catch (error) {
+      await this.app.fileManager.renameFile(item.file, from);
+      throw error;
+    }
+    this.changed({ entity: "inbox-item", id: item.id, change: "processed", to: "action" });
+    return action;
   }
 
   async processInboxAsReference(itemOrId: InboxItem | string, input: InboxProcessingInput): Promise<void> {

@@ -5193,6 +5193,7 @@ body:not(.is-mobile) .dg-day-thumb + .dg-day-arrow { grid-column: 3; }
 .dg-day-tray > .dg-day-decide { margin-top: 0; }
 /* On a line of its own there, so it starts where the buttons do. */
 @container dg-pane (max-width: 600px) { .dg-day-view .dg-day-tray > button.dg-decide-later { padding-inline: 0; } }
+.dg-tray-noted:empty { display: none; }
 .dg-tray-noted { margin: var(--dg-space-4) 0 0; overflow-wrap: anywhere; }
 .dg-day-heading { margin: var(--dg-space-5) 0 var(--dg-space-1); font-size: var(--font-ui-medium); font-weight: var(--font-semibold); }
 .dg-day-rows { margin: 0; padding: 0; list-style: none; }
@@ -5284,6 +5285,10 @@ body.is-phone .dg-day-row.is-stalled > button:not(.dg-day-main) { min-height: 44
 .dg-decide-question { flex: 1 0 auto; display: flex; flex-direction: column; gap: var(--dg-space-4); }
 .dg-decide-card { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: center; padding: var(--dg-space-4) 0; text-align: center; }
 .dg-decide-card h2 { overflow-wrap: anywhere; }
+/* The photo leads, and leaves the answers in sight; a tap opens it to read the small print. */
+.dg-day-view button.dg-decide-picture { align-self: center; height: auto; max-width: 100%; margin-top: var(--dg-space-3); padding: 0; }
+.dg-decide-picture img { display: block; max-width: 100%; max-height: 39vh; border-radius: var(--dg-control-radius); object-fit: contain; }
+body.is-phone .dg-decide-picture img { max-height: 28vh; }
 .dg-decide-source { margin: 0 0 var(--dg-space-2); color: var(--text-muted); font-size: var(--font-ui-small); }
 .dg-decide-note { margin: var(--dg-space-3) 0 0; color: var(--text-muted); overflow-wrap: anywhere; }
 .dg-decide-from { margin: var(--dg-space-2) 0 0; color: var(--text-muted); font-size: var(--font-ui-small); overflow-wrap: anywhere; }

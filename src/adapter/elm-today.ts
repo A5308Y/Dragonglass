@@ -21,6 +21,8 @@ import { endsAt, FOCUS_SESSION_TITLE, type ActiveSitting } from "../domain/sitti
 import { cutAtWord, plainTitle } from "../domain/text";
 import type { NotePreview } from "../domain/mail-note";
 import { actionImageUrl } from "../ui/image-input";
+import { isVaultImage, photoFileName } from "../domain/pictures";
+import { choosePhotos, readPhoto } from "../ui/photos";
 import { openInMail } from "../ui/open-mail";
 import type { Action, GtdSnapshot, InboxItem } from "../domain/types";
 import { VIEW_GUIDE, type ViewLinkName } from "../domain/view-links";
@@ -85,6 +87,7 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
   private suggestions: ElmTodayDto["suggestions"];
   /** The Sitting being filed: its Action is done a moment before the Sitting is over. */
   private finishing = false;
+  private savingPhotos = 0;
   private suggestTimer: number | null = null;
 
   constructor(node: HTMLElement, private readonly services: GtdServices, private readonly hooks: TodayHooks) {
@@ -198,6 +201,8 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
       putOff: putOff + reviews.later.length,
       note: this.note(open[0]),
       mailItemId: this.mailItemId(open[0]),
+      picture: this.picture(open[0]),
+      savingPhotos: this.savingPhotos,
       log: this.made.map(({ title, result }) => ({ title, result })),
       canUndo: this.made.length > 0,
       // What is suggested stands above already.
@@ -311,7 +316,7 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
     if (!decision) return NO_NOTE;
     if (decision.kind !== "inbox") return { from: "", text: this.belongsTo(decision) };
     const item = this.snapshot().inboxItemsById.get(decision.id);
-    if (!item) return NO_NOTE;
+    if (!item || isVaultImage(item.file)) return NO_NOTE;
     const key = `${item.file.path}\n${item.file.stat?.mtime ?? 0}`;
     const known = this.notes.get(key);
     if (known !== undefined) return known;
@@ -321,6 +326,36 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
       this.refresh();
     }).catch((error: unknown) => console.error(error));
     return NO_NOTE;
+  }
+
+  private picture(decision: Decision | undefined): ElmTodayDto["picture"] {
+    const item = decision?.kind === "inbox" ? this.snapshot().inboxItemsById.get(decision.id) : undefined;
+    return item && isVaultImage(item.file)
+      ? { url: this.services.app.vault.getResourcePath(item.file), path: item.file.path } : { url: "", path: "" };
+  }
+
+  /** Saves what the user chooses, one after another so that a phone holds one photo at a time; answers how many. */
+  private async addPhotos(): Promise<number> {
+    const chosen = await choosePhotos();
+    const now = new Date();
+    this.savingPhotos += chosen.length;
+    this.refresh();
+    let failed = 0;
+    for (const file of chosen) {
+      try {
+        const { extension, data } = await readPhoto(file);
+        await this.services.repository.createInboxFile(photoFileName(localDate(now), clock(now), extension), data, { automatic: false });
+      } catch (error) {
+        console.error(error);
+        failed += 1;
+      }
+      this.savingPhotos -= 1;
+      this.refresh();
+    }
+    if (failed) {
+      throw new Error(`${failed} of ${chosen.length} photos couldn't be added${failed < chosen.length ? "; the others are in your Inbox" : ""}.`);
+    }
+    return chosen.length;
   }
 
   private mailItemId(decision: Decision | undefined): string {
@@ -355,6 +390,13 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
         // First, so that nothing is called empty while its last item is lost.
         if (command.words.trim()) await repository.createInboxItem(command.words.trim());
         return this.hooks.physicalInbox.answer(command.empty);
+      case "add-photos":
+        return this.addPhotos();
+      case "open-file": {
+        const file = this.services.app.vault.getFileByPath(command.path);
+        if (!file) throw new Error("This file no longer exists.");
+        return this.services.openFile(file);
+      }
       case "open-view":
         return this.hooks.openView(command.view);
       case "open-overview":
@@ -486,14 +528,17 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
       };
     }
     const did = choice === "did-it";
-    const file = await repository.processInboxAsNextAction(item, did ? { nextAction: item.title, status: "done" } : { nextAction: words, context });
+    const file = !did && isVaultImage(item.file)
+      ? await repository.processInboxPictureAsNextAction(item, { nextAction: words, context })
+      : await repository.processInboxAsNextAction(item, did ? { nextAction: item.title, status: "done" } : { nextAction: words, context });
     await note.changed();
     return {
       result: did ? "Done" : `Next Action: ${words}, ${context}`,
       undo: async () => {
-        await note.restore();
-        // An Item that isn't Markdown got an Action note of its own.
+        // An Item that isn't Markdown got an Action note of its own. It goes first: while it still shows a picture,
+        // Obsidian would ask about its link before moving that back.
         if (file !== item.file && app.vault.getAbstractFileByPath(file.path)) await app.fileManager.trashFile(file);
+        await note.restore();
       },
     };
   }

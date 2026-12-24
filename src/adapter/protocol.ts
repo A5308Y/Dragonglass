@@ -924,6 +924,8 @@ export type ElmNonMenuCommand =
   | { type: "put-off-decision"; key: string }
   /** Whether the tray on the desk is empty, or that is left for tomorrow; `words` is one more thing from it for the Inbox. */
   | { type: "answer-physical-inbox"; empty: boolean; words: string }
+  /** Chooses photos and saves each as an Inbox Item; answers how many. */
+  | { type: "add-photos" }
   /** Takes back the latest decision, then the one before it. */
   | { type: "undo-decision" }
   | { type: "open-view"; view: ViewLinkName }
@@ -1096,7 +1098,7 @@ export const SURFACE_COMMANDS = {
     "open-file",
   ],
   nextMove: ["check-in", "quick-look", "calm", "take-suggestion", "dismiss-suggestion", "finish-suggestion", "open-suggestion", "open-link", "open-note-link", "rank-again", "new-check-in", "back-to-suggestions", "open-fill-in", "dismiss-fill-in"],
-  today: ["create-action", "decide", "put-off-decision", "undo-decision", "answer-physical-inbox", "open-view", "open-overview", "open-today-suggestion", "start-action-sitting", "finish-action-sitting", "pause-sitting", "resume-sitting", "open-context", "capture-inbox-item", "set-action-status", "edit-action", "open-mail"],
+  today: ["create-action", "decide", "put-off-decision", "undo-decision", "answer-physical-inbox", "add-photos", "open-file", "open-view", "open-overview", "open-today-suggestion", "start-action-sitting", "finish-action-sitting", "pause-sitting", "resume-sitting", "open-context", "capture-inbox-item", "set-action-status", "edit-action", "open-mail"],
   modals: [
     "save-new-action", "save-action", "schedule-action", "convert-action-to-subproject", "save-new-project", "save-project",
     "trash-project", "add-project-tags", "set-projects-parent", "set-project-blockers", "parse-import-list",
@@ -1280,6 +1282,7 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
     case "leave-review":
     case "open-overview":
     case "finish-overview":
+    case "add-photos":
     case "pause-sitting":
     case "resume-sitting":
     case "discard-sitting":
@@ -1867,6 +1870,10 @@ export interface ElmTodayDto {
   note: NotePreview;
   /** That note's Item when it is an email, which Mail can open; empty otherwise. */
   mailItemId: string;
+  /** That Item when it is a picture: its address to show and its path to open, both empty otherwise. */
+  picture: { url: string; path: string };
+  /** How many chosen photos are still being saved. */
+  savingPhotos: number;
   /** The decisions made today since the view opened, the oldest first. */
   log: { title: string; result: string }[];
   /** Whether the latest can be taken back. */
