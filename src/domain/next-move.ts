@@ -7,7 +7,7 @@
  * reorder them (`next-move-ranking.ts`). Everything here is pure: the host gathers the input.
  */
 
-import { type CheckInAnswers, type DayHealth } from "./check-in";
+import { capacity, capacityLevel, type CheckInAnswers, type DayHealth, type EnergyNeed } from "./check-in";
 import { actionNeedsAttention } from "./attention";
 import { clock } from "./commitments";
 import { openFor } from "./action-age";
@@ -48,6 +48,8 @@ export interface NextMoveSettings {
   model: string;
   /** Sends the day's health values with the check-in to the model. */
   sendHealth: boolean;
+  /** A night with a sleep score under this opens the view on low energy; 0 never does. */
+  poorNightBelow: number;
   /** Where the daily notes Life Atlas writes are; empty uses the core Daily notes settings. */
   dailyNoteFolder: string;
   /** Their file name as a date format (`YYYY-MM-DD`); empty uses the core Daily notes settings. */
@@ -61,6 +63,7 @@ export const DEFAULT_NEXT_MOVE: NextMoveSettings = {
   listsDirectory: "GTD/Lists",
   model: "",
   sendHealth: true,
+  poorNightBelow: 70,
   dailyNoteFolder: "",
   dailyNoteFormat: "",
   calendarIds: ["primary"],
@@ -75,10 +78,17 @@ export function parseNextMoveSettings(value: unknown): NextMoveSettings {
     listsDirectory: path("listsDirectory") || DEFAULT_NEXT_MOVE.listsDirectory,
     model: typeof saved.model === "string" ? saved.model.trim() : DEFAULT_NEXT_MOVE.model,
     sendHealth: saved.sendHealth !== false,
+    poorNightBelow: parsePoorNight(saved.poorNightBelow),
     dailyNoteFolder: path("dailyNoteFolder"),
     dailyNoteFormat: typeof saved.dailyNoteFormat === "string" ? saved.dailyNoteFormat.trim() : "",
     calendarIds: Array.isArray(saved.calendarIds) ? parseCalendarIds(saved.calendarIds.join("\n")) : [...DEFAULT_NEXT_MOVE.calendarIds],
   };
+}
+
+/** A sleep score from 0 (never) to 100; anything else is the default. */
+export function parsePoorNight(value: unknown): number {
+  const score = typeof value === "string" && value.trim() ? Number(value) : value;
+  return typeof score === "number" && score >= 0 && score <= 100 ? Math.round(score) : DEFAULT_NEXT_MOVE.poorNightBelow;
 }
 
 /** Calendar IDs as typed in the settings, one per line. */
@@ -96,8 +106,6 @@ export type CandidateAct =
   | { kind: "open-note"; path: string }
   /** Nothing to open: a walk, a glass of water. Choosing it is recorded all the same. */
   | { kind: "none" };
-
-export type EnergyNeed = "low" | "normal" | "high";
 
 export interface Candidate {
   /** Unique among one check-in's candidates: the bucket and `ref`. */
@@ -160,6 +168,8 @@ export interface NextMoveInput {
   /** The minutes there are, already shortened by the calendar (`freeTime`). */
   minutes: number;
   health: DayHealth;
+  /** The low energy in `answers` is a guess from a poor night: heavy Actions then come last instead of being left out. */
+  guessedLow: boolean;
   actions: readonly Action[];
   projectsById: ReadonlyMap<string, Project>;
   /** The Projects in focus, the one whose turn it is first. */
@@ -177,16 +187,6 @@ export interface NextMoveInput {
   recentlyDismissed: ReadonlySet<string>;
   /** The Action chosen last in this check-in, or empty: it stays while it is open, though it may no longer fit the time left. */
   startedActionId: string;
-}
-
-/** How much the person has in them now: energy, less for tiredness, 1 to 5. */
-export function capacity(answers: Pick<CheckInAnswers, "energy" | "tiredness">): number {
-  return (answers.energy + (6 - answers.tiredness)) / 2;
-}
-
-export function capacityLevel(answers: Pick<CheckInAnswers, "energy" | "tiredness">): EnergyNeed {
-  const value = capacity(answers);
-  return value <= 2.25 ? "low" : value >= 3.75 ? "high" : "normal";
 }
 
 /** Every candidate for the next move, each with its score. */
@@ -323,7 +323,7 @@ function sittingActions(input: NextMoveInput): Candidate[] {
   const all = withProjectSteps(input, fittingActions({ ...input, minutes: Number.MAX_SAFE_INTEGER }).filter((candidate) => !isShort(candidate)));
   // What was starred by hand, then a step of each Project in focus by turns, then the rest.
   const place = (candidate: Candidate) => (candidate.focus ? -1 : candidate.along?.turn ?? Number.MAX_SAFE_INTEGER);
-  return all.sort((left, right) => place(left) - place(right) || right.score - left.score);
+  return all.sort((left, right) => heavyLast(input, left, right) || place(left) - place(right) || right.score - left.score);
 }
 
 /**
@@ -515,8 +515,8 @@ function withProjectSteps(input: NextMoveInput, fitting: readonly Candidate[]): 
  * hand their scores on in that order, so among meals, walks and appointments the Actions together
  * stand where they did. One for another mode than the person says they are in isn't put first.
  */
-function inFocusFirst(all: readonly Candidate[], mode: string): Candidate[] {
-  const wanted = mode.trim().toLowerCase();
+function inFocusFirst(input: NextMoveInput, all: readonly Candidate[]): Candidate[] {
+  const wanted = input.answers.mode.trim().toLowerCase();
   const place = (candidate: Candidate) => {
     const has = candidate.mode?.trim().toLowerCase();
     if (wanted && has && has !== wanted) return 2;
@@ -524,12 +524,19 @@ function inFocusFirst(all: readonly Candidate[], mode: string): Candidate[] {
   };
   const scores = all.map((candidate) => candidate.score).sort((left, right) => right - left);
   return [...all]
-    .sort((left, right) => place(left) - place(right) || right.score - left.score)
+    .sort((left, right) => heavyLast(input, left, right) || place(left) - place(right) || right.score - left.score)
     .map((candidate, index) => ({ ...candidate, score: scores[index]! }));
 }
 
+/** While low energy is only guessed, heavy Actions come after all others, whatever is in focus; the one being done keeps its place. */
+function heavyLast(input: NextMoveInput, left: Candidate, right: Candidate): number {
+  if (!input.guessedLow) return 0;
+  const heavy = (candidate: Candidate) => candidate.energy === "high" && candidate.ref !== input.startedActionId ? 1 : 0;
+  return heavy(left) - heavy(right);
+}
+
 function actionCandidates(input: NextMoveInput): Candidate[] {
-  return inFocusFirst(withProjectSteps(input, fittingActions(input)), input.answers.mode)
+  return inFocusFirst(input, withProjectSteps(input, fittingActions(input)))
     .filter((candidate, index) => index < ACTION_LIMIT || candidate.along !== undefined || candidate.ref === input.startedActionId);
 }
 
@@ -543,7 +550,7 @@ function fittingActions(input: NextMoveInput): Candidate[] {
   return input.actions
     .filter((action) => action.status === "next" && belongsToCurrentWork(action, input.projectsById) && action.context !== input.readingContext)
     .filter((action) => started(action) || possibleHere(action, answers))
-    .filter((action) => started(action) || !(level === "low" && action.energy === "high"))
+    .filter((action) => started(action) || !(level === "low" && !input.guessedLow && action.energy === "high"))
     .filter((action) => started(action) || action.estimate === undefined || action.estimate <= available)
     .map((action) => {
       const facts: string[] = [];

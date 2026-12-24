@@ -1839,6 +1839,8 @@ export interface ElmTodaySuggestionsDto {
   sitting: { id: string; actionId: string; title: string; focus: boolean; detail: string; imageUrl: string; minutes: number } | null;
   /** `actionId` is empty for anything but an Action, which can't be ticked off here. */
   other: { id: string; actionId: string; title: string; focus: boolean; detail: string; imageUrl: string; kind: TodaySuggestions["otherKind"] } | null;
+  /** The sleep score they are light for, or `null`. */
+  poorNight: number | null;
 }
 
 export interface ElmTodaySittingDto {
@@ -2019,6 +2021,8 @@ export interface ElmNextMoveSessionDto {
   answers: ElmCheckInAnswers;
   /** The health values read for it, as lines ("Readiness 82"). */
   health: string[];
+  /** The sleep score its low energy is guessed from, or `null` when the person gave the energy. */
+  poorNight: number | null;
   /**
    * The ChatGPT column: `asking` while the model is asked, `model` once it answered, `none` when it
    * has nothing to show (`rankingNote` says why: an error, not signed in).

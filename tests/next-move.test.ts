@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { TFile } from "obsidian";
-import { AVAILABLE_MINUTES, defaultAnswers, type CheckInAnswers } from "../src/domain/check-in";
+import { AVAILABLE_MINUTES, capacityLevel, defaultAnswers, type CheckInAnswers } from "../src/domain/check-in";
 import {
   CALM_COUNT,
   TOP_COUNT,
   calmRank,
   candidates,
-  capacityLevel,
   keepOrder,
   minutesWithoutBreak,
   contextsInUse, modesInUse,
@@ -39,6 +38,7 @@ function input(changes: Partial<NextMoveInput> = {}, answers: Partial<CheckInAns
     answers: { ...defaultAnswers(), ...answers },
     minutes: AVAILABLE_MINUTES[answers.available ?? "1h"],
     health: {},
+    guessedLow: false,
     actions: [],
     focusedProjects: [],
     projectsById: new Map([[project.id, project], [parked.id, parked]]),
@@ -345,6 +345,9 @@ describe("Settings", () => {
     expect(parseNextMoveSettings(undefined)).toMatchObject({ checkInPath: "GTD/check-ins.json", listsDirectory: "GTD/Lists", sendHealth: true, calendarIds: ["primary"] });
     expect(parseNextMoveSettings({ calendarIds: [] }).calendarIds).toEqual([]);
     expect(parseNextMoveSettings({ calendarIds: [" work@example.com ", "primary", "primary"] }).calendarIds).toEqual(["work@example.com", "primary"]);
+    expect(parseNextMoveSettings(undefined).poorNightBelow).toBe(70);
+    expect(parseNextMoveSettings({ poorNightBelow: 0 }).poorNightBelow).toBe(0);
+    expect(parseNextMoveSettings({ poorNightBelow: "bad" }).poorNightBelow).toBe(70);
     expect(parseNextMoveSettings({ listsDirectory: "/Lists/", sendHealth: false })).toMatchObject({ listsDirectory: "Lists", sendHealth: false });
   });
 });

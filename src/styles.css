@@ -4026,6 +4026,7 @@ button:is(.dg-chip, .dg-progress-range) { height: auto; padding: var(--dg-chip-p
 .dg-next-move-summary { display: flex; flex-wrap: wrap; gap: var(--dg-space-1); }
 /* The quick look as a sentence, "I have [an hour] and [normal] energy.": each word a chip that opens its choices. */
 .dg-next-move-sentence { display: flex; flex-direction: column; gap: var(--dg-space-2); }
+.dg-next-move-guess { margin: 0; font-size: var(--font-ui-small); color: var(--text-muted); }
 .dg-next-move-sentence-line { margin: 0; font-size: var(--font-ui-medium); color: var(--text-muted); line-height: 2; }
 .dg-next-move-word {
   display: inline-flex;

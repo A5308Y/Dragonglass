@@ -12,7 +12,7 @@ import {
   type HolidayRegion,
 } from "./domain/work-balance";
 import { codeRepositoryLabel, type CodeRepository } from "./domain/delegation";
-import { DEFAULT_NEXT_MOVE, parseCalendarIds } from "./domain/next-move";
+import { DEFAULT_NEXT_MOVE, parseCalendarIds, parsePoorNight } from "./domain/next-move";
 import { DEFAULT_USAGE_LOG } from "./domain/usage-log";
 import { START_VIEW_KEY, startView, startViewOn } from "./domain/view-links";
 import { projectBreadcrumbs } from "./domain/project-hierarchy";
@@ -708,6 +708,18 @@ export class GtdSettingTab extends PluginSettingTab {
         settings.sendHealth = value;
         await this.plugin.saveSettings(false);
       }));
+
+    new Setting(sectionEl)
+      .setName("Poor night")
+      .setDesc("After a night with an Oura sleep score under this, the view and Today start with low energy and put heavy "
+        + "Actions last, until you say how you are. 0 switches it off.")
+      .addText((text) => {
+        text.inputEl.type = "number";
+        text.setValue(String(settings.poorNightBelow)).onChange(async (value) => {
+          settings.poorNightBelow = parsePoorNight(value);
+          await this.plugin.saveSettings(false);
+        });
+      });
 
     new Setting(sectionEl)
       .setName("Daily notes folder")

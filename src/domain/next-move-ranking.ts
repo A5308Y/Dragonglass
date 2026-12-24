@@ -9,8 +9,8 @@
  */
 
 import { jsonObject, tidy, withoutThinking } from "./brainstorm-partner";
-import { AWAY_REASON_TEXT, type CheckIn, type CheckInAnswers, type DayHealth } from "./check-in";
-import { TOP_COUNT, capacityLevel, type Candidate } from "./next-move";
+import { AWAY_REASON_TEXT, capacityLevel, type CheckIn, type CheckInAnswers, type DayHealth } from "./check-in";
+import { TOP_COUNT, type Candidate } from "./next-move";
 
 export interface RankingPick {
   id: string;

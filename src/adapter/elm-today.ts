@@ -133,7 +133,7 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
   /** What to sit down to now, and what else there is. */
   private suggest(): Promise<void> {
     return this.latest(async () => {
-      const { sitting, other, startedId } = await this.hooks.suggestions.forToday();
+      const { sitting, other, startedId, poorNight } = await this.hooks.suggestions.forToday();
       const shown = (candidate: Candidate, minutes: string) => ({
         id: candidate.id,
         actionId: candidate.act.kind === "open-action" ? candidate.act.actionId : "",
@@ -153,6 +153,7 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
         // Its minutes stand on the button.
         sitting: sitting && { ...shown(sitting.candidate, ""), minutes: sitting.minutes },
         other: other && { ...shown(other.candidate, `${other.minutes} min`), kind: other.kind },
+        poorNight,
       };
     }, (suggestions) => {
       this.suggestions = suggestions;
@@ -232,7 +233,7 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
     if (!this.suggestions) return undefined;
     const open = <T extends { actionId: string }>(entry: T | null): T | null =>
       entry && (!entry.actionId || isDoable(snapshot.actionsById.get(entry.actionId)?.status)) ? entry : null;
-    return { sitting: open(this.suggestions.sitting), other: open(this.suggestions.other) };
+    return { sitting: open(this.suggestions.sitting), other: open(this.suggestions.other), poorNight: this.suggestions.poorNight };
   }
 
   private running(snapshot: GtdSnapshot, now: Date): ElmTodayDto["sitting"] {

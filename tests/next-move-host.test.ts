@@ -8,11 +8,12 @@ import type { Action } from "../src/domain/types";
 import { defaultSettings } from "../src/state/defaults";
 import { FakeNode, action, drawFrame, loadElm, project } from "./fake-elm";
 
+const night = vi.hoisted(() => ({ health: {} as { sleepScore?: number } }));
 const undo = vi.hoisted(() => ({ last: null as null | (() => unknown) }));
 vi.mock("../src/ui/undo", () => ({ showUndoNotice: (_text: string, back: () => unknown) => { undo.last = back; } }));
 
 // Both need more of Obsidian than the stub has.
-vi.mock("../src/next-move/day-context", () => ({ readDayHealth: () => ({}), readListNotes: async () => [], isListNote: () => false }));
+vi.mock("../src/next-move/day-context", () => ({ readDayHealth: () => night.health, readListNotes: async () => [], isListNote: () => false }));
 vi.mock("../src/ui/image-input", () => ({ projectImageUrl: () => "" }));
 
 /** A Tuesday at 10:00, local time. */
@@ -31,7 +32,10 @@ beforeEach(() => {
   vi.stubGlobal("window", globalThis);
   vi.useFakeTimers({ now: NOW, toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  night.health = {};
+});
 
 /** The vault, the check-ins and the calendar as the host sees them, kept between two openings of the view. */
 function world(actions: Action[], events: CalendarEvent[] = []) {
@@ -328,5 +332,65 @@ describe("What Today suggests", () => {
     host.freshen("actions:A2");
     await settle();
     expect(title()).toBe("Order seeds");
+  });
+});
+
+describe("After a poor night", () => {
+  const work = () => [
+    action("A1", { title: "Write the proposal", energy: "high", focus: true }),
+    action("A2", { title: "Book the dentist", energy: "low" }),
+    action("A3", { title: "Order seeds" }),
+  ];
+
+  it("starts with low energy and a light Action, says why, and keeps the heavy one last", async () => {
+    night.health = { sleepScore: 58 };
+    const vault = world(work());
+    const { page, title } = await vault.open();
+    expect(sentence(page)).toContain("low");
+    expect(page.withClass("dg-next-move-guess")[0]!.content).toContain("sleep score is 58");
+    expect(title()).toBe("Book the dentist");
+    expect(page.content).toContain("Write the proposal");
+    expect(await vault.today()).toMatchObject({ poorNight: 58, sitting: { candidate: { ref: "A3" } } });
+  });
+
+  it("starts as always after a good night, without a score, or switched off", async () => {
+    night.health = { sleepScore: 70 };
+    expect((await world(work()).today()).poorNight).toBeNull();
+    const { page, title } = await world(work()).open();
+    expect(page.withClass("dg-next-move-guess")).toEqual([]);
+    expect(title()).toBe("Write the proposal");
+  });
+
+  it("believes the person over the ring for the rest of the day", async () => {
+    night.health = { sleepScore: 58 };
+    const vault = world(work());
+    const { page, press, title } = await vault.open();
+    await press("low▾");
+    await press("Normal");
+    expect(page.withClass("dg-next-move-guess")).toEqual([]);
+    expect(title()).toBe("Write the proposal");
+    await press("Start");
+    await press("✓ Done");
+    vi.setSystemTime(new Date(2026, 11, 8, 14, 0));
+    expect((await vault.today()).poorNight).toBeNull();
+  });
+
+  it("still guesses after a light Action was started with the guessed energy", async () => {
+    night.health = { sleepScore: 58 };
+    const vault = world(work());
+    const { press } = await vault.open();
+    await press("Start");
+    await press("✓ Done");
+    expect((await vault.today()).poorNight).toBe(58);
+  });
+
+  it("follows a night that is imported after the view opened", async () => {
+    const vault = world(work());
+    const { page, title, settle } = await vault.open();
+    expect(title()).toBe("Write the proposal");
+    night.health = { sleepScore: 58 };
+    await settle(5 * 60_000);
+    expect(title()).toBe("Book the dentist");
+    expect(page.withClass("dg-next-move-guess")).toHaveLength(1);
   });
 });

@@ -93,6 +93,9 @@ type alias Session =
     , level : String
     , answers : CheckInAnswers
     , health : List String
+
+    -- The sleep score low energy is guessed from, until the person says how they are.
+    , poorNight : Maybe Int
     , ranking : String
     , rankingNote : String
     , picks : List Pick
@@ -371,7 +374,9 @@ update msg model =
 
                         else
                             Nothing
-                    , showAll = False, showModelMore = False }
+                    , showAll = False
+                    , showModelMore = False
+                }
 
         Send command ->
             send command model
@@ -434,7 +439,6 @@ receiveHost value model =
 
             Err error ->
                 ( { model | error = Just (Decode.errorToString error) }, Cmd.none )
-
 
 
 {-| An Action just started from further down becomes the large card at the top: its "Done" takes the
@@ -1381,6 +1385,8 @@ quickSentence model session =
                 named ->
                     span [] (text ", in " :: List.concat named ++ [ text "." ])
             ]
+        , Ui.maybeView session.poorNight
+            (\score -> p [ class "dg-next-move-guess" ] [ text ("Low because your sleep score is " ++ String.fromInt score ++ ". Feeling better? Change it above.") ])
         , case model.picking of
             Just TimeWord ->
                 choices "Time until the next commitment"
@@ -1657,6 +1663,7 @@ sessionDecoder =
         |> andMap (Decode.field "level" Decode.string)
         |> andMap (Decode.field "answers" answersDecoder)
         |> andMap (Decode.field "health" (Decode.list Decode.string))
+        |> andMap (Decode.field "poorNight" (Decode.nullable Decode.int))
         |> andMap (Decode.field "ranking" Decode.string)
         |> andMap (Decode.field "rankingNote" Decode.string)
         |> andMap (Decode.field "picks" (Decode.list (Decode.map2 Pick (Decode.field "id" Decode.string) (Decode.field "reason" Decode.string))))
