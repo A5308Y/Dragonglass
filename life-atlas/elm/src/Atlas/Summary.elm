@@ -26,6 +26,7 @@ describe the night before D, while activity and tags describe D itself.
 import Atlas.Day as Day exposing (Day)
 import Atlas.Location exposing (Exposure)
 import Atlas.Screen as Screen
+import Atlas.Sessions as Sessions
 import Atlas.Store as Store exposing (Collection(..), MonthFile, Record)
 import Atlas.Tags as Tags
 import Atlas.Zone as Zone
@@ -40,12 +41,13 @@ type alias DayData =
     , sleeps : List Record
     , readiness : Maybe Record
     , activity : Maybe Record
+    , sessions : List Sessions.Session
     }
 
 
 emptyDay : DayData
 emptyDay =
-    { dailySleep = Nothing, sleeps = [], readiness = Nothing, activity = Nothing }
+    { dailySleep = Nothing, sleeps = [], readiness = Nothing, activity = Nothing, sessions = [] }
 
 
 hasData : DayData -> Bool
@@ -71,12 +73,20 @@ index files =
                                 dict
                     )
                     acc
+
+        addSessions dict =
+            Sessions.fromRecords
+                { workouts = List.concatMap (Store.records Store.Workout) files
+                , sessions = List.concatMap (Store.records Store.Session) files
+                }
+                |> List.foldl (\s -> Dict.update (Day.toInt s.day) (Maybe.withDefault emptyDay >> (\d -> { d | sessions = d.sessions ++ [ s ] }) >> Just)) dict
     in
     Dict.empty
         |> add DailySleep (\r d -> { d | dailySleep = Just r })
         |> add Sleep (\r d -> { d | sleeps = d.sleeps ++ [ r ] })
         |> add DailyReadiness (\r d -> { d | readiness = Just r })
         |> add DailyActivity (\r d -> { d | activity = Just r })
+        |> addSessions
 
 
 
@@ -241,6 +251,8 @@ properties data tagTypes exposure screen food =
     , ( "oura_readiness", int night.readiness )
     , ( "oura_activity", data.activity |> Maybe.andThen (num "score") |> Maybe.map (round >> E.int) )
     , ( "oura_steps", data.activity |> Maybe.andThen (num "steps") |> Maybe.map (round >> E.int) )
+    , ( "oura_workout", int (Sessions.minutes Sessions.Workout data.sessions) )
+    , ( "oura_meditation", int (Sessions.minutes Sessions.Mindful data.sessions) )
     , ( "oura_hrv", int night.hrv )
     , ( "oura_lowest_hr", int night.lowestHr )
     , ( "oura_sleep_total", int night.totalSleep )

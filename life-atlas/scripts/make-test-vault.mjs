@@ -209,7 +209,7 @@ for (const day of [addDays(days[0], -1), ...days]) {
 }
 
 // ---- Oura: nights, activity, heart rate.
-const records = { sleep: [], daily_sleep: [], daily_readiness: [], daily_activity: [], heartrate: [] };
+const records = { sleep: [], daily_sleep: [], daily_readiness: [], daily_activity: [], workout: [], session: [], heartrate: [] };
 for (const day of days) {
   const before = life[addDays(day, -1)] ?? { alcohol: false, lateCoffee: false, tennis: false, morningWalk: false };
   // The night ending on `day`, after the activities of the day before.
@@ -279,6 +279,18 @@ for (const day of days) {
     class_5_min: classes.join(""),
     met: { interval: 60, items: met, timestamp: localIso(at(day, 4)) },
   });
+  const workout = (activity, intensity, from, to, calories, distance) => records.workout.push({
+    id: `wo-${day}-${activity}`, day, activity, intensity, calories, distance, label: null, source: "confirmed",
+    start_datetime: localIso(at(day, from)), end_datetime: localIso(at(day, to)),
+  });
+  if (l.tennis) workout("tennis", "hard", 18, 19, 430, null);
+  if (l.morningWalk) workout("walking", "easy", 7.5, 8.6, 180, 5200);
+  if (chance(0.4)) {
+    records.session.push({
+      id: `se-${day}`, day, type: chance(0.7) ? "meditation" : "breathing", mood: chance(0.6) ? "good" : "same",
+      start_datetime: localIso(at(day, 21)), end_datetime: localIso(at(day, 21.25)),
+    });
+  }
   const gapStart = between(11, 16); // the ring off for a while, e.g. while charging
   for (let m = 7 * 60; m < 23 * 60; m += 5) {
     const h = m / 60;
@@ -307,9 +319,10 @@ rmSync(guard(join(vault, "Oura")), { recursive: true, force: true });
 rmSync(guard(join(vault, "Daily")), { recursive: true, force: true });
 
 const window = { start: addDays(days[0], -1), end: today };
+const windows = Object.fromEntries(Object.keys(records).map((name) => [name, window]));
 const months = [...new Set([window.start, ...days].map((d) => d.slice(0, 7)))];
 for (const month of months) {
-  const data = await call("applyMonth", { month, existing: null, window, fetched: records });
+  const data = await call("applyMonth", { month, existing: null, windows, fetched: records });
   write(`Life Atlas/data/${month}.json`, data.text);
 }
 const weatherMonths = [...new Set(weatherHours.time.map((t) => t.slice(0, 7)))];

@@ -7,7 +7,7 @@ import { Elm } from "./compiled.js";
 // JSON shapes exchanged with elm/src/Core.elm. Days are "YYYY-MM-DD", months "YYYY-MM".
 
 export type OuraRecord = Record<string, unknown>;
-export type CollectionName = "daily_sleep" | "sleep" | "daily_readiness" | "daily_activity" | "heartrate";
+export type CollectionName = "daily_sleep" | "sleep" | "daily_readiness" | "daily_activity" | "workout" | "session" | "heartrate";
 
 export interface DayRange {
   start: string;
@@ -109,9 +109,22 @@ interface TagsResult {
 
 export interface CoreApi {
   importPlan: {
-    payload: { today: string; lastSyncDay: string | null; initialDays: number; overlapDays: number };
+    payload: {
+      today: string;
+      lastSyncDay: string | null;
+      initialDays: number;
+      overlapDays: number;
+      /** The first day of the first month file, if there is one. */
+      firstStoredDay: string | null;
+      /** Collections added after the first version that were fetched back to that day. */
+      backfilled: CollectionName[];
+    };
     result: {
       window: DayRange;
+      /** Each collection's own window; longer than `window` while it is fetched back to the first stored day. */
+      windows: Record<CollectionName, DayRange>;
+      /** The longest of them. */
+      days: DayRange;
       months: string[];
       requests: { collection: CollectionName; params: Record<string, string> }[];
     };
@@ -120,7 +133,7 @@ export interface CoreApi {
     payload: {
       month: string;
       existing: string | null;
-      window: DayRange;
+      windows: Record<CollectionName, DayRange>;
       fetched: Partial<Record<CollectionName, OuraRecord[]>>;
     };
     result: { text: string; changed: boolean };

@@ -17,6 +17,7 @@ import Atlas.Location as Location
 import Atlas.Moods as Moods
 import Atlas.Report as Report
 import Atlas.Screen as Screen
+import Atlas.Sessions as Sessions
 import Atlas.Stats as Stats
 import Atlas.Store as Store
 import Atlas.Summary as Summary
@@ -151,17 +152,26 @@ handler op =
 
 importPlan : D.Decoder (Result String E.Value)
 importPlan =
-    D.map4
-        (\today lastSync initialDays overlapDays ->
+    D.map6
+        (\today lastSync initialDays overlapDays firstStored backfilled ->
             let
                 window =
                     Sync.syncWindow { today = today, lastSync = lastSync, initialDays = initialDays, overlapDays = overlapDays }
+
+                rangeOf =
+                    Sync.windowFor { window = window, firstStored = firstStored, backfilled = List.filterMap Store.collectionFromName backfilled }
+
+                -- Every window ends today, so the longest holds all of them.
+                longest =
+                    Store.collections |> List.map rangeOf |> List.sortBy (.start >> Day.toInt) |> List.head |> Maybe.withDefault window
             in
             Ok
                 (E.object
                     [ ( "window", Day.encodeRange window )
-                    , ( "months", E.list Day.encodeMonth (Day.monthsIn window) )
-                    , ( "requests", E.list Sync.encodeRequest (Sync.plan window) )
+                    , ( "windows", E.object (List.map (\c -> ( Store.collectionName c, Day.encodeRange (rangeOf c) )) Store.collections) )
+                    , ( "days", Day.encodeRange longest )
+                    , ( "months", E.list Day.encodeMonth (Day.monthsIn longest) )
+                    , ( "requests", E.list Sync.encodeRequest (Sync.plan rangeOf) )
                     ]
                 )
         )
@@ -169,15 +179,17 @@ importPlan =
         (D.field "lastSyncDay" (D.nullable Day.decoder))
         (D.field "initialDays" D.int)
         (D.field "overlapDays" D.int)
+        (D.field "firstStoredDay" (D.nullable Day.decoder))
+        (D.field "backfilled" (D.list D.string))
 
 
-{-| Fold the fetched collections into one month file. Collections missing from
+{-| Fold the fetched collections into one month file, each over its own window. Collections missing from
 `fetched` (because their fetch failed) are left as they are.
 -}
 applyMonth : D.Decoder (Result String E.Value)
 applyMonth =
     D.map4
-        (\month existing window fetched ->
+        (\month existing windows fetched ->
             let
                 current =
                     case existing of
@@ -190,11 +202,11 @@ applyMonth =
                 apply file =
                     List.foldl
                         (\( name, list ) acc ->
-                            case Store.collectionFromName name of
-                                Just collection ->
+                            case ( Store.collectionFromName name, Dict.get name windows ) of
+                                ( Just collection, Just window ) ->
                                     Store.applyWindow collection window list acc
 
-                                Nothing ->
+                                _ ->
                                     acc
                         )
                         file
@@ -215,7 +227,7 @@ applyMonth =
         )
         (D.field "month" Day.monthDecoder)
         (D.field "existing" (D.nullable D.string))
-        (D.field "window" Day.rangeDecoder)
+        (D.field "windows" (D.dict Day.rangeDecoder))
         (D.field "fetched" (D.keyValuePairs (D.list D.value)))
 
 
@@ -299,6 +311,7 @@ dailyNoteChangesWith =
 
                                         nothingToWrite =
                                             not (Summary.hasData data)
+                                                && List.isEmpty data.sessions
                                                 && List.isEmpty tagTypes
                                                 && exposure
                                                 == Nothing
@@ -384,6 +397,11 @@ tagReport =
                                 Activity.conditions (List.concatMap (Store.records Store.DailyActivity) parsed) (Day.days range)
                                     |> known
 
+                            sessionConditions =
+                                Sessions.conditions
+                                    (List.concatMap .sessions (Dict.values byDay))
+                                    (List.filter (\d -> Dict.get (Day.toInt d) byDay |> Maybe.andThen .activity |> (/=) Nothing) (Day.days range))
+
                             screenConditions =
                                 screen
                                     |> Maybe.map (\s -> Screen.conditions s (bedtimeAfter byDay) (Day.days range))
@@ -405,7 +423,7 @@ tagReport =
                                 Weekday.conditions (Day.days range)
 
                             conditions =
-                                weekdayConditions ++ activityConditions ++ locationConditions ++ screenConditions ++ foodConditions
+                                weekdayConditions ++ activityConditions ++ sessionConditions ++ locationConditions ++ screenConditions ++ foodConditions
 
                             explain intro list =
                                 if List.isEmpty list then
@@ -426,6 +444,7 @@ tagReport =
                                 , notes =
                                     explain "The (weekday) entries compare the nights after one day of the week with all other nights:" weekdayConditions
                                         ++ explain "The (activity) entries come from Oura's daily activity, on days the ring recorded it:" activityConditions
+                                        ++ explain "The (session) entries come from the workouts and sessions in the Oura app, on days the ring recorded activity:" sessionConditions
                                         ++ explain "The (location) entries come from the iPhone's arrive/leave log, counted on days where it is complete:" locationConditions
                                         ++ explain "The (Mac) entries come from this Mac's display on/off log, on days it is complete for:" screenConditions
                                         ++ explain "The (food) entries come from the calorie log, on days with entries; the ones about times only on days where every entry was logged on the day itself, so its time is known. Evenings run until 4:00:" foodConditions
