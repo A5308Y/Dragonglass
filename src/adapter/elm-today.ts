@@ -20,6 +20,7 @@ import { isAllDaySchedule } from "../domain/schedule";
 import { endsAt, FOCUS_SESSION_TITLE, type ActiveSitting } from "../domain/sitting";
 import { cutAtWord, plainTitle } from "../domain/text";
 import type { NotePreview } from "../domain/mail-note";
+import { actionImageUrl } from "../ui/image-input";
 import { openInMail } from "../ui/open-mail";
 import type { Action, GtdSnapshot, InboxItem } from "../domain/types";
 import { VIEW_GUIDE, type ViewLinkName } from "../domain/view-links";
@@ -135,6 +136,7 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
         actionId: candidate.act.kind === "open-action" ? candidate.act.actionId : "",
         title: plainTitle(candidate.title),
         focus: candidate.focus === true,
+        imageUrl: candidate.act.kind === "open-action" ? this.imageUrl(this.snapshot().actionsById.get(candidate.act.actionId)) : "",
         detail: [
           candidate.id === startedId ? "Started" : "", minutes,
           candidate.focusProject ? `★ ${candidate.focusProject}` : candidate.project?.split(" > ")[0] ?? "",
@@ -201,6 +203,7 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
       // What is suggested stands above already.
       forToday: forToday(snapshot.actions, today, along).filter((action) => !suggested.has(action.id)).map((action) => ({
         id: action.id, title: plainTitle(action.title), focus: action.focus === true, detail: this.detail(action, today, snapshot),
+        imageUrl: this.imageUrl(action),
       })),
       stalled: stalledProjects(focused).flatMap((entry) => stalledRow(entry, today)),
       fixed: upcomingToday(snapshot.actions, this.hooks.calendar.getEvents(), now).map((entry) => ({
@@ -286,6 +289,10 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
     await this.services.repository.setActionStatus(action.id, "done");
     await note.changed();
     showUndoNotice(`Done: “${plainTitle(action.title)}”.`, () => note.restore());
+  }
+
+  private imageUrl(action: Action | undefined): string {
+    return actionImageUrl(this.services.app, action?.projectId, this.snapshot().projectsById);
   }
 
   private detail(action: Action, today: string, snapshot: GtdSnapshot): string {

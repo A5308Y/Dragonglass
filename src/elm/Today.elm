@@ -44,7 +44,7 @@ type alias Decision =
 
 
 type alias Entry =
-    { id : String, title : String, focus : Bool, detail : String }
+    { id : String, title : String, focus : Bool, detail : String, imageUrl : String }
 
 
 {-| A Project in focus that can't move: what it waits for, or no Action when a next step is missing.
@@ -64,8 +64,8 @@ type alias View =
 {-| Missing altogether while they are gathered.
 -}
 type alias Suggestions =
-    { sitting : Maybe { id : String, actionId : String, title : String, focus : Bool, detail : String, minutes : Int }
-    , other : Maybe { id : String, actionId : String, title : String, focus : Bool, detail : String, kind : String }
+    { sitting : Maybe { id : String, actionId : String, title : String, focus : Bool, detail : String, imageUrl : String, minutes : Int }
+    , other : Maybe { id : String, actionId : String, title : String, focus : Bool, detail : String, imageUrl : String, kind : String }
     }
 
 
@@ -686,7 +686,7 @@ standing state =
             div [ class "dg-day-picture", attribute "aria-hidden" "true" ] []
 
           else
-            text ""
+            mist state
         , h2 [ id "dg-day-headline", attribute "tabindex" "-1" ] [ text headline ]
         , p [] [ text line ]
         , if count > 0 then
@@ -708,6 +708,25 @@ standing state =
           else
             text ""
         ]
+
+
+{-| The picture of "All clear" while something is still open: under mist that thins with every answer, so there is
+something to look forward to. Even the last open thing leaves some, so that only "All clear" shows it whole.
+-}
+mist : State -> Html Msg
+mist state =
+    let
+        open =
+            toFloat (List.length state.decisions + state.putOff + state.review.due)
+
+        thickness =
+            if state.read then
+                0.3 + 0.7 * open / (open + 3)
+
+            else
+                1
+    in
+    div [ class "dg-day-mist", attribute "style" ("--dg-mist: " ++ String.fromFloat thickness), attribute "aria-hidden" "true" ] []
 
 
 {-| Whether the way to the Project Review stands under the headline, and so not again further down.
@@ -739,7 +758,7 @@ entryRow entry =
     li [ class "dg-day-row" ]
         [ tick entry.id entry.title
         , button [ class "dg-flat-button dg-day-main", onClick (Send (Command.EditAction entry.id)) ]
-            [ titleLine entry.focus entry.title, aboutLine entry.detail ]
+            [ titleLine entry.focus entry.title, aboutLine entry.detail, Ui.picture "dg-day-thumb" entry.imageUrl ]
         ]
 
 
@@ -813,12 +832,12 @@ suggestionsView gathered =
         (h3 [ id "dg-day-now", class "dg-day-heading" ] [ text "What to do next?" ]
             :: (case gathered of
                     Nothing ->
-                        [ suggestionRow "" "" False "Looking for something that fits…" "" ]
+                        [ suggestionRow "" "" False "Looking for something that fits…" "" "" ]
 
                     Just suggestions ->
                         case ( suggestions.sitting, suggestions.other ) of
                             ( Nothing, Nothing ) ->
-                                [ suggestionRow "" "" False "Nothing to suggest right now" "Say how you are, and look again" ]
+                                [ suggestionRow "" "" False "Nothing to suggest right now" "Say how you are, and look again" "" ]
 
                             ( sitting, other ) ->
                                 [ Ui.maybeView sitting
@@ -831,6 +850,7 @@ suggestionsView gathered =
                                                 ]
                                             , button [ class "mod-cta dg-day-start", onClick (StartSitting { actionId = entry.actionId, minutes = entry.minutes }) ]
                                                 [ text ("Start " ++ Ui.plural entry.minutes "minute") ]
+                                            , Ui.picture "dg-day-cover" entry.imageUrl
                                             ]
                                     )
                                 , Ui.maybeView other
@@ -841,7 +861,7 @@ suggestionsView gathered =
 
                                               else
                                                 p [ class "dg-day-question" ] [ text (otherwise entry.kind) ]
-                                            , suggestionRow entry.id entry.actionId entry.focus entry.title entry.detail
+                                            , suggestionRow entry.id entry.actionId entry.focus entry.title entry.detail entry.imageUrl
                                             ]
                                     )
                                 ]
@@ -865,8 +885,8 @@ otherwise kind =
             "Or something else"
 
 
-suggestionRow : String -> String -> Bool -> String -> String -> Html Msg
-suggestionRow suggestionId actionId focused title detail =
+suggestionRow : String -> String -> Bool -> String -> String -> String -> Html Msg
+suggestionRow suggestionId actionId focused title detail imageUrl =
     div [ class "dg-day-row" ]
         [ if actionId == "" then
             text ""
@@ -874,7 +894,7 @@ suggestionRow suggestionId actionId focused title detail =
           else
             tick actionId title
         , button [ class "dg-flat-button dg-day-link", onClick (Send (Command.OpenSuggestion suggestionId)) ]
-            [ titleLine focused title, aboutLine detail, arrow ]
+            [ titleLine focused title, aboutLine detail, Ui.picture "dg-day-thumb" imageUrl, arrow ]
         ]
 
 
@@ -1367,7 +1387,7 @@ stateDecoder =
         |> with "mailItemId" Decode.string
         |> with "log" (pair "title" "result" Decode.string)
         |> with "canUndo" Decode.bool
-        |> with "forToday" (Decode.list (Decode.map4 Entry (Decode.field "id" Decode.string) (Decode.field "title" Decode.string) (Decode.field "focus" Decode.bool) (Decode.field "detail" Decode.string)))
+        |> with "forToday" (Decode.list (Decode.map5 Entry (Decode.field "id" Decode.string) (Decode.field "title" Decode.string) (Decode.field "focus" Decode.bool) (Decode.field "detail" Decode.string) (Decode.field "imageUrl" Decode.string)))
         |> with "stalled" (Decode.list (Decode.map4 Stalled (Decode.field "projectId" Decode.string) (Decode.field "actionId" Decode.string) (Decode.field "title" Decode.string) (Decode.field "detail" Decode.string)))
         |> with "fixed" (Decode.list (Decode.map3 Fixed (Decode.field "time" Decode.string) (Decode.field "title" Decode.string) (Decode.field "when" Decode.string)))
         |> Decode.map2 (|>) suggestionsDecoder
@@ -1403,12 +1423,13 @@ suggestionsDecoder : Decoder (Maybe Suggestions)
 suggestionsDecoder =
     let
         entry build name decoder =
-            Decode.map6 build
+            Decode.map7 build
                 (Decode.field "id" Decode.string)
                 (Decode.field "actionId" Decode.string)
                 (Decode.field "title" Decode.string)
                 (Decode.field "focus" Decode.bool)
                 (Decode.field "detail" Decode.string)
+                (Decode.field "imageUrl" Decode.string)
                 (Decode.field name decoder)
     in
     Decode.maybe (Decode.field "suggestions" Decode.value)
@@ -1420,10 +1441,10 @@ suggestionsDecoder =
                 else
                     Decode.map2 (\sitting other -> Just { sitting = sitting, other = other })
                         (Decode.at [ "suggestions", "sitting" ]
-                            (Decode.nullable (entry (\id_ actionId title focused detail minutes -> { id = id_, actionId = actionId, title = title, focus = focused, detail = detail, minutes = minutes }) "minutes" Decode.int))
+                            (Decode.nullable (entry (\id_ actionId title focused detail imageUrl minutes -> { id = id_, actionId = actionId, title = title, focus = focused, detail = detail, imageUrl = imageUrl, minutes = minutes }) "minutes" Decode.int))
                         )
                         (Decode.at [ "suggestions", "other" ]
-                            (Decode.nullable (entry (\id_ actionId title focused detail kind -> { id = id_, actionId = actionId, title = title, focus = focused, detail = detail, kind = kind }) "kind" Decode.string))
+                            (Decode.nullable (entry (\id_ actionId title focused detail imageUrl kind -> { id = id_, actionId = actionId, title = title, focus = focused, detail = detail, imageUrl = imageUrl, kind = kind }) "kind" Decode.string))
                         )
             )
 

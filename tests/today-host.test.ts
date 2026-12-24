@@ -9,6 +9,7 @@ import { REVIEW_PUT_OFF_KEY } from "../src/state/put-off";
 import { FakeNode, action, drawFrame, inboxItem, loadElm, project as anyProject } from "./fake-elm";
 
 // Its notice needs more of Obsidian than the stub has.
+vi.mock("obsidian", async (original) => ({ ...await original<object>(), AbstractInputSuggest: class {} }));
 vi.mock("../src/ui/undo", () => ({ showUndoNotice: vi.fn() }));
 
 /** A Wednesday at 14:00, local time. */
@@ -65,6 +66,7 @@ function world(records: { actions?: Action[]; projects?: Project[]; inbox?: Inbo
       readBinary: async (file: TFile) => files.get(file.path)!.data,
       modifyBinary: async (file: TFile, data: ArrayBuffer) => { files.set(file.path, { file, data }); tell(); },
       createBinary: async (path: string, data: ArrayBuffer) => { files.set(path, { file: { path } as TFile, data }); tell(); },
+      getFileByPath: (path: string) => path.endsWith(".png") ? { path, extension: "png" } : null, getResourcePath: ({ path }: TFile) => `app://${path}`,
       getAbstractFileByPath: (path: string) => files.get(path)?.file ?? (path.includes(".") ? null : {}),
     },
     fileManager: { trashFile: trash },
@@ -572,4 +574,40 @@ it("doesn't put back a note that was edited since", async () => {
   await note.changed();
   entry.data = new Uint8Array([2]).buffer;
   await expect(note.restore()).rejects.toThrow("edited since");
+});
+
+describe("the picture on Today", () => {
+  const thickness = (node: FakeNode) => Number(/--dg-mist: ([\d.]+)/.exec(node.withClass("dg-day-mist")[0]?.attributes.style ?? "")?.[1] ?? 0);
+
+  it("lies in mist that thins with every answer and is gone only when all is clear", async () => {
+    const lates = ["A1", "A2"].map((id) => action(id, { title: `Late ${id}`, due: "2026-12-21" }));
+    const { node, tap } = world({ actions: [...lates, next()], projects: [project("P1")] });
+    const seen = [thickness(node)];
+    for (const answers of [1, 2]) {
+      await tap("Decide now");
+      await tap("Did it");
+      if (answers === 1) await tap("←");
+      else await tap("Back to Today");
+      seen.push(thickness(node));
+    }
+    expect(seen[0]).toBeGreaterThan(seen[1]!);
+    expect(seen[1]).toBeGreaterThan(0.3);
+    expect(seen[2]).toBe(0);
+    expect(node.withClass("dg-day-picture")).toHaveLength(1);
+  });
+
+  it("claims nothing before the vault is read", () => {
+    expect(thickness(world({ actions: [next()], projects: [project("P1")], unread: true }).node)).toBe(1);
+  });
+
+  it("stands beside an Action whose Project, or one above it, has a picture", async () => {
+    const { node, settle } = world({
+      actions: [action("F1", { focus: true, projectId: "P2" }), action("F2", { focus: true, projectId: "P3" })],
+      projects: [project("P1", { image: "shed.png" }), project("P2", { parentProjectId: "P1" }), project("P3")],
+    });
+    await settle();
+    const pictures = node.withClass("dg-day-thumb");
+    expect(pictures).toHaveLength(1);
+    expect((pictures[0] as unknown as { src: string }).src).toBe("app://shed.png");
+  });
 });

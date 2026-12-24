@@ -142,6 +142,8 @@ Dragonglass can't see the tray on your desk, so once a day, when everything else
 
 **Decide now** asks one thing at a time, each answered with one tap: Projects in focus without a next step, Actions whose day has passed, Waiting Actions due for follow-up, Active Projects without anything to do next, then the Inbox, oldest first. Each button says what it does. A Next Action also asks for its words and its context. **More choices** opens the Inbox processor on the Item, for a Project, Waiting, the Calendar or reference. **Not now** asks again tomorrow; that is remembered on the device where you tapped it. **Undo** takes back the decisions one by one, unless a note was edited since.
 
+On the desktop, the lake lies in mist while anything is still open. The mist thins with every answer, and only **All clear** shows the picture whole. Actions whose Project (or one above it) has an image show it on Today and in the wide list of the Action board.
+
 A phone opens Today when Obsidian starts, unless **Open on start** in its settings says otherwise.
 
 ## Projects in focus

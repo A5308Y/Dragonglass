@@ -19,7 +19,7 @@ import type { Action, Energy } from "../domain/types";
 import { projectInFocus } from "../domain/project-focus";
 import type { SittingService } from "../sitting/sitting-service";
 import { DoneChime } from "../ui/done-chime";
-import { isVaultImage } from "../ui/image-input";
+import { actionImageUrl, isVaultImage } from "../ui/image-input";
 import { isPathInDirectory } from "../utils/path";
 import {
   elmSnapshot,
@@ -47,7 +47,7 @@ export class ElmActionBoardHost extends ElmSurface<ElmActionBoardEvent> {
     const focusOnly = services.app.loadLocalStorage(FOCUS_ONLY_KEY) === true;
     // A phone has no Quick wins switch (see the styles), so it never opens on the list.
     const quickWins = !Platform.isPhone && services.app.loadLocalStorage(QUICK_WINS_KEY) === true;
-    const app = Elm.ActionBoard.init({ node, flags: { ...this.snapshot(), focusOnly, quickWins, pinnedActionId, progress: this.progress() } });
+    const app = Elm.ActionBoard.init({ node, flags: { ...this.snapshot(), focusOnly, quickWins, pinnedActionId, progress: this.progress(), images: this.images() } });
     this.connect({
       fromHost: app.ports.fromHost,
       toHost: app.ports.toHost,
@@ -90,6 +90,15 @@ export class ElmActionBoardHost extends ElmSurface<ElmActionBoardEvent> {
     return elmSnapshot(this.services.repository.index.getSnapshot(), this.services.getSettings(), localDate());
   }
 
+  /** The picture of each Project that has one, for the rows of its Actions. */
+  private images(): Record<string, string> {
+    const { projects, projectsById } = this.services.repository.index.getSnapshot();
+    return Object.fromEntries(projects.flatMap(({ id }) => {
+      const url = actionImageUrl(this.services.app, id, projectsById);
+      return url ? [[id, url]] : [];
+    }));
+  }
+
   /** What got done day by day, from the Done Actions and the Sitting log. */
   private progress(): Progress {
     return progress(this.services.repository.index.getSnapshot().actions, this.sitting.getStore().sessions, localDate());
@@ -99,6 +108,7 @@ export class ElmActionBoardHost extends ElmSurface<ElmActionBoardEvent> {
     // Building a snapshot isn't free; a closed board doesn't need one.
     if (this.closed) return;
     this.send({ type: "snapshot", snapshot: this.snapshot() });
+    this.send({ type: "images", images: this.images() });
     this.sendProgress();
   }
 

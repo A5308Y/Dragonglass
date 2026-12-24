@@ -4448,6 +4448,7 @@ body:not(.is-phone) :is(.dg-board-view, .dg-projects-view:not(.is-missing-detail
 
 /* What only the wide board below has. */
 .dg-card-due-end,
+.dg-card-picture,
 .dg-today-inside,
 .dg-column-fold { display: none; }
 .dg-board-aside { display: contents; }
@@ -4488,6 +4489,10 @@ body:not(.is-phone) :is(.dg-board-view, .dg-projects-view:not(.is-missing-detail
   .dg-board.is-work-first .dg-card-due-end { display: inline; flex: none; color: var(--text-muted); font-size: var(--font-ui-smaller); white-space: nowrap; }
   .dg-board.is-work-first .dg-card-due-end .is-overdue { color: var(--text-error); font-weight: var(--font-medium); }
   .dg-board.is-work-first .dg-card-due { display: none; }
+  /* The Project's picture is as high as both lines and takes no height of its own. */
+  .dg-board.is-work-first > .dg-column .dg-card-picture { display: block; position: relative; flex: none; align-self: flex-start; width: 48px; height: 0; margin-left: 4px; }
+  .dg-card-picture > img { position: absolute; top: 4px; left: 0; width: 48px; height: 32px; border-radius: 6px; object-fit: cover; }
+  .dg-board.is-work-first > .dg-column .dg-card:has(.dg-card-picture) > .dg-card-meta { padding-right: 96px; }
   .dg-board.is-work-first .dg-card > :is(.dg-project-link, .dg-missing) { flex: 0 1 auto; width: auto; min-width: 0; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .dg-board.is-work-first .dg-project-level { display: inline; padding-left: 0; }
   .dg-board.is-work-first .dg-project-level + .dg-project-level::before { content: " "; }
@@ -5135,13 +5140,48 @@ body.is-phone .dg-stat-page { padding-bottom: calc(var(--safe-area-inset-bottom,
 .dg-day-standing { padding: 40px 0 var(--dg-space-4); }
 /* A quiet lake for "All clear": by day in the light theme, by night in the dark one. Decoration only; the words say it. */
 .dg-day-standing.has-picture { padding-top: var(--dg-space-4); }
-.dg-day-picture {
+:is(.dg-day-picture, .dg-day-mist) {
   aspect-ratio: 12 / 5;
   margin-bottom: var(--dg-space-4);
   border-radius: 12px;
   background: center / cover no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 720 300' preserveAspectRatio='xMidYMid slice'%3E%3Cdefs%3E%3ClinearGradient id='s' x2='0' y2='1'%3E%3Cstop stop-color='%23dcd9f7'/%3E%3Cstop offset='1' stop-color='%23fbe6d8'/%3E%3C/linearGradient%3E%3ClinearGradient id='w' x2='0' y2='1'%3E%3Cstop stop-color='%23fbe6d8'/%3E%3Cstop offset='1' stop-color='%23c9c4ec'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23s)' d='M0 0h720v196H0z'/%3E%3Cg fill='%23fff' opacity='.75'%3E%3C/g%3E%3Ccircle cx='500' cy='112' r='58' fill='%23f6b26b' opacity='.25'/%3E%3Ccircle cx='500' cy='112' r='34' fill='%23f6b26b'/%3E%3Cpath d='M250 74q9-9 16 0q8-9 17 0M296 56q7-7 12 0q6-7 13 0' fill='none' stroke='%2357508a' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath fill='%23c3bbe6' d='M0 142C60 118 104 84 158 90C214 96 250 142 318 146C396 150 436 116 512 124C594 132 640 104 720 112V196H0z'/%3E%3Cpath fill='%239f95cf' d='M0 160C70 142 130 150 196 164C290 184 372 184 452 172C548 158 630 142 720 156V196H0z'/%3E%3Cpath fill='url(%23w)' d='M0 194h720v106H0z'/%3E%3Cpath stroke='%23f6b26b' stroke-width='4' stroke-linecap='round' opacity='.7' d='M460 204h80M472 215h56M466 227h68M482 240h36M476 253h48'/%3E%3Cpath stroke='%23ffffff' stroke-width='2.5' stroke-linecap='round' opacity='.6' d='M210 212h64M168 226h38M322 234h70M590 222h46M236 250h40'/%3E%3Cpath fill='%2357508a' d='M0 246C70 246 150 262 214 282C240 290 262 296 276 300H0zM720 250C672 252 628 268 596 284C584 290 574 296 568 300H720z'/%3E%3Cpath fill='%2357508a' d='M34 166l16 36h-6l13 29h-6l14 31H2l14 -31h-6l13 -29h-6zM66 138l21 49h-8l17 38h-8l19 41H24l19 -41h-8l17 -38h-8zM102 180l15 33h-5l12 26h-5l13 28H73l13 -28h-5l12 -26h-5zM134 212l10 23h-4l8 18h-4l9 19H114l9 -19h-4l8 -18h-4zM690 190l12 27h-4l10 22h-4l11 23H666l11 -23h-4l10 -22h-4zM664 216l8 19h-3l7 15h-3l8 16H648l8 -16h-3l7 -15h-3z'/%3E%3Cpath fill='%2357508a' d='M346 252h76c-5 13-13 18-24 18h-32c-9 0-16-7-20-18z'/%3E%3C/svg%3E");
 }
-.theme-dark .dg-day-picture { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 720 300' preserveAspectRatio='xMidYMid slice'%3E%3Cdefs%3E%3ClinearGradient id='s' x2='0' y2='1'%3E%3Cstop stop-color='%231f2140'/%3E%3Cstop offset='1' stop-color='%233b3a66'/%3E%3C/linearGradient%3E%3ClinearGradient id='w' x2='0' y2='1'%3E%3Cstop stop-color='%233b3a66'/%3E%3Cstop offset='1' stop-color='%2323244a'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23s)' d='M0 0h720v196H0z'/%3E%3Cg fill='%23fff' opacity='.75'%3E%3Ccircle cx='90' cy='40' r='1.6'/%3E%3Ccircle cx='170' cy='74' r='1.2'/%3E%3Ccircle cx='238' cy='30' r='1.8'/%3E%3Ccircle cx='318' cy='58' r='1.2'/%3E%3Ccircle cx='392' cy='26' r='1.4'/%3E%3Ccircle cx='446' cy='82' r='1.2'/%3E%3Ccircle cx='596' cy='36' r='1.6'/%3E%3Ccircle cx='652' cy='78' r='1.2'/%3E%3Ccircle cx='560' cy='96' r='1'/%3E%3C/g%3E%3Ccircle cx='500' cy='66' r='20' fill='%23f1e6c8'/%3E%3Cpath fill='%23343560' d='M0 142C60 118 104 84 158 90C214 96 250 142 318 146C396 150 436 116 512 124C594 132 640 104 720 112V196H0z'/%3E%3Cpath fill='%232a2b50' d='M0 160C70 142 130 150 196 164C290 184 372 184 452 172C548 158 630 142 720 156V196H0z'/%3E%3Cpath fill='url(%23w)' d='M0 194h720v106H0z'/%3E%3Cpath stroke='%23f1e6c8' stroke-width='4' stroke-linecap='round' opacity='.7' d='M460 204h80M472 215h56M466 227h68M482 240h36M476 253h48'/%3E%3Cpath stroke='%236a6aa3' stroke-width='2.5' stroke-linecap='round' opacity='.6' d='M210 212h64M168 226h38M322 234h70M590 222h46M236 250h40'/%3E%3Cpath fill='%2314152b' d='M0 246C70 246 150 262 214 282C240 290 262 296 276 300H0zM720 250C672 252 628 268 596 284C584 290 574 296 568 300H720z'/%3E%3Cpath fill='%2314152b' d='M34 166l16 36h-6l13 29h-6l14 31H2l14 -31h-6l13 -29h-6zM66 138l21 49h-8l17 38h-8l19 41H24l19 -41h-8l17 -38h-8zM102 180l15 33h-5l12 26h-5l13 28H73l13 -28h-5l12 -26h-5zM134 212l10 23h-4l8 18h-4l9 19H114l9 -19h-4l8 -18h-4zM690 190l12 27h-4l10 22h-4l11 23H666l11 -23h-4l10 -22h-4zM664 216l8 19h-3l7 15h-3l8 16H648l8 -16h-3l7 -15h-3z'/%3E%3Cpath fill='%2314152b' d='M346 252h76c-5 13-13 18-24 18h-32c-9 0-16-7-20-18z'/%3E%3C/svg%3E"); }
+.theme-dark :is(.dg-day-picture, .dg-day-mist) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 720 300' preserveAspectRatio='xMidYMid slice'%3E%3Cdefs%3E%3ClinearGradient id='s' x2='0' y2='1'%3E%3Cstop stop-color='%231f2140'/%3E%3Cstop offset='1' stop-color='%233b3a66'/%3E%3C/linearGradient%3E%3ClinearGradient id='w' x2='0' y2='1'%3E%3Cstop stop-color='%233b3a66'/%3E%3Cstop offset='1' stop-color='%2323244a'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23s)' d='M0 0h720v196H0z'/%3E%3Cg fill='%23fff' opacity='.75'%3E%3Ccircle cx='90' cy='40' r='1.6'/%3E%3Ccircle cx='170' cy='74' r='1.2'/%3E%3Ccircle cx='238' cy='30' r='1.8'/%3E%3Ccircle cx='318' cy='58' r='1.2'/%3E%3Ccircle cx='392' cy='26' r='1.4'/%3E%3Ccircle cx='446' cy='82' r='1.2'/%3E%3Ccircle cx='596' cy='36' r='1.6'/%3E%3Ccircle cx='652' cy='78' r='1.2'/%3E%3Ccircle cx='560' cy='96' r='1'/%3E%3C/g%3E%3Ccircle cx='500' cy='66' r='20' fill='%23f1e6c8'/%3E%3Cpath fill='%23343560' d='M0 142C60 118 104 84 158 90C214 96 250 142 318 146C396 150 436 116 512 124C594 132 640 104 720 112V196H0z'/%3E%3Cpath fill='%232a2b50' d='M0 160C70 142 130 150 196 164C290 184 372 184 452 172C548 158 630 142 720 156V196H0z'/%3E%3Cpath fill='url(%23w)' d='M0 194h720v106H0z'/%3E%3Cpath stroke='%23f1e6c8' stroke-width='4' stroke-linecap='round' opacity='.7' d='M460 204h80M472 215h56M466 227h68M482 240h36M476 253h48'/%3E%3Cpath stroke='%236a6aa3' stroke-width='2.5' stroke-linecap='round' opacity='.6' d='M210 212h64M168 226h38M322 234h70M590 222h46M236 250h40'/%3E%3Cpath fill='%2314152b' d='M0 246C70 246 150 262 214 282C240 290 262 296 276 300H0zM720 250C672 252 628 268 596 284C584 290 574 296 568 300H720z'/%3E%3Cpath fill='%2314152b' d='M34 166l16 36h-6l13 29h-6l14 31H2l14 -31h-6l13 -29h-6zM66 138l21 49h-8l17 38h-8l19 41H24l19 -41h-8l17 -38h-8zM102 180l15 33h-5l12 26h-5l13 28H73l13 -28h-5l12 -26h-5zM134 212l10 23h-4l8 18h-4l9 19H114l9 -19h-4l8 -18h-4zM690 190l12 27h-4l10 22h-4l11 23H666l11 -23h-4l10 -22h-4zM664 216l8 19h-3l7 15h-3l8 16H648l8 -16h-3l7 -15h-3z'/%3E%3Cpath fill='%2314152b' d='M346 252h76c-5 13-13 18-24 18h-32c-9 0-16-7-20-18z'/%3E%3C/svg%3E"); }
+/* The same lake under mist while something is still open (`mist` in `Today.elm` says how thick). On a phone the first
+   screen is short, so it goes without. */
+.dg-day-mist { position: relative; overflow: hidden; --dg-fog: rgba(255, 255, 255, .95); }
+.theme-dark .dg-day-mist { --dg-fog: color-mix(in srgb, var(--background-primary) 92%, transparent); }
+.dg-day-mist::before,
+.dg-day-mist::after { content: ""; position: absolute; inset: 0; }
+.dg-day-mist::before { background: inherit; filter: blur(calc(var(--dg-mist) * 5px)) saturate(calc(1 - var(--dg-mist) * .45)); transform: scale(1.04); }
+.dg-day-mist::after {
+  opacity: var(--dg-mist);
+  background:
+    radial-gradient(60% 46% at 24% 74%, var(--dg-fog), transparent),
+    radial-gradient(70% 40% at 78% 62%, var(--dg-fog), transparent),
+    radial-gradient(60% 40% at 52% 92%, var(--dg-fog), transparent),
+    linear-gradient(transparent 8%, color-mix(in srgb, var(--dg-fog) 72%, transparent) 62%, var(--dg-fog));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dg-day-mist::before { transition: filter 1.2s ease; }
+  .dg-day-mist::after { transition: opacity 1.2s ease; }
+}
+body.is-mobile .dg-day-mist { display: none; }
+/* One height, so nothing below moves when the last of the mist goes. */
+body:not(.is-mobile) .dg-day-standing { padding-top: var(--dg-space-4); }
+body:not(.is-mobile) .dg-day-standing > :is(.dg-day-picture, .dg-day-mist) { aspect-ratio: auto; height: 190px; background-position: center 35%; }
+
+/* A Project's picture beside its Actions, where there is room for it. */
+:is(.dg-day-thumb, .dg-day-cover) { display: none; }
+body:not(.is-mobile) .dg-day-thumb { display: block; grid-area: 1 / 2 / span 2; align-self: center; width: 48px; height: 32px; border-radius: 6px; object-fit: cover; }
+body:not(.is-mobile) .dg-day-view button.dg-day-main:has(> .dg-day-thumb) { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--dg-space-3); }
+body:not(.is-mobile) .dg-day-view button.dg-day-link:has(> .dg-day-thumb) { grid-template-columns: minmax(0, 1fr) auto auto; }
+body:not(.is-mobile) button:has(> .dg-day-thumb) > .dg-day-about { grid-column: 1; }
+body:not(.is-mobile) .dg-day-thumb + .dg-day-arrow { grid-column: 3; }
+@container dg-pane (min-width: 560px) {
+  body:not(.is-mobile) .dg-day-sitting-card:has(> .dg-day-cover) { position: relative; overflow: hidden; padding-right: calc(30% + var(--dg-space-4)); }
+  body:not(.is-mobile) .dg-day-cover { display: block; position: absolute; inset: 0 0 0 auto; width: 30%; height: 100%; object-fit: cover; }
+}
 .dg-day-standing h2,
 .dg-decide h2 { margin: 0; font-size: var(--h1-size); font-weight: var(--font-semibold); line-height: 1.2; text-wrap: balance; }
 .dg-day-standing h2:focus,

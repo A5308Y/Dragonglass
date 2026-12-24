@@ -1751,6 +1751,8 @@ function isProjectChanges(value: unknown): value is ElmProjectChanges {
 export type ElmActionBoardEvent =
   | { type: "snapshot"; snapshot: ElmSnapshotDto }
   | { type: "progress"; progress: Progress }
+  /** The picture beside a Project's Actions, by the Project's id; those without one are missing. */
+  | { type: "images"; images: Record<string, string> }
   | { type: "celebrate"; celebration: Celebration }
   | { type: "pin-action"; actionId: string }
   | { type: "focus-list" }
@@ -1831,9 +1833,9 @@ export type ElmSittingEvent =
   | { type: "work-balance"; balance: ElmWorkBalanceDto }
   | ElmCommandResultEvent;
 export interface ElmTodaySuggestionsDto {
-  sitting: { id: string; actionId: string; title: string; focus: boolean; detail: string; minutes: number } | null;
+  sitting: { id: string; actionId: string; title: string; focus: boolean; detail: string; imageUrl: string; minutes: number } | null;
   /** `actionId` is empty for anything but an Action, which can't be ticked off here. */
-  other: { id: string; actionId: string; title: string; focus: boolean; detail: string; kind: TodaySuggestions["otherKind"] } | null;
+  other: { id: string; actionId: string; title: string; focus: boolean; detail: string; imageUrl: string; kind: TodaySuggestions["otherKind"] } | null;
 }
 
 export interface ElmTodaySittingDto {
@@ -1869,8 +1871,8 @@ export interface ElmTodayDto {
   log: { title: string; result: string }[];
   /** Whether the latest can be taken back. */
   canUndo: boolean;
-  /** `focus` is a star of the Action's own; a ★ in `detail` stands before the Project in focus. */
-  forToday: { id: string; title: string; focus: boolean; detail: string }[];
+  /** `focus` is a star of the Action's own; a ★ in `detail` stands before the Project in focus. `imageUrl` is its Project's picture or empty. */
+  forToday: { id: string; title: string; focus: boolean; detail: string; imageUrl: string }[];
   /** The Projects in focus that can't move: `actionId` is what they wait for, empty when a next step is missing. */
   stalled: { projectId: string; actionId: string; title: string; detail: string }[];
   fixed: { time: string; title: string; when: string }[];
