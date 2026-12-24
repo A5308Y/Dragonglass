@@ -617,6 +617,15 @@ export default class DragonglassGtdPlugin extends Plugin {
   private registerCommands(): void {
     this.addCommand({ id: "switch-theme", name: "Switch theme", callback: () => void new Notice(`Theme: ${this.themes.next()}`) });
     this.addCommand({
+      id: "toggle-music",
+      name: "Stop or start music",
+      checkCallback: (checking) => {
+        if (!this.themes.hasMusic) return false;
+        if (!checking) new Notice(this.themes.toggleMusic());
+        return true;
+      },
+    });
+    this.addCommand({
       id: "next-track",
       name: "Next music track",
       checkCallback: (checking) => {

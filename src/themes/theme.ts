@@ -1,5 +1,5 @@
 export const CUES = [
-  "hover", "select", "back", "open", "alert", "stamp", "focus", "done", "clear", "launch", "segment",
+  "hover", "select", "back", "view", "open", "alert", "stamp", "focus", "done", "clear", "launch", "segment",
 ] as const satisfies readonly Cue[];
 
 /** The moments a theme can give a sound. A theme leaves out what it has no sound for. */
@@ -8,7 +8,9 @@ export type Cue =
   | "hover"
   | "select"
   | "back"
-  /** A view or a dialog opens. */
+  /** Another Dragonglass view comes to the front. */
+  | "view"
+  /** A dialog opens. */
   | "open"
   /** A dialog asks about something that can't be undone. */
   | "alert"

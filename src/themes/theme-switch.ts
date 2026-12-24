@@ -13,6 +13,8 @@ import { THEMES } from "./themes";
 const THEME_KEY = "dragonglass-theme";
 const SOUND_KEY = "dragonglass-menu-sounds";
 const MUSIC_KEY = "dragonglass-theme-music";
+/** How loud the music was before it was turned off, for turning it on again. */
+const MUSIC_BEFORE_KEY = "dragonglass-theme-music-before";
 
 /** Where Dragonglass draws, as opposed to the rest of Obsidian. */
 const OURS = '.workspace-leaf-content[data-type^="dragonglass-"], .dg-modal-shell, .dg-button-scope';
@@ -121,20 +123,28 @@ export class ThemeSwitch {
     const view = this.app.workspace.getMostRecentLeaf()?.view ?? null;
     if (view === this.shown) return;
     this.shown = view;
-    if (view?.getViewType().startsWith("dragonglass-")) this.cue("open");
+    if (view?.getViewType().startsWith("dragonglass-")) this.cue("view");
     this.score();
   }
 
   chooseMusicLevel(level: SoundLevel): void {
+    if (level === "off" && this.musicLevel !== "off") this.app.saveLocalStorage(MUSIC_BEFORE_KEY, this.musicLevel);
     this.app.saveLocalStorage(MUSIC_KEY, level);
     this.music.use(this.theme?.music ?? null, SOUND_LEVELS[level].gain);
     this.music.wake();
     this.score();
   }
 
+  /** For the command: turns the music off, or on again as loud as it was. Returns what to tell the person. */
+  toggleMusic(): string {
+    const on = this.musicLevel === "off";
+    this.chooseMusicLevel(on ? soundLevel(this.app.loadLocalStorage(MUSIC_BEFORE_KEY)) : "off");
+    return on ? "Music on" : "Music off";
+  }
+
   /** For the command: the next music track. Returns what to tell the person. */
   async nextTrack(): Promise<string> {
-    if (this.musicLevel === "off") return "The music is off on this device. Turn it on in Dragonglass's settings.";
+    if (this.musicLevel === "off") return "The music is off on this device. The command “Stop or start music” turns it on.";
     const name = await this.music.skip();
     return name ? `Now playing: ${name}` : "Music plays while a Dragonglass view is in front, and not over a Sitting's own sound.";
   }

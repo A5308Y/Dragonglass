@@ -23,7 +23,7 @@ describe("Theme files", () => {
     const index = readFileSync(`src/themes/${id}/index.ts`, "utf8");
     const files = readdirSync(`src/themes/${id}/sounds`);
     for (const file of files) expect(index).toContain(`./sounds/${file}`);
-    expect(Object.values(theme.sounds).flat()).toHaveLength(files.length);
+    expect(new Set(Object.values(theme.sounds).flat()).size).toBe(files.length);
     if (!theme.music) return;
     const music = readdirSync(`src/themes/${id}/music`);
     for (const file of music) expect(index).toContain(`./music/${file}`);

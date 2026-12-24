@@ -23,7 +23,7 @@ export function fileCue(basename: string): Cue | null {
 
 /** The highest peak a sound of one's own gets, so that a hover stays below a press however the files were recorded. */
 const PEAK: Readonly<Record<Cue, number>> = {
-  hover: 0.15, select: 0.6, back: 0.4, open: 0.5, alert: 0.7, stamp: 0.9, focus: 0.5, done: 0.8, clear: 0.8, launch: 0.9, segment: 0.4,
+  hover: 0.15, select: 0.6, back: 0.4, view: 0.4, open: 0.5, alert: 0.7, stamp: 0.9, focus: 0.5, done: 0.8, clear: 0.8, launch: 0.9, segment: 0.4,
 };
 /** These answer a finger, so they start with the hit itself and not with the rustle before it. */
 const IMMEDIATE: ReadonlySet<Cue> = new Set<Cue>(["hover", "select", "back", "stamp", "focus", "done", "segment"]);

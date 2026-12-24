@@ -63,6 +63,7 @@ export const COMMAND: Theme = {
     hover: [hover1, hover2, hover3, hover4],
     select: [select1, select2, select3],
     back: [back],
+    view: [back],
     open: [open],
     alert: [alert],
     stamp: [stamp1, stamp2, stamp3],
