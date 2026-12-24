@@ -19,7 +19,7 @@ export class PhysicalInboxService {
   private readonly file: SyncedJsonFile<PhysicalInboxStore>;
   private readonly listeners = new Set<() => void>();
 
-  constructor(private readonly app: App) {
+  constructor(private readonly app: App, private readonly onEmptied: () => void = () => undefined) {
     this.file = new SyncedJsonFile(app, {
       path: () => STORE_PATH,
       parse: parsePhysicalInboxStore,
@@ -54,6 +54,8 @@ export class PhysicalInboxService {
   async answer(empty: boolean): Promise<void> {
     this.store = { version: 1, answer: { at: new Date().toISOString(), empty } };
     this.notify();
+    // The last question before "All clear".
+    if (empty) this.onEmptied();
     await this.file.write(this.store);
   }
 

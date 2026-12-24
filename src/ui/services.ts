@@ -5,10 +5,13 @@ import type { LinearService } from "../linear/linear-service";
 import type { Transcriber } from "../inbox/transcriber";
 import type { GtdRepository } from "../repository/gtd-repository";
 import type { SavedViewService } from "../state/saved-view-service";
+import type { ThemeSwitch } from "../themes/theme-switch";
 
 export interface GtdServices {
   app: App;
   repository: GtdRepository;
+  /** The theme on this device, whose sounds replace the plain ones. */
+  themes: ThemeSwitch;
   /** Runs delegated Project trees in the agent sandbox. */
   agent: AgentService;
   /** Reads the person's Linear issues. */

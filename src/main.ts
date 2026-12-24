@@ -61,6 +61,7 @@ import { ChatService } from "./chat/chat-service";
 import { CheckInService } from "./check-ins/check-in-service";
 import { projectBriefReader } from "./chat/project-brief";
 import { parseUsageLogSettings } from "./domain/usage-log";
+import { ThemeSwitch } from "./themes/theme-switch";
 import { UsageLog } from "./usage/usage-log";
 import { Transcriber } from "./inbox/transcriber";
 
@@ -105,6 +106,7 @@ export default class DragonglassGtdPlugin extends Plugin {
   private checkIns!: CheckInService;
   private usageLog!: UsageLog;
   private services!: GtdServices;
+  themes!: ThemeSwitch;
   private activationRun: Promise<void> | null = null;
   savedViews!: SavedViewService;
   /**
@@ -138,7 +140,12 @@ export default class DragonglassGtdPlugin extends Plugin {
       new Notice(`“${actionTitle}” is still to do, so ${quotedTitles(projects)} ${projects.length === 1 ? "is" : "are"} Active again.`);
     };
     this.usageLog = new UsageLog(this.app, () => this.settings.usageLog);
-    this.repository.onChange = (change) => this.usageLog.record(change);
+    this.themes = new ThemeSwitch(this.app);
+    this.themes.start(this);
+    this.repository.onChange = (change) => {
+      this.usageLog.record(change);
+      this.themes.changed(change);
+    };
     this.calendarSync = new GoogleCalendarSync(this.app, this.index, () => this.calendarSecret.settings());
     this.calendarReader = new CalendarReader(() => this.calendarSecret.settings(), () => this.settings.nextMove.calendarIds);
     this.feeds = new FeedService(this.app, () => this.settings.feeds);
@@ -169,7 +176,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       if (settings.focusReset === oldPath) settings.focusReset = newPath;
       await this.saveSettings(false);
     });
-    this.physicalInbox = new PhysicalInboxService(this.app);
+    this.physicalInbox = new PhysicalInboxService(this.app, () => this.themes.cue("clear"));
     this.mite = new MiteSync(this.app, this.sitting, () => this.settings.sitting.mite, () => this.index.getSnapshot().projects);
     this.agent = new AgentService(this.app, this.repository, () => this.settings.agent);
     this.chatPlan = new ChatGptPlan(this.app);
@@ -179,6 +186,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.services = {
       app: this.app,
       repository: this.repository,
+      themes: this.themes,
       agent: this.agent,
       linear: this.linear,
       transcriber: new Transcriber(this.app, () => this.settings.transcription),
@@ -601,6 +609,7 @@ export default class DragonglassGtdPlugin extends Plugin {
   }
 
   private registerCommands(): void {
+    this.addCommand({ id: "switch-theme", name: "Switch theme", callback: () => void new Notice(`Theme: ${this.themes.next()}`) });
     this.addCommand({ id: "open-today", name: "Open Today", callback: () => void this.activateView(TODAY_VIEW_TYPE) });
     this.addCommand({ id: "open-action-board", name: "Open Action Board", callback: () => void this.openList(BOARD_VIEW_TYPE) });
     this.addCommand({ id: "open-inbox", name: "Open Inbox", callback: () => void this.openInbox() });

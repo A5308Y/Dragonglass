@@ -123,6 +123,15 @@ parent_project: "[[GTD/Projects/Replace heating system|Replace heating system]]"
 
 Assign any command to an Obsidian hotkey. A plugin's default hotkey is only a suggestion: when it collides with a command that already owns that chord, Obsidian flags the conflict in Settings → Hotkeys and the binding does nothing. Check there after install if a default appears not to fire. Quick Capture asks only for a title and immediately creates an Inbox Item. New Action provides a lightweight Title, fuzzy Project, fuzzy Context, and Status form. It is also available from the Actions header, Projects header, each Project card menu, and Project detail; Project-specific entry points preselect that Project.
 
+## Themes
+
+**Theme (this device)** in the settings, or the command **Switch theme**, changes how Dragonglass's views and dialogs look. The rest of Obsidian keeps its own theme.
+
+- **Dragonglass** (the default) follows your Obsidian theme, and has no menu sounds.
+- **Command** is dark glass with thin lines, square corners and condensed letters, after the menus of XCOM 2. On the desktop, the picture on Today starts as a disturbed transmission and clears up with every decision.
+
+A theme can bring menu sounds: for reaching and pressing buttons, dialogs, decisions, focus, a finished Action, a completed Project and "All clear". **Menu sounds (this device)** sets how loud they are, or turns them off. On an iPhone they mix with music that is playing and keep quiet while the phone is on silent.
+
 ## Links to views
 
 A link to `obsidian://dragonglass?view=<name>` opens a Dragonglass view, from any note, a checklist, or outside Obsidian (a calendar event, another app). The names are `today`, `inbox`, `board`, `projects`, `review`, `someday`, `brainstorm`, `sitting`, `feeds`, `checklists`, `next`, `statistics` and `chat`. For example, a checklist item can read `- [ ] [Process the Inbox](obsidian://dragonglass?view=inbox)`.
@@ -196,7 +205,7 @@ The board's header says what got done today, for example "✓ 4 done today · 2 
 
 A line at the foot of the board counts the Actions done today by context, for example "✓ Done today · 9: computer 4, phone 2". Pressed, it lists their full titles; each opens its note.
 
-Ticking an Action off on the board (a card, the Today strip, the card menu or a quick win) shows a moment at the bottom of the board: a check and how many are done today. The last open Action of a Project, or one done on its planned day or by its due date, gets a bigger check that says so. Now and then the moment also shows an image from the Brainstorm inspiration folder, or something finished about a month ago. **Sound when an Action is done** (off by default) adds a soft chime. Undo works as before, from the notice.
+Ticking an Action off on the board (a card, the Today strip, the card menu or a quick win) shows a moment at the bottom of the board: a check and how many are done today. The last open Action of a Project, or one done on its planned day or by its due date, gets a bigger check that says so. Now and then the moment also shows an image from the Brainstorm inspiration folder, or something finished about a month ago. **Sound when an Action is done** (off by default) adds a soft chime. While a theme's menu sounds are on, the theme's own sound plays instead. Undo works as before, from the notice.
 
 **Quick wins** in the header swaps the columns for one list: Next Actions of current work that need low energy (🪫), or, at normal energy, are estimated at 15 minutes or less. High-energy Actions never count. The list ignores the saved view's filters, puts Actions in focus first and then the shortest, and can be narrowed to one context. Each has a large ✓ to finish it in one tap. The switch is kept per device, so a phone can open on the list.
 

@@ -138,7 +138,7 @@ export class ElmActionBoardHost extends ElmSurface<ElmActionBoardEvent> {
       images: this.inspirations(),
       random: Math.random,
     });
-    if (this.services.getSettings().doneSound) this.chime.play(result.big);
+    if (this.services.getSettings().doneSound && !this.services.themes.soundsDone) this.chime.play(result.big);
     this.send({ type: "celebrate", celebration: result });
   }
 

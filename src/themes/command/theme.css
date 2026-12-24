@@ -1,0 +1,158 @@
+/* COMMAND
+   Dark glass, thin light and square corners. The views already draw with Obsidian's variables and Dragonglass's own, so
+   most of the look is in this first rule; the rest gives a few parts another shape. `asset()` names a file of this
+   folder, listed in `index.ts`. Nothing here moves by itself: an endless animation keeps the computer busy. */
+@font-face { font-family: "DG Saira"; font-weight: 600; src: asset("saira-condensed-600.woff2") format("woff2"); }
+@font-face { font-family: "DG Titillium"; font-weight: 400; src: asset("titillium-web-400.woff2") format("woff2"); }
+@font-face { font-family: "DG Titillium"; font-weight: 600; src: asset("titillium-web-600.woff2") format("woff2"); }
+
+body.dg-theme-command :is(.workspace-leaf-content[data-type^="dragonglass-"], .dg-view, .dg-modal-shell, .dg-button-scope, .modal:has(> .modal-content.dg-button-scope)) {
+  color-scheme: dark;
+  --background-primary: #0a1a21;
+  --background-primary-alt: #0d222b;
+  --background-secondary: #0d222b;
+  --background-secondary-alt: #0d222b;
+  --background-modifier-border: #8fdde045;
+  --background-modifier-border-hover: #8fdde080;
+  --background-modifier-border-focus: #8fdde0;
+  --background-modifier-hover: #8fdde024;
+  --background-modifier-active-hover: #8fdde033;
+  --background-modifier-form-field: #071318;
+  --background-modifier-error: #f0776a;
+  --background-modifier-cover: #03090cd0;
+  --text-normal: #e2f3f3;
+  --text-muted: #a3c4c8;
+  --text-faint: #7fa3a8;
+  --text-accent: #8fdde0;
+  --text-accent-hover: #b6f0f2;
+  --text-on-accent: #04161a;
+  --text-error: #f0776a;
+  --text-warning: #fdce4b;
+  --text-success: #7fd58a;
+  --text-selection: #8fdde040;
+  --link-color: #8fdde0;
+  --link-color-hover: #b6f0f2;
+  --interactive-accent: #8fdde0;
+  --interactive-accent-hover: #b6f0f2;
+  --interactive-normal: #8fdde012;
+  --interactive-hover: #8fdde030;
+  --dropdown-background: #071318;
+  --dropdown-background-hover: #0d222b;
+  --color-accent: #8fdde0;
+  --color-green: #7fd58a;
+  --color-yellow: #fdce4b;
+  --color-orange: #f2a65a;
+  --color-red: #f0776a;
+  --color-blue: #6fb6f2;
+  --icon-color: #a3c4c8;
+  --icon-color-hover: #e2f3f3;
+  --checkbox-color: #8fdde0;
+  --checkbox-marker-color: #04161a;
+  --modal-background: #0a1a21;
+  --modal-border-color: #8fdde080;
+  --radius-s: 0px;
+  --radius-m: 0px;
+  --radius-l: 0px;
+  --radius-xl: 0px;
+  --modal-radius: 0px;
+  --button-radius: 0px;
+  --input-radius: 0px;
+  --textarea-radius: 0px;
+  --checkbox-radius: 0px;
+  --clickable-icon-radius: 0px;
+  --dg-control-radius: 0px;
+  --dg-chip-radius: 0px;
+  --dg-hover-tint: white;
+  --dg-series-1: #4fb3c8;
+  --dg-series-2: #e08a3c;
+  --dg-series-3: #63b06c;
+  --dg-series-4: #b9a55a;
+  --dg-theme-title: "DG Saira", "Arial Narrow", sans-serif;
+  --dg-theme-mark: #cfc192;
+  --dg-theme-small: var(--font-ui-small);
+  --dg-theme-smaller: var(--font-ui-smaller);
+  --dg-theme-button-size: calc(var(--font-ui-medium) * 1.08);
+  --font-interface: "DG Titillium", sans-serif;
+  --font-text: "DG Titillium", sans-serif;
+  color: var(--text-normal);
+  font-family: var(--font-interface);
+}
+
+/* The page */
+body.dg-theme-command .workspace-leaf-content[data-type^="dragonglass-"] > .view-content {
+  /* Dark at the top, where the reading is done. */
+  background: linear-gradient(#061016 42%, #061016a0), #061016 asset("calm.webp") 62% 50% / cover;
+}
+/* Today has the picture at the top, so the page behind it stays plain. */
+body.dg-theme-command .workspace-leaf-content[data-type="dragonglass-today"] > .view-content { background: #061016; }
+body.dg-theme-command .workspace-leaf-content[data-type^="dragonglass-"] > .view-header { background: #061016; }
+body.dg-theme-command .dg-view { background: none; }
+/* On a phone Obsidian's own buttons float over the view in light glass, where pale icons would vanish. */
+body.dg-theme-command.is-phone .workspace-leaf-content[data-type^="dragonglass-"] > .view-header .mod-raised { background: #0d222b; }
+
+/* Titles and buttons */
+body.dg-theme-command :is(.dg-view, .dg-modal-shell, .dg-button-scope) :is(h1, h2, h3, h4):not(.markdown-rendered *) {
+  font-family: var(--dg-theme-title);
+  font-weight: 600;
+  letter-spacing: .02em;
+  text-transform: uppercase;
+}
+body.dg-theme-command :is(.dg-view, .dg-modal-shell, .dg-button-scope) button:not(.clickable-icon, .dg-flat-button) {
+  border: 1px solid var(--background-modifier-border-hover);
+  box-shadow: none;
+  font-family: var(--dg-theme-title);
+  /* Condensed letters need a larger size; buttons with a size of their own keep it, and so does what is inside. */
+  --font-ui-small: var(--dg-theme-button-size);
+  --font-ui-smaller: var(--dg-theme-small);
+}
+body.dg-theme-command :is(.dg-view, .dg-modal-shell, .dg-button-scope) button:not(.clickable-icon, .dg-flat-button) > * { --font-ui-small: var(--dg-theme-small); --font-ui-smaller: var(--dg-theme-smaller); }
+body.dg-theme-command :is(.dg-view, .dg-modal-shell, .dg-button-scope) button.mod-cta {
+  border-color: var(--interactive-accent);
+  clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 9px 100%, 0 calc(100% - 9px));
+}
+/* A cut corner would cut the focus ring too. */
+body.dg-theme-command :is(.dg-view, .dg-modal-shell, .dg-button-scope) button.mod-cta:focus-visible { clip-path: none; }
+
+/* A dialog: bright brackets on two corners */
+body.dg-theme-command .modal:is(.dg-modal-shell, .dg-button-scope, :has(> .modal-content.dg-button-scope)) {
+  border: 1px solid var(--background-modifier-border-hover);
+  background:
+    linear-gradient(#8fdde0, #8fdde0) 0 0 / 34px 3px no-repeat,
+    linear-gradient(#8fdde0, #8fdde0) 0 0 / 3px 34px no-repeat,
+    linear-gradient(#8fdde0, #8fdde0) 100% 100% / 34px 3px no-repeat,
+    linear-gradient(#8fdde0, #8fdde0) 100% 100% / 3px 34px no-repeat,
+    #0a1a21;
+}
+
+/* TODAY
+   The picture is a broken transmission that clears up with every answer: `--dg-mist` says how much is left. */
+body.dg-theme-command :is(.dg-day-picture, .dg-day-mist) {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 0;
+  background-image: asset("calm.webp");
+}
+body.dg-theme-command:not(.is-mobile) .dg-day-standing > :is(.dg-day-picture, .dg-day-mist) { background-position: 50% 24%; }
+body.dg-theme-command .dg-day-mist::before {
+  opacity: var(--dg-mist);
+  background: asset("unrest.webp") 50% 24% / cover;
+  filter: none;
+  transform: none;
+}
+body.dg-theme-command .dg-day-mist::after { content: none; }
+body.dg-theme-command .dg-day-standing h2 { color: var(--dg-theme-mark); }
+@media (prefers-reduced-motion: no-preference) {
+  body.dg-theme-command .dg-day-mist::before { transition: opacity 1.2s ease; }
+}
+
+/* Shapes with corners of their own. Dots, ticks and pictures of people and services stay round. */
+body.dg-theme-command :is(
+  .dg-day-sitting-card, .dg-day-thumb, .dg-day-box, .dg-day-tick, .dg-decide-progress, .dg-next-move-hero, .dg-sitting-card,
+  .dg-card-picture > img, .dg-progress-bar, .dg-progress-cell, .dg-progress-track, .dg-chip, .dg-status, .dg-action-status,
+  .dg-detail-count, .dg-detail-tab-count, .dg-review-count, .dg-focus-badge, .dg-project-tags span, .dg-subproject-column > header > span,
+  .dg-processing-location-new, .dg-processing-inline-toggle > input, .dg-word-bank button, .dg-quick-context, .dg-waiting-only,
+  .dg-support-icon img, .dg-support-type, .dg-stat-bar, .dg-stat-stack, .dg-stat-swatch, .dg-stat-row-bar
+) { border-radius: 0; }
+body.dg-theme-command .dg-view .dg-progress-panel .dg-progress-cell { border-radius: 0; }
+body.dg-theme-command.is-phone .dg-view > .dg-fab { border-radius: 0; }
+/* Project pictures are bright; blurred behind a card they would turn it grey. */
+body.dg-theme-command :is(.dg-next-move-backdrop, .dg-sitting-backdrop) { opacity: .12; }
