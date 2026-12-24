@@ -616,6 +616,15 @@ export default class DragonglassGtdPlugin extends Plugin {
 
   private registerCommands(): void {
     this.addCommand({ id: "switch-theme", name: "Switch theme", callback: () => void new Notice(`Theme: ${this.themes.next()}`) });
+    this.addCommand({
+      id: "next-track",
+      name: "Next music track",
+      checkCallback: (checking) => {
+        if (!this.themes.hasMusic) return false;
+        if (!checking) void this.themes.nextTrack().then((message) => new Notice(message));
+        return true;
+      },
+    });
     this.addCommand({ id: "open-today", name: "Open Today", callback: () => void this.activateView(TODAY_VIEW_TYPE) });
     this.addCommand({ id: "open-action-board", name: "Open Action Board", callback: () => void this.openList(BOARD_VIEW_TYPE) });
     this.addCommand({ id: "open-inbox", name: "Open Inbox", callback: () => void this.openInbox() });

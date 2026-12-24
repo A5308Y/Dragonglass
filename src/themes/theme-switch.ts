@@ -132,6 +132,13 @@ export class ThemeSwitch {
     this.score();
   }
 
+  /** For the command: the next music track. Returns what to tell the person. */
+  async nextTrack(): Promise<string> {
+    if (this.musicLevel === "off") return "The music is off on this device. Turn it on in Dragonglass's settings.";
+    const name = await this.music.skip();
+    return name ? `Now playing: ${name}` : "Music plays while a Dragonglass view is in front, and not over a Sitting's own sound.";
+  }
+
   cue(cue: Cue, step?: number): void { this.sounds.play(cue, step); }
 
   /** Music plays while a Dragonglass view is in front; which mix depends on the view and on a running Sitting. */

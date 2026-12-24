@@ -115,7 +115,7 @@ export class GtdSettingTab extends PluginSettingTab {
       if (this.plugin.themes.hasMusic) {
         new Setting(containerEl)
           .setName("Music (this device)")
-          .setDesc("Plays while a Dragonglass view is in front, its tracks in shuffled order. A Sitting with a sound of its own keeps the music quiet.")
+          .setDesc("Plays while a Dragonglass view is in front, its tracks in shuffled order; the command “Next music track” goes on to another. A Sitting with a sound of its own keeps the music quiet.")
           .addDropdown((dropdown) => dropdown
             .addOptions(Object.fromEntries(Object.entries(SOUND_LEVELS).map(([id, { name }]) => [id, name])))
             .setValue(this.plugin.themes.musicLevel)

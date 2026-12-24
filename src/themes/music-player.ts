@@ -30,7 +30,7 @@ export class MusicPlayer {
   private endsAt = 0;
   private turn: number | null = null;
   private sleep: number | null = null;
-  private loading = false;
+  private loading: Promise<void> | null = null;
 
   use(music: ThemeMusic | null, gain: number): void {
     this.gain = gain;
@@ -48,7 +48,7 @@ export class MusicPlayer {
     this.sleep = null;
     if (mood) {
       if (context.state !== "running") void context.resume().catch(() => undefined);
-      if (!this.layers) void this.next();
+      if (!this.layers) this.next();
       else this.watch();
     } else {
       this.stopWatching();
@@ -83,13 +83,24 @@ export class MusicPlayer {
     this.volume = null;
     this.layers = null;
     this.deck = [];
-    this.loading = false;
+    this.loading = null;
   }
 
-  private async next(): Promise<void> {
+  /** Goes on to the next track and tells its name, or `null` while no music is to be heard. */
+  async skip(): Promise<string | null> {
+    if (!this.music || !this.mood || this.gain === 0) return null;
+    if (this.context) this.next();
+    else this.wake();
+    await this.loading;
+    return this.track?.name ?? null;
+  }
+
+  private next(): void {
     const { context, volume, music } = this;
-    if (!context || !volume || !music?.tracks.length || this.loading) return;
-    this.loading = true;
+    if (context && volume && music?.tracks.length) this.loading ??= this.load(context, volume, music);
+  }
+
+  private async load(context: AudioContext, volume: GainNode, music: ThemeMusic): Promise<void> {
     if (!this.deck.length) this.deck = shuffled(music.tracks, this.track, Math.random);
     const track = this.deck.shift()!;
     try {
@@ -113,12 +124,12 @@ export class MusicPlayer {
       }));
       this.track = track;
       this.endsAt = at + playingTime(track.loop) - CROSSFADE / 2;
-      this.loading = false;
+      this.loading = null;
       this.mix();
       if (this.mood) this.watch();
     } catch (error) {
       if (this.context !== context) return;
-      this.loading = false;
+      this.loading = null;
       console.error(`[Dragonglass] The track “${track.name}” could not be played.`, error);
     }
   }
@@ -147,7 +158,7 @@ export class MusicPlayer {
       this.turn = null;
       if (this.context !== context) return;
       if (context.currentTime < this.endsAt - 0.2) this.watch();
-      else void this.next();
+      else this.next();
     }, Math.max(1_000, (this.endsAt - context.currentTime) * 1_000));
   }
 
