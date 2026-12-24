@@ -8,6 +8,15 @@ import { rememberNote } from "../src/ui/note-restore";
 import { REVIEW_PUT_OFF_KEY } from "../src/state/put-off";
 import { FakeNode, action, drawFrame, inboxItem, loadElm, project as anyProject } from "./fake-elm";
 
+const chosenPhotos: { name: string; broken?: boolean }[] = [];
+vi.mock("../src/ui/photos", () => ({
+  choosePhotos: async () => chosenPhotos.splice(0),
+  readPhoto: async (file: { broken?: boolean }) => {
+    if (file.broken) throw new Error("unreadable");
+    return { extension: "jpg", data: new Uint8Array([1]) };
+  },
+}));
+
 // Its notice needs more of Obsidian than the stub has.
 vi.mock("obsidian", async (original) => ({ ...await original<object>(), AbstractInputSuggest: class {} }));
 vi.mock("../src/ui/undo", () => ({ showUndoNotice: vi.fn() }));
@@ -65,7 +74,7 @@ function world(records: { actions?: Action[]; projects?: Project[]; inbox?: Inbo
     vault: {
       readBinary: async (file: TFile) => files.get(file.path)!.data,
       modifyBinary: async (file: TFile, data: ArrayBuffer) => { files.set(file.path, { file, data }); tell(); },
-      createBinary: async (path: string, data: ArrayBuffer) => { files.set(path, { file: { path } as TFile, data }); tell(); },
+      createBinary: async (path: string, data: ArrayBuffer) => { files.set(path, { file: inboxItem(path).file, data }); tell(); },
       getFileByPath: (path: string) => path.endsWith(".png") ? { path, extension: "png" } : null, getResourcePath: ({ path }: TFile) => `app://${path}`,
       getAbstractFileByPath: (path: string) => files.get(path)?.file ?? (path.includes(".") ? null : {}),
     },
@@ -85,6 +94,20 @@ function world(records: { actions?: Action[]; projects?: Project[]; inbox?: Inbo
     updateAction: change,
     createAction: async (input: ActionInput) => { const id = create(input); tell(); return id; },
     createInboxItem: vi.fn(async (title: string) => { write(inboxItem(`Inbox/${title}.md`)); tell(); }),
+    createInboxFile: vi.fn(async (name: string) => {
+      let path = `Inbox/${name}`;
+      for (let count = 2; files.has(path); count += 1) path = `Inbox/${name.replace(/\.jpg$/, ` ${count}.jpg`)}`;
+      write(inboxItem(path));
+      tell();
+      return path;
+    }),
+    processInboxPictureAsNextAction: vi.fn(async (item: InboxItem, input: { nextAction: string; context: string }) => {
+      const made = action("made", { title: input.nextAction, context: input.context, projectId: "" });
+      write(made);
+      files.delete(item.file.path);
+      tell();
+      return made.file;
+    }),
     trashAction: (id: string) => trash(snapshot().actionsById.get(id)!.file),
     trashProject: (id: string) => trash(snapshot().projectsById.get(id)!.file),
     trashInboxItem: (item: InboxItem) => trash(item.file),
@@ -384,7 +407,7 @@ describe("Today", () => {
 
 describe("the physical inbox", () => {
   const settled = () => ({ actions: [next()], projects: [project("P1")] });
-  const LETTER = "Letter from the insurance";
+  const LETTER = "Broken lamp";
 
   it("is asked about last, and one tap makes it all clear", async () => {
     const { node, tap, tray } = world({ ...settled(), tray: "ask" });
@@ -431,7 +454,7 @@ describe("the physical inbox", () => {
   it("puts what needs a decision into the Inbox, also what was typed but not sent", async () => {
     const { node, tap, type, tray, repository } = world({ ...settled(), tray: "ask" });
     await tap("Go through it");
-    expect(node.content).toContain("Pick up the top item");
+    expect(node.content).toContain("Does it need thinking about?");
     await type(LETTER, " Tax form ");
     await tap("To the Inbox");
     expect(node.content).toContain("Now in your Inbox: Tax form");
@@ -440,6 +463,36 @@ describe("the physical inbox", () => {
     expect(repository.createInboxItem.mock.calls).toEqual([["Tax form"], ["Broken lamp"]]);
     expect(tray()).toBe("empty");
     expect(node.content).toContain("2 things to decide");
+  });
+
+  it("takes several photos at once, and Decide shows each of them", async () => {
+    const { node, tap, repository, snapshot } = world({ ...settled(), tray: "ask" });
+    await tap("Go through it");
+    chosenPhotos.push({ name: "image.jpg" }, { name: "image.jpg" });
+    await tap("Add photos");
+    expect(repository.createInboxFile.mock.calls.map(([name]) => name)).toEqual(["Photo 2026-12-23 14.00.jpg", "Photo 2026-12-23 14.00.jpg"]);
+    expect(node.content).toContain("Now in your Inbox: 2 photos");
+    await tap("It’s empty now");
+    expect(node.content).toContain("2 things to decide");
+    await tap("Decide now");
+    expect(node.withClass("dg-decide-picture")).toHaveLength(1);
+    expect(node.content).not.toContain("Open the file to inspect");
+    expect(node.content).not.toContain("Someday/Maybe");
+    await tap("A Next Action");
+    await tap("Phone");
+    expect(node.content).toContain("Say what the next step is.");
+    expect(snapshot().inboxItems).toHaveLength(2);
+  });
+
+  it("does nothing when no photo was chosen, and says which ones failed", async () => {
+    const { node, tap, snapshot } = world({ ...settled(), tray: "ask" });
+    await tap("Go through it");
+    await tap("Add photos");
+    expect(node.content).not.toContain("Now in your Inbox");
+    chosenPhotos.push({ name: "a.jpg" }, { name: "b.heic", broken: true });
+    await tap("Add photos");
+    expect(node.content).toContain("1 of 2 photos couldn't be added; the others are in your Inbox.");
+    expect(snapshot().inboxItems).toHaveLength(1);
   });
 
   it("keeps the words when they couldn't be saved, and calls nothing empty", async () => {

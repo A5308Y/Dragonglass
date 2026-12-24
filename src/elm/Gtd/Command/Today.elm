@@ -13,6 +13,8 @@ type Command
     | PutOff String
     | Undo
     | AnswerPhysicalInbox { empty : Bool, words : String }
+    | AddPhotos
+    | OpenFile String
     | OpenView String
       -- All active Projects on one page.
     | OpenOverview
@@ -45,6 +47,12 @@ encode command =
 
             AnswerPhysicalInbox fields ->
                 Base.AnswerPhysicalInbox fields
+
+            AddPhotos ->
+                Base.AddPhotos
+
+            OpenFile path ->
+                Base.OpenFile path
 
             OpenView view ->
                 Base.OpenView view

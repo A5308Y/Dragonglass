@@ -1,12 +1,9 @@
 import { AbstractInputSuggest, App, prepareFuzzySearch, Setting, type TFile } from "obsidian";
 import { projectLineage } from "../domain/project-hierarchy";
 import type { Project } from "../domain/types";
+import { IMAGE_EXTENSIONS, isVaultImage } from "../domain/pictures";
 
-export const IMAGE_EXTENSIONS = new Set(["avif", "bmp", "gif", "jpeg", "jpg", "png", "svg", "webp"]);
-
-export function isVaultImage(file: TFile): boolean {
-  return IMAGE_EXTENSIONS.has(file.extension.toLocaleLowerCase());
-}
+export { IMAGE_EXTENSIONS, isVaultImage };
 
 export function resolveVaultImage(app: App, path: string, sourcePath: string): TFile | null {
   const reference = path.trim();

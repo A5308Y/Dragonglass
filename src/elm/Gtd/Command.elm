@@ -180,6 +180,7 @@ type Command
     | PutOffDecision String
     | UndoDecision
     | AnswerPhysicalInbox { empty : Bool, words : String }
+    | AddPhotos
     | OpenView String
     | OpenTodaySuggestion String
     | StartActionSitting { actionId : String, minutes : Int }
@@ -987,6 +988,9 @@ encode command =
 
         AnswerPhysicalInbox fields ->
             object "answer-physical-inbox" [ ( "empty", Encode.bool fields.empty ), ( "words", Encode.string fields.words ) ]
+
+        AddPhotos ->
+            object "add-photos" []
 
         OpenView view ->
             object "open-view" [ ( "view", Encode.string view ) ]

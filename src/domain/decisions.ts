@@ -1,6 +1,7 @@
 import { isDoable } from "./action-status";
 import { actionNeedsAttention } from "./attention";
 import { focusAbove } from "./project-focus";
+import { isUnnamedPhoto, isVaultImage } from "./pictures";
 import { projectsNeedingAction } from "./project-review";
 import { actionSchedule, isAllDaySchedule } from "./schedule";
 import { plainTitle } from "./text";
@@ -67,7 +68,7 @@ export function decisions(snapshot: GtdSnapshot, today: string): Decision[] {
     ...projectsNeedingAction(snapshot.projects, snapshot.actions)
       .filter((project) => !inFocus(project)).sort(byTitle).map(stuckDecision),
     ...[...snapshot.inboxItems]
-      .sort((left, right) => capturedAt(left).localeCompare(capturedAt(right)) || left.title.localeCompare(right.title))
+      .sort((left, right) => capturedAt(left).localeCompare(capturedAt(right)) || byName(left, right))
       .map(inboxDecision),
   ];
 }
@@ -161,16 +162,19 @@ function stuckDecision(project: Project): Decision {
 }
 
 function inboxDecision(item: InboxItem): Decision {
+  const picture = isVaultImage(item.file);
+  // A photo's file name is no words to start from, nor a name for a Project.
+  const unnamed = picture && isUnnamedPhoto(item.file.name);
   return {
     key: `inbox:${item.id}`, kind: "inbox", id: item.id,
     source: `Inbox, captured ${displayDate(item.created)}`,
-    title: plainTitle(item.title), words: item.title,
+    title: unnamed ? "Photo" : plainTitle(item.title), words: unnamed ? "" : item.title,
     options: [
       option("next-step", "A Next Action", "Words and place", true),
-      option("someday", "Someday/Maybe", "Not now, not lost"),
+      ...(picture ? [] : [option("someday", "Someday/Maybe", "Not now, not lost")]),
       option("did-it", "Did it", "Done just now"),
       option("delete", "Delete", "To the trash"),
-      option("open", "More choices", "Project, Waiting, Calendar, Reference"),
+      option("open", "More choices", picture ? "Reference, Project, Someday, Waiting" : "Project, Waiting, Calendar, Reference"),
     ],
   };
 }
@@ -194,6 +198,12 @@ function movedStart(scheduledStart: string, day: string): string {
   const old = new Date(scheduledStart);
   const [year, month, date] = day.split("-").map(Number);
   return new Date(year!, month! - 1, date, old.getHours(), old.getMinutes()).toISOString();
+}
+
+/** "Photo 2" after "Photo" and before "Photo 10": photos added together have the same time. */
+function byName(left: InboxItem, right: InboxItem): number {
+  const stem = (item: InboxItem) => item.title.replace(/\.\w+$/, "");
+  return stem(left).localeCompare(stem(right), undefined, { numeric: true });
 }
 
 function capturedAt(item: InboxItem): string {
