@@ -860,7 +860,9 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   `tests/decisions.test.ts`; the host is tested in `tests/today-host.test.ts`.
 - "All clear" is a promise about the whole system, so anything new that needs a decision belongs in `decisions`, and
   something put off says "Enough decided for now" instead. Its picture (`dg-day-picture`, drawn in `src/styles.css`, no
-  people in it) shows only then, so seeing it means the same as the words. The age of an Action is no decision (see below).
+  people in it) shows whole only then, so seeing it means the same as the words. While anything is open, desktop shows it
+  under mist that thins with every answer (`mist`), never quite gone; a phone shows nothing until it is all clear.
+  No points, streaks or confetti there: Andy saw them drawn and chose this. The age of an Action is no decision (see below).
 - Projects due for a look keep "All clear" away too, by the Project Review's own rule and its own "Not now"
   (`dueReviews`, `readPutOff`). They are one calm line and a button, not decisions: Decide never asks about them.
   Before the vault is read (`read`), Today claims nothing.

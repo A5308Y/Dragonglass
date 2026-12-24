@@ -10,6 +10,7 @@ module Gtd.Ui exposing
     , issuesView
     , keyLegend
     , openFor
+    , picture
     , plainTitle
     , projectLines
     , star
@@ -28,8 +29,8 @@ import Gtd.ActionStatus as ActionStatus
 import Gtd.Data exposing (Action, Issue)
 import Kit.Date as Date
 import Kit.Links as Links
-import Html exposing (Html, div, h3, p, span, text)
-import Html.Attributes exposing (attribute, class)
+import Html exposing (Html, div, h3, img, p, span, text)
+import Html.Attributes exposing (alt, attribute, class, src)
 import Html.Events
 import Kit.Ui
 
@@ -52,6 +53,18 @@ plainTitle title =
                         link.label
             )
         |> String.concat
+
+
+{-| A Project's picture beside its Action, which the words name already. Nothing without one, and not loaded where
+the styles leave it out.
+-}
+picture : String -> String -> Html msg
+picture name url =
+    if url == "" then
+        text ""
+
+    else
+        img [ class name, attribute "loading" "lazy", alt "", src url ] []
 
 
 {-| The drawings an empty screen can show; each is one shape in `styles.css` (`.dg-empty-art`).

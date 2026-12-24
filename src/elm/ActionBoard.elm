@@ -192,6 +192,9 @@ type alias Model =
     -- What got done day by day, from the host; the grid is open, and a day picked in it.
     , progress : Maybe Progress
     , progressOpen : Bool
+
+    -- The picture of each Project that has one, from the host.
+    , images : Dict ProjectId String
     , pickedDay : Maybe String
 
     -- The grid shows the whole year rather than the last weeks.
@@ -328,6 +331,7 @@ init flags =
                 , quickWins = Decode.decodeValue (Decode.field "quickWins" Decode.bool) flags |> Result.withDefault False
                 , pinned = Decode.decodeValue (Decode.field "pinnedActionId" Decode.string) flags |> Result.toMaybe
                 , progress = Decode.decodeValue (Decode.field "progress" progressDecoder) flags |> Result.toMaybe
+                , images = Decode.decodeValue imagesDecoder flags |> Result.withDefault Dict.empty
               }
             , Task.perform GotZone Time.here
             )
@@ -358,6 +362,7 @@ initialModel snapshot active configuration =
     , here = Nothing
     , progress = Nothing
     , progressOpen = False
+    , images = Dict.empty
     , doneTodayOpen = False
     , doneOpen = False
     , places = Dict.empty
@@ -1198,6 +1203,7 @@ deleteCurrentView model =
 type HostEvent
     = SnapshotEvent Snapshot
     | ProgressEvent Progress
+    | ImagesEvent (Dict ProjectId String)
     | CelebrateEvent Celebration
     | PinActionEvent ActionId
     | FocusListEvent
@@ -1287,6 +1293,9 @@ receiveHost value model =
 
         Ok (ProgressEvent progress) ->
             ( { model | progress = Just progress }, Cmd.none )
+
+        Ok (ImagesEvent images) ->
+            ( { model | images = images }, Cmd.none )
 
         Ok (PinActionEvent actionId) ->
             ( { model | pinned = Just actionId, missing = Nothing }, Cmd.none )
@@ -2457,6 +2466,9 @@ cardContent model action =
                         )
                     ]
             )
+        , -- Only the wide list shows it; elsewhere the styles leave it out, and it isn't loaded.
+          Ui.maybeView (action.projectId |> Maybe.andThen (\projectId -> Dict.get projectId model.images))
+            (\url -> span [ class "dg-card-picture" ] [ Ui.picture "" url ])
         , skipButton model action
         , button
             [ class "dg-icon-button dg-flat-button"
@@ -4154,6 +4166,9 @@ hostEventDecoder =
                     "progress" ->
                         Decode.map ProgressEvent (Decode.field "progress" progressDecoder)
 
+                    "images" ->
+                        Decode.map ImagesEvent imagesDecoder
+
                     "celebrate" ->
                         Decode.map CelebrateEvent (Decode.field "celebration" celebrationDecoder)
 
@@ -4175,6 +4190,11 @@ hostEventDecoder =
                     _ ->
                         Decode.fail ("Unknown host event: " ++ kind)
             )
+
+
+imagesDecoder : Decoder (Dict ProjectId String)
+imagesDecoder =
+    Decode.field "images" (Decode.dict Decode.string)
 
 
 progressDecoder : Decoder Progress

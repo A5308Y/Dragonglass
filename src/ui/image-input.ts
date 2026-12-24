@@ -1,4 +1,6 @@
 import { AbstractInputSuggest, App, prepareFuzzySearch, Setting, type TFile } from "obsidian";
+import { projectLineage } from "../domain/project-hierarchy";
+import type { Project } from "../domain/types";
 
 export const IMAGE_EXTENSIONS = new Set(["avif", "bmp", "gif", "jpeg", "jpg", "png", "svg", "webp"]);
 
@@ -21,6 +23,19 @@ export function resolveVaultImage(app: App, path: string, sourcePath: string): T
 export function projectImageUrl(app: App, project: { image?: string; file: TFile }, defaultImage: string): string {
   const image = resolveVaultImage(app, project.image ?? defaultImage, project.file.path);
   return image ? app.vault.getResourcePath(image) : "";
+}
+
+/**
+ * The picture beside an Action: its Project's own, or else that of the nearest Project above it. Never the
+ * default image, which would be the same beside every other Action and tell nothing apart.
+ */
+export function actionImageUrl(app: App, projectId: string | undefined, projectsById: ReadonlyMap<string, Project>): string {
+  if (!projectId) return "";
+  for (const project of projectLineage(projectId, projectsById)) {
+    const url = projectImageUrl(app, project, "");
+    if (url) return url;
+  }
+  return "";
 }
 
 export function addImagePathSetting(
