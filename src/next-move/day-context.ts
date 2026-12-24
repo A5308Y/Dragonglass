@@ -3,16 +3,26 @@ import { healthFromProperties, type DayHealth } from "../domain/check-in";
 import { parseListNote, type ListNote, type NextMoveSettings } from "../domain/next-move";
 import { isPathInDirectory } from "../utils/path";
 
+/** Life Atlas's note with today's values, written with or without a daily note (its src/todayNote.ts): change both together. */
+export const LIFE_ATLAS_TODAY = "Life Atlas/Today.md";
+
 /**
  * Today's health values, read from the properties Life Atlas writes into the daily note (Oura,
- * meals, time outside). Dragonglass doesn't talk to Oura itself; without the note, or without
- * Life Atlas, there are simply no values.
+ * meals, time outside), and from its own note where the daily note is missing or has none.
+ * Dragonglass doesn't talk to Oura itself; without Life Atlas, there are simply no values.
  */
 export function readDayHealth(app: App, settings: NextMoveSettings, today: string): DayHealth {
-  const path = dailyNotePath(app, settings, today);
+  const lifeAtlas = noteProperties(app, LIFE_ATLAS_TODAY);
+  return {
+    // Yesterday's until Life Atlas has something for today.
+    ...(lifeAtlas?.day === today ? healthFromProperties(lifeAtlas) : {}),
+    ...healthFromProperties(noteProperties(app, dailyNotePath(app, settings, today))),
+  };
+}
+
+function noteProperties(app: App, path: string): Record<string, unknown> | undefined {
   const file = app.vault.getAbstractFileByPath(path);
-  if (!(file instanceof TFile)) return {};
-  return healthFromProperties(app.metadataCache.getFileCache(file)?.frontmatter);
+  return file instanceof TFile ? app.metadataCache.getFileCache(file)?.frontmatter : undefined;
 }
 
 /** The notes in the lists folder, each read for its open list lines. */
