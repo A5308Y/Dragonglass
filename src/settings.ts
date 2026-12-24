@@ -26,6 +26,7 @@ import type DragonglassGtdPlugin from "./main";
 import { addImagePathSetting } from "./ui/image-input";
 import { describeImport, describeMailboxState, mailboxState, normalizeMailPort } from "./domain/mail";
 import { ATTACHMENT_LIMIT_MB, MAX_ATTACHMENTS_PER_MESSAGE } from "./domain/mail-attachments";
+import { DEFAULT_LINEAR, describeLinearSync } from "./domain/linear";
 import { createUlid as createAccountId } from "./utils/ulid";
 import { isPathInDirectory, normalizeVaultPath } from "./utils/path";
 
@@ -33,6 +34,7 @@ export class GtdSettingTab extends PluginSettingTab {
   private unsubscribeCalendarStatus: (() => void) | undefined;
   private unsubscribeFeedStatus: (() => void) | undefined;
   private unsubscribeMailStatus: (() => void) | undefined;
+  private unsubscribeLinearStatus: (() => void) | undefined;
   private feedsExpanded = false;
   private sittingExpanded = false;
   /** mite's projects and services, loaded on request while the settings are open. */
@@ -41,6 +43,7 @@ export class GtdSettingTab extends PluginSettingTab {
   private codeRepositoryList: CodeRepository[] | null = null;
   private agentExpanded = false;
   private mailExpanded = false;
+  private linearExpanded = false;
   private calendarExpanded = false;
   private checklistsExpanded = false;
   private partnerExpanded = false;
@@ -62,6 +65,8 @@ export class GtdSettingTab extends PluginSettingTab {
     this.unsubscribeFeedStatus = undefined;
     this.unsubscribeMailStatus?.();
     this.unsubscribeMailStatus = undefined;
+    this.unsubscribeLinearStatus?.();
+    this.unsubscribeLinearStatus = undefined;
     const { containerEl } = this;
     containerEl.empty();
     containerEl.addClass("dg-settings");
@@ -181,6 +186,7 @@ export class GtdSettingTab extends PluginSettingTab {
     this.displayChecklists(containerEl);
     this.displayFeeds(containerEl);
     this.displayMail(containerEl);
+    this.displayLinear(containerEl);
     this.displayAgent(containerEl);
     this.displayCalendar(containerEl);
     const usageLog = this.plugin.settings.usageLog;
@@ -1577,6 +1583,105 @@ export class GtdSettingTab extends PluginSettingTab {
   }
 
   /**
+   * Linear, read only. As with mite, the key is in each device's secret storage and the settings hold its
+   * name. A device without it still shows the status, from the store in the vault.
+   */
+  private displayLinear(containerEl: HTMLElement): void {
+    const { linear: settings } = this.plugin.settings;
+    const { linear } = this.plugin;
+    const save = () => this.plugin.saveSettings(false);
+    const section = containerEl.createEl("details", { cls: "dg-settings-section" });
+    section.open = this.linearExpanded;
+    sectionSummary(section, "Linear", () => onOff(settings.enabled, Boolean(settings.apiKeySecret)));
+    section.addEventListener("toggle", () => {
+      this.linearExpanded = section.open;
+    });
+    const sectionEl = section.createDiv({ cls: "dg-settings-section-content" });
+    sectionEl.createEl("p", {
+      text: "Links a Linear issue to a Project and shows its current status there. Issues newly assigned to you come in once: as a "
+        + "Project when you assigned them to yourself, else as an Inbox Item. Dragonglass only reads from Linear and never changes anything there.",
+    });
+
+    new Setting(sectionEl)
+      .setName("Read from Linear")
+      .setDesc("Looks when Obsidian starts and on the interval below.")
+      .addToggle((toggle) => toggle.setValue(settings.enabled).onChange(async (value) => {
+        settings.enabled = value;
+        await save();
+        this.display();
+      }));
+    if (!settings.enabled) return;
+
+    new Setting(sectionEl)
+      .setName("API key")
+      .setDesc("Pick or create a secret holding a personal API key from Linear (Settings → Account → Security & access). “Read” is the only "
+        + "permission it needs. Secrets stay on this device, and one device with the key is enough: the others show what it found."
+        + (settings.apiKeySecret && this.app.secretStorage.getSecret(settings.apiKeySecret) ? "" : " ⚠ Not set on this device."))
+      .addComponent((el) => new SecretComponent(this.app, el).setValue(settings.apiKeySecret).onChange(async (value) => {
+        settings.apiKeySecret = value ?? "";
+        await save();
+      }));
+
+    new Setting(sectionEl)
+      .setName("Make Projects of issues I assign to myself")
+      .setDesc("Active, or Backlog if the issue is in Linear's backlog or triage. Off, they go to the Inbox like the others.")
+      .addToggle((toggle) => toggle.setValue(settings.createProjects).onChange(async (value) => {
+        settings.createProjects = value;
+        await save();
+      }));
+
+    new Setting(sectionEl)
+      .setName("Interval")
+      .setDesc("Minutes between looks. Five is the minimum.")
+      .addText((text) => {
+        text.inputEl.type = "number";
+        text.inputEl.min = "5";
+        text.setValue(String(settings.refreshMinutes)).onChange(async (value) => {
+          const minutes = Number(value);
+          if (!Number.isInteger(minutes) || minutes < 5) return;
+          settings.refreshMinutes = minutes;
+          await save();
+        });
+      });
+
+    new Setting(sectionEl)
+      .setName("Status file")
+      .setDesc("Vault-relative JSON file with the issues' last known status and which ones have come in.")
+      .addText((text) => text.setValue(settings.storePath).onChange(async (value) => {
+        settings.storePath = normalizeVaultPath(value) || DEFAULT_LINEAR.storePath;
+        await save();
+      }));
+
+    const look = async (leftOut: boolean) => {
+      try {
+        new Notice(describeLinearSync(await linear.sync({ leftOut })), 10_000);
+      } catch (error) {
+        new Notice(error instanceof Error ? error.message : "Linear could not be read.");
+      }
+    };
+    const now = new Setting(sectionEl)
+      .setName("Look now")
+      .addButton((button) => button.setButtonText("Look now").onClick(() => look(false)));
+    const earlier = new Setting(sectionEl)
+      .setName("Issues from before")
+      .addButton((button) => button.setButtonText("Bring them in").onClick(() => look(true)));
+    const refresh = () => {
+      const status = linear.getStatus();
+      now.setDesc(status.state === "syncing"
+        ? "Looking…"
+        : status.state === "error"
+          ? `⚠ ${status.error}`
+          : status.checkedAt ? `Last looked ${displayDateTime(new Date(status.checkedAt))}.` : "Not looked yet since Obsidian started.");
+      const count = linear.leftOut();
+      earlier.setDesc(`${count} ${count === 1 ? "issue was" : "issues were"} assigned to you when Linear was connected and stayed out. `
+        + "This brings in those that are still open and yours.");
+      earlier.settingEl.toggle(count > 0);
+    };
+    refresh();
+    this.unsubscribeLinearStatus = linear.subscribe(refresh);
+  }
+
+  /**
    * Email import.
    *
    * Accounts live in the plugin's own data file, which syncs with the vault. Their app
@@ -1898,6 +2003,8 @@ export class GtdSettingTab extends PluginSettingTab {
     this.unsubscribeFeedStatus = undefined;
     this.unsubscribeMailStatus?.();
     this.unsubscribeMailStatus = undefined;
+    this.unsubscribeLinearStatus?.();
+    this.unsubscribeLinearStatus = undefined;
     super.hide();
   }
 }

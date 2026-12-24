@@ -120,6 +120,8 @@ type Command
     | PlanProject String
     | ChatAboutProject String
     | CreateProjectImage ProjectId
+    | LinkLinearIssue ProjectId
+    | UnlinkLinearIssue ProjectId
     | OrganiseIdea { projectId : String, path : String, text : String, as_ : String }
     | DeleteAgentRun String
       -- Sitting
@@ -226,6 +228,7 @@ type Command
     | OpenMail InboxItemId
     | ReviewPullRequest InboxItemId
     | ReadNewsletter InboxItemId
+    | CreateLinearProject InboxItemId
     | ProcessInbox InboxItemId Disposition InboxInput
     | CombineInboxItems (List InboxItemId) Disposition InboxInput
     | ProcessInboxItems InboxInput (List ( InboxItemId, InboxDecision ))
@@ -771,6 +774,12 @@ encode command =
         CreateProjectImage projectId ->
             object "create-project-image" [ ( "projectId", Encode.string projectId ) ]
 
+        LinkLinearIssue projectId ->
+            object "link-linear-issue" [ ( "projectId", Encode.string projectId ) ]
+
+        UnlinkLinearIssue projectId ->
+            object "unlink-linear-issue" [ ( "projectId", Encode.string projectId ) ]
+
         OrganiseIdea idea ->
             object "organise-idea"
                 [ ( "projectId", Encode.string idea.projectId )
@@ -1128,6 +1137,9 @@ encode command =
 
         ReadNewsletter itemId ->
             object "read-newsletter" [ ( "itemId", Encode.string itemId ) ]
+
+        CreateLinearProject itemId ->
+            object "create-linear-project" [ ( "itemId", Encode.string itemId ) ]
 
         ProcessInbox itemId disposition input ->
             object "process-inbox"

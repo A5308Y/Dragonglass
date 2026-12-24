@@ -65,6 +65,8 @@ type Command
     | PlanProject String
     | ChatAboutProject String
     | CreateProjectImage ProjectId
+    | LinkLinearIssue ProjectId
+    | UnlinkLinearIssue ProjectId
     | OrganiseIdea { projectId : String, path : String, text : String, as_ : String }
     | DeleteAgentRun String
     | OpenFile String
@@ -229,6 +231,12 @@ toBase command =
 
         CreateProjectImage projectId ->
             Base.CreateProjectImage projectId
+
+        LinkLinearIssue projectId ->
+            Base.LinkLinearIssue projectId
+
+        UnlinkLinearIssue projectId ->
+            Base.UnlinkLinearIssue projectId
 
         OrganiseIdea idea ->
             Base.OrganiseIdea idea

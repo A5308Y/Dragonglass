@@ -1,5 +1,6 @@
 import { parseMiteSettings } from "../domain/mite";
 import { DEFAULT_TRANSCRIPTION } from "../domain/transcription";
+import { DEFAULT_LINEAR } from "../domain/linear";
 import { DEFAULT_CHAT } from "../domain/chat";
 import { DEFAULT_NEXT_MOVE } from "../domain/next-move";
 import { DEFAULT_USAGE_LOG } from "../domain/usage-log";
@@ -142,6 +143,7 @@ export function defaultSettings(): GtdSettings {
       checkTimes: [...DEFAULT_FEED_CHECK_TIMES],
       lastViewed: "",
     },
+    linear: { ...DEFAULT_LINEAR },
     mail: {
       enabled: false,
       storePath: "GTD/mail.json",

@@ -37,6 +37,8 @@ import { registerObsidianMarkdown } from "./adapter/obsidian-markdown";
 import { START_VIEW_KEY, VIEW_LINK_ACTION, VIEW_LINK_NAMES, captureRequest, startViewOn, viewLinkName, type ViewLinkName } from "./domain/view-links";
 import { SittingService } from "./sitting/sitting-service";
 import { ChecklistService } from "./checklists/checklist-service";
+import { LinearService } from "./linear/linear-service";
+import { describeLinearSync, parseLinearSettings } from "./domain/linear";
 import { MiteSync } from "./sitting/mite-sync";
 import { MailPasswords } from "./mail/mail-passwords";
 import { CalendarSecret } from "./calendar/calendar-secret";
@@ -91,6 +93,7 @@ export default class DragonglassGtdPlugin extends Plugin {
   checklists!: ChecklistService;
   physicalInbox!: PhysicalInboxService;
   mite!: MiteSync;
+  linear!: LinearService;
   mailPasswords!: MailPasswords;
   calendarSecret!: CalendarSecret;
   agent!: AgentService;
@@ -142,6 +145,9 @@ export default class DragonglassGtdPlugin extends Plugin {
       () => this.settings.mail,
       (accountId) => this.mailPasswords.get(accountId),
     );
+    this.linear = new LinearService(this.app, this.repository, () => this.settings.linear, (result) => {
+      new Notice(describeLinearSync(result), 10_000);
+    });
     this.sitting = new SittingService(
       this.app,
       () => this.settings.sitting,
@@ -166,6 +172,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       app: this.app,
       repository: this.repository,
       agent: this.agent,
+      linear: this.linear,
       transcriber: new Transcriber(this.app, () => this.settings.transcription),
       getSettings: () => this.settings,
       savedViews: this.savedViews,
@@ -357,6 +364,7 @@ export default class DragonglassGtdPlugin extends Plugin {
         accounts: Array.isArray(saved?.mail?.accounts) ? saved.mail.accounts.map(migrateMailAccount) : [],
         passwords: isStringMap(saved?.mail?.passwords) ? saved.mail.passwords : {},
       },
+      linear: parseLinearSettings(saved?.linear),
       sitting: {
         ...defaults.sitting,
         ...(saved?.sitting ?? {}),
@@ -510,6 +518,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.calendarSync?.schedule(0);
     this.feeds?.schedule(0);
     this.mail?.schedule(0);
+    this.linear?.settingsChanged();
     if (!refreshViews) return;
     for (const leaf of this.app.workspace.getLeavesOfType(BOARD_VIEW_TYPE)) {
       if (leaf.view instanceof ActionBoardView) leaf.view.refresh();
@@ -613,6 +622,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       callback: () => void limitReadingList(this.services).catch((error: unknown) => new Notice(error instanceof Error ? error.message : String(error))),
     });
     this.addCommand({ id: "import-email", name: "Import Email", callback: () => void this.importMailWithNotice() });
+    this.addCommand({ id: "sync-linear", name: "Sync Linear", callback: () => void this.syncLinearWithNotice() });
     this.addCommand({
       id: "quick-capture-inbox-item",
       name: "Quick Capture Inbox Item",
@@ -693,6 +703,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.register(this.checkIns.start());
     void this.startSavedViews();
     this.register(this.mail.start());
+    this.register(this.linear.start());
     this.register(this.agent.start());
     // Dots on the ribbon icons for views with something to do; the hourly pass catches a new day.
     this.register(this.index.subscribe(() => {
@@ -1102,6 +1113,15 @@ export default class DragonglassGtdPlugin extends Plugin {
       new Notice(describeImport(result, this.mail.getStatus().error ?? ""), 10_000);
     } catch (error) {
       new Notice(error instanceof Error ? error.message : "Email could not be imported.");
+    }
+  }
+
+  private async syncLinearWithNotice(): Promise<void> {
+    if (!this.settings.linear.enabled) return void new Notice("Linear is switched off in Dragonglass settings.");
+    try {
+      new Notice(describeLinearSync(await this.linear.sync()), 10_000);
+    } catch (error) {
+      new Notice(error instanceof Error ? error.message : "Linear could not be read.");
     }
   }
 

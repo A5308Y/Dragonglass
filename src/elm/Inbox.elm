@@ -368,6 +368,7 @@ type Msg
     | DeleteItem InboxItemId
     | ReviewPullRequest InboxItemId
     | ReadNewsletter InboxItemId
+    | CreateLinearProject InboxItemId
     | ProcessItem
     | RowKey InboxItemId Key
     | SelectRow InboxItemId
@@ -962,6 +963,9 @@ update msg model =
 
         ReadNewsletter itemId ->
             sendForItem itemId (Command.ReadNewsletter itemId) { model | startTimer = True }
+
+        CreateLinearProject itemId ->
+            sendForItem itemId (Command.CreateLinearProject itemId) { model | startTimer = True }
 
         DeleteItem itemId ->
             let
@@ -2594,24 +2598,26 @@ receiveHost value model =
 
 
 {-| An Item's text as the host read it, the GitHub pull request it links, named like
-`dragonglass#123`, which offers + Review while processing, and where a newsletter
-issue it links is from, which offers + Read.
+`dragonglass#123`, which offers + Review while processing, where a newsletter
+issue it links is from, which offers + Read, and the Linear issue it is, like `ENG-123`,
+which offers + Project.
 -}
 type alias LoadedBody =
-    { itemId : InboxItemId, text : String, preview : String, pullRequest : Maybe String, newsletter : Maybe String }
+    { itemId : InboxItemId, text : String, preview : String, pullRequest : Maybe String, newsletter : Maybe String, linearIssue : Maybe String }
 
 
 loadedBody : InboxItemId -> Decode.Value -> LoadedBody
 loadedBody itemId value =
     Decode.decodeValue
-        (Decode.map4 (LoadedBody itemId)
+        (Decode.map5 (LoadedBody itemId)
             (Decode.field "text" Decode.string)
             (Decode.oneOf [ Decode.field "preview" Decode.string, Decode.field "text" (Decode.map (String.left 300) Decode.string) ])
             (Decode.field "pullRequest" (Decode.nullable Decode.string))
             (Decode.oneOf [ Decode.field "newsletter" (Decode.nullable Decode.string), Decode.succeed Nothing ])
+            (Decode.oneOf [ Decode.field "linearIssue" (Decode.nullable Decode.string), Decode.succeed Nothing ])
         )
         value
-        |> Result.withDefault { itemId = itemId, text = "", preview = "", pullRequest = Nothing, newsletter = Nothing }
+        |> Result.withDefault { itemId = itemId, text = "", preview = "", pullRequest = Nothing, newsletter = Nothing, linearIssue = Nothing }
 
 
 
@@ -3281,7 +3287,8 @@ actionBar model decision items =
 
         links =
             List.filterMap identity
-                [ linked "+ Review " .pullRequest ReviewPullRequest
+                [ linked "+ Project " .linearIssue CreateLinearProject
+                , linked "+ Review " .pullRequest ReviewPullRequest
                 , linked "+ Read " .newsletter ReadNewsletter
                 ]
 

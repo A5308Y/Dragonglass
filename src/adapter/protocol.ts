@@ -48,6 +48,7 @@ import { broughtAlong, focusedProjects, projectInFocus } from "../domain/project
 import type { ProjectReviewHealth, ReviewLook } from "../domain/project-review";
 import type { PhysicalInboxState } from "../domain/physical-inbox";
 import type { Overview, OverviewProject } from "../domain/overview";
+import type { LinearIssueView } from "../domain/linear";
 import type {
   Action,
   GtdSettings,
@@ -106,6 +107,10 @@ export interface ElmProjectMetaDto {
   created: string;
   /** An Active Project whose note has no Desired outcome. */
   missingOutcome: boolean;
+  /** The Linear issue this Project is, with its last known status. */
+  linear: LinearIssueView | null;
+  /** Whether an issue can be linked: Linear is set up on this device. */
+  canLinkLinear: boolean;
 }
 
 /** One piece of Support Material; see `src/domain/support-material.ts` for how it is grouped. */
@@ -850,6 +855,8 @@ export type ElmNonMenuCommand =
   | { type: "chat-about-project"; projectId: string }
   /** Has Codex draw the Project's main image, on the ChatGPT plan. */
   | { type: "create-project-image"; projectId: string }
+  | { type: "link-linear-issue"; projectId: string }
+  | { type: "unlink-linear-issue"; projectId: string }
   // Turns one of a plan's ideas into an Action, a Sub-project or Someday, or ticks it off.
   | { type: "organise-idea"; projectId: string; path: string; text: string; as: "action" | "subproject" | "someday" | "done" }
   | { type: "delete-agent-run"; runId: string }
@@ -961,6 +968,7 @@ export type ElmNonMenuCommand =
   | { type: "open-mail"; itemId: string }
   | { type: "review-pull-request"; itemId: string }
   | { type: "read-newsletter"; itemId: string }
+  | { type: "create-linear-project"; itemId: string }
   | { type: "read-desired-outcome"; projectId: string }
   | { type: "show-project-issues" }
   | { type: "suggest-processing"; request: ProcessingRequest }
@@ -1037,11 +1045,11 @@ export const SURFACE_COMMANDS = {
     "link-project-file", "add-project-link", "open-link",
     "set-desired-outcome", "add-diary-entry", "create-support-note", "create-support-group", "show-support-menu", "show-support-group-menu", "move-support-item", "move-support-group", "set-support-sort", "read-support-note",
     "update-support-note", "save-project-preferences", "open-file", "show-chat", "open-someday-review", "open-sitting", "show-menu",
-    "delegate-project", "export-project", "answer-agent-question", "stop-agent-run", "rerun-agent-run", "update-code-run", "delete-agent-run", "plan-project", "chat-about-project", "create-project-image", "organise-idea",
+    "delegate-project", "export-project", "answer-agent-question", "stop-agent-run", "rerun-agent-run", "update-code-run", "delete-agent-run", "plan-project", "chat-about-project", "create-project-image", "link-linear-issue", "unlink-linear-issue", "organise-idea",
     "open-note-link",
   ],
   inbox: [
-    "quick-capture", "open-file", "read-inbox-body", "trash-inbox-item", "trash-inbox-items", "process-inbox", "combine-inbox-items", "process-inbox-items", "open-mail", "review-pull-request", "read-newsletter",
+    "quick-capture", "open-file", "read-inbox-body", "trash-inbox-item", "trash-inbox-items", "process-inbox", "combine-inbox-items", "process-inbox-items", "open-mail", "review-pull-request", "read-newsletter", "create-linear-project",
     "read-desired-outcome", "show-project-issues", "suggest-processing", "transcribe-inbox-item",
   ],
   feeds: [
@@ -1287,6 +1295,8 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
     case "plan-project":
     case "chat-about-project":
     case "create-project-image":
+    case "link-linear-issue":
+    case "unlink-linear-issue":
       return typeof value.projectId === "string";
     case "organise-idea":
       return typeof value.projectId === "string"
@@ -1533,6 +1543,7 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
     case "open-mail":
     case "review-pull-request":
     case "read-newsletter":
+    case "create-linear-project":
       return typeof value.itemId === "string";
     case "process-inbox":
       return typeof value.itemId === "string"

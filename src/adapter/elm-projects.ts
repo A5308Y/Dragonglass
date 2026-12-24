@@ -1,7 +1,7 @@
 import { exportProjectTree } from "../ui/export-project";
 import { delegateActionByEmail } from "../ui/delegate-action";
 import { Menu, Notice, Platform, type MenuItem } from "obsidian";
-import { trashWithUndo } from "../ui/undo";
+import { showUndoNotice, trashWithUndo } from "../ui/undo";
 import { openWebLink } from "../ui/open-link";
 import { ElmSurface } from "obsidian-elm-kit";
 import { Elm } from "../../.generated/elm-runtime.js";
@@ -57,6 +57,7 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
     });
     this.listen(services.repository.index.subscribe(() => this.sendSnapshot(), "Projects"));
     this.listen(services.agent.subscribe(() => this.sendAgent()));
+    this.listen(services.linear.subscribe(() => this.sendMeta()));
     this.sendAgent();
   }
 
@@ -122,6 +123,8 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
         blockers: activeProjectBlockers(project, snapshot.projectsById).map((blocker) => blocker.title),
         created: project.created,
         missingOutcome: this.services.repository.lacksDesiredOutcome(project),
+        linear: this.services.linear.view(project),
+        canLinkLinear: this.services.linear.ready(),
       };
     });
   }
@@ -129,6 +132,10 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
   private sendSnapshot(): void {
     this.send({ type: "snapshot", snapshot: this.snapshot() });
     // Metadata includes vault resources that are deliberately not part of the shared snapshot.
+    this.sendMeta();
+  }
+
+  private sendMeta(): void {
     this.send({ type: "project-meta", projectMeta: this.projectMeta() });
   }
 
@@ -285,6 +292,22 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
         return this.services.chatAboutProject(command.projectId);
       case "create-project-image":
         return createProjectImage(this.services, command.projectId);
+      case "link-linear-issue": {
+        const reference = await this.services.promptForText("Link a Linear issue", "Its address, or its number such as ENG-123");
+        if (!reference.trim()) return;
+        const issue = await this.services.linear.link(this.project(command.projectId).id, reference);
+        new Notice(`Linked to ${issue.identifier}: ${issue.title}`);
+        return;
+      }
+      case "unlink-linear-issue": {
+        const project = this.project(command.projectId);
+        const { linearIssueId: id, linearIssue: link = "" } = project;
+        if (!id) return;
+        await this.services.repository.setProjectLinearIssue(project.id, null);
+        showUndoNotice(`“${project.title}” is no longer linked to Linear.`,
+          () => this.services.repository.setProjectLinearIssue(project.id, { id, link }));
+        return;
+      }
       case "organise-idea":
         return this.organiseIdea(command);
       case "update-code-run": {

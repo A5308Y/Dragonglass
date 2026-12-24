@@ -207,7 +207,16 @@ export function parseInboxItem(frontmatter: Frontmatter, file: TFile, legacyActi
   if (createdAt) item.createdAt = normalizeTimestamp(createdAt, "created_at");
   const messageId = optionalString(frontmatter, "message_id");
   if (messageId) item.messageId = messageId;
+  linearIssueInto(item, frontmatter);
   return item;
+}
+
+/** Only a link to somewhere else, so a value that makes no sense is left out rather than making the note invalid. */
+function linearIssueInto(entity: InboxItem | Project, frontmatter: Frontmatter): void {
+  const { linear_issue_id: id, linear_issue: link } = frontmatter;
+  if (typeof id !== "string" || !id.trim()) return;
+  entity.linearIssueId = id.trim();
+  if (typeof link === "string" && link.trim()) entity.linearIssue = link.trim();
 }
 
 export function parseProject(frontmatter: Frontmatter, file: TFile): Project {
@@ -256,6 +265,7 @@ export function parseProject(frontmatter: Frontmatter, file: TFile): Project {
   if (parentProjectLink) project.parentProjectLink = parentProjectLink;
   if (linkedFiles.length) project.linkedFiles = linkedFiles;
   if (externalLinks.length) project.externalLinks = externalLinks;
+  linearIssueInto(project, frontmatter);
   const layout = supportLayout(frontmatter);
   if (layout.pinned.length || layout.groups.length || Object.keys(layout.linkGroups).length) project.supportLayout = layout;
   return project;

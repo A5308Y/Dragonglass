@@ -21,6 +21,7 @@ import type {
   ProjectChanges,
   ProjectWriteOptions,
   ProjectInput,
+  LinearIssueLink,
 } from "../domain/types";
 import { isProjectSupportMaterialPath, normalizeProjectTags, projectSupportFileCounts, projectSupportFiles, wouldCreateProjectDependencyCycle } from "../domain/project-board";
 import { ranksForOrder } from "../domain/ranking";
@@ -146,7 +147,7 @@ export class GtdRepository {
     this.onChange?.(change);
   }
 
-  private async createInboxRecord(title: string, details = "", messageId = "", automatic = false): Promise<InboxItem> {
+  private async createInboxRecord(title: string, details = "", messageId = "", automatic = false, linear?: LinearIssueLink): Promise<InboxItem> {
     const id = createUlid();
     const cleanTitle = title.trim();
     if (!cleanTitle) throw new Error("An Inbox Item title is required.");
@@ -160,6 +161,7 @@ export class GtdRepository {
       created: localDate(now),
       created_at: now.toISOString(),
       ...(messageId ? { message_id: messageId } : {}),
+      ...(linear ? linearFrontmatter(linear) : {}),
     };
     const body = `# ${cleanTitle}\n\n${details.trim()}${details.trim() ? "\n" : ""}`;
     const file = await this.app.vault.create(path, markdown(frontmatter, body));
@@ -167,6 +169,7 @@ export class GtdRepository {
     return {
       type: "gtd-inbox-item", id, title: cleanTitle, created: String(frontmatter.created), createdAt: String(frontmatter.created_at), file,
       ...(messageId ? { messageId } : {}),
+      ...(linear ? { linearIssueId: linear.id, linearIssue: linear.link } : {}),
     };
   }
 
@@ -208,6 +211,9 @@ export class GtdRepository {
         frontmatter.duration_minutes = scheduledDuration(input);
         frontmatter.captured = item.created;
         delete frontmatter.created_at;
+        // An issue belongs to a Project; the note's text still links it.
+        delete frontmatter.linear_issue_id;
+        delete frontmatter.linear_issue;
         frontmatter.created = localDate();
         // Something done on the spot while processing is an Action finished now.
         frontmatter.completed = input.status === "done" ? new Date().toISOString() : null;
@@ -517,6 +523,45 @@ export class GtdRepository {
     return (await this.createProjectRecord(input)).id;
   }
 
+  /** The Project that a Linear issue is; `notes` is the issue's text. */
+  async createLinearProject(input: { title: string; status: Project["status"]; notes: string; linear: LinearIssueLink }, options: { automatic?: boolean } = {}): Promise<Project> {
+    return this.createProjectRecord({ ...input, ...options });
+  }
+
+  /** An Inbox Item for a Linear issue somebody else assigned. */
+  async createLinearInboxItem(title: string, details: string, linear: LinearIssueLink): Promise<InboxItem> {
+    return this.createInboxRecord(title, details, "", true, linear);
+  }
+
+  /**
+   * Makes the Project that an Inbox Item's Linear issue is, with the Item's text as its notes. The Item stays;
+   * whoever asked removes it. A Project that is this issue already is returned instead of a second one.
+   */
+  async createProjectFromLinearItem(item: InboxItem, status: Project["status"]): Promise<{ project: Project; created: boolean }> {
+    const linear = linearLinkOf(item);
+    if (!linear) throw new Error("This Inbox Item isn't a Linear issue.");
+    const existing = this.projectOfLinearIssue(linear.id);
+    if (existing) return { project: existing, created: false };
+    const notes = noteBody(await this.app.vault.cachedRead(item.file), item.title);
+    return { project: await this.createProjectRecord({ title: item.title, status, notes, linear }), created: true };
+  }
+
+  /** Links a Project to a Linear issue, or with `null` to none. */
+  async setProjectLinearIssue(projectId: string, linear: LinearIssueLink | null): Promise<void> {
+    const project = this.requireProject(projectId);
+    await this.enqueue(project.file.path, () => this.app.fileManager.processFrontMatter(project.file, (frontmatter) => {
+      if (linear) Object.assign(frontmatter, linearFrontmatter(linear));
+      else {
+        delete frontmatter.linear_issue_id;
+        delete frontmatter.linear_issue;
+      }
+    }));
+  }
+
+  private projectOfLinearIssue(issueId: string): Project | undefined {
+    return this.index.getSnapshot().projects.find((project) => project.linearIssueId === issueId);
+  }
+
   /** Creates immediate children in list order. Returns how many were written. */
   async importSubprojects(parentProjectId: string, inputs: readonly ProjectInput[]): Promise<number> {
     const snapshot = this.index.getSnapshot();
@@ -542,6 +587,9 @@ export class GtdRepository {
   private async createProjectRecord(
     input: ProjectInput & {
       purpose?: string; desiredOutcome?: string; notes?: string; order?: number; externalLinks?: string[]; blockedByProjectIds?: string[];
+      linear?: LinearIssueLink;
+      /** Nobody asked for it just now. */
+      automatic?: boolean;
       /** The parent itself, when it was created a moment ago and the index may not have it yet. */
       parent?: Project;
     },
@@ -589,11 +637,12 @@ export class GtdRepository {
       parent_project_id: parent?.id ?? null,
       parent_project: parent ? wikiLink(parent) : null,
       external_links: input.externalLinks?.length ? input.externalLinks : null,
+      ...(input.linear ? linearFrontmatter(input.linear) : {}),
     };
     const purpose = input.purpose?.trim() ? `## Purpose\n\n${input.purpose.trim()}\n\n` : "";
     const body = `# ${title}\n\n${purpose}## Desired outcome\n\n${input.desiredOutcome?.trim() ?? ""}\n\n## Notes\n\n${input.notes?.trim() ?? ""}\n\n## Support material\n\n\`${supportPath}/\`\n`;
     const file = await this.app.vault.create(path, markdown(frontmatter, body));
-    this.changed({ entity: "project", id, change: "created", to: status });
+    this.changed({ entity: "project", id, change: "created", to: status, ...(input.automatic ? { automatic: true } : {}) });
     for (const ancestor of activating) await this.activateProjectFile(ancestor);
     if (activating.length) this.onParentsActivated?.(title, activating);
     const project: Project = { type: "gtd-project", id, title, status, created, file, supportPath };
@@ -605,6 +654,7 @@ export class GtdRepository {
     if (order !== undefined) project.order = order;
     if (input.externalLinks?.length) project.externalLinks = input.externalLinks;
     if (input.blockedByProjectIds?.length) project.blockedByProjectIds = input.blockedByProjectIds;
+    if (input.linear) Object.assign(project, { linearIssueId: input.linear.id, linearIssue: input.linear.link });
     if (parent) {
       project.parentProjectId = parent.id;
       project.parentProjectLink = wikiLink(parent);
@@ -1244,13 +1294,17 @@ export class GtdRepository {
     // A new Project keeps the web links its Items' notes refer to.
     const notes = items.filter((item) => item.file.extension === "md");
     const links = await Promise.all(notes.map(async (item) => externalLinksInNote(await this.app.vault.cachedRead(item.file))));
-    const externalLinks = [...new Set(links.flat())];
+    // A new Project made of one Linear issue is that issue. An existing one isn't: the issue may be only a part of it.
+    const issues = items.flatMap((item) => linearLinkOf(item) ?? []);
+    const linear = issues.length === 1 && !this.projectOfLinearIssue(issues[0]!.id) ? issues[0] : undefined;
+    const externalLinks = [...new Set(links.flat())].filter((link) => link !== linear?.link);
     return this.createProjectRecord({
       title: path.title,
       status: newProjectStatus,
       ...(path.parentId ? { parentProjectId: path.parentId } : {}),
       ...(desiredOutcome ? { desiredOutcome } : {}),
       ...(externalLinks.length ? { externalLinks } : {}),
+      ...(linear ? { linear } : {}),
     });
   }
 
@@ -1861,10 +1915,20 @@ function linkpath(link: string): string {
   return link.replace(/^\[\[/, "").replace(/\]\]$/, "").split("|")[0]!.split("#")[0]!.trim();
 }
 
+function linearFrontmatter(linear: LinearIssueLink): Record<string, string> {
+  return { linear_issue_id: linear.id, linear_issue: linear.link };
+}
+
+function linearLinkOf(item: InboxItem): LinearIssueLink | undefined {
+  return item.linearIssueId ? { id: item.linearIssueId, link: item.linearIssue ?? "" } : undefined;
+}
+
 function clearGtdFrontmatter(frontmatter: Record<string, unknown>): void {
   for (const key of [
     "type",
     "id",
+    "linear_issue_id",
+    "linear_issue",
     "created_at",
     "status",
     "project_id",
