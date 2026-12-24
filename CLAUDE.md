@@ -64,6 +64,10 @@ button [ class "dg-foo dg-flat-button", onClick ... ] [ ... ]
   mobile, where Obsidian would make every control a pill. The user dislikes the pills; don't bring them back, and
   don't restyle single buttons. Filled accent (`mod-cta`) is the one main step on a screen, outlined everything else,
   `.dg-flat-button` minor steps. Pills are only for small labels (the chips above).
+- On the desktop, views read from the top down share one page ("DESKTOP: ONE PAGE" at the end of `src/styles.css`):
+  820px of content, or 1080px for graphs and columns; a panel that stands out has 12px corners and 20px of padding, its
+  title is `--font-ui-large`, a section's heading `--font-ui-medium`, and its main step is 40px high and as wide as its
+  words. A new view goes into those lists instead of getting its own numbers.
 - A dialog built without Elm needs `dg-button-scope` on its content to get this.
 - Narrow and wide layouts ask the pane, not the window: `@container dg-pane (max-width: 600px)`, since a view often
   sits in a side pane. Only what is about the device stays `@media` (`hover: none`) or `body.is-phone`; modals are
@@ -361,7 +365,8 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   Completed Actions stay the Project's own.
 - An Action's details, wherever it is drawn: its Project below the title (`Ui.projectLines`: 📁 the top-level
   Project, each sub-project on its own line, indented and marked ↳), then one line with 📍 context, schedule,
-  mode, ★ and the rest. Contexts are marked 📍 everywhere (`Ui.contextLabel`), never @.
+  mode, ★ and the rest. Contexts are marked 📍 (`Ui.contextLabel`), never @. On the desktop those lists show words
+  only: symbols are `aria-hidden` and hidden by the styles (`dg-project-mark` for 📁), and energy is written out.
 - Actions in focus come first in every Action list, whatever the sort, then the brought steps (`Data.focusFirst`): the board's
   columns, the Project page, the Project Review and the Sitting picker. A drag on the board ranks only
   among the cards of the target's part (`Data.focusRank`) (`priorityOrder`), so the others keep their ranks. The board's "in focus" button shows only those, among what the

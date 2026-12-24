@@ -14,7 +14,7 @@ import Kit.Date as Date
 import Kit.Links as Links
 import Kit.Ui as Ui
 import Html exposing (Html, article, div, input, span, text)
-import Html.Attributes exposing (checked, class, classList, disabled, type_)
+import Html.Attributes exposing (attribute, checked, class, classList, disabled, type_)
 import Html.Events exposing (onCheck)
 
 
@@ -56,7 +56,7 @@ view config action =
         , Ui.maybeView config.project (\levels -> span [ class "dg-project-link dg-choice-card-project" ] (Ui.projectLines levels))
         , div [ class "dg-card-meta" ]
             [ Ui.maybeView action.context (\context -> span [] (Ui.contextLabel context))
-            , Ui.maybeView (Data.scheduleText config.today action) (\schedule -> span [ class "dg-card-schedule" ] [ text ("🗓 " ++ schedule) ])
+            , Ui.maybeView (Data.scheduleText config.today action) (\schedule -> span [ class "dg-card-schedule" ] [ span [ attribute "aria-hidden" "true" ] [ text "🗓 " ], text schedule ])
             , Ui.maybeView action.mode Mode.badge
             , Ui.maybeView action.energy Energy.badge
             , Ui.maybeView action.estimate Estimate.badge

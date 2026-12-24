@@ -2639,7 +2639,7 @@ body.is-mobile .dg-key-legend { display: none; }
 .dg-sitting-intention > span { color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: var(--font-semibold); }
 .dg-sitting-intention > p { margin: 2px 0 0; font-size: var(--font-ui-medium); white-space: pre-wrap; }
 .dg-sitting-controls { display: flex; flex-wrap: wrap; gap: 8px; }
-.dg-sitting-controls > .mod-warning { margin-left: auto; }
+.dg-sitting-controls > .dg-quiet-danger { margin-left: auto; }
 
 .dg-sitting-outcomes { display: flex; flex-wrap: wrap; gap: 8px; }
 .dg-sitting-outcome.is-active {
@@ -4499,7 +4499,7 @@ body:not(.is-phone) :is(.dg-board-view, .dg-projects-view:not(.is-missing-detail
   .dg-board-aside .dg-card > :is(.dg-project-link, .dg-missing) + .dg-card-meta:not(:empty) { margin-left: 21px !important; }
   .dg-board-aside .dg-card > :is(.dg-project-link, .dg-missing) + .dg-card-meta > span:first-child::before { content: none !important; }
   /* Words are enough in a list this wide: the symbols go, and energy is written out. */
-  .dg-board.is-work-first .dg-project-level:first-of-type > [aria-hidden],
+  .dg-board.is-work-first .dg-project-level > .dg-project-mark,
   .dg-board.is-work-first .dg-card-meta :is(.dg-card-context, .dg-card-schedule, .dg-card-mode, .dg-estimate, .dg-energy) > [aria-hidden] { display: none; }
   .dg-board.is-work-first .dg-energy > .dg-sr-only { position: static !important; width: auto; height: auto; margin: 0; clip: auto; }
 
@@ -5377,3 +5377,78 @@ body.is-phone .dg-look-end { padding-bottom: calc(var(--safe-area-inset-bottom, 
 .dg-can-wait-since { color: var(--text-muted); font-size: var(--font-ui-small); }
 .dg-can-wait button { flex: none; height: 44px; }
 button.dg-can-wait-keep { display: flex; justify-content: center; width: 100%; height: 44px; margin-top: var(--dg-space-3); color: var(--text-muted); }
+
+/* DESKTOP: ONE PAGE
+   The views that are read from the top down share one page on the desktop: 820px of content (1080px where graphs or
+   columns need it), scrolling at the pane's edge, one size for headings, one shape for the panel that stands out and one
+   height for its main step. A question on its own (Decide, a Project's look) keeps its narrow column. The boards, the
+   Inbox and RSS Feeds use the whole pane. Phones and tablets keep their own sizes. */
+body:not(.is-mobile) {
+  --dg-page: 820px;
+  --dg-page-wide: 1080px;
+  --dg-panel-radius: 12px;
+  --dg-step-height: 40px;
+}
+body:not(.is-mobile) :is(.dg-sitting-body, .dg-checklists-body, .dg-next-move-body, .dg-someday-review-body, .dg-brainstorm-start-screen) {
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--dg-space-5) max(var(--dg-space-4), calc((100% - var(--dg-page)) / 2)) var(--dg-space-5);
+}
+/* Room on both sides for a scrollbar, so the page stands in line with the capture field below it. */
+@container dg-pane (min-width: 900px) { body:not(.is-mobile) .dg-day-page { scrollbar-gutter: stable both-edges; } }
+body:not(.is-mobile) :is(.dg-someday-review, .dg-next-move-view) { --dg-bar-inset: max(var(--dg-space-4), calc((100% - var(--dg-page)) / 2)); }
+body:not(.is-mobile) .dg-day-page:not(.dg-day-focus) > * { max-width: var(--dg-page); }
+body:not(.is-mobile) .dg-day-view > .dg-day-capture { max-width: calc(var(--dg-page) + 2 * var(--dg-space-4)); }
+body:not(.is-mobile) .dg-stat-page {
+  width: 100%;
+  padding: var(--dg-space-5) max(var(--dg-space-4), calc((100% - var(--dg-page-wide)) / 2)) var(--dg-space-5);
+}
+body:not(.is-mobile) .dg-overview > :is(.dg-look-bar, .dg-look-answers) { max-width: calc(var(--dg-page-wide) + 2 * var(--dg-space-4)); }
+body:not(.is-mobile) .dg-overview > .dg-look-page > * { max-width: var(--dg-page-wide); }
+
+/* Headings: the panel's title is large, every section's is the medium one that Today and Statistics have. */
+body:not(.is-mobile) :is(.dg-sitting-card, .dg-checklist-card, .dg-brainstorm-start-screen .dg-empty-state) h3 { font-size: var(--font-ui-large); font-weight: var(--font-semibold); line-height: 1.3; }
+body:not(.is-mobile) :is(.dg-sitting-history-heading, .dg-checklists-section) h3 { font-size: var(--font-ui-medium); font-weight: var(--font-semibold); line-height: 1.3; }
+body:not(.is-mobile) .dg-next-move-section-heading { font-size: var(--font-ui-medium); }
+
+/* As tall as it was in the narrower column. */
+body:not(.is-mobile) .dg-day-picture { aspect-ratio: auto; height: 266px; }
+body:not(.is-mobile) .dg-choice-card { border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); box-shadow: none; }
+
+/* The panel that stands out, and its main step: as wide as its words need, not as the page. */
+body:not(.is-mobile) :is(.dg-day-sitting-card, .dg-sitting-card, .dg-checklist-card, .dg-next-move-hero, .dg-brainstorm-start-field) {
+  padding: 20px;
+  border-radius: var(--dg-panel-radius);
+  box-shadow: none;
+}
+body:not(.is-mobile) :is(.dg-day-sitting-card .dg-day-start, .dg-next-move-start, .dg-sitting-card button.mod-cta, .dg-checklist-card button.mod-cta, .dg-overview > .dg-look-answers > button.mod-cta, .dg-day-decide) {
+  width: auto;
+  min-width: 140px;
+  height: var(--dg-step-height);
+  padding: 0 var(--dg-space-5);
+}
+body:not(.is-mobile) .dg-day-view .dg-day-sitting-card > button.dg-day-start { width: auto; height: var(--dg-step-height); align-self: flex-start; }
+body:not(.is-mobile) .dg-next-move-hero-actions { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; gap: var(--dg-space-3); }
+body:not(.is-mobile) .dg-overview > .dg-look-answers > button.mod-cta { justify-self: end; }
+body:not(.is-mobile) :is(.dg-sitting-start, .dg-sitting-controls, .dg-checklist-controls) { align-items: center; }
+body:not(.is-mobile) :is(.dg-checklist-controls, .dg-sitting-controls) > :is(button, select):not(.dg-flat-button) { height: var(--dg-step-height); }
+body:not(.is-mobile) .dg-checklists-row { padding-inline: 0; }
+body:not(.is-mobile) .dg-checklists-list > :last-child { border-bottom: 0; }
+
+/* An Action's details are words on every desktop list, as on the wide board: no emoji, and energy written out. A detail
+   follows the one before after a dot. */
+body:not(.is-mobile) :is(.dg-action-row-main, .dg-choice-card) .dg-project-mark,
+body:not(.is-mobile) :is(.dg-action-row-meta, .dg-choice-card .dg-card-meta, .dg-next-move-hero-details) > span:not(.dg-focus-badge) > [aria-hidden] { display: none; }
+body:not(.is-mobile) :is(.dg-action-row-meta, .dg-choice-card .dg-card-meta) > .dg-energy > .dg-sr-only { position: static !important; width: auto; height: auto; margin: 0; clip: auto; }
+body:not(.is-mobile) :is(.dg-action-row-meta, .dg-next-move-hero-details) { column-gap: 14px; overflow: clip; }
+body:not(.is-mobile) :is(.dg-action-row-meta, .dg-next-move-hero-details) > span { position: relative; }
+body:not(.is-mobile) :is(.dg-action-row-meta, .dg-next-move-hero-details) > span:not(.dg-focus-badge) + span:not(.dg-focus-badge)::before { content: "·"; position: absolute; left: -9px; color: var(--text-muted); }
+
+/* A detail that wraps to a new line there takes no dot along. */
+body:not(.is-mobile) .dg-board-aside .dg-card > .dg-card-meta:not(:empty) { overflow: clip !important; }
+
+/* RSS Feeds: the six steps of an open Item stay on one line while the pane has room for them. */
+@container dg-pane (min-width: 900px) and (max-width: 1400px) {
+  .dg-feed-pane-actions { gap: 6px; }
+  .dg-feed-pane-actions > button { gap: 6px; padding-inline: var(--dg-space-2); font-size: var(--font-ui-small); }
+}
