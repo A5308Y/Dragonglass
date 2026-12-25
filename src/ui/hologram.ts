@@ -55,7 +55,6 @@ export function showHologram(container: HTMLElement, source: HTMLElement): () =>
     canvas.remove();
     return () => undefined;
   }
-  const colour = win.getComputedStyle(source).color;
   // Measured without the dialog's opening, which squeezes it: its middle stays where it is.
   const box = dialog.getBoundingClientRect();
   const origin = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
@@ -71,13 +70,18 @@ export function showHologram(container: HTMLElement, source: HTMLElement): () =>
     return { x: Math.cos(angle) * (HEX - 2), y: Math.sin(angle) * (HEX - 2) };
   });
   let start: number | null = null;
+  let colour = "";
   let frame = 0;
   const stop = () => {
     win.cancelAnimationFrame(frame);
     canvas.remove();
   };
   const draw = (now: number) => {
-    start ??= now;
+    if (start === null) {
+      start = now;
+      // Read only now: Horizon's colors reach the dialog just after it has opened.
+      colour = win.getComputedStyle(source).color;
+    }
     const time = (now - start) / 1000;
     if (time > BURST_SECONDS) return stop();
     context.clearRect(0, 0, canvas.width, canvas.height);
