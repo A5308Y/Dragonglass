@@ -5,6 +5,7 @@ import { defaultSettings } from "../src/state/defaults";
 import { finishSitting, pauseSitting, recordCompletedAction, resumeSitting, startSitting, emptySittingStore, type SittingStart, type SittingWrapUp } from "../src/domain/sitting";
 import type { PhysicalInboxState } from "../src/domain/physical-inbox";
 import { rememberNote } from "../src/ui/note-restore";
+import { PhotoTexts } from "../src/state/photo-texts";
 import { REVIEW_PUT_OFF_KEY } from "../src/state/put-off";
 import { FakeNode, action, drawFrame, inboxItem, loadElm, project as anyProject } from "./fake-elm";
 
@@ -86,6 +87,7 @@ function world(records: { horizon?: boolean; actions?: Action[]; projects?: Proj
   let ids = 0;
   const create = (input: ActionInput) => { const id = `new${++ids}`; write(action(id, { title: input.title, context: input.context, projectId: input.projectId, status: input.status } as Partial<Action>)); return id; };
   const repository = {
+    photoTexts: new PhotoTexts(),
     index: { getSnapshot: snapshot, subscribe: (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener); } },
     readInboxPreview: async (item: InboxItem) => item.messageId
       ? { from: "PayPal · service@paypal.example · 23.12.2026 16:15", text: "You sent a payment. ".repeat(20) }
@@ -138,11 +140,12 @@ function world(records: { horizon?: boolean; actions?: Action[]; projects?: Proj
   const opened = { suggestion: vi.fn(), view: vi.fn(), overview: vi.fn(), context: vi.fn(), item: vi.fn(), project: vi.fn() };
   const quiet = () => () => undefined;
   const createAction = vi.fn();
+  const textReader = { read: vi.fn(async (_file: TFile) => "Pay 80 €") };
   const node = new FakeNode();
   const page = node.appendChild(new FakeNode());
   const themes = { current: records.horizon ? "horizon" : "plain" };
   const host = new ElmTodayHost(page as unknown as HTMLElement, {
-    app, repository, themes, getSettings: () => settings, showProjectDetail: opened.project, editAction: vi.fn(), createAction,
+    app, repository, themes, textReader, getSettings: () => settings, showProjectDetail: opened.project, editAction: vi.fn(), createAction,
   } as never, {
     suggestions: { forToday: async () => shown as never, checkIns: { subscribe: (listener: () => void) => { heard.add(listener); return () => heard.delete(listener); } } },
     sitting: {
@@ -181,7 +184,7 @@ function world(records: { horizon?: boolean; actions?: Action[]; projects?: Proj
     field.fire("input", { target: { value }, stopPropagation: () => undefined });
     await settle();
   };
-  return { themes, type, setTray, tray: () => tray, read, pass, begin, sittings: () => sittings, suggest, node, host, tap, settle, snapshot, repository, opened, stored, files, createAction };
+  return { themes, type, setTray, tray: () => tray, read, pass, begin, sittings: () => sittings, suggest, node, host, tap, settle, snapshot, repository, textReader, opened, stored, files, createAction };
 }
 
 const late = () => action("A1", { title: "Send the meter reading", due: "2026-12-21" });
@@ -512,6 +515,20 @@ describe("the physical inbox", () => {
     await tap("Phone");
     expect(node.content).toContain("Say what the next step is.");
     expect(snapshot().inboxItems).toHaveLength(2);
+  });
+
+  it("reads the text in a photo, and keeps it as corrected", async () => {
+    const { node, tap, settle, repository, textReader, snapshot } = world({ ...settled(), inbox: [inboxItem("Inbox/Photo 2026-12-23 14.00.jpg")] });
+    await tap("Decide now");
+    textReader.read.mockRejectedValueOnce(new Error("Your Mac found no text in this photo."));
+    await tap("Read text");
+    expect(node.content).toContain("⚠ Your Mac found no text in this photo.");
+    await tap("Try again");
+    const field = node.all().find((entry) => (entry as unknown as { id?: string }).id === "dg-photo-text-decide")!;
+    expect((field as unknown as { value: string }).value).toBe("Pay 80 €");
+    field.fire("input", { target: { value: "Pay 90 €" }, stopPropagation: () => undefined });
+    await settle();
+    expect(repository.photoTexts.get(snapshot().inboxItems[0]!.file)).toBe("Pay 90 €");
   });
 
   it("does nothing when no photo was chosen, and says which ones failed", async () => {

@@ -22,7 +22,9 @@ import { cutAtWord, plainTitle } from "../domain/text";
 import type { NotePreview } from "../domain/mail-note";
 import { actionImageUrl } from "../ui/image-input";
 import { isVaultImage, photoFileName } from "../domain/pictures";
+import { canReadText } from "../domain/photo-text";
 import { choosePhotos, readPhoto } from "../ui/photos";
+import { readPhotoText, readsPhotos } from "../ui/photo-text";
 import { openInMail } from "../ui/open-mail";
 import type { Action, GtdSnapshot, InboxItem } from "../domain/types";
 import { VIEW_GUIDE, type ViewLinkName } from "../domain/view-links";
@@ -96,7 +98,9 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
     this.connect({
       fromHost: app.ports.todayFromHost,
       toHost: app.ports.todayToHost,
-      commands: { parse: parseTodayCommand, execute: (command) => this.execute(command), failureMessage: "That didn't work." },
+      commands: { parse: parseTodayCommand, execute: (command) => this.execute(command), failureMessage: "That didn't work.",
+        // Reading a photo reports its own trouble beside it.
+        notifyErrors: (command) => command.type !== "read-photo-text" },
     });
     this.listen(services.repository.index.subscribe(() => this.indexChanged(), "Today"));
     for (const source of [hooks.calendar, hooks.checklists, hooks.feeds, hooks.sitting, hooks.suggestions.checkIns]) {
@@ -335,7 +339,10 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
   private picture(decision: Decision | undefined): ElmTodayDto["picture"] {
     const item = decision?.kind === "inbox" ? this.snapshot().inboxItemsById.get(decision.id) : undefined;
     return item && isVaultImage(item.file)
-      ? { url: this.services.app.vault.getResourcePath(item.file), path: item.file.path } : { url: "", path: "" };
+      ? {
+        url: this.services.app.vault.getResourcePath(item.file), path: item.file.path, itemId: item.id,
+        readable: readsPhotos() && canReadText(item.file.extension), text: this.services.repository.photoTexts.get(item.file),
+      } : { url: "", path: "", itemId: "", readable: false, text: "" };
   }
 
   /** Saves what the user chooses, one after another so that a phone holds one photo at a time; answers how many. */
@@ -396,6 +403,11 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
         return this.hooks.physicalInbox.answer(command.empty);
       case "add-photos":
         return this.addPhotos();
+      case "read-photo-text":
+        return readPhotoText(this.services, this.item(command.itemId));
+      case "keep-photo-text":
+        repository.photoTexts.set(this.item(command.itemId).file, command.text);
+        return;
       case "open-file": {
         const file = this.services.app.vault.getFileByPath(command.path);
         if (!file) throw new Error("This file no longer exists.");

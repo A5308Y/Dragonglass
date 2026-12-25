@@ -24,6 +24,7 @@ import type {
   LinearIssueLink,
 } from "../domain/types";
 import { isProjectSupportMaterialPath, normalizeProjectTags, projectSupportFileCounts, projectSupportFiles, wouldCreateProjectDependencyCycle } from "../domain/project-board";
+import { photoNote, photoTextBlock } from "../domain/photo-text";
 import { ranksForOrder } from "../domain/ranking";
 import { externalLinksInNote, formatExternalLink, parseExternalLink } from "../domain/external-links";
 import { mailPreview, mailProcessingBody, type NotePreview } from "../domain/mail-note";
@@ -40,6 +41,7 @@ import { diaryEntryMarkdown, noteBody, parseDiaryEntries, prependMarkdownSection
 import { PROJECT_IMAGES_DIRECTORY, imageExtension } from "../domain/project-image";
 import { baseName, generatedFolderNames, normalizeVaultPath, parentPath, rawInboxId, safeName } from "../utils/path";
 import { createUlid } from "../utils/ulid";
+import { PhotoTexts } from "../state/photo-texts";
 import { GtdIndex } from "./gtd-index";
 
 const PROJECT_SUPPORT_ROOT = "Project Support Material";
@@ -58,6 +60,9 @@ export class GtdRepository {
 
   /** Told about every change written here, for the usage log. Files edited by hand or synced in don't count. */
   onChange: ((change: GtdChange) => void) | undefined;
+
+  /** What was read from photos still in the Inbox; it goes wherever their Items go. */
+  readonly photoTexts = new PhotoTexts();
 
   private queues = new Map<string, Promise<unknown>>();
 
@@ -184,7 +189,8 @@ export class GtdRepository {
     if (actionRequiresContext(input.status) && !context) throw new Error("A context is required.");
     validateActionSchedule(input.status, input.scheduledStart, input.durationMinutes);
     if (item.file.extension !== "md") {
-      const created = await this.createActionFile(title, input, item.created, project);
+      const text = this.photoText(item);
+      const created = await this.createActionFile(title, text ? { ...input, body: text } : input, item.created, project);
       // A Markdown capture becomes the Action itself; anything else has been consumed by it.
       // Keeping the original is the caller's explicit choice, made through the reference disposition.
       await this.consumeInboxItem(item, "action");
@@ -231,23 +237,30 @@ export class GtdRepository {
   }
 
   private async fileInboxItemToProject(item: InboxItem, project: Project): Promise<void> {
-    const supportPath = await this.ensureProjectSupportPath(project);
-    await this.enqueue(item.file.path, async () => {
-      if (this.hasGtdFrontmatter(item.file)) await this.clearEntityFrontmatter(item.file);
-      const target = this.uniqueInboxDestination(supportPath, item);
-      if (target !== item.file.path) await this.app.fileManager.renameFile(item.file, target);
-    });
+    await this.moveInboxItemTo(await this.ensureProjectSupportPath(project), item);
     this.changed({ entity: "inbox-item", id: item.id, change: "processed", to: "project" });
   }
 
   private async fileInboxItemToGeneralReference(item: InboxItem): Promise<void> {
-    const directory = await this.ensureFolder(normalizeVaultPath(this.getSettings().referenceDirectory) || "General Reference");
+    await this.moveInboxItemTo(await this.ensureFolder(normalizeVaultPath(this.getSettings().referenceDirectory) || "General Reference"), item);
+    this.changed({ entity: "inbox-item", id: item.id, change: "processed", to: "reference" });
+  }
+
+  /** Files the Item as reference. The text read from a photo goes into a note beside it, which shows the photo. */
+  private async moveInboxItemTo(directory: string, item: InboxItem): Promise<void> {
+    const text = item.file.extension === "md" ? "" : this.photoTexts.get(item.file);
     await this.enqueue(item.file.path, async () => {
       if (this.hasGtdFrontmatter(item.file)) await this.clearEntityFrontmatter(item.file);
       const target = this.uniqueInboxDestination(directory, item);
       if (target !== item.file.path) await this.app.fileManager.renameFile(item.file, target);
     });
-    this.changed({ entity: "inbox-item", id: item.id, change: "processed", to: "reference" });
+    if (!text.trim()) return;
+    await this.app.vault.create(this.freeFilePath(directory, item.file.basename, "md"), photoNote(item.file.path, text));
+  }
+
+  /** The text read from a photo as it stands in an Action's note, or `""`. */
+  private photoText(item: InboxItem): string {
+    return item.file.extension === "md" ? "" : photoTextBlock(this.photoTexts.get(item.file));
   }
 
   async trashInboxItem(itemOrId: InboxItem | string): Promise<void> {
@@ -393,11 +406,12 @@ export class GtdRepository {
     const context = requiredProcessingValue(input.context, "A context is required.");
     const directory = await this.ensureFolder(normalizeVaultPath(this.getSettings().referenceDirectory) || "General Reference");
     const from = item.file.path;
+    const text = this.photoText(item);
     const target = this.freeFilePath(directory, safeName(plainTitle(title)), item.file.extension);
     await this.app.fileManager.renameFile(item.file, target);
     let action: TFile;
     try {
-      action = await this.createActionFile(title, { title, context, status: "next", body: `![[${target}]]` }, item.created);
+      action = await this.createActionFile(title, { title, context, status: "next", body: [`![[${target}]]`, text].filter(Boolean).join("\n\n") }, item.created);
     } catch (error) {
       await this.app.fileManager.renameFile(item.file, from);
       throw error;
@@ -443,7 +457,8 @@ export class GtdRepository {
     if (!project) throw new Error(`Could not create the ${status === "someday" ? "Someday/Maybe" : "Backlog"} Project.`);
 
     if (title) await this.createActionFile(title, processingActionInput(title, context, input, project), item.created, project);
-    if (input.fileOriginal) await this.fileInboxItemToProject(item, project);
+    // Without an Action there is no note to hold the text read from a photo, so the photo stays with it.
+    if (input.fileOriginal || (!title && this.photoText(item))) await this.fileInboxItemToProject(item, project);
     else await this.consumeInboxItem(item, "project");
     return project;
   }
@@ -532,7 +547,7 @@ export class GtdRepository {
   }
 
   private async combinedInboxText(items: readonly InboxItem[]): Promise<string> {
-    const texts = await Promise.all(items.map((item) => this.inboxNoteText(item)));
+    const texts = await Promise.all(items.map(async (item) => this.photoText(item) || await this.inboxNoteText(item)));
     return items.map((item, index) => `## ${item.title}\n\n${texts[index]!}`.trim()).join("\n\n");
   }
 

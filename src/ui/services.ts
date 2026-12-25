@@ -2,6 +2,7 @@ import type { App, TFile } from "obsidian";
 import type { ActionStatus, GtdSettings, ProjectStatus } from "../domain/types";
 import type { AgentService } from "../agent/agent-service";
 import type { LinearService } from "../linear/linear-service";
+import type { TextReader } from "../inbox/text-reader";
 import type { Transcriber } from "../inbox/transcriber";
 import type { GtdRepository } from "../repository/gtd-repository";
 import type { SavedViewService } from "../state/saved-view-service";
@@ -17,6 +18,8 @@ export interface GtdServices {
   linear: LinearService;
   /** Transcribes voice memos with whisper.cpp on this Mac, for the Inbox processor to show. */
   transcriber: Transcriber;
+  /** Reads the text in photos with macOS's own recognition, while they are decided on. */
+  textReader: TextReader;
   getSettings: () => GtdSettings;
   /** The Action Board's saved views, shared between devices, and the one open on this device. */
   savedViews: SavedViewService;

@@ -10,7 +10,9 @@ The host finds the decisions (`src/domain/decisions.ts`) and carries them out; t
 
 import Browser
 import Browser.Dom as Dom
+import Dict exposing (Dict)
 import Gtd.Command.Today as Command exposing (Command)
+import Gtd.PhotoText as PhotoText exposing (PhotoText)
 import Gtd.Ui as Ui
 import Html exposing (Html, button, div, footer, h2, h3, header, img, input, li, ol, p, section, span, strong, text, ul)
 import Html.Attributes exposing (attribute, class, classList, disabled, id, placeholder, type_, value)
@@ -104,7 +106,7 @@ type alias State =
     , putOff : Int
     , note : { from : String, text : String }
     , mailItemId : String
-    , picture : { url : String, path : String }
+    , picture : Picture
     , savingPhotos : Int
     , log : List ( String, String )
     , canUndo : Bool
@@ -144,6 +146,12 @@ type alias Wording =
     }
 
 
+{-| The photo asked about, if it is one; `text` is what was read from it before.
+-}
+type alias Picture =
+    { url : String, path : String, itemId : String, readable : Bool, text : String }
+
+
 type alias Model =
     { state : State
     , screen : Screen
@@ -154,6 +162,9 @@ type alias Model =
     , inHand : String
     , noted : List String
     , photos : Int
+
+    -- What was read from photos while this is open, as corrected, by Item.
+    , photoTexts : Dict String PhotoText
 
     -- A new question takes no answer for a moment, so a double tap can't answer two.
     , ready : Bool
@@ -177,6 +188,7 @@ type Pending
     | Capturing
     | Noting String
     | AddingPhotos
+    | ReadingPhoto String
     | Answering
     | Starting
     | Finishing
@@ -199,6 +211,8 @@ type Msg
     | Note
     | AnswerTray Bool
     | AddPhotos
+    | ReadPhotoText String
+    | PhotoTextChanged String String
     | Send Command
     | StartSitting { actionId : String, minutes : Int }
     | FinishSitting Bool
@@ -236,7 +250,7 @@ init : Decode.Value -> ( Model, Cmd Msg )
 init flags =
     let
         model state error =
-            { state = state, screen = Today, wording = Nothing, draft = "", inHand = "", noted = [], photos = 0, ready = True, asked = 0, nowMs = sittingNow 0 state, stopping = False, aside = False, justCleared = False, closed = False, requests = Host.noRequests, error = error }
+            { state = state, screen = Today, wording = Nothing, draft = "", inHand = "", noted = [], photos = 0, photoTexts = Dict.empty, ready = True, asked = 0, nowMs = sittingNow 0 state, stopping = False, aside = False, justCleared = False, closed = False, requests = Host.noRequests, error = error }
     in
     case Decode.decodeValue stateDecoder flags of
         Ok state ->
@@ -255,7 +269,7 @@ emptyState =
     , putOff = 0
     , note = { from = "", text = "" }
     , mailItemId = ""
-    , picture = { url = "", path = "" }
+    , picture = { url = "", path = "", itemId = "", readable = False, text = "" }
     , savingPhotos = 0
     , log = []
     , canUndo = False
@@ -368,6 +382,16 @@ update msg model =
                 -- The field is free for the next one at once.
                 send (Noting (String.trim model.inHand)) (Command.Capture (String.trim model.inHand)) { model | inHand = "" }
                     |> Tuple.mapSecond (\sent -> Cmd.batch [ sent, focus "dg-tray-words" ])
+
+        ReadPhotoText itemId ->
+            send (ReadingPhoto itemId)
+                (Command.ReadPhotoText itemId)
+                { model | photoTexts = Dict.insert itemId PhotoText.Reading model.photoTexts }
+
+        PhotoTextChanged itemId words ->
+            send Other
+                (Command.KeepPhotoText itemId words)
+                { model | photoTexts = Dict.insert itemId (PhotoText.Known words) model.photoTexts }
 
         AddPhotos ->
             send AddingPhotos Command.AddPhotos model
@@ -515,8 +539,11 @@ receiveHost value model =
                     next =
                         { model | requests = requests }
                 in
-                case outcome.result of
-                    Err message ->
+                case ( outcome.result, pending ) of
+                    ( result, Just (ReadingPhoto itemId) ) ->
+                        ( { next | photoTexts = Dict.insert itemId (PhotoText.received result) next.photoTexts }, Cmd.none )
+
+                    ( Err message, _ ) ->
                         ( { next
                             | error = Just message
                             , ready = True
@@ -532,7 +559,7 @@ receiveHost value model =
                         , Cmd.none
                         )
 
-                    Ok answer ->
+                    ( Ok answer, _ ) ->
                         case pending of
                             Just Capturing ->
                                 ( { next | draft = "" }, Cmd.none )
@@ -1292,6 +1319,11 @@ question model decision =
               else
                 button [ class "dg-flat-button dg-decide-picture", onClick (Send (Command.OpenFile model.state.picture.path)) ]
                     [ img [ Html.Attributes.src model.state.picture.url, Html.Attributes.alt "" ] [], Ui.srOnly "Open the picture" ]
+            , if model.state.picture.itemId == "" then
+                text ""
+
+              else
+                photoText model model.state.picture
             , optional "dg-decide-from" model.state.note.from
             , optional "dg-decide-note" model.state.note.text
             , if model.state.mailItemId /= "" then
@@ -1308,6 +1340,19 @@ question model decision =
             Nothing ->
                 choices decision
         ]
+
+
+photoText : Model -> Picture -> Html Msg
+photoText model picture =
+    PhotoText.view
+        { name = "decide", readable = picture.readable, read = ReadPhotoText picture.itemId, edit = PhotoTextChanged picture.itemId }
+        (case Dict.get picture.itemId model.photoTexts of
+            Just reading ->
+                Just reading
+
+            Nothing ->
+                PhotoText.known picture.text
+        )
 
 
 ask : String -> String
@@ -1522,7 +1567,7 @@ stateDecoder =
         |> with "putOff" Decode.int
         |> with "note" (Decode.map2 (\from words -> { from = from, text = words }) (Decode.field "from" Decode.string) (Decode.field "text" Decode.string))
         |> with "mailItemId" Decode.string
-        |> with "picture" (Decode.map2 (\url path -> { url = url, path = path }) (Decode.field "url" Decode.string) (Decode.field "path" Decode.string))
+        |> with "picture" (Decode.map5 Picture (Decode.field "url" Decode.string) (Decode.field "path" Decode.string) (Decode.field "itemId" Decode.string) (Decode.field "readable" Decode.bool) (Decode.field "text" Decode.string))
         |> with "savingPhotos" Decode.int
         |> with "log" (pair "title" "result" Decode.string)
         |> with "canUndo" Decode.bool

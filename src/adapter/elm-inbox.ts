@@ -15,6 +15,7 @@ import { localDate, parseDateOnly } from "../utils/date";
 import { assertNever } from "./elm-host";
 import { elmSnapshot, parseInboxCommand, type ElmInboxCommand, type ElmInboxEvent, type ElmScheduleInput, type ElmSnapshotDto, type InboxOperation } from "./protocol";
 import { noticeUnlessSeen } from "../ui/notices";
+import { readPhotoText, readsPhotos } from "../ui/photo-text";
 
 /** How much of a folded Item's text stands under its title when several are processed. */
 const PREVIEW_LENGTH = 300;
@@ -31,6 +32,7 @@ export class ElmInboxHost extends ElmSurface<ElmInboxEvent> {
         mac: Platform.isMacOS || Platform.isIosApp,
         partner: this.partnerAvailable(),
         transcribe: services.transcriber.available(Platform.isDesktopApp),
+        readText: readsPhotos(),
         touch: Platform.isMobile,
       },
     });
@@ -41,8 +43,8 @@ export class ElmInboxHost extends ElmSurface<ElmInboxEvent> {
         parse: parseInboxCommand,
         execute: (command) => this.execute(command),
         failureMessage: "The Inbox operation failed.",
-        // The partner and transcribing report their own trouble in the processor.
-        notifyErrors: (command) => command.type !== "suggest-processing" && command.type !== "transcribe-inbox-item",
+        // The partner, transcribing and reading a photo report their own trouble in the processor.
+        notifyErrors: (command) => command.type !== "suggest-processing" && command.type !== "transcribe-inbox-item" && command.type !== "read-photo-text",
       },
     });
     this.listen(services.repository.index.subscribe(() => {
@@ -104,7 +106,8 @@ export class ElmInboxHost extends ElmSurface<ElmInboxEvent> {
         const { from, text: words } = await this.services.repository.readInboxPreview(item);
         const pr = findPullRequest(text);
         return { text, preview: cutAtWord([from, words].filter(Boolean).join(" · "), PREVIEW_LENGTH), pullRequest: pr ? pullRequestLabel(pr) : null, newsletter: findNewsletter(text)?.source ?? null,
-          linearIssue: item.linearIssueId ? parseExternalLink(item.linearIssue ?? "")?.title ?? "from Linear" : null };
+          linearIssue: item.linearIssueId ? parseExternalLink(item.linearIssue ?? "")?.title ?? "from Linear" : null,
+          photoText: this.services.repository.photoTexts.get(item.file) };
       }
       case "show-project-issues":
         this.services.showProjectIssues();
@@ -123,6 +126,11 @@ export class ElmInboxHost extends ElmSurface<ElmInboxEvent> {
       case "transcribe-inbox-item":
         // Only shown in the processor, never written: closing the view forgets it.
         return this.services.transcriber.transcribe(this.item(command.itemId).file);
+      case "read-photo-text":
+        return readPhotoText(this.services, this.item(command.itemId));
+      case "keep-photo-text":
+        this.services.repository.photoTexts.set(this.item(command.itemId).file, command.text);
+        return;
       case "suggest-processing": {
         const settings = this.services.getSettings();
         return askProcessingPartner(settings.processingPartner, settings.agent, this.partnerKeys(), command.request,

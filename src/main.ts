@@ -65,6 +65,7 @@ import { CheckInService } from "./check-ins/check-in-service";
 import { projectBriefReader } from "./chat/project-brief";
 import { parseUsageLogSettings } from "./domain/usage-log";
 import { UsageLog } from "./usage/usage-log";
+import { TextReader } from "./inbox/text-reader";
 import { Transcriber } from "./inbox/transcriber";
 
 /** The view each Dragonglass link name opens. */
@@ -190,6 +191,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       agent: this.agent,
       linear: this.linear,
       transcriber: new Transcriber(this.app, () => this.settings.transcription),
+      textReader: new TextReader(this.app),
       getSettings: () => this.settings,
       savedViews: this.savedViews,
       saveSettings: async (settings, refreshViews = true) => {

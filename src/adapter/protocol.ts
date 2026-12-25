@@ -975,6 +975,10 @@ export type ElmNonMenuCommand =
   | { type: "show-project-issues" }
   | { type: "suggest-processing"; request: ProcessingRequest }
   | { type: "transcribe-inbox-item"; itemId: string }
+  /** Reads the text in a photo; answers with it. */
+  | { type: "read-photo-text"; itemId: string }
+  /** The text as corrected; it goes where the photo goes. */
+  | { type: "keep-photo-text"; itemId: string; text: string }
   | { type: "save-new-action"; input: ElmNewActionInput }
   | { type: "save-action"; actionId: string; changes: ElmActionChanges }
   | { type: "schedule-action"; actionId: string; schedule: ElmScheduleInput }
@@ -1052,7 +1056,7 @@ export const SURFACE_COMMANDS = {
   ],
   inbox: [
     "quick-capture", "open-file", "read-inbox-body", "trash-inbox-item", "trash-inbox-items", "process-inbox", "combine-inbox-items", "process-inbox-items", "open-mail", "review-pull-request", "read-newsletter", "create-linear-project",
-    "read-desired-outcome", "show-project-issues", "suggest-processing", "transcribe-inbox-item",
+    "read-desired-outcome", "show-project-issues", "suggest-processing", "transcribe-inbox-item", "read-photo-text", "keep-photo-text",
   ],
   feeds: [
     "refresh-feeds", "add-feed", "open-settings", "keep-feed-items", "read-feed-item", "discard-feed-items", "undo-feed-discard", "open-link",
@@ -1098,7 +1102,7 @@ export const SURFACE_COMMANDS = {
     "open-file",
   ],
   nextMove: ["check-in", "quick-look", "calm", "take-suggestion", "dismiss-suggestion", "finish-suggestion", "open-suggestion", "open-link", "open-note-link", "rank-again", "new-check-in", "back-to-suggestions", "open-fill-in", "dismiss-fill-in"],
-  today: ["create-action", "decide", "put-off-decision", "undo-decision", "answer-physical-inbox", "add-photos", "open-file", "open-view", "open-overview", "open-today-suggestion", "start-action-sitting", "finish-action-sitting", "pause-sitting", "resume-sitting", "open-context", "capture-inbox-item", "set-action-status", "edit-action", "open-mail"],
+  today: ["create-action", "decide", "put-off-decision", "undo-decision", "answer-physical-inbox", "add-photos", "read-photo-text", "keep-photo-text", "open-file", "open-view", "open-overview", "open-today-suggestion", "start-action-sitting", "finish-action-sitting", "pause-sitting", "resume-sitting", "open-context", "capture-inbox-item", "set-action-status", "edit-action", "open-mail"],
   modals: [
     "save-new-action", "save-action", "schedule-action", "convert-action-to-subproject", "save-new-project", "save-project",
     "trash-project", "add-project-tags", "set-projects-parent", "set-project-blockers", "parse-import-list",
@@ -1501,6 +1505,9 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
       return typeof value.projectId === "string";
     case "suggest-processing":
       return isProcessingRequest(value.request);
+    case "keep-photo-text":
+      return typeof value.itemId === "string" && typeof value.text === "string";
+    case "read-photo-text":
     case "transcribe-inbox-item":
       return typeof value.itemId === "string";
     case "suggest-brainstorm-ideas":
@@ -1874,8 +1881,11 @@ export interface ElmTodayDto {
   note: NotePreview;
   /** That note's Item when it is an email, which Mail can open; empty otherwise. */
   mailItemId: string;
-  /** That Item when it is a picture: its address to show and its path to open, both empty otherwise. */
-  picture: { url: string; path: string };
+  /**
+   * That Item when it is a picture: its address to show and its path to open, all empty otherwise. `readable`: its text
+   * can be read on this device; `text` is what was read already.
+   */
+  picture: { url: string; path: string; itemId: string; readable: boolean; text: string };
   /** How many chosen photos are still being saved. */
   savingPhotos: number;
   /** The decisions made today since the view opened, the oldest first. */
