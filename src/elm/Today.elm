@@ -596,7 +596,26 @@ receiveHost value model =
 
 view : Model -> Html Msg
 view model =
-    div [ class "dg-view dg-day-view" ]
+    div
+        [ class "dg-view dg-day-view"
+        , attribute "data-dg-decisions"
+            (if model.screen == Decide then
+                String.fromInt (List.length model.state.decisions)
+
+             else
+                ""
+            )
+        , attribute "data-dg-clear"
+            (if model.screen /= Today || not (isAllClear model.state) then
+                ""
+
+             else if model.justCleared then
+                "sunrise"
+
+             else
+                "clear"
+            )
+        ]
         (case model.screen of
             Today ->
                 [ case ( model.state.sitting, model.aside ) of

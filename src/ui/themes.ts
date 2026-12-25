@@ -2,6 +2,7 @@ import { Notice, Platform, setIcon, type Plugin } from "obsidian";
 import { VIEW_GUIDE, type ViewLinkName } from "../domain/view-links";
 import type { SittingService } from "../sitting/sitting-service";
 import { HorizonAudio, type HorizonSound } from "./horizon-audio";
+import { musicScene } from "./horizon-music";
 import { selectMenu, themedMenu } from "./menus";
 
 declare const __DRAGONGLASS_HORIZON__: string;
@@ -18,7 +19,7 @@ const primary = ["today", "inbox", "board", "projects", "review"] as const;
 const destinations = new Map<ViewLinkName, string>([["today", "Today"], ["next", "What to do next?"]]);
 for (const group of VIEW_GUIDE) for (const entry of group.views) destinations.set(entry.view, entry.name);
 
-type Pane = { type: string; refresh: () => void; switcher: HTMLElement; bar?: HTMLElement };
+type Pane = { type: string; refresh: () => void; switcher: HTMLElement; bar?: HTMLElement; observer?: MutationObserver };
 
 /** The dialog or search in what Obsidian just put on, or took off, the page. */
 function dialogIn(node: Node): HTMLElement | null {
@@ -32,6 +33,7 @@ export class DragonglassThemes {
   private selected: Theme;
   private modals = new Map<HTMLElement, () => void>();
   private timer?: number;
+  private sittingId: string | undefined;
 
   constructor(
     private readonly plugin: Plugin,
@@ -81,7 +83,9 @@ export class DragonglassThemes {
 
   /** Horizon's fullest sound, for a completed Project. False when it has none to play, so the caller may use its own. */
   playFinish(): boolean {
-    if (this.current !== "horizon" || !this.audio.effects) return false;
+    if (this.current !== "horizon") return false;
+    if (this.audio.projectFinished()) return true;
+    if (!this.audio.effects) return false;
     this.audio.cue("confirm");
     return true;
   }
@@ -118,11 +122,21 @@ export class DragonglassThemes {
 
   private sync = (): void => {
     const leaf = this.plugin.app.workspace.activeLeaf;
-    const inView = leaf && Object.values(this.types).includes(leaf.view.getViewType());
+    const type = leaf?.view.getViewType();
+    const inView = type && Object.values(this.types).includes(type);
     const horizon = Boolean(this.current === "horizon" && inView);
     // Everyone's notices share one place and carry no name, so they go by what is behind them.
     document.body.classList.toggle(NOTICES, horizon);
-    this.audio.setActive(horizon && !document.hidden && !this.sitting.getStore().active);
+    const { active, sessions } = this.sitting.getStore();
+    const returned = this.sittingId && !active && sessions.some(session => session.id === this.sittingId);
+    this.sittingId = active?.id;
+    if (!horizon || document.hidden) return this.audio.setActive(false);
+    if (active) return this.audio.setActive(false, "sitting");
+    const projects = type === this.types.projects || type === this.types.review || type === this.types.someday;
+    const state = leaf?.view.containerEl?.querySelector<HTMLElement>(".dg-day-view, .dg-inbox-view")?.dataset;
+    this.audio.sceneChanged(musicScene(projects, state));
+    if (returned) this.audio.setActive(true, "return");
+    else this.audio.setActive(true);
   };
 
   /**
@@ -182,6 +196,8 @@ export class DragonglassThemes {
   }
 
   private clear(root: HTMLElement, pane: Pane): void {
+    pane.observer?.disconnect();
+    delete pane.observer;
     pane.bar?.remove();
     delete pane.bar;
     root.classList.remove("dg-horizon");
@@ -205,6 +221,19 @@ export class DragonglassThemes {
     pane.switcher.setAttribute("aria-label", `Switch to ${next} theme`);
     if (this.current === "plain") return this.clear(root, pane);
     root.classList.add("dg-horizon");
+    // Elm owns these two values, including the exact rule for sunrise. Observe
+    // just the attributes, so typing and one-second timer updates cost nothing.
+    if (pane.type === this.types.today || pane.type === this.types.inbox) {
+      pane.observer = new MutationObserver(changes => {
+        const view = this.plugin.app.workspace.activeLeaf?.view;
+        if (!view?.containerEl.contains(root)) return;
+        this.sync();
+        // A tab can retain "sunrise" all day. Score the actual change only.
+        if (changes.some(change => change.attributeName === "data-dg-clear"
+          && (change.target as HTMLElement).dataset.dgClear === "sunrise")) this.audio.sunrise();
+      });
+      pane.observer.observe(root, { subtree: true, attributeFilter: ["data-dg-decisions", "data-dg-clear"] });
+    }
     root.style.setProperty("--dg-horizon-art", `url("${__DRAGONGLASS_HORIZON__}")`);
     // The same view with the sun up, for Today's "All clear".
     if (pane.type === this.types.today) root.style.setProperty("--dg-horizon-sunrise", `url("${__DRAGONGLASS_SUNRISE__}")`);

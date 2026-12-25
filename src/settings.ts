@@ -183,7 +183,7 @@ export class GtdSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Sound when something is done")
-      .setDesc("A soft chime when an Action is ticked off on the Action Board, a little brighter for the last open Action of a Project, and a longer one when a Project is completed. In Horizon, a completed Project has Horizon's own sound instead, when its sound effects are on.")
+      .setDesc("A soft chime when an Action is ticked off on the Action Board, a little brighter for the last open Action of a Project, and a longer one when a Project is completed. Horizon uses its own musical phrase or confirmation sound when enabled.")
       .addToggle((toggle) => toggle.setValue(this.plugin.settings.doneSound).onChange(async (value) => {
         this.plugin.settings.doneSound = value;
         await this.plugin.saveSettings();
