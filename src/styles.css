@@ -5555,7 +5555,7 @@ body:not(.is-mobile) .dg-board-aside .dg-card > .dg-card-meta:not(:empty) { over
 }
 
 /* Horizon is opt-in per device. The Obsidian shell and other plugins keep their own theme. */
-.dg-modal-shell.dg-horizon,
+.dg-horizon:is(.modal, .prompt, .menu),
 .workspace-leaf-content[data-type^="dragonglass-"] .view-content.dg-horizon {
   --background-primary: #0a1a26;
   --background-primary-alt: #102532;
@@ -5581,7 +5581,15 @@ body:not(.is-mobile) .dg-board-aside .dg-card > .dg-card-meta:not(:empty) { over
   --icon-color-hover: var(--text-normal);
   /* Obsidian works these out on `body`, from its own colours, so they have to be set again from the ones above. */
   --modal-background: var(--background-primary);
+  --modal-border-color: var(--background-modifier-border-hover);
+  --prompt-background: var(--background-primary);
+  --prompt-border-color: var(--background-modifier-border-hover);
+  --menu-background: var(--background-secondary);
+  --menu-border-color: var(--background-modifier-border-hover);
+  --menu-divider-color: var(--background-modifier-border);
+  --raised-background: var(--interactive-normal);
   --background-modifier-border-focus: var(--text-accent);
+  --background-modifier-error: #f0968c;
   --background-modifier-form-field-hover: var(--background-modifier-form-field);
   --dropdown-background-hover: var(--interactive-hover);
   --input-placeholder-color: var(--text-faint);
@@ -5605,9 +5613,13 @@ body:not(.is-mobile) .dg-board-aside .dg-card > .dg-card-meta:not(:empty) { over
   color-scheme: dark;
   color: var(--text-normal);
 }
-.dg-modal-shell.dg-horizon {
+.dg-horizon:is(.modal, .prompt) {
   background: var(--background-primary);
   border-top: 2px solid var(--text-accent);
+}
+.modal-container:has(> .dg-horizon) > .modal-bg { background-color: #020b12b8; }
+.dg-horizon select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23b8ceda' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E");
 }
 .workspace-leaf-content[data-type^="dragonglass-"] .view-content.dg-horizon {
   display: flex;
@@ -5623,6 +5635,7 @@ body:not(.is-mobile) .dg-board-aside .dg-card > .dg-card-meta:not(:empty) { over
 .dg-horizon :is(h2,h3,h4,strong) { color: inherit; }
 .dg-horizon button.mod-cta { color: var(--text-on-accent); background: var(--interactive-accent); box-shadow: none; }
 .dg-horizon button.mod-cta:hover { background: var(--interactive-accent-hover); }
+.dg-horizon button.is-active:not(:disabled):not(.dg-flat-button):hover { color: var(--text-on-accent); }
 .dg-horizon :is(input:not([type="checkbox"],[type="radio"],[type="range"]),textarea,select) { color: var(--text-normal); }
 .dg-horizon :focus-visible { outline-color: var(--text-accent); }
 .dg-horizon-bar {

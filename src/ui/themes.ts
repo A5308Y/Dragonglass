@@ -1,7 +1,8 @@
-import { Menu, Notice, setIcon, type Plugin } from "obsidian";
+import { Notice, Platform, setIcon, type Plugin } from "obsidian";
 import { VIEW_GUIDE, type ViewLinkName } from "../domain/view-links";
 import type { SittingService } from "../sitting/sitting-service";
 import { HorizonAudio, type HorizonSound } from "./horizon-audio";
+import { selectMenu, themedMenu } from "./menus";
 
 declare const __DRAGONGLASS_HORIZON__: string;
 declare const __DRAGONGLASS_SUNRISE__: string;
@@ -10,18 +11,25 @@ const SOUND_KEY = "dragonglass-horizon-sound";
 const DEMO_KEY = "dragonglass-horizon-demo";
 export const THEMES = { plain: "Plain", horizon: "Horizon" } as const;
 export type Theme = keyof typeof THEMES;
+/** What tells Dragonglass's own dialogs from Obsidian's and other plugins': the kit's two classes, and ours for a search. */
+const OWN_DIALOG = ".dg-modal-shell, .dg-button-scope, .dg-prompt";
 const primary = ["today", "inbox", "board", "projects", "review"] as const;
 const destinations = new Map<ViewLinkName, string>([["today", "Today"], ["next", "What to do next?"]]);
 for (const group of VIEW_GUIDE) for (const entry of group.views) destinations.set(entry.view, entry.name);
 
 type Pane = { type: string; refresh: () => void; switcher: HTMLElement; bar?: HTMLElement };
 
+/** The dialog or search in what Obsidian just put on, or took off, the page. */
+function dialogIn(node: Node): HTMLElement | null {
+  return node.instanceOf(HTMLElement) ? node.querySelector<HTMLElement>(":scope > :is(.modal, .prompt)") : null;
+}
+
 /** A sibling of the Elm root. Changing presentation never replaces an editor or its draft. */
 export class DragonglassThemes {
   private panes = new Map<HTMLElement, Pane>();
   private audio: HorizonAudio;
   private selected: Theme;
-  private modals = new Set<HTMLElement>();
+  private modals = new Map<HTMLElement, () => void>();
   private timer?: number;
 
   constructor(
@@ -45,12 +53,14 @@ export class DragonglassThemes {
     for (const type of ["click", "keydown"] as const) {
       plugin.registerDomEvent(document, type, () => this.audio.touched(), { capture: true });
     }
+    this.watch(document);
+    plugin.registerEvent(app.workspace.on("window-open", (_, win) => this.watch(win.document)));
     plugin.register(sitting.subscribe(this.sync));
     plugin.register(() => {
       window.clearInterval(this.timer);
       for (const [root, pane] of this.panes) this.clear(root, pane);
       this.panes.clear();
-      for (const modal of this.modals) modal.classList.remove("dg-horizon");
+      for (const modal of this.modals.keys()) modal.classList.remove("dg-horizon");
       this.modals.clear();
       this.audio.destroy();
     });
@@ -73,7 +83,7 @@ export class DragonglassThemes {
     this.plugin.app.saveLocalStorage(STORAGE_KEY, theme);
     this.selected = theme;
     this.update();
-    for (const modal of this.modals) modal.classList.toggle("dg-horizon", theme === "horizon");
+    for (const modal of this.modals.keys()) modal.classList.toggle("dg-horizon", theme === "horizon");
     for (const [root, pane] of this.panes) {
       this.decorate(root, pane);
       if (pane.type === this.types.today) pane.refresh();
@@ -100,10 +110,48 @@ export class DragonglassThemes {
     this.audio.setActive(Boolean(this.current === "horizon" && inView && !document.hidden && !this.sitting.getStore().active));
   };
 
+  /**
+   * Dialogs open outside our views, some from the kit, so they are met where Obsidian puts them: every one of ours
+   * gets the theme without having to ask for it. Dropdowns are drawn by the system, so Horizon shows a menu instead.
+   */
+  private watch(doc: Document): void {
+    const observer = new MutationObserver((changes) => {
+      for (const change of changes) {
+        for (const node of Array.from(change.addedNodes)) {
+          const dialog = dialogIn(node);
+          if (dialog && (dialog.matches(OWN_DIALOG) || dialog.querySelector(OWN_DIALOG))) this.mountModal(dialog);
+        }
+        for (const node of Array.from(change.removedNodes)) {
+          const dialog = dialogIn(node);
+          if (dialog) this.modals.get(dialog)?.();
+        }
+      }
+    });
+    observer.observe(doc.body, { childList: true });
+    this.plugin.register(() => observer.disconnect());
+    // A phone or tablet has its own picker for these, made for fingers.
+    if (Platform.isMobile) return;
+    this.plugin.registerDomEvent(doc, "mousedown", (event) => {
+      if (event.button === 0) this.openSelect(event);
+    });
+    this.plugin.registerDomEvent(doc, "keydown", (event) => {
+      if ([" ", "ArrowDown", "ArrowUp"].includes(event.key) && !event.metaKey && !event.ctrlKey && !event.altKey) this.openSelect(event);
+    });
+  }
+
+  private openSelect(event: Event): void {
+    const select = (event.target as Element | null)?.closest?.<HTMLSelectElement>("select");
+    if (!select || select.disabled || !select.closest(".dg-horizon")) return;
+    event.preventDefault();
+    select.focus();
+    selectMenu(select);
+  }
+
   mountModal(modal: HTMLElement): () => void {
-    this.modals.add(modal);
+    const unmount = () => { this.modals.delete(modal); };
+    this.modals.set(modal, unmount);
     modal.classList.toggle("dg-horizon", this.current === "horizon");
-    return () => { this.modals.delete(modal); };
+    return unmount;
   }
 
   mount(root: HTMLElement, type: string, switcher: HTMLElement, refresh: () => void): () => void {
@@ -166,7 +214,7 @@ export class DragonglassThemes {
       if (this.types[key] === pane.type) el.setAttribute("aria-current", "page");
     }
     button("All views", event => {
-      const menu = new Menu();
+      const menu = themedMenu(this);
       for (const [key, name] of destinations) {
         menu.addItem(item => item.setTitle(name).setChecked(pane.type === this.types[key]).onClick(() => go(key)));
       }
@@ -175,7 +223,7 @@ export class DragonglassThemes {
     bar.createEl("time", { text: this.date() });
     button("Quick Capture", () => { this.audio.cue("open"); this.capture(); }, "plus");
     button("Horizon sound and theme options", event => {
-      new Menu()
+      themedMenu(this)
         .addItem(item => item.setTitle("Background music").setChecked(this.audio.music).onClick(() => this.audio.toggle("music")))
         .addItem(item => item.setTitle("Sound effects").setChecked(this.audio.effects).onClick(() => this.audio.toggle("effects")))
         .addItem(item => item.setTitle("Import Horizon audio…").onClick(() => this.importAudio(root.ownerDocument)))

@@ -13,6 +13,7 @@ export class OpenProjectModal extends FuzzySuggestModal<Project> {
     const byId = new Map(projects.map((project) => [project.id, project]));
     this.areas = new Map(projects.map((project) => [project.id, projectArea(project.id, byId)]));
     this.projects = [...projects].sort((left, right) => this.label(left).localeCompare(this.label(right)));
+    this.modalEl.addClass("dg-prompt");
     this.limit = 50;
     this.setPlaceholder("Search Projects…");
   }
