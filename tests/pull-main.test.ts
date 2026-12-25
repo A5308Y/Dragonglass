@@ -17,8 +17,8 @@ describe("the pull before a deploy", () => {
     git(at, "add", file);
     git(at, "commit", "-q", "-m", file);
   };
-  const pull = () => {
-    const { status, stdout, stderr } = spawnSync(process.execPath, [script], { cwd: here, encoding: "utf8" });
+  const pull = (env: Record<string, string> = {}) => {
+    const { status, stdout, stderr } = spawnSync(process.execPath, [script], { cwd: here, encoding: "utf8", env: { ...process.env, ...env } });
     return { status, said: stdout + stderr, commit: git(here, "rev-parse", "HEAD") };
   };
 
@@ -62,4 +62,19 @@ describe("the pull before a deploy", () => {
     expect(status).toBe(0);
     expect(said).toContain("may not be the newest version");
   });
+
+  it.each(["git@github.com:test/kit.git", "ssh://git@github.com:22/test/kit", "git@github-kit:test/kit.git"])(
+    "reads main from the public web address when SSH refuses %s, and keeps the remote",
+    (remote) => {
+      git(here, "remote", "set-url", "origin", remote);
+      // Stands in for GitHub: a rule for the whole address, so the test needs no network.
+      git(here, "config", `url.${there}.insteadOf`, "https://github.com/test/kit.git");
+      const newest = git(there, "rev-parse", "HEAD");
+      const { status, said, commit: now } = pull({ GIT_SSH_COMMAND: "false" });
+      expect({ status, now }).toEqual({ status: 0, now: newest });
+      expect(said).toContain("read from https://github.com/test/kit.git");
+      expect(git(here, "rev-parse", "origin/main")).toBe(newest);
+      expect(git(here, "remote", "get-url", "origin")).toBe(remote);
+    },
+  );
 });

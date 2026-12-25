@@ -522,6 +522,8 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   `.dragonglass-vaults.json`; `npm run deploy:vaults` only copies the existing `main.js`,
   `manifest.json` and `styles.css`. `npm run deploy:reload` also reloads it in those
   vaults, through Obsidian's command line tool.
+- One of the user's Macs has SSH keys only and no `gh`, so nothing in the deploy may need either: where `origin` refuses,
+  the script reads `main` from the repository's public web address and leaves the remote alone.
 - `npm test` compiles Elm (for its generated types), type-checks the TypeScript and runs the vitest suite (`tests/` and
   `life-atlas/test/`) and Life Atlas's Elm tests.
   `npm run typecheck` does only the type check; vitest itself never checks types.
