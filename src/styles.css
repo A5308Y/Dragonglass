@@ -3551,6 +3551,20 @@ body.is-phone .dg-today-list { max-height: 35vh; overflow-y: auto; }
 }
 .dg-inbox-transcript p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 
+/* The text in a photo, in the Inbox processor and in Decide: the button that reads it, then the text to correct. */
+/* Beside the photo, so that neither has to be scrolled for; below it only where there is no room. */
+.dg-inbox-photo { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--dg-space-3) var(--dg-space-4); }
+.dg-inbox-photo > .dg-photo-text { flex: 1 1 280px; }
+.dg-inbox-photo { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--background-modifier-border); }
+.dg-inbox-photo > .dg-inbox-preview { margin-top: 0; padding-top: 0; border-top: 0; }
+.dg-photo-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dg-space-2); margin: 0; color: var(--text-muted); font-size: var(--font-ui-small); }
+.dg-photo-text { display: flex; flex-direction: column; gap: var(--dg-space-1); }
+.dg-photo-text label { font-size: var(--font-ui-small); font-weight: var(--font-semibold); }
+.dg-photo-text textarea { width: 100%; resize: vertical; line-height: var(--line-height-normal); }
+.dg-photo-text p { margin: 0; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.dg-decide-card .dg-photo-status { justify-content: center; margin-top: var(--dg-space-3); }
+.dg-decide-card .dg-photo-text { margin-top: var(--dg-space-3); text-align: left; }
+
 /* The Inbox processor's partner, above the form: off until asked for
    this Item, then its suggestions, each one click from the form, and its judgement of
    the Action. */

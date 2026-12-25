@@ -444,6 +444,18 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   pull request (from GitHub's email, + Review) is taken over instead of made twice. Ticked off here by hand, it stays so until a new round.
 - A Project with other open Actions isn't completed with the review. New reviews never bring a third Project into focus.
 
+## Reading the text in a photo
+
+- "Read text" beside a photo in the Inbox processor and in Decide (`Gtd.PhotoText` for both) uses macOS's own recognition
+  through `osascript` (`src/domain/photo-text.ts`, `src/inbox/text-reader.ts`): nothing to install, and the photo stays on the
+  Mac. So it isn't sent to the processing partner either. Other devices don't show the button.
+- It takes 8 to 10 seconds on an Intel Mac, a picture without text included, and no option of the recognition made it
+  faster. So it runs on request, never for every photo by itself.
+- The text is kept in `repository.photoTexts` in memory until the Item is decided. The repository then puts it where the photo
+  goes: into the Action's note (`photoTextBlock`, a folded callout), or into a note beside a photo that is filed (`photoNote`).
+  A new way to process an Item gets it by going through `photoText` or `moveInboxItemTo`.
+- Vision reads tables column by column; `textOfLines` puts the cells back into rows.
+
 ## Mail attachments
 
 - An imported message's attachments are saved into the Inbox folder, each an Inbox Item of its own (a raw

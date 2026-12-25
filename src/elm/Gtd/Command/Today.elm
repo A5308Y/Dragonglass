@@ -14,6 +14,9 @@ type Command
     | Undo
     | AnswerPhysicalInbox { empty : Bool, words : String }
     | AddPhotos
+      -- The text in the photo asked about, and that text as corrected.
+    | ReadPhotoText String
+    | KeepPhotoText String String
     | OpenFile String
     | OpenView String
       -- All active Projects on one page.
@@ -50,6 +53,12 @@ encode command =
 
             AddPhotos ->
                 Base.AddPhotos
+
+            ReadPhotoText itemId ->
+                Base.ReadPhotoText itemId
+
+            KeepPhotoText itemId words ->
+                Base.KeepPhotoText itemId words
 
             OpenFile path ->
                 Base.OpenFile path

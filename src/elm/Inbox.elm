@@ -11,6 +11,7 @@ import Gtd.Energy as Energy exposing (Energy)
 import Gtd.Estimate as Estimate
 import Gtd.Hierarchy as Hierarchy
 import Gtd.Id exposing (InboxItemId, ProjectId)
+import Gtd.PhotoText as PhotoText exposing (PhotoText)
 import Gtd.ProjectStatus as ProjectStatus
 import Gtd.Suggest as Suggest
 import Gtd.Ui as Ui
@@ -57,6 +58,8 @@ type Pending
     | PartnerReply InboxItemId Int
       -- A recording's transcript.
     | Transcribe InboxItemId
+      -- The text in a photo.
+    | ReadPhoto InboxItemId
 
 
 type alias ScheduleFields =
@@ -320,6 +323,10 @@ type alias Model =
     , transcribeAvailable : Bool
     , transcripts : Dict InboxItemId Transcript
 
+    -- Photos can be read on this device; the texts read so far, as corrected.
+    , readsPhotos : Bool
+    , photoTexts : Dict InboxItemId PhotoText
+
     -- The tab was closed: timers off (see `Host.isClosing`).
     , closed : Bool
     }
@@ -389,6 +396,8 @@ type Msg
     | UseSuggestion Suggestion
     | UseBetterAction String
     | TranscribeItem InboxItemId
+    | ReadPhotoText InboxItemId
+    | PhotoTextChanged InboxItemId String
     | Send Pending Command
 
 
@@ -403,7 +412,7 @@ main =
 
 
 type alias Flags =
-    { snapshot : Snapshot, initialProcessing : Bool, projectIssues : Int, mac : Bool, partner : Bool, transcribe : Bool, touch : Bool }
+    { snapshot : Snapshot, initialProcessing : Bool, projectIssues : Int, mac : Bool, partner : Bool, transcribe : Bool, readsPhotos : Bool, touch : Bool }
 
 
 init : Decode.Value -> ( Model, Cmd Msg )
@@ -419,6 +428,7 @@ init flagsValue =
                                 , touch = flags.touch
                                 , partnerAvailable = flags.partner
                                 , transcribeAvailable = flags.transcribe
+                                , readsPhotos = flags.readsPhotos
                                }
                            )
             in
@@ -470,6 +480,8 @@ initialModel snapshot =
     , partnerGeneration = 0
     , transcribeAvailable = False
     , transcripts = Dict.empty
+    , readsPhotos = False
+    , photoTexts = Dict.empty
     , closed = False
     }
 
@@ -1172,6 +1184,20 @@ update msg model =
 
         UseBetterAction action ->
             ( mapForm (\form -> { form | nextAction = action, tokenOpen = False }) model, focus nextActionId )
+
+        ReadPhotoText itemId ->
+            if Dict.get itemId model.photoTexts == Just PhotoText.Reading then
+                ( model, Cmd.none )
+
+            else
+                send (ReadPhoto itemId)
+                    (Command.ReadPhotoText itemId)
+                    { model | photoTexts = Dict.insert itemId PhotoText.Reading model.photoTexts }
+
+        PhotoTextChanged itemId words ->
+            send IgnoreReply
+                (Command.KeepPhotoText itemId words)
+                { model | photoTexts = Dict.insert itemId (PhotoText.Known words) model.photoTexts }
 
         TranscribeItem itemId ->
             case Dict.get itemId model.transcripts of
@@ -2547,6 +2573,9 @@ receiveHost value model =
                     , Cmd.none
                     )
 
+                ( result, ReadPhoto itemId ) ->
+                    ( { next | photoTexts = Dict.insert itemId (PhotoText.received result) next.photoTexts }, Cmd.none )
+
                 ( Err message, PartnerReply itemId generation ) ->
                     ( updatePartner itemId generation (\partner -> { partner | asking = False, problem = Just message }) next, Cmd.none )
 
@@ -2566,7 +2595,24 @@ receiveHost value model =
                             )
 
                 ( Ok resultValue, LoadBody itemId ) ->
-                    ( { next | bodies = Dict.insert itemId (loadedBody itemId resultValue) next.bodies }, Cmd.none )
+                    let
+                        body =
+                            loadedBody itemId resultValue
+                    in
+                    ( { next
+                        | bodies = Dict.insert itemId body next.bodies
+
+                        -- Read in Decide before, or in another Inbox.
+                        , photoTexts =
+                            case PhotoText.known body.photoText of
+                                Just words ->
+                                    Dict.insert itemId words next.photoTexts
+
+                                Nothing ->
+                                    next.photoTexts
+                      }
+                    , Cmd.none
+                    )
 
                 ( Ok resultValue, LoadOutcome projectId ) ->
                     let
@@ -2600,24 +2646,25 @@ receiveHost value model =
 {-| An Item's text as the host read it, the GitHub pull request it links, named like
 `dragonglass#123`, which offers + Review while processing, where a newsletter
 issue it links is from, which offers + Read, and the Linear issue it is, like `ENG-123`,
-which offers + Project.
+which offers + Project. `photoText` is what was read from a photo before.
 -}
 type alias LoadedBody =
-    { itemId : InboxItemId, text : String, preview : String, pullRequest : Maybe String, newsletter : Maybe String, linearIssue : Maybe String }
+    { itemId : InboxItemId, text : String, preview : String, pullRequest : Maybe String, newsletter : Maybe String, linearIssue : Maybe String, photoText : String }
 
 
 loadedBody : InboxItemId -> Decode.Value -> LoadedBody
 loadedBody itemId value =
     Decode.decodeValue
-        (Decode.map5 (LoadedBody itemId)
+        (Decode.map6 (LoadedBody itemId)
             (Decode.field "text" Decode.string)
             (Decode.oneOf [ Decode.field "preview" Decode.string, Decode.field "text" (Decode.map (String.left 300) Decode.string) ])
             (Decode.field "pullRequest" (Decode.nullable Decode.string))
             (Decode.oneOf [ Decode.field "newsletter" (Decode.nullable Decode.string), Decode.succeed Nothing ])
             (Decode.oneOf [ Decode.field "linearIssue" (Decode.nullable Decode.string), Decode.succeed Nothing ])
+            (Decode.oneOf [ Decode.field "photoText" Decode.string, Decode.succeed "" ])
         )
         value
-        |> Result.withDefault { itemId = itemId, text = "", preview = "", pullRequest = Nothing, newsletter = Nothing, linearIssue = Nothing }
+        |> Result.withDefault { itemId = itemId, text = "", preview = "", pullRequest = Nothing, newsletter = Nothing, linearIssue = Nothing, photoText = "" }
 
 
 
@@ -3292,9 +3339,18 @@ actionBar model decision items =
                 , linked "+ Read " .newsletter ReadNewsletter
                 ]
 
+        -- Its words go into the Action's note, or stay with the photo where there is none.
+        hasPhotoText item =
+            case Dict.get item.id model.photoTexts of
+                Just (PhotoText.Known words) ->
+                    not (String.isEmpty (String.trim words))
+
+                _ ->
+                    False
+
         trashed =
             -- What isn't a note has no text to keep.
-            if model.form.outcome == Reference || model.form.fileOriginal || (count > 1 && (model.decideEach || keepsAll model)) then
+            if model.form.outcome == Reference || model.form.fileOriginal || (keepsAll model && List.all hasPhotoText items) || (count > 1 && (model.decideEach || keepsAll model)) then
                 []
 
             else
@@ -3344,7 +3400,20 @@ actionBar model decision items =
                     text ""
 
                 [ item ] ->
-                    small [] [ text ("The " ++ captureName item ++ " then goes to the trash. Tick “Also keep” to keep it.") ]
+                    small []
+                        [ text
+                            ("The "
+                                ++ captureName item
+                                ++ " then goes to the trash"
+                                ++ (if hasPhotoText item then
+                                        ", its text stays in the Action"
+
+                                    else
+                                        ""
+                                   )
+                                ++ ". Tick “Also keep” to keep it."
+                            )
+                        ]
 
                 _ ->
                     small [] [ text (String.fromInt (List.length trashed) ++ " files then go to the trash. Tick “Also keep” to keep them.") ]
@@ -3650,7 +3719,12 @@ itemBody model item =
             ]
 
     else if isImage item.file.extension then
-        imageView "dg-inbox-preview" item
+        div [ class "dg-inbox-photo" ]
+            [ imageView "dg-inbox-preview" item
+            , PhotoText.view
+                { name = item.id, readable = model.readsPhotos && canReadText item.file.extension, read = ReadPhotoText item.id, edit = PhotoTextChanged item.id }
+                (Dict.get item.id model.photoTexts)
+            ]
 
     else
         case Dict.get item.id model.bodies |> Maybe.map .text of
@@ -5123,6 +5197,13 @@ isImage extension =
         [ "avif", "bmp", "gif", "jpeg", "jpg", "png", "svg", "webp" ]
 
 
+{-| The pictures the Mac's text recognition takes, as `src/domain/photo-text.ts` lists them.
+-}
+canReadText : String -> Bool
+canReadText extension =
+    isImage extension && String.toLower extension /= "svg"
+
+
 {-| Whether an Item is a note; the others are files of their own (recordings, pictures, attachments).
 -}
 isNote : InboxItem -> Bool
@@ -5137,6 +5218,9 @@ captureName item =
 
     else if isAudio item.file.extension then
         "recording"
+
+    else if isImage item.file.extension then
+        "picture"
 
     else
         "file"
@@ -5154,13 +5238,14 @@ isAudio extension =
 
 flagsDecoder : Decoder Flags
 flagsDecoder =
-    Decode.map7 Flags
+    Decode.map8 Flags
         (Decode.field "snapshot" Data.snapshotDecoder)
         (Decode.field "initialProcessing" Decode.bool)
         (Decode.oneOf [ Decode.field "projectIssues" Decode.int, Decode.succeed 0 ])
         (Decode.oneOf [ Decode.field "mac" Decode.bool, Decode.succeed False ])
         (Decode.oneOf [ Decode.field "partner" Decode.bool, Decode.succeed False ])
         (Decode.oneOf [ Decode.field "transcribe" Decode.bool, Decode.succeed False ])
+        (Decode.oneOf [ Decode.field "readText" Decode.bool, Decode.succeed False ])
         (Decode.oneOf [ Decode.field "touch" Decode.bool, Decode.succeed False ])
 
 

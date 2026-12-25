@@ -7,14 +7,14 @@ import { action, drawFrame, inboxItem, loadElm, project, start, type FakeNode } 
 let elm: Awaited<ReturnType<typeof loadElm>>;
 beforeAll(async () => { elm = await loadElm(); });
 
-function process(path: string, transcribe = false) {
+function process(path: string, transcribe = false, readText = false) {
   const item = inboxItem(path);
   const vault: GtdSnapshot = {
     revision: 1, inboxItems: [item], actions: [], projects: [], inboxItemsById: new Map([[item.id, item]]),
     actionsById: new Map(), projectsById: new Map(), issues: [],
   };
   const snapshot = elmSnapshot(vault, defaultSettings(), "2026-12-21", () => "");
-  return start(elm.Inbox!, { snapshot, initialProcessing: true, projectIssues: 0, mac: true, partner: false, transcribe }).page;
+  return start(elm.Inbox!, { snapshot, initialProcessing: true, projectIssues: 0, mac: true, partner: false, transcribe, readText }).page;
 }
 
 describe("processing an Inbox Item", () => {
@@ -49,6 +49,13 @@ describe("processing an Inbox Item", () => {
     expect(process("Inbox/Voice memo.wav").withClass("dg-inbox-transcript-status")[0]!.content).toContain("isn't set up on this device");
     expect(process("Inbox/Voice memo.wav", true).withClass("dg-inbox-transcript-status")[0]!.content).toBe("Transcribe");
     expect(process("Inbox/Note.md").withClass("dg-inbox-transcript-status")).toEqual([]);
+  });
+
+  it("offers to read a photo's text only where that works", () => {
+    expect(process("Inbox/Letter.jpg", false, true).buttons("Read text")).toHaveLength(1);
+    expect(process("Inbox/Letter.jpg").buttons("Read text")).toHaveLength(0);
+    expect(process("Inbox/Drawing.svg", false, true).buttons("Read text")).toHaveLength(0);
+    expect(process("Inbox/Note.md", false, true).buttons("Read text")).toHaveLength(0);
   });
 });
 
