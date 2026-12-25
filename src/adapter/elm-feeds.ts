@@ -11,6 +11,7 @@ import type { FeedService } from "../feeds/feed-service";
 import type { GtdServices } from "../ui/services";
 import { assertNever } from "./elm-host";
 import { elmFeeds, parseFeedsCommand, type ElmFeedsCommand, type ElmFeedsEvent, type ElmFeedsDto } from "./protocol";
+import { noticeUnlessSeen } from "../ui/notices";
 
 export class ElmFeedsHost extends ElmSurface<ElmFeedsEvent> {
   constructor(node: HTMLElement, private readonly services: GtdServices, private readonly feeds: FeedService) {
@@ -67,7 +68,7 @@ export class ElmFeedsHost extends ElmSurface<ElmFeedsEvent> {
         return this.addReadingAction(command.key, command.comments);
       case "keep-feed-items": {
         const kept = await this.keep(command.keys);
-        new Notice(`Kept ${kept} Feed Item${kept === 1 ? "" : "s"} in the Inbox.`);
+        noticeUnlessSeen(`Kept ${kept} Feed Item${kept === 1 ? "" : "s"} in the Inbox.`);
         return;
       }
       case "discard-feed-items": {
@@ -82,7 +83,7 @@ export class ElmFeedsHost extends ElmSurface<ElmFeedsEvent> {
       }
       case "undo-feed-discard": {
         const restored = await this.feeds.undoLastSweep();
-        if (restored) new Notice(`Put ${restored} Feed Item${restored === 1 ? "" : "s"} back.`);
+        if (restored) noticeUnlessSeen(`Put ${restored} Feed Item${restored === 1 ? "" : "s"} back.`);
         return;
       }
       case "open-link":
@@ -127,7 +128,7 @@ export class ElmFeedsHost extends ElmSurface<ElmFeedsEvent> {
     const context = this.services.getSettings().feeds.readingContext.trim() || "Read/Review";
     await this.services.repository.createAction({ title, status: "next", context });
     await this.feeds.consume([item.key]);
-    new Notice(`Added the Next Action “${plainTitle(title)}” (📍 ${context}).`);
+    noticeUnlessSeen(`Added the Next Action “${plainTitle(title)}” (📍 ${context}).`);
   }
 
   /** Returns the new Inbox Item's ID. */

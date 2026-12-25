@@ -11,6 +11,7 @@ import { localDate } from "../utils/date";
 import { assertNever } from "./elm-host";
 import { executeSupportCommand, isSupportCommand, projectDetail } from "./project-detail";
 import { elmSnapshot, parseBrainstormCommand, type ElmBrainstormCommand, type ElmBrainstormEvent, type ElmSnapshotDto } from "./protocol";
+import { noticeUnlessSeen } from "../ui/notices";
 
 /** Notes younger than this aren't offered as an excerpt from the vault: the point is to meet something forgotten. */
 const EXCERPT_MIN_AGE_DAYS = 30;
@@ -104,7 +105,7 @@ export class ElmBrainstormHost extends ElmSurface<ElmBrainstormEvent> {
         );
         // Organising is the Project page's: it lists the ideas still open, each one click from what it becomes.
         this.services.showProjectDetail(command.projectId);
-        new Notice(note ? "Plan saved. Organise its ideas on the Project page." : "Purpose and Desired outcome saved.");
+        noticeUnlessSeen(note ? "Plan saved. Organise its ideas on the Project page." : "Purpose and Desired outcome saved.");
         return;
       }
       case "save-standalone-brainstorm":
@@ -115,7 +116,7 @@ export class ElmBrainstormHost extends ElmSurface<ElmBrainstormEvent> {
         const projectId = await this.services.repository.savePlan(command.plan);
         await this.indexed(projectId);
         this.services.showProjectDetail(projectId);
-        new Notice(command.plan.projectId ? "Added to the Project." : "Project created from your ideas.");
+        noticeUnlessSeen(command.plan.projectId ? "Added to the Project." : "Project created from your ideas.");
         return;
       }
       case "shuffle-brainstorm-words":

@@ -2,6 +2,7 @@ import { Notice } from "obsidian";
 import { confirmDialog } from "./confirm";
 import { planProjectDeletion } from "../domain/project-board";
 import type { GtdServices } from "./services";
+import { noticeUnlessSeen } from "./notices";
 
 /**
  * Confirms and trashes a Project, with the counts of what goes with it.
@@ -39,7 +40,7 @@ export async function confirmDeleteProject(services: GtdServices, projectId: str
 
   try {
     await services.repository.trashProject(project.id);
-    new Notice(`Deleted Project, ${linkedActions} Action${linkedActions === 1 ? "" : "s"}, and its support material.`);
+    noticeUnlessSeen(`Deleted Project, ${linkedActions} Action${linkedActions === 1 ? "" : "s"}, and its support material.`);
     return true;
   } catch (error) {
     new Notice(error instanceof Error ? error.message : "Could not delete the Project.");

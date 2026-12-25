@@ -139,6 +139,14 @@ keydown handler sees it, so a keydown-based chord only works with Ctrl on a Mac.
 Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 `{ modEnter: true }` to the view's `ElmItemView` constructor (`routeModEnter` from the kit elsewhere).
 
+## Notices on a phone
+
+- Notices stand at the bottom there, since at the top they covered the way to another view. They must not cover the
+  controls kept at the bottom either: `keepNoticesClear` (`src/ui/notices.ts`) measures those, so a new bar or button that
+  stays at the bottom of a view goes into its `BOTTOM_BARS`.
+- A message for something already seen on the screen goes through `noticeUnlessSeen`, which leaves it out on a phone.
+  Errors, Undo and results that are somewhere else keep their notice.
+
 ## Destructive actions: Undo first, dialogs for the rest
 
 - A reversible single change (deleting one Inbox Item or Action, cancelling a

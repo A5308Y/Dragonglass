@@ -20,6 +20,7 @@ import { projectInFocus } from "../domain/project-focus";
 import type { SittingService } from "../sitting/sitting-service";
 import { DoneChime } from "../ui/done-chime";
 import { actionImageUrl, isVaultImage } from "../ui/image-input";
+import { noticeUnlessSeen } from "../ui/notices";
 import { isPathInDirectory } from "../utils/path";
 import {
   elmSnapshot,
@@ -163,7 +164,7 @@ export class ElmActionBoardHost extends ElmSurface<ElmActionBoardEvent> {
       confirmText: "Clear focus",
     })) return false;
     for (const action of focused) await this.services.repository.updateAction(action.id, { focus: false });
-    new Notice(`Cleared focus from ${focused.length === 1 ? "1 Action" : `${focused.length} Actions`}.`);
+    noticeUnlessSeen(`Cleared focus from ${focused.length === 1 ? "1 Action" : `${focused.length} Actions`}.`);
     return true;
   }
 

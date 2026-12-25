@@ -15,6 +15,7 @@ import type { GtdServices } from "../ui/services";
 import { daysBetween, localDate } from "../utils/date";
 import { assertNever } from "./elm-host";
 import { elmSnapshot, parseProjectReviewCommand, type ElmProjectReviewCommand, type ElmProjectReviewEvent, type ElmOverviewDto, type ElmReviewLookDto, type ElmReviewQueueDto, type ElmSnapshotDto } from "./protocol";
+import { noticeUnlessSeen } from "../ui/notices";
 
 /** Where the review leads. */
 export interface ProjectReviewExits {
@@ -179,7 +180,7 @@ export class ElmProjectReviewHost extends ElmSurface<ElmProjectReviewEvent> {
           context: command.context.trim(),
           ...(command.mode?.trim() ? { mode: command.mode.trim() } : {}),
         });
-        new Notice("Next Action created.", 2_000);
+        noticeUnlessSeen("Next Action created.", 2_000);
         return;
       case "add-diary-entry":
         return this.services.repository.addProjectDiaryEntry(command.projectId, command.body);
@@ -191,7 +192,7 @@ export class ElmProjectReviewHost extends ElmSurface<ElmProjectReviewEvent> {
         await this.saveOutcome(command);
         await this.services.repository.updateProject(command.projectId, { status: "someday", reviewed: localDate() });
         await this.services.repository.markProjectsReviewed(command.activeProjectIds.filter((id) => id !== command.projectId));
-        new Notice(`Moved “${this.project(command.projectId).title}” to Someday/Maybe.`);
+        noticeUnlessSeen(`Moved “${this.project(command.projectId).title}” to Someday/Maybe.`);
         return;
       case "complete-review-project": {
         // The same checks and Undo as completing anywhere else; the review moves on only if it happened.

@@ -26,6 +26,16 @@ body.is-phone .workspace-leaf-content[data-type^="dragonglass-"] .view-content {
   padding-bottom: max(var(--view-bottom-spacing, 0px), var(--safe-area-inset-bottom, 0px));
 }
 
+/* Notices, Obsidian's and other plugins' too, sat over the title bar on a phone, so there was no way to another view
+   until they closed. They stand at the bottom instead, above the bars there (`keepNoticesClear`). */
+body.is-phone .notice-container {
+  top: auto;
+  bottom: max(var(--dg-notice-bottom, 96px), var(--safe-area-inset-bottom, 0px));
+  margin-bottom: 0;
+  padding-bottom: var(--dg-space-2);
+  transition: bottom 150ms ease-out;
+}
+
 .dg-view {
   --dg-card-width: 272px;
   height: 100%;
