@@ -56,6 +56,7 @@ function setup(files: Record<string, string>, { installed = true, on = true, can
   };
   const saved: DragonglassSide[] = [];
   const part = new LifeAtlasPart(plugin as unknown as Plugin, {
+    checkIn: () => undefined,
     shared: () => { throw new Error("not asked here"); },
     dragonglassSide: () => dragonglass,
     saveDragonglassSide: async (side) => { saved.push(side); },

@@ -110,9 +110,6 @@ handler op =
         "loadMoods" ->
             Just loadMoods
 
-        "editMoods" ->
-            Just editMoods
-
         "dailyNoteChanges" ->
             Just dailyNoteChanges
 
@@ -797,38 +794,9 @@ loadMoods =
         (D.field "local" (D.list Moods.decoder))
 
 
-{-| Apply one edit and merge with the file as it is on disk now, like `editTags`. `newId` names
-a new check-in.
--}
-editMoods : D.Decoder (Result String E.Value)
-editMoods =
-    D.map5
-        (\disk local edit now newId ->
-            Maybe.map Moods.parseFile disk
-                |> Maybe.withDefault (Ok [])
-                |> Result.map (Moods.merge local >> edit now newId >> moodsResult)
-        )
-        (D.field "disk" (D.nullable D.string))
-        (D.field "local" (D.list Moods.decoder))
-        (D.field "edit" moodEditDecoder)
-        (D.field "now" D.int)
-        (D.field "newId" D.string)
-
-
-moodEditDecoder : D.Decoder (Int -> String -> List Moods.Mood -> List Moods.Mood)
-moodEditDecoder =
-    D.oneOf
-        [ D.field "save" Moods.draftDecoder |> D.map (\draft now newId -> Moods.save now newId draft)
-        , D.field "remove" D.string |> D.map (\id now _ -> Moods.remove now id)
-        ]
-
-
 moodsResult : List Moods.Mood -> E.Value
 moodsResult moods =
-    E.object
-        [ ( "moods", E.list Moods.encode moods )
-        , ( "text", E.string (Moods.serializeFile moods) )
-        ]
+    E.object [ ( "moods", E.list Moods.encode moods ) ]
 
 
 

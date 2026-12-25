@@ -2352,8 +2352,8 @@ foodMarks layout loaded =
     List.map bar meals ++ List.concatMap ticks meals
 
 
-{-| Each check-in as a bar as tall as its energy (1–5) and a dot at the height of its mood; a
-mood check-in as the dot alone.
+{-| Each check-in as a bar as tall as its energy (1–5) and a dot at the height of its mood, as far
+as they were answered; one with neither, such as feelings alone, as a ring.
 -}
 checkInMarks : Layout -> Loaded -> List (Svg Msg)
 checkInMarks layout loaded =
@@ -2372,20 +2372,40 @@ checkInMarks layout loaded =
                 x =
                     layout.x c.time
 
-                barHeight =
-                    toFloat c.energy / 5 * checkInRow
+                energyBar energy =
+                    let
+                        barHeight =
+                            toFloat energy / 5 * checkInRow
+                    in
+                    Svg.rect
+                        [ SA.x (String.fromFloat (x - 2))
+                        , SA.y (String.fromFloat (layout.checkInTop + checkInRow - barHeight))
+                        , SA.width "4"
+                        , SA.height (String.fromFloat barHeight)
+                        , SA.rx "1"
+                        , SA.class "atlas-checkin-energy"
+                        ]
+                        []
             in
-            [ Svg.rect
-                [ SA.x (String.fromFloat (x - 2))
-                , SA.y (String.fromFloat (layout.checkInTop + checkInRow - barHeight))
-                , SA.width "4"
-                , SA.height (String.fromFloat barHeight)
-                , SA.rx "1"
-                , SA.class "atlas-checkin-energy"
-                ]
-                []
-            , moodDot (x + 5) c.mood
-            ]
+            case ( c.energy, c.mood ) of
+                ( Just energy, Just mood ) ->
+                    [ energyBar energy, moodDot (x + 5) mood ]
+
+                ( Just energy, Nothing ) ->
+                    [ energyBar energy ]
+
+                ( Nothing, Just mood ) ->
+                    [ moodDot x mood ]
+
+                ( Nothing, Nothing ) ->
+                    [ Svg.circle
+                        [ SA.cx (String.fromFloat x)
+                        , SA.cy (String.fromFloat (layout.checkInTop + checkInRow / 2))
+                        , SA.r "2.5"
+                        , SA.class "atlas-checkin-other"
+                        ]
+                        []
+                    ]
     in
     case loaded.checkIns of
         Just { surveys, moods } ->
@@ -2427,15 +2447,19 @@ checkInReadouts loaded =
 
 checkInValues : CheckIn -> String
 checkInValues c =
-    [ "Energy " ++ String.fromInt c.energy
-    , "tired " ++ String.fromInt c.tiredness
-    , "mood " ++ String.fromInt c.mood
-    , "stress " ++ String.fromInt c.stress
-    ]
-        |> String.join " · "
+    let
+        said name =
+            Maybe.map (\value -> name ++ " " ++ String.fromInt value)
+    in
+    case List.filterMap identity [ said "energy" c.energy, said "tired" c.tiredness, said "mood" c.mood, said "stress" c.stress ] of
+        [] ->
+            "Check-in"
+
+        values ->
+            Moods.capitalize (String.join " · " values)
 
 
-{-| The note, the body's state and what was chosen next, as far as there are any.
+{-| The feelings, the note, the body's state and what was chosen next, as far as there are any.
 -}
 checkInLabel : CheckIn -> String
 checkInLabel c =
@@ -2445,7 +2469,12 @@ checkInLabel c =
                 |> List.filter Tuple.first
                 |> List.map Tuple.second
     in
-    [ if String.isEmpty (String.trim c.note) then
+    [ if List.isEmpty c.feelings then
+        Nothing
+
+      else
+        Just (Moods.describe c.feelings)
+    , if String.isEmpty (String.trim c.note) then
         Nothing
 
       else

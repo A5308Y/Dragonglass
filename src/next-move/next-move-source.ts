@@ -4,7 +4,7 @@ import type { CheckInService } from "../check-ins/check-in-service";
 import type { ChecklistService } from "../checklists/checklist-service";
 import { isDoable } from "../domain/action-status";
 import {
-  QUICK_ENERGY, capacityLevel, cleanAnswers, defaultAnswers, poorNight, recentCheckIn, startedCheckIn, type CheckIn, type CheckInAnswers, type DayHealth,
+  QUICK_ENERGY, capacityLevel, cleanAnswers, defaultAnswers, poorNight, recentCheckIn, saysEnergy, startedCheckIn, type CheckIn, type CheckInAnswers, type DayHealth, type Scale,
 } from "../domain/check-in";
 import { clock, commitments, freeTime, type Commitments, type TimeSource } from "../domain/commitments";
 import { unreadItems } from "../domain/feed";
@@ -62,17 +62,21 @@ export class NextMoveSource {
   ) {}
 
   /** What the view opens on: an Action started and still open, else the last recent check-in's answers without its note, or the middle: low after a poor night. */
-  opening(now = new Date()): { answers: CheckInAnswers; started: CheckIn | undefined; health: DayHealth; poorNight: number | null } {
+  opening(now = new Date()): { answers: CheckInAnswers; unsaid: readonly Scale[]; started: CheckIn | undefined; health: DayHealth; poorNight: number | null } {
     const health = this.health();
     const started = startedCheckIn(this.checkIns.getStore(), now, (id) => this.isOpen(id));
     const recent = started ?? recentCheckIn(this.checkIns.getStore(), now);
     const poor = poorNight(health, this.services.getSettings().nextMove.poorNightBelow, this.checkIns.getStore(), now);
     if (recent) {
+      const answers = { ...cleanAnswers(recent), note: "", away: [] };
+      const unsaid = recent.unsaid ?? [];
+      // A check-in that didn't say how much energy there is leaves the guess as it was.
+      if (!saysEnergy(recent) && poor !== null) return { answers: { ...answers, ...QUICK_ENERGY.low }, unsaid, started, health, poorNight: poor };
       // A quick look recorded with the guessed energy is still a guess; a full check-in isn't.
       const guessed = recent.quick === true && capacityLevel(recent) === "low";
-      return { answers: { ...cleanAnswers(recent), note: "", away: [] }, started, health, poorNight: guessed ? poor : null };
+      return { answers, unsaid, started, health, poorNight: guessed ? poor : null };
     }
-    return { answers: { ...defaultAnswers(), ...(poor === null ? {} : QUICK_ENERGY.low) }, started, health, poorNight: poor };
+    return { answers: { ...defaultAnswers(), ...(poor === null ? {} : QUICK_ENERGY.low) }, unsaid: [], started, health, poorNight: poor };
   }
 
   health(): DayHealth {

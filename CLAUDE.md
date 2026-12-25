@@ -701,12 +701,19 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 
 - The view (`NextMove.elm`, host `src/adapter/elm-next-move.ts`, compass ribbon icon, command "What to do next?",
   link `obsidian://dragonglass?view=next`) opens on a quick look: the rules' suggestions at once, from the last recent
-  check-in's answers (or the middle), with energy (Low / Normal / High, `QUICK_ENERGY`) and time as the only choices.
-  Something worth doing is on screen before anything is asked; keep it that way. "Tell me more" is the full check-in:
-  energy, tiredness, mood, stress (1–5), time until the next commitment, hungry / thirsty / restless, a note. A check-in
-  younger than `RECENT_CHECK_IN_MINUTES` is offered again ("Same as before").
+  check-in's answers (or the middle), with energy (Low / Normal / High, `QUICK_ENERGY`), time, mode and contexts as words
+  of one sentence. Something worth doing is on screen before anything is asked; keep it that way.
+- There is one check-in dialog (`CheckInDialog.elm`, `src/ui/check-in-modal.ts`): from "Check in" in the view, the ribbon,
+  the command `atlas-check-in-mood` (the id is from Life Atlas's old dialog, so hotkeys survive) and Life Atlas's
+  timeline. Don't add a second one. Mood, the star's feelings, energy, tiredness, stress, the body, a note: nothing is
+  preselected or required. Time, mode and contexts are only asked in the sentence.
+- A scale nobody answered is in the check-in's `unsaid`; its stored value is carried over for the rules only. Read a
+  scale with `saidScale` wherever it is shown, averaged or sent. `moment: true` marks a check-in made outside "What to do
+  next?": no suggestions followed, so it isn't among the past picks. The view starts from it, and an untouched view
+  takes it on at once (`checkInsChanged`).
+- Feelings are never sent to the model, and neither is the note of a check-in made outside the view.
 - A quick look is recorded (`quick: true`) only once something is taken or set aside, and ChatGPT is asked about it
-  only on "Ask ChatGPT", since the view can open by itself on every start; a full check-in asks by itself. Reopening
+  only on "Ask ChatGPT", since the view can open by itself on every start; a check-in asks by itself. Reopening
   the view gathers a quick look nobody acted on again once it is older than a recent check-in (`freshen`).
 - The view works on the phone too: only ChatGPT's picks need the desktop app, and there the column stays away.
 - "Already today" (the chips on top, titles on request, `src/domain/already-today.ts`, tested in `tests/already-today.test.ts`) counts
@@ -722,15 +729,16 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - "Too much?" (`calmRank`, `CALM_COUNT`) replaces the rules' suggestions with three small things: Focus Reset first
   (even when the check-in didn't call for it), one for the body, the lightest of the rest. ChatGPT's picks and "All
   options" hide meanwhile; pressing again ("Show all") brings the rules' order back unchanged.
-- The full check-in asks, optionally, what kept the person away (`AWAY_REASONS`, `away` on the check-in; `awayReasons`
-  in `NextMove.elm` copies the texts: change both together). Recorded for Life Atlas and sent to the model with the
+- In the view, the dialog also asks, folded, what kept the person away (`AWAY_REASONS`, `away` on the check-in; `awayReasons`
+  in `CheckInDialog.elm` copies the texts: change both together). Recorded for Life Atlas and sent to the model with the
   check-in; the rules don't act on it.
 - "Open on start" (settings, per device in `app.saveLocalStorage`, `START_VIEW_KEY`) opens Today, it, the board or the Inbox
   once the index is ready; a running Sitting opens instead (Today shows it itself). iOS Shortcuts / automations and launchers use the link.
 - Check-ins are data of their own: `GTD/check-ins.json` (setting `nextMove.checkInPath`), through `CheckInService`
   and `SyncedJsonFile`; rules in `src/domain/check-in.ts` (tested in `tests/check-in.test.ts`, merge in
   `tests/synced-stores.test.ts`). Each copies the health values it was made with, and records what was chosen and set
-  aside. Life Atlas's convention: `schema`, `updatedAt` (later copy wins), `deleted` tombstones, so it can read the file.
+  aside. `Life Atlas/moods.json` holds the moods from Life Atlas's old dialog: read beside them (`Atlas.CheckIns`), never
+  written or migrated. Life Atlas's convention: `schema`, `updatedAt` (later copy wins), `deleted` tombstones, so it can read the file.
 - Health values come only from the properties Life Atlas writes into today's daily note (`HEALTH_PROPERTIES`:
   `oura_*`, `atlas_*`), and where that is missing, into `Life Atlas/Today.md` (only when its `day` is today), never guessed and never from Oura directly. They are sent to the model only with
   `nextMove.sendHealth`.
@@ -740,7 +748,7 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   view shows a clock time ("until 14:00"), which stays true while it is open, not a countdown. Never wait for the bridge
   before drawing. Google events stay in memory, and the model hears when the next one starts, never its title.
 - Calendar Actions are candidates once their time has come (`calendarCandidates`), whatever the energy or time left.
-- `answers.mode` is one of the modes in use (`modesInUse`), asked in the sentence and the full check-in. It moves Actions up
+- `answers.mode` is one of the modes in use (`modesInUse`), asked in the sentence. It moves Actions up
   or down (`modeScore`) and never hides one; an Action without a mode is left where it is.
 - `answers.contexts` are the contexts possible now (`contextsInUse`, without the reading list's), several at once, so their
   choices stay open in the sentence. A context is a limit, not a taste, so Actions that need another one are left out

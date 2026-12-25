@@ -7,32 +7,30 @@ import Test exposing (Test, describe, test)
 
 phone : List Mood
 phone =
-    Moods.save 1000 "phone" { mood = 4, feelings = [ { name = "angst", strength = Just 7 }, { name = "calm", strength = Nothing } ], note = " Long walk " } []
+    [ { id = "phone", time = 1000, mood = 4, feelings = [ { name = "angst", strength = Just 7 }, { name = "calm", strength = Nothing } ], note = "Long walk", updatedAt = 1000, deleted = False } ]
 
 
 mac : List Mood
 mac =
-    Moods.save 2000 "mac" { mood = 2, feelings = [], note = "" } []
+    [ { id = "mac", time = 2000, mood = 2, feelings = [], note = "", updatedAt = 2000, deleted = False } ]
 
 
 suite : Test
 suite =
     describe "Mood check-ins"
-        [ test "saves the moment, the mood and a trimmed note" <|
+        [ test "reads the file Life Atlas used to write" <|
             \_ ->
-                phone |> Expect.equal [ { id = "phone", time = 1000, mood = 4, feelings = [ { name = "angst", strength = Just 7 }, { name = "calm", strength = Nothing } ], note = "Long walk", updatedAt = 1000, deleted = False } ]
-        , test "reads back what it writes" <|
-            \_ ->
-                Moods.parseFile (Moods.serializeFile (Moods.merge phone mac)) |> Expect.equal (Ok (Moods.merge phone mac))
+                Moods.parseFile """{ "schema": 1, "moods": [ { "id": "phone", "at": 1000, "mood": 4, "feelings": [ "angst", "calm" ], "strengths": { "angst": 7 }, "note": "Long walk", "updatedAt": 1000, "deleted": false } ] }"""
+                    |> Expect.equal (Ok phone)
         , test "keeps check-ins from two devices, whichever way they merge" <|
             \_ ->
                 ( List.map .id (Moods.merge phone mac), Moods.merge phone mac == Moods.merge mac phone )
                     |> Expect.equal ( [ "phone", "mac" ], True )
-        , test "a deleted check-in stays deleted when another device still has it, and its words and note are gone" <|
+        , test "a deleted check-in stays deleted when another device still has it" <|
             \_ ->
                 let
                     merged =
-                        Moods.merge phone (Moods.remove 3000 "phone" phone)
+                        Moods.merge phone (List.map (\m -> { m | deleted = True, feelings = [], note = "", updatedAt = 3000 }) phone)
                 in
                 ( Moods.live merged, List.map (\m -> ( m.feelings, m.note )) merged ) |> Expect.equal ( [], [ ( [], "" ) ] )
         , test "drops entries that don't read" <|

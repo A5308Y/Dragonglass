@@ -1,16 +1,14 @@
-port module MoodDialog exposing (main)
+port module CheckInDialog exposing (main)
 
-{-| Say how you feel right now: a tap from 1 to 5, the feelings on a star (`Atlas.Star`), a note if there is
-something to say. Runs inside an Obsidian modal; the host saves the check-in and sends the updated list back.
+{-| The one check-in: mood, the feelings on Stavemann's star (`Atlas.Star`), energy, tiredness and stress, the body,
+and a note. It opens the same way from the ribbon, from Life Atlas's timeline and from "What to do next?". Nothing has
+to be answered: one tap and Save is a whole check-in. Runs inside an Obsidian modal; the host saves it.
 -}
 
-import Atlas.CheckIns as CheckIns
-import Atlas.Moods as Moods exposing (Feeling, Mood)
+import Atlas.Moods as Moods exposing (Feeling)
 import Atlas.Star as Star
-import Atlas.Tags as Tags
-import Atlas.Zone as Zone exposing (Zone)
 import Browser
-import Html exposing (Html, button, div, form, input, span, text)
+import Html exposing (Html, button, details, div, form, input, span, summary, text)
 import Html.Attributes exposing (attribute, class, classList, disabled, id, placeholder, type_, value)
 import Html.Events exposing (on, onBlur, onClick, onFocus, onInput, onSubmit)
 import Json.Decode as D
@@ -20,10 +18,10 @@ import Svg exposing (Svg)
 import Svg.Attributes as SA
 
 
-port moodDialogOut : E.Value -> Cmd msg
+port checkInDialogToHost : E.Value -> Cmd msg
 
 
-port moodDialogIn : (D.Value -> msg) -> Sub msg
+port checkInDialogFromHost : (D.Value -> msg) -> Sub msg
 
 
 main : Program D.Value Model Msg
@@ -32,32 +30,71 @@ main =
         { init = init
         , update = update
         , view = view
-        , subscriptions = \_ -> moodDialogIn FromHost
+        , subscriptions = \_ -> checkInDialogFromHost FromHost
         }
 
 
+{-| The answers from 1 to 5; `Nothing` is not answered.
+-}
+type alias Scales =
+    { mood : Maybe Int, energy : Maybe Int, tiredness : Maybe Int, stress : Maybe Int }
+
+
 type alias Model =
-    { mood : Maybe Int
+    { scales : Scales
     , feelings : List Feeling
 
     -- The feeling the keyboard is on.
     , focused : Maybe String
+    , hungry : Bool
+    , thirsty : Bool
+    , restless : Bool
     , note : String
-    , now : Int
-    , zone : Zone
-    , moods : List Mood
+    , away : List String
+    , today : List Earlier
+    , flags : Flags
     , problem : Maybe String
     , saving : Bool
     }
 
 
+type alias Flags =
+    { -- Whether to ask what kept the person away from "What to do next?".
+      away : Bool
+
+    -- Whether ChatGPT will get the answers for its picks.
+    , chatGptReads : Bool
+    }
+
+
+{-| A check-in from today.
+-}
+type alias Earlier =
+    { id : String, time : String, scales : Scales, feelings : List Feeling, note : String }
+
+
+type Scale
+    = Mood
+    | Energy
+    | Tiredness
+    | Stress
+
+
+type Body
+    = Hungry
+    | Thirsty
+    | Restless
+
+
 type Msg
-    = SetMood Int
+    = SetScale Scale Int
     | SetFeeling String Int
     | TapName String
     | TapMiddle
     | TakeOff String
     | Focused (Maybe String)
+    | Flip Body
+    | FlipAway String
     | SetNote String
     | Submit
     | Delete String
@@ -67,14 +104,25 @@ type Msg
 init : D.Value -> ( Model, Cmd Msg )
 init flags =
     let
-        model now zone moods =
-            { mood = Nothing, feelings = [], focused = Nothing, note = "", now = now, zone = zone, moods = moods, problem = Nothing, saving = False }
+        model today given =
+            { scales = { mood = Nothing, energy = Nothing, tiredness = Nothing, stress = Nothing }
+            , feelings = []
+            , focused = Nothing
+            , hungry = False
+            , thirsty = False
+            , restless = False
+            , note = ""
+            , away = []
+            , today = today
+            , flags = given
+            , problem = Nothing
+            , saving = False
+            }
 
         decoder =
-            D.map3 model
-                (D.field "now" D.int)
-                (D.field "zone" Zone.decoder)
-                (D.field "moods" (D.list Moods.decoder))
+            D.map2 model
+                (D.field "today" (D.list earlierDecoder))
+                (D.map2 Flags (D.field "away" D.bool) (D.field "chatGptReads" D.bool))
     in
     case D.decodeValue decoder flags of
         Ok ready ->
@@ -84,7 +132,7 @@ init flags =
             -- Only reachable through a host bug; show it rather than a blank dialog.
             let
                 blank =
-                    model 0 (Zone.fromEras []) []
+                    model [] { away = False, chatGptReads = False }
             in
             ( { blank | problem = Just (D.errorToString err) }, Cmd.none )
 
@@ -92,8 +140,8 @@ init flags =
 update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
     case msg of
-        SetMood mood ->
-            ( { model | mood = Just mood, problem = Nothing }, Cmd.none )
+        SetScale scale amount ->
+            ( { model | scales = setScale scale amount model.scales }, Cmd.none )
 
         SetFeeling name strength ->
             ( setFeeling name strength model, Cmd.none )
@@ -126,35 +174,106 @@ update msg model =
         Focused name ->
             ( { model | focused = name }, Cmd.none )
 
+        Flip Hungry ->
+            ( { model | hungry = not model.hungry }, Cmd.none )
+
+        Flip Thirsty ->
+            ( { model | thirsty = not model.thirsty }, Cmd.none )
+
+        Flip Restless ->
+            ( { model | restless = not model.restless }, Cmd.none )
+
+        FlipAway reason ->
+            ( { model
+                | away =
+                    if List.member reason model.away then
+                        List.filter ((/=) reason) model.away
+
+                    else
+                        model.away ++ [ reason ]
+              }
+            , Cmd.none
+            )
+
         SetNote note ->
             ( { model | note = note }, Cmd.none )
 
         Submit ->
-            case ( model.mood, model.saving ) of
-                ( Just mood, False ) ->
-                    ( { model | saving = True, problem = Nothing }
-                    , moodDialogOut (E.object [ ( "save", Moods.encodeDraft { mood = mood, feelings = model.feelings, note = String.trim model.note } ) ])
-                    )
+            if model.saving || saysNothing model then
+                ( model, Cmd.none )
 
-                ( Nothing, _ ) ->
-                    ( { model | problem = Just "Pick a number first." }, Cmd.none )
+            else
+                ( { model | saving = True, problem = Nothing }, checkInDialogToHost (E.object [ ( "save", encode model ) ]) )
 
-                ( Just _, True ) ->
-                    ( model, Cmd.none )
+        Delete checkInId ->
+            ( { model | problem = Nothing }, checkInDialogToHost (E.object [ ( "remove", E.string checkInId ) ]) )
 
-        Delete moodId ->
-            ( { model | problem = Nothing }, moodDialogOut (E.object [ ( "remove", E.string moodId ) ]) )
-
-        FromHost value ->
-            case D.decodeValue hostDecoder value of
-                Ok (MoodsChanged moods) ->
-                    ( { model | moods = moods }, Cmd.none )
+        FromHost message ->
+            case D.decodeValue hostDecoder message of
+                Ok (TodayChanged today) ->
+                    ( { model | today = today }, Cmd.none )
 
                 Ok (Failed problem) ->
                     ( { model | saving = False, problem = Just problem }, Cmd.none )
 
                 Err _ ->
                     ( model, Cmd.none )
+
+
+{-| A second tap on the same number takes the answer back.
+-}
+setScale : Scale -> Int -> Scales -> Scales
+setScale scale amount scales =
+    let
+        next current =
+            if current == Just amount then
+                Nothing
+
+            else
+                Just amount
+    in
+    case scale of
+        Mood ->
+            { scales | mood = next scales.mood }
+
+        Energy ->
+            { scales | energy = next scales.energy }
+
+        Tiredness ->
+            { scales | tiredness = next scales.tiredness }
+
+        Stress ->
+            { scales | stress = next scales.stress }
+
+
+saysNothing : Model -> Bool
+saysNothing model =
+    (List.filterMap identity [ model.scales.mood, model.scales.energy, model.scales.tiredness, model.scales.stress ] == [])
+        && List.isEmpty model.feelings
+        && not (model.hungry || model.thirsty || model.restless)
+        && (String.trim model.note == "")
+        && List.isEmpty model.away
+
+
+encode : Model -> E.Value
+encode model =
+    let
+        scale amount =
+            Maybe.map E.int amount |> Maybe.withDefault E.null
+    in
+    E.object
+        [ ( "mood", scale model.scales.mood )
+        , ( "energy", scale model.scales.energy )
+        , ( "tiredness", scale model.scales.tiredness )
+        , ( "stress", scale model.scales.stress )
+        , ( "feelings", E.list (.name >> E.string) model.feelings )
+        , ( "strengths", E.object (List.filterMap (\f -> Maybe.map (E.int >> Tuple.pair f.name) f.strength) model.feelings) )
+        , ( "hungry", E.bool model.hungry )
+        , ( "thirsty", E.bool model.thirsty )
+        , ( "restless", E.bool model.restless )
+        , ( "note", E.string (String.trim model.note) )
+        , ( "away", E.list E.string model.away )
+        ]
 
 
 {-| A strength of 0 takes the feeling off. A feeling keeps its place while it is adjusted.
@@ -200,16 +319,30 @@ isNeutral model =
 
 
 type FromHost
-    = MoodsChanged (List Mood)
+    = TodayChanged (List Earlier)
     | Failed String
 
 
 hostDecoder : D.Decoder FromHost
 hostDecoder =
     D.oneOf
-        [ D.field "moods" (D.list Moods.decoder) |> D.map MoodsChanged
+        [ D.field "today" (D.list earlierDecoder) |> D.map TodayChanged
         , D.field "error" D.string |> D.map Failed
         ]
+
+
+earlierDecoder : D.Decoder Earlier
+earlierDecoder =
+    let
+        scale name =
+            D.field name (D.nullable D.int)
+    in
+    D.map5 Earlier
+        (D.field "id" D.string)
+        (D.field "time" D.string)
+        (D.map4 Scales (scale "mood") (scale "energy") (scale "tiredness") (scale "stress"))
+        Moods.feelingsDecoder
+        (D.field "note" D.string)
 
 
 
@@ -218,46 +351,93 @@ hostDecoder =
 
 view : Model -> Html Msg
 view model =
-    div [ class "atlas-mood-dialog" ]
+    div [ class "dg-check-in" ]
         [ form [ onSubmit Submit ]
-            [ div [ class "atlas-mood-scale", attribute "role" "group", attribute "aria-labelledby" "atlas-mood-label" ]
-                (span [ id "atlas-mood-label", class "atlas-mood-ends" ]
+            [ div [ class "dg-check-in-mood", attribute "role" "group", attribute "aria-labelledby" "dg-check-in-mood" ]
+                (span [ id "dg-check-in-mood", class "dg-check-in-ends" ]
                     [ Ui.srOnly "Mood from 1, "
                     , span [] [ text "low" ]
                     , Ui.srOnly ", to 5, "
                     , span [] [ text "good" ]
                     ]
-                    :: List.map (moodButton model.mood) (List.range 1 5)
+                    :: scaleButtons Mood model.scales.mood
                 )
             , star model
-            , Ui.labelled "Note"
-                (input [ type_ "text", placeholder "Note (optional)", value model.note, onInput SetNote ] [])
-            , case model.problem of
-                Just problem ->
-                    div [ class "atlas-mood-problem", attribute "role" "alert" ] [ text problem ]
+            , scaleRow "energy" "Energy" ( "drained", "full" ) Energy model.scales.energy
+            , scaleRow "tiredness" "Tiredness" ( "awake", "tired" ) Tiredness model.scales.tiredness
+            , scaleRow "stress" "Stress" ( "calm", "tense" ) Stress model.scales.stress
+            , div [ class "dg-check-in-body", attribute "role" "group", attribute "aria-label" "Right now" ]
+                [ choice model.hungry (Flip Hungry) "Hungry"
+                , choice model.thirsty (Flip Thirsty) "Thirsty"
+                , choice model.restless (Flip Restless) "Restless"
+                ]
+            , if model.flags.away then
+                details [ class "dg-check-in-away" ]
+                    [ summary [] [ text "If you stayed away, why?" ]
+                    , div [ class "dg-check-in-reasons" ]
+                        (List.map (\( key, label ) -> choice (List.member key model.away) (FlipAway key) label) awayReasons)
+                    ]
 
-                Nothing ->
-                    text ""
+              else
+                text ""
+            , Ui.labelled "Note"
+                (input [ type_ "text", class "dg-check-in-note", placeholder "Note (optional)", value model.note, onInput SetNote ] [])
+            , Ui.maybeView model.problem (\problem -> div [ class "dg-check-in-problem", attribute "role" "alert" ] [ text problem ])
+            , if model.flags.chatGptReads then
+                div [ class "dg-check-in-hint" ] [ text "ChatGPT gets these answers for its picks, but not the feelings." ]
+
+              else
+                text ""
             , div [ class "dg-modal-actions" ]
-                [ button [ type_ "submit", class "mod-cta", disabled (model.saving || model.mood == Nothing) ] [ text "Save" ] ]
+                [ button [ type_ "submit", class "mod-cta", disabled (model.saving || saysNothing model) ] [ text "Save" ] ]
             ]
-        , today model
+        , todayView model.today
         ]
 
 
-moodButton : Maybe Int -> Int -> Html Msg
-moodButton chosen amount =
+{-| `AWAY_REASONS` / `AWAY_REASON_TEXT` in `src/domain/check-in.ts`: change both together.
+-}
+awayReasons : List ( String, String )
+awayReasons =
+    [ ( "trust", "I don't trust the list" )
+    , ( "options", "Too many options" )
+    , ( "energy", "Not enough energy" )
+    , ( "obligations", "I didn't want to be reminded" )
+    , ( "unclear", "Tasks not clear enough" )
+    , ( "known", "I already knew what to do" )
+    , ( "leisure", "I needed time off" )
+    ]
+
+
+scaleRow : String -> String -> ( String, String ) -> Scale -> Maybe Int -> Html Msg
+scaleRow key name ( low, high ) scale current =
     let
-        pressed =
-            chosen == Just amount
+        labelId =
+            "dg-check-in-" ++ key
     in
+    div [ class "dg-check-in-row", attribute "role" "group", attribute "aria-labelledby" labelId ]
+        (div [ class "dg-check-in-label", id labelId ]
+            [ text name
+            , span [ class "dg-check-in-range" ] [ text (low ++ " – " ++ high) ]
+            ]
+            :: scaleButtons scale current
+        )
+
+
+scaleButtons : Scale -> Maybe Int -> List (Html Msg)
+scaleButtons scale current =
+    List.map (\amount -> choice (current == Just amount) (SetScale scale amount) (String.fromInt amount)) (List.range 1 5)
+
+
+choice : Bool -> Msg -> String -> Html Msg
+choice pressed msg label =
     button
         [ type_ "button"
-        , classList [ ( "atlas-mood-choice", True ), ( "is-active", pressed ) ]
+        , classList [ ( "dg-check-in-choice", True ), ( "is-active", pressed ) ]
         , attribute "aria-pressed" (Ui.boolAttribute pressed)
-        , onClick (SetMood amount)
+        , onClick msg
         ]
-        [ text (String.fromInt amount) ]
+        [ text label ]
 
 
 {-| A tap on the picture sets feeling and strength at once. For the keyboard and for screen readers there is a slider
@@ -455,7 +635,7 @@ picked model =
                 (\feeling ->
                     button
                         [ type_ "button"
-                        , class "atlas-mood-pill"
+                        , class "dg-check-in-picked"
                         , onClick (TakeOff feeling.name)
                         ]
                         [ text (Moods.describe [ feeling ])
@@ -469,33 +649,36 @@ picked model =
 
 {-| What was already checked in today, newest first, so a slip can be taken back.
 -}
-today : Model -> Html Msg
-today model =
-    let
-        dayOf =
-            CheckIns.dayOf model.zone
-    in
-    case List.filter (\m -> dayOf m.time == dayOf model.now) (Moods.live model.moods) of
-        [] ->
-            text ""
+todayView : List Earlier -> Html Msg
+todayView today =
+    if List.isEmpty today then
+        text ""
 
-        moods ->
-            div []
-                [ Html.h6 [] [ text "Today" ]
-                , div [ class "atlas-tag-list" ] (List.map (moodRow model.zone) (List.reverse moods))
+    else
+        div []
+            [ Html.h6 [] [ text "Today" ]
+            , div [ class "atlas-tag-list" ] (List.map earlierRow today)
+            ]
+
+
+earlierRow : Earlier -> Html Msg
+earlierRow earlier =
+    let
+        said name amount =
+            Maybe.map (\n -> name ++ " " ++ String.fromInt n) amount
+
+        scales =
+            List.filterMap identity
+                [ said "Mood" earlier.scales.mood
+                , said "Energy" earlier.scales.energy
+                , said "Tiredness" earlier.scales.tiredness
+                , said "Stress" earlier.scales.stress
                 ]
-
-
-moodRow : Zone -> Mood -> Html Msg
-moodRow zone m =
-    let
-        time =
-            Tags.clockToString (Tags.clockFromMinutes (Zone.toLocal zone m.time).minutes)
     in
     div [ class "setting-item" ]
         [ div [ class "setting-item-info" ]
-            [ div [ class "setting-item-name" ] [ text (time ++ " · " ++ String.fromInt m.mood ++ " of 5") ]
-            , case List.filter (not << String.isEmpty) [ Moods.describe m.feelings, m.note ] of
+            [ div [ class "setting-item-name" ] [ text (String.join " · " (earlier.time :: scales)) ]
+            , case List.filter (not << String.isEmpty) [ Moods.describe earlier.feelings, earlier.note ] of
                 [] ->
                     text ""
 
@@ -503,7 +686,7 @@ moodRow zone m =
                     div [ class "setting-item-description" ] [ text (String.join " · " parts) ]
             ]
         , div [ class "setting-item-control" ]
-            [ button [ type_ "button", class "dg-quiet-danger", onClick (Delete m.id) ]
-                [ text "Delete", Ui.srOnly (" the check-in at " ++ time) ]
+            [ button [ type_ "button", class "dg-quiet-danger", onClick (Delete earlier.id) ]
+                [ text "Delete", Ui.srOnly (" the check-in at " ++ earlier.time) ]
             ]
         ]

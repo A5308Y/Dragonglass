@@ -10,9 +10,9 @@ module Atlas.CheckIns exposing
     , properties
     )
 
-{-| Check-ins from Dragonglass's "What to do next?" (`GTD/check-ins.json`): how
-someone felt at a moment, on 1–5 scales. Life Atlas only reads the file; Dragonglass
-writes it. Life Atlas's own mood check-ins (`Atlas.Moods`) come in beside them.
+{-| Check-ins (`GTD/check-ins.json`): how someone felt at a moment, on 1–5 scales and on the star. Life Atlas only
+reads the file; Dragonglass writes it. The mood check-ins from before there was one dialog (`Atlas.Moods`) come in
+beside them.
 
 The file follows the tags file's convention: `{ "schema": 1, "entries": [...] }`, each
 entry with an `updatedAt`, deleted ones kept as tombstones (`deleted: true`). Entries
@@ -23,7 +23,7 @@ Like meals, a check-in before 4:00 belongs to the evening before.
 -}
 
 import Atlas.Day as Day exposing (Day)
-import Atlas.Moods as Moods exposing (Mood)
+import Atlas.Moods as Moods exposing (Feeling, Mood)
 import Atlas.Star as Star
 import Atlas.Zone as Zone exposing (Zone)
 import Json.Decode as D
@@ -32,10 +32,13 @@ import Json.Encode as E
 
 type alias CheckIn =
     { time : Int
-    , energy : Int
-    , tiredness : Int
-    , mood : Int
-    , stress : Int
+
+    -- `Nothing` where it wasn't answered.
+    , energy : Maybe Int
+    , tiredness : Maybe Int
+    , mood : Maybe Int
+    , stress : Maybe Int
+    , feelings : List Feeling
 
     -- "15m", "1h", "2h" or "open": time until the next commitment.
     , available : String
@@ -49,6 +52,9 @@ type alias CheckIn =
 
     -- Only energy and time were asked, so the mood was carried over from the check-in before.
     , quick : Bool
+
+    -- Made for its own sake, outside "What to do next?".
+    , moment : Bool
     }
 
 
@@ -104,10 +110,11 @@ checkInDecoder =
                 case Zone.isoToMillis at of
                     Just time ->
                         D.succeed (CheckIn time)
-                            |> andMap (D.field "energy" scale)
-                            |> andMap (D.field "tiredness" scale)
-                            |> andMap (D.field "mood" scale)
-                            |> andMap (D.field "stress" scale)
+                            |> andMap (answer "energy")
+                            |> andMap (answer "tiredness")
+                            |> andMap (answer "mood")
+                            |> andMap (answer "stress")
+                            |> andMap Moods.feelingsDecoder
                             |> andMap (optional "available" D.string "")
                             |> andMap (optional "hungry" D.bool False)
                             |> andMap (optional "thirsty" D.bool False)
@@ -115,10 +122,27 @@ checkInDecoder =
                             |> andMap (optional "note" D.string "")
                             |> andMap (optional "chosen" (D.nullable (D.field "title" D.string)) Nothing)
                             |> andMap (optional "quick" D.bool False)
+                            |> andMap (optional "moment" D.bool False)
 
                     Nothing ->
                         D.fail ("Not a time: " ++ at)
             )
+
+
+{-| The file has a value for a scale that wasn't answered too, for Dragonglass's rules, and names it in `unsaid`.
+-}
+answer : String -> D.Decoder (Maybe Int)
+answer field =
+    D.map2
+        (\value unsaid ->
+            if List.member field unsaid then
+                Nothing
+
+            else
+                Just value
+        )
+        (D.field field scale)
+        (optional "unsaid" (D.list D.string) [])
 
 
 scale : D.Decoder Int
@@ -164,17 +188,12 @@ left out: it only repeats the one before.
 -}
 moodRatings : List CheckIn -> List Mood -> List { time : Int, mood : Int }
 moodRatings checkIns moods =
-    List.map rating (List.filter (not << .quick) checkIns)
-        ++ List.map rating moods
+    List.filterMap (\c -> Maybe.map (\mood -> { time = c.time, mood = mood }) c.mood) (List.filter (not << .quick) checkIns)
+        ++ List.map (\m -> { time = m.time, mood = m.mood }) moods
         |> List.sortBy .time
 
 
-rating : { a | time : Int, mood : Int } -> { time : Int, mood : Int }
-rating entry =
-    { time = entry.time, mood = entry.mood }
-
-
-{-| Only the mood is there on a day with mood check-ins alone.
+{-| `Nothing` for a scale that nobody answered that day.
 -}
 type alias DayMeans =
     { energy : Maybe Float
@@ -182,7 +201,7 @@ type alias DayMeans =
     , mood : Maybe Float
     , stress : Maybe Float
 
-    -- The names of the feelings from the mood check-ins, each once.
+    -- The names of the feelings, each once.
     , feelings : List String
     }
 
@@ -201,29 +220,29 @@ dayMeans input day =
         given =
             onDay (moodRatings input.checkIns input.moods)
 
-        mean field list =
+        mean list =
             if List.isEmpty list then
                 Nothing
 
             else
-                Just (toFloat (round (toFloat (List.sum (List.map field list)) / toFloat (List.length list) * 10)) / 10)
+                Just (toFloat (round (toFloat (List.sum list) / toFloat (List.length list) * 10)) / 10)
     in
     if List.isEmpty checkIns && List.isEmpty given then
         Nothing
 
     else
         Just
-            { energy = mean .energy checkIns
-            , tiredness = mean .tiredness checkIns
+            { energy = mean (List.filterMap .energy checkIns)
+            , tiredness = mean (List.filterMap .tiredness checkIns)
             , mood =
                 -- A day of quick looks alone keeps the mood they carried over.
                 if List.isEmpty given then
-                    mean .mood checkIns
+                    mean (List.filterMap .mood checkIns)
 
                 else
-                    mean .mood given
-            , stress = mean .stress checkIns
-            , feelings = Moods.feelingNames (onDay input.moods)
+                    mean (List.map .mood given)
+            , stress = mean (List.filterMap .stress checkIns)
+            , feelings = Moods.distinct (Moods.feelingNames (onDay input.moods) ++ Moods.feelingNames checkIns)
             }
 
 

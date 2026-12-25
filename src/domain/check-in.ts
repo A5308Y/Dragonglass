@@ -1,7 +1,8 @@
 /**
- * Check-ins: the short survey "What to do next?" starts with (energy, tiredness, mood, stress,
- * time available, hungry / thirsty / restless), the day's health values as they were then, and
- * what was chosen or set aside among the suggestions.
+ * Check-ins: how the person is (mood, feelings, energy, tiredness, stress, hungry / thirsty /
+ * restless), asked in one dialog (`CheckInDialog.elm`) wherever it is opened from; the day's health
+ * values as they were then; and, in "What to do next?", the time there was and what was chosen or set
+ * aside among the suggestions.
  *
  * They are kept in one JSON file (`GTD/check-ins.json`) written by every device through
  * `SyncedJsonFile`, and are meant to be read by other tools too (Life Atlas's timeline). So a
@@ -17,7 +18,7 @@ export const CHECK_IN_SCHEMA = 1;
 /** How many check-ins the store keeps before the oldest are dropped: years of several a day. */
 export const CHECK_IN_LIMIT = 10_000;
 
-/** A check-in younger than this is offered again ("Same as before") instead of a blank survey. */
+/** A check-in younger than this still says how the person is when "What to do next?" opens. */
 export const RECENT_CHECK_IN_MINUTES = 45;
 
 /** The scales run from 1 to this. */
@@ -28,6 +29,25 @@ export type AvailableTime = (typeof AVAILABLE_TIMES)[number];
 
 /** The longest stretch each answer allows, in minutes; open-ended counts as an afternoon. */
 export const AVAILABLE_MINUTES: Record<AvailableTime, number> = { "15m": 15, "1h": 60, "2h": 120, open: 240 };
+
+/** The answers on a scale, each of which can be left out. */
+export const SCALES = ["energy", "tiredness", "mood", "stress"] as const;
+export type Scale = (typeof SCALES)[number];
+
+/** The feelings from the star, as lower-case names, and how strong each ray was, 1 to 10. The same two fields as in Life Atlas's moods file. */
+export interface Feelings {
+  feelings: string[];
+  strengths: Record<string, number>;
+}
+
+/** What the check-in dialog sends: a scale nobody answered is `null`. */
+export interface SaidAnswers extends Record<Scale, number | null>, Feelings {
+  hungry: boolean;
+  thirsty: boolean;
+  restless: boolean;
+  note: string;
+  away: AwayReason[];
+}
 
 export interface CheckInAnswers {
   /** 1 (drained) … 5 (full of energy). */
@@ -138,7 +158,7 @@ export interface CheckInChoice extends CheckInPick {
   at: string;
 }
 
-export interface CheckIn extends CheckInAnswers {
+export interface CheckIn extends CheckInAnswers, Feelings {
   /** A ULID. */
   id: string;
   /** ISO timestamp of the survey. */
@@ -150,6 +170,10 @@ export interface CheckIn extends CheckInAnswers {
    * Recorded only once something was chosen or set aside.
    */
   quick?: true;
+  /** Made for its own sake, outside "What to do next?", so no suggestions followed. */
+  moment?: true;
+  /** The scales nobody answered: their values are carried over or the middle, for the rules only, and say nothing about the person. */
+  unsaid?: Scale[];
   /** Whether a model ordered the suggestions, or only the rules did. */
   rankedBy: "model" | "rules";
   chosen: CheckInChoice | null;
@@ -175,15 +199,52 @@ export function defaultAnswers(): CheckInAnswers {
   return { energy: 3, tiredness: 3, mood: 3, stress: 3, available: "1h", hungry: false, thirsty: false, restless: false, mode: "", contexts: [], note: "", away: [] };
 }
 
-/** A new check-in from the survey, or from a quick look (`quick`). */
-export function newCheckIn(id: string, answers: CheckInAnswers, health: DayHealth, now: Date, quick = false): CheckIn {
+/** What a check-in has beyond its answers. */
+export type CheckInExtras = Partial<Pick<CheckIn, "quick" | "moment" | "unsaid" | "feelings" | "strengths">>;
+
+/**
+ * The answers the rules work with, from what was said: a scale left out keeps `base`'s value, but energy
+ * and tiredness speak for each other. The time, mode and contexts are `base`'s.
+ */
+export function completeAnswers(said: SaidAnswers, base: CheckInAnswers): CheckInAnswers {
+  return cleanAnswers({
+    ...base,
+    energy: said.energy ?? (said.tiredness === null ? base.energy : 6 - said.tiredness),
+    tiredness: said.tiredness ?? (said.energy === null ? base.tiredness : 6 - said.energy),
+    mood: said.mood ?? base.mood,
+    stress: said.stress ?? base.stress,
+    hungry: said.hungry,
+    thirsty: said.thirsty,
+    restless: said.restless,
+    note: said.note,
+    away: said.away,
+  });
+}
+
+/** What a check-in keeps of what was said beside the answers. */
+export function saidExtras(said: SaidAnswers): CheckInExtras {
+  return { unsaid: SCALES.filter((scale) => said[scale] === null), feelings: said.feelings, strengths: said.strengths };
+}
+
+/** The value of a scale if the person gave it, else `null`. */
+export function saidScale(entry: Pick<CheckIn, Scale | "unsaid">, scale: Scale): number | null {
+  return entry.unsaid?.includes(scale) ? null : entry[scale];
+}
+
+/** Whether the person said how much energy they have, by either scale. */
+export function saysEnergy(entry: Pick<CheckIn, "unsaid">): boolean {
+  return !(entry.unsaid?.includes("energy") && entry.unsaid.includes("tiredness"));
+}
+
+/** A new check-in, by default from the dialog in "What to do next?". */
+export function newCheckIn(id: string, answers: CheckInAnswers, health: DayHealth, now: Date, extras: CheckInExtras = {}): CheckIn {
   const at = now.toISOString();
   return {
     ...cleanAnswers(answers),
     id,
     at,
     health: cleanHealth(health),
-    ...(quick ? { quick: true as const } : {}),
+    ...cleanExtras(extras),
     rankedBy: "rules",
     chosen: null,
     dismissed: [],
@@ -222,7 +283,7 @@ export function poorNight(health: DayHealth, below: number, store: CheckInStore,
   if (score === undefined || score >= below) return null;
   const today = localDate(now);
   const saidOtherwise = store.entries.some((entry) =>
-    !entry.deleted && localDate(new Date(entry.at)) === today && capacityLevel(entry) !== "low");
+    !entry.deleted && saysEnergy(entry) && localDate(new Date(entry.at)) === today && capacityLevel(entry) !== "low");
   return saidOtherwise ? null : score;
 }
 
@@ -280,12 +341,18 @@ export const ACTION_BUCKETS: ReadonlySet<string> = new Set(["actions", "reading"
  * it, so the Action can be ticked off after the app was closed meanwhile.
  */
 export function startedCheckIn(store: CheckInStore, now: Date, isOpen: (actionId: string) => boolean): CheckIn | undefined {
-  const latest = latestCheckIn(store);
+  // A check-in made for its own sake meanwhile doesn't end what is being done.
+  const latest = store.entries.find((entry) => !entry.deleted && !entry.moment);
   const chosen = latest?.chosen;
   if (!latest || !chosen || !ACTION_BUCKETS.has(chosen.bucket)) return undefined;
   const age = now.getTime() - Date.parse(chosen.at);
   if (age < 0 || age >= STARTED_HOURS * 3_600_000) return undefined;
   return latest.dismissed.some((pick) => samePick(pick, chosen)) || !isOpen(chosen.ref) ? undefined : latest;
+}
+
+/** Takes a check-in back. The words and feelings go; the entry stays as a tombstone, so no device brings it back. */
+export function removeCheckIn(store: CheckInStore, id: string, now: Date): CheckInStore {
+  return updateCheckIn(store, id, now, (entry) => ({ ...entry, note: "", feelings: [], strengths: {}, deleted: true }));
 }
 
 export function setRankedBy(store: CheckInStore, id: string, rankedBy: CheckIn["rankedBy"], now: Date): CheckInStore {
@@ -295,12 +362,17 @@ export function setRankedBy(store: CheckInStore, id: string, rankedBy: CheckIn["
 /**
  * Merges this device's copy with the file's (see `src/domain/merge.ts`). A check-in changed on
  * both sides keeps the copy changed last; a deleted one stays as a tombstone, so it isn't
- * brought back by a device that still has it.
+ * brought back by a device that still has it. A device with a build from before the feelings writes
+ * the entries back without them, but with the same `updatedAt`: those keep ours.
  */
 export function mergeCheckInStores(base: CheckInStore, mine: CheckInStore, theirs: CheckInStore): CheckInStore {
   const id = (entry: CheckIn) => entry.id;
+  const known = byKey(mine.entries, id);
   const entries = [...mergeKeyed(byKey(base.entries, id), byKey(mine.entries, id), byKey(theirs.entries, id), (_original, ours, other) =>
-    ours.updatedAt >= other.updatedAt ? ours : other).values()];
+    ours.updatedAt >= other.updatedAt ? ours : other).values()].map((entry) => {
+    const ours = known.get(entry.id);
+    return ours && ours.updatedAt === entry.updatedAt && ours.feelings.length > entry.feelings.length ? ours : entry;
+  });
   return { schema: CHECK_IN_SCHEMA, entries: sortEntries(entries).slice(0, CHECK_IN_LIMIT) };
 }
 
@@ -336,7 +408,7 @@ function parseCheckIn(raw: unknown): CheckIn[] {
     id,
     at,
     health: cleanHealth(isRecord(raw.health) ? raw.health as DayHealth : {}),
-    ...(raw.quick === true ? { quick: true as const } : {}),
+    ...cleanExtras(raw),
     rankedBy: raw.rankedBy === "model" ? "model" : "rules",
     chosen: parseChoice(raw.chosen),
     dismissed: Array.isArray(raw.dismissed) ? raw.dismissed.flatMap((pick) => parsePick(pick) ?? []) : [],
@@ -344,6 +416,24 @@ function parseCheckIn(raw: unknown): CheckIn[] {
     updatedAt,
     deleted: raw.deleted === true,
   }];
+}
+
+/** What a check-in has beyond its answers, without trusting it. A flag that isn't set is left out of the file. */
+function cleanExtras(raw: Record<string, unknown> | CheckInExtras): Pick<CheckIn, "quick" | "moment" | "unsaid" | "feelings" | "strengths"> {
+  const names = Array.isArray(raw.feelings) ? raw.feelings.flatMap((name) => typeof name === "string" && name.trim() ? [name.trim().toLowerCase().slice(0, 100)] : []) : [];
+  const feelings = [...new Set(names)].slice(0, 30);
+  const given = isRecord(raw.strengths) ? raw.strengths : {};
+  const unsaid = Array.isArray(raw.unsaid) ? SCALES.filter((scale) => (raw.unsaid as unknown[]).includes(scale)) : [];
+  return {
+    ...(raw.quick === true ? { quick: true as const } : {}),
+    ...(raw.moment === true ? { moment: true as const } : {}),
+    ...(unsaid.length ? { unsaid } : {}),
+    feelings,
+    strengths: Object.fromEntries(feelings.flatMap((name) => {
+      const strength = Number(given[name]);
+      return Number.isInteger(strength) && strength >= 1 && strength <= 10 ? [[name, strength]] : [];
+    })),
+  };
 }
 
 function parsePick(raw: unknown): CheckInPick | null {

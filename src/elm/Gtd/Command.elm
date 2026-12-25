@@ -1,6 +1,5 @@
 module Gtd.Command exposing
     ( ActionChanges
-    , CheckInAnswers
     , Command(..)
     , Disposition(..)
     , ImportKind(..)
@@ -163,7 +162,6 @@ type Command
     | DetachChatNote { path : String, link : String }
     | MoveChatToProject String
       -- What to do next?
-    | CheckIn CheckInAnswers
     | QuickLook { energy : String, available : String, mode : String, contexts : List String }
     | Calm Bool
     | TakeSuggestion { checkInId : String, id : String }
@@ -172,7 +170,6 @@ type Command
     | OpenSuggestion String
     | RankAgain
     | NewCheckIn
-    | BackToSuggestions
     | OpenFillIn
     | DismissFillIn
       -- Today and Decide
@@ -253,25 +250,6 @@ type MenuEntry
     = MenuItem String Command
     | MenuSubmenu String (List MenuEntry)
     | MenuSeparator
-
-
-{-| A check-in's answers: the scales run 1 to 5, `available` is `15m`, `1h`, `2h`, `open`
-or `next` (until the next commitment on the calendar), `mode` one of the Actions' modes or empty.
--}
-type alias CheckInAnswers =
-    { energy : Int
-    , tiredness : Int
-    , mood : Int
-    , stress : Int
-    , available : String
-    , hungry : Bool
-    , thirsty : Bool
-    , restless : Bool
-    , mode : String
-    , contexts : List String
-    , note : String
-    , away : List String
-    }
 
 
 {-| The dispositions the Inbox processor can reach.
@@ -919,26 +897,6 @@ encode command =
         MoveChatToProject path ->
             object "move-chat-to-project" [ ( "path", Encode.string path ) ]
 
-        CheckIn answers ->
-            object "check-in"
-                [ ( "answers"
-                  , Encode.object
-                        [ ( "energy", Encode.int answers.energy )
-                        , ( "tiredness", Encode.int answers.tiredness )
-                        , ( "mood", Encode.int answers.mood )
-                        , ( "stress", Encode.int answers.stress )
-                        , ( "available", Encode.string answers.available )
-                        , ( "hungry", Encode.bool answers.hungry )
-                        , ( "thirsty", Encode.bool answers.thirsty )
-                        , ( "restless", Encode.bool answers.restless )
-                        , ( "mode", Encode.string answers.mode )
-                        , ( "contexts", Encode.list Encode.string answers.contexts )
-                        , ( "note", Encode.string answers.note )
-                        , ( "away", Encode.list Encode.string answers.away )
-                        ]
-                  )
-                ]
-
         QuickLook fields ->
             object "quick-look" [ ( "energy", Encode.string fields.energy ), ( "available", Encode.string fields.available ), ( "mode", Encode.string fields.mode ), ( "contexts", Encode.list Encode.string fields.contexts ) ]
 
@@ -962,9 +920,6 @@ encode command =
 
         NewCheckIn ->
             object "new-check-in" []
-
-        BackToSuggestions ->
-            object "back-to-suggestions" []
 
         OpenFillIn ->
             object "open-fill-in" []

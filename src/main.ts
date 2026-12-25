@@ -62,6 +62,8 @@ import { parseNextMoveSettings } from "./domain/next-move";
 import { ChatGptPlan } from "./ai/chatgpt-plan";
 import { ChatService } from "./chat/chat-service";
 import { CheckInService } from "./check-ins/check-in-service";
+import { CheckInModal } from "./ui/check-in-modal";
+import { readDayHealth } from "./next-move/day-context";
 import { projectBriefReader } from "./chat/project-brief";
 import { parseUsageLogSettings } from "./domain/usage-log";
 import { UsageLog } from "./usage/usage-log";
@@ -250,6 +252,7 @@ export default class DragonglassGtdPlugin extends Plugin {
         processInbox: () => void this.processInbox(),
         openFeeds: () => void this.activateView(FEEDS_VIEW_TYPE),
         openActionBoard: (actionId) => void this.showOnBoard(actionId),
+        checkIn: (save, chatGptReads) => new CheckInModal(this.app, this.checkIns, { save, forSuggestions: { chatGptReads } }).open(),
         openMissing: (detail) => void this.showMissing(detail),
       },
     }));
@@ -284,6 +287,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     const feeds = this.addRibbonIcon("rss", "Open RSS Feeds", () => void this.openList(FEEDS_VIEW_TYPE));
     this.addRibbonIcon("messages-square", "Open Chat", () => void this.activateView(CHAT_VIEW_TYPE));
     this.addRibbonIcon("compass", "What to do next?", () => void this.openNextMove());
+    this.addRibbonIcon("smile", "Check in", () => this.checkIn());
     this.addRibbonIcon("bar-chart-3", "Open Statistics", () => void this.activateView(STATISTICS_VIEW_TYPE));
     this.ribbonAttention = new RibbonAttention({ board, inbox, projects, review, feeds, checklists }, () => this.attention());
     this.register(() => this.ribbonAttention.stop());
@@ -302,9 +306,20 @@ export default class DragonglassGtdPlugin extends Plugin {
     });
   }
 
+  /** The check-in for its own sake: how the person is right now, for the timeline, the reports and the next suggestions. */
+  private checkIn(): void {
+    new CheckInModal(this.app, this.checkIns, {
+      save: async (said) => {
+        await this.checkIns.recordMoment(said, readDayHealth(this.app, this.settings.nextMove, localDate()));
+        new Notice("Checked in.");
+      },
+    }).open();
+  }
+
   /** Last, since the GTD views don't need it: it tells its own problems and never throws. */
   private async startLifeAtlas(): Promise<void> {
     this.lifeAtlas = new LifeAtlasPart(this, {
+      checkIn: () => this.checkIn(),
       shared: () => ({
         checkInsFile: this.settings.nextMove.checkInPath,
         sittingsFile: this.settings.sitting.storePath,
@@ -669,6 +684,8 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.addCommand({ id: "send-sittings-to-mite", name: "Send Sittings to mite", callback: () => void this.sendToMite(true) });
     this.addCommand({ id: "open-feeds", name: "Open RSS Feeds", callback: () => void this.openList(FEEDS_VIEW_TYPE) });
     this.addCommand({ id: "open-chat", name: "Open Chat", callback: () => void this.activateView(CHAT_VIEW_TYPE) });
+    // The id is from when it was Life Atlas's mood check-in, so hotkeys and the phone's toolbar keep working.
+    this.addCommand({ id: "atlas-check-in-mood", name: "Check in", callback: () => this.checkIn() });
     this.addCommand({ id: "what-to-do-next", name: "What to do next?", callback: () => void this.openNextMove() });
     this.addCommand({ id: "open-statistics", name: "Open Statistics", callback: () => void this.activateView(STATISTICS_VIEW_TYPE) });
     this.addCommand({ id: "fetch-feeds", name: "Fetch RSS Feeds", callback: () => void this.fetchFeedsWithNotice() });

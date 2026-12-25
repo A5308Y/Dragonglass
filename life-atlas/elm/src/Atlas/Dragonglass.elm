@@ -149,11 +149,11 @@ type alias Pick =
 parsePickings : String -> List Pickings
 parsePickings =
     entries "entries"
-        (loose "deleted" D.bool
+        (D.map2 (\deleted moment -> deleted == Just True || moment == Just True) (loose "deleted" D.bool) (loose "moment" D.bool)
             |> D.andThen
-                (\deleted ->
-                    if deleted == Just True then
-                        D.fail "Deleted"
+                (\skipped ->
+                    if skipped then
+                        D.fail "Deleted, or no suggestions followed"
 
                     else
                         D.map6 Pickings

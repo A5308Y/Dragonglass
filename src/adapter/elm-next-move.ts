@@ -10,16 +10,22 @@ import type { FeedService } from "../feeds/feed-service";
 import type { SittingService } from "../sitting/sitting-service";
 import {
   ACTION_BUCKETS,
-  cleanAnswers,
   capacityLevel,
+  completeAnswers,
   defaultAnswers,
   QUICK_ENERGY,
   RECENT_CHECK_IN_MINUTES,
-  recentCheckIn,
   type CheckIn,
   type CheckInAnswers,
   type CheckInPick,
   type DayHealth,
+  type SaidAnswers,
+  type Scale,
+  latestCheckIn,
+  saidExtras,
+  saidScale,
+  saysEnergy,
+  SCALES,
 } from "../domain/check-in";
 import { availableFor, clock, type TimeChoice, type TimeSource } from "../domain/commitments";
 import { alreadyToday, type TodayLine } from "../domain/already-today";
@@ -47,10 +53,10 @@ import { localDate } from "../utils/date";
 import { assertNever } from "./elm-host";
 import {
   parseNextMoveCommand,
-  type ElmCheckInAnswers,
   type ElmNextMoveCommand,
   type ElmNextMoveDto,
   type ElmNextMoveEvent,
+  type ElmSaidDto,
   type ElmSuggestionDto,
 } from "./protocol";
 
@@ -71,6 +77,8 @@ export interface NextMoveHooks {
   openFeeds: () => void;
   /** Opens the Action board with this Action above the columns, whatever its view leaves out. */
   openActionBoard: (actionId: string) => void;
+  /** Opens the check-in dialog; `save` files what was said there. */
+  checkIn: (save: (said: SaidAnswers) => Promise<void>, chatGptReads: boolean) => void;
   /** Opens the board that lists what lacks this detail. */
   openMissing: (detail: MissingDetail) => void;
 }
@@ -79,11 +87,15 @@ export interface NextMoveHooks {
 interface Session extends Asked {
   /** As the view opened it: nothing was changed by hand. */
   asOpened?: true;
-  /** A quick look: energy and time only, the view's opening screen. */
+  /** Not from a check-in of its own: the view's opening screen, or changed in the sentence since. */
   quick: boolean;
   /** When the suggestions were gathered, so a quick look left open for hours is gathered again. */
   gatheredAt: number;
   answers: CheckInAnswers;
+  /** The scales among them that nobody answered. */
+  unsaid: readonly Scale[];
+  /** The check-in made from this view that the answers come from, for its summary. */
+  said: CheckIn | null;
   /** Whether the time in `answers` is carried over (the calendar may shorten it) or picked by the person. */
   time: TimeSource;
   health: DayHealth;
@@ -108,8 +120,9 @@ interface Session extends Asked {
  * It opens on a quick look, so something worth doing is on screen before anything is asked: the
  * last check-in's answers (or the middle), with energy and time as the only choices. A quick look is
  * recorded as a check-in (`quick`) only once something is taken or set aside, and the model is asked
- * about it only on request, since the view may open by itself every time Obsidian starts. The full
- * check-in is one click away and asks the model by itself, as before.
+ * about it only on request, since the view may open by itself every time Obsidian starts. A check-in
+ * (`CheckInModal`) is one click away and asks the model by itself. One made elsewhere while the view
+ * shows an untouched opening screen is taken into account at once.
  * The time there is ends at the next commitment (`commitments.ts`), from the Calendar Actions and the
  * Google Calendar events `CalendarReader` has; they arrive after the first draw when they weren't read yet.
  * An Action is done here: "Start" keeps it as the large card, and "Done" writes it, with Undo.
@@ -121,8 +134,6 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
   /** The suggestion tapped on Today while this view was still opening. */
   private lead = "";
   private mounted = false;
-  /** What was on screen before the full check-in, for its Back button. */
-  private previous: Session | null = null;
   /** Bumped for every question to the model, so a late answer to an earlier one is ignored. */
   private generation = 0;
   private asking: AbortController | null = null;
@@ -144,7 +155,7 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
   ) {
     super("What to do next?");
     this.source = new NextMoveSource(services, checkIns, sitting, checklists, feeds, calendar);
-    this.listen(checkIns.subscribe(() => this.refresh()));
+    this.listen(checkIns.subscribe(() => this.checkInsChanged()));
     this.listen(plan.subscribe(() => this.refresh()));
     // "Already today" and the suggestions follow what happens elsewhere: an Action done on the board,
     // a Sitting filed, a checklist run, a line ticked in a list note.
@@ -176,6 +187,16 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
 
   refresh(): void {
     this.send({ type: "next-move", nextMove: this.state() });
+  }
+
+  /** A check-in made elsewhere (Life Atlas's timeline, the ribbon, another device) says how the person is now. */
+  private checkInsChanged(): void {
+    const session = this.session;
+    const latest = latestCheckIn(this.checkIns.getStore());
+    if (session?.asOpened && !session.checkInId && !session.calm && latest?.moment && Date.parse(latest.at) > session.gatheredAt) {
+      void this.startQuick(session.lead).then(() => this.refresh());
+    }
+    this.refresh();
   }
 
   /** Something the suggestions come from changed: "Already today" at once, the suggestions once it settles. */
@@ -251,9 +272,9 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
     return !!chosen && ACTION_BUCKETS.has(chosen.bucket) && !this.source.isOpen(chosen.ref);
   }
 
-  /** Answers as the view shows them, the time as "until the next commitment" where that is what it is. */
-  private shownAnswers(answers: CheckInAnswers, time: TimeSource): ElmCheckInAnswers {
-    return { ...cleanAnswers(answers), available: this.source.time({ answers, time }).until ? "next" : answers.available };
+  /** The time as the view shows it: "until the next commitment" where that is what it is. */
+  private shownTime(answers: CheckInAnswers, time: TimeSource): TimeChoice {
+    return this.source.time({ answers, time }).until ? "next" : answers.available;
   }
 
   private async mount(): Promise<void> {
@@ -280,7 +301,6 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
   }
 
   private state(): ElmNextMoveDto {
-    const recent = recentCheckIn(this.checkIns.getStore(), new Date());
     const session = this.session;
     const checkIn = session ? this.checkIns.find(session.checkInId) : undefined;
     const now = new Date();
@@ -289,15 +309,16 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
     const minutes = session ? this.source.time(session, now).minutes : 0;
     return {
       today: this.alreadyToday(),
-      recent: recent ? { answers: this.shownAnswers(recent, "auto"), minutesAgo: Math.max(0, Math.round((Date.now() - Date.parse(recent.at)) / 60_000)) } : null,
       planReady: this.planReady(),
       session: session
         ? {
           checkInId: session.checkInId,
-          quick: session.quick,
           calm: session.calm !== null,
           level: capacityLevel(session.answers),
-          answers: this.shownAnswers(session.answers, session.time),
+          available: this.shownTime(session.answers, session.time),
+          mode: session.answers.mode,
+          contexts: session.answers.contexts,
+          said: session.said && saidDto(session.said),
           health: healthLines(session.health),
           poorNight: session.poorNight,
           ranking: session.ranking,
@@ -386,8 +407,6 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
 
   private async execute(command: ElmNextMoveCommand): Promise<unknown> {
     switch (command.type) {
-      case "check-in":
-        return this.checkIn(command.answers);
       case "quick-look":
         await this.quickLook(command.energy, command.available, command.mode, command.contexts);
         return this.refresh();
@@ -401,18 +420,7 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
       case "rank-again":
         return this.askModel();
       case "new-check-in":
-        this.stopAsking();
-        // A question to the model that was cut off doesn't come back with the suggestions.
-        if (this.session?.ranking === "asking") this.session.ranking = "none";
-        this.previous = this.session;
-        this.session = null;
-        this.refresh();
-        return;
-      case "back-to-suggestions":
-        if (this.previous) this.session = this.previous;
-        else await this.startQuick();
-        this.previous = null;
-        return this.refresh();
+        return this.hooks.checkIn((said) => this.checkIn(said), this.planReady());
       case "open-fill-in": {
         const fillIn = this.fillIn();
         this.closeFillIn();
@@ -441,20 +449,20 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
     return assertNever(command);
   }
 
-  private async checkIn(shown: ElmCheckInAnswers): Promise<void> {
-    const health = this.source.health();
-    const { answers, time } = this.answered(shown, this.previous?.answers.available);
-    const checkIn = await this.checkIns.record(this.forRecord(answers, time), health);
-    const session = await this.gather({ ...cleanAnswers(checkIn), available: answers.available }, time, checkIn.health, checkIn.id, false);
+  /** Files what was said in the dialog, with the time, mode and contexts on screen, and gathers the suggestions for it. */
+  private async checkIn(said: SaidAnswers): Promise<void> {
+    const before = this.session;
+    const time = before?.time ?? "auto";
+    const answers = completeAnswers(said, before?.answers ?? defaultAnswers());
+    const checkIn = await this.checkIns.record(this.forRecord(answers, time), this.source.health(), saidExtras(said));
+    // Saying nothing about energy leaves it a guess.
+    const poorNight = saysEnergy(checkIn) ? null : before?.poorNight ?? null;
+    const session = await this.gather(answers, time, checkIn.health, checkIn.id, false, "", poorNight);
     if (this.session !== session) return;
-    await this.askModel();
-  }
-
-  /** What the view sent as answers: "until the next commitment" is a way to have the time, kept beside the last one named. */
-  private answered(shown: ElmCheckInAnswers, before: CheckInAnswers["available"] = "1h"): { answers: CheckInAnswers; time: TimeSource } {
-    return shown.available === "next"
-      ? { answers: { ...shown, available: before }, time: "next" }
-      : { answers: { ...shown, available: shown.available }, time: "chosen" };
+    session.unsaid = checkIn.unsaid ?? [];
+    session.said = checkIn;
+    // Not waited for: the dialog can close.
+    void this.askModel();
   }
 
   /** The answers as the check-in keeps them: the time there really was, by the calendar too. */
@@ -465,23 +473,29 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
   /** The opening quick look: the last recent check-in's answers without its note, or the middle. */
   private async startQuick(lead = ""): Promise<void> {
     // An Action started here and still open is what the view goes on with, in the check-in it was started from.
-    const { answers, started, health, poorNight } = this.source.opening();
+    const { answers, unsaid, started, health, poorNight } = this.source.opening();
     await this.gatherQuick(answers, "auto", health, poorNight, started, lead);
-    if (this.session?.quick) this.session.asOpened = true;
+    if (!this.session?.quick) return;
+    this.session.asOpened = true;
+    this.session.unsaid = unsaid;
   }
 
-  /** The quick look again with another energy level, time, mode or contexts; the rest stays as it was. */
+  /** The suggestions again with another energy level, time, mode or contexts; the rest stays as it was. */
   private async quickLook(level: keyof typeof QUICK_ENERGY, available: TimeChoice, mode: string, contexts: string[]): Promise<void> {
-    const base = this.session?.answers ?? defaultAnswers();
-    const time = this.session?.time ?? "auto";
-    const shown = { ...base, ...(capacityLevel(base) === level ? {} : QUICK_ENERGY[level]), mode, contexts, note: "", away: [], available };
+    const before = this.session;
+    const base = before?.answers ?? defaultAnswers();
+    const time = before?.time ?? "auto";
+    const sameEnergy = capacityLevel(base) === level;
+    // Sending the time as it was shown isn't picking it, and "until the next commitment" keeps the last one named beside it.
+    const chosen: Pick<Session, "time"> & Pick<CheckInAnswers, "available"> = available === this.shownTime(base, time) ? { available: base.available, time }
+      : available === "next" ? { available: base.available, time: "next" } : { available, time: "chosen" };
+    const answers = { ...base, ...(sameEnergy ? {} : QUICK_ENERGY[level]), mode, contexts, note: "", away: [], available: chosen.available };
     // Changing anything else leaves the energy a guess.
-    const poorNight = capacityLevel(base) === level ? this.session?.poorNight ?? null : null;
-    const health = this.source.health();
-    // Changing anything else sends the time as it was shown, which isn't picking it.
-    if (available === this.shownAnswers(base, time).available) return this.gatherQuick({ ...shown, available: base.available }, time, health, poorNight);
-    const picked = this.answered(shown, base.available);
-    await this.gatherQuick(picked.answers, picked.time, health, poorNight);
+    await this.gatherQuick(answers, chosen.time, this.source.health(), sameEnergy ? before?.poorNight ?? null : null);
+    if (!before || !this.session?.quick) return;
+    this.session.unsaid = sameEnergy ? before.unsaid : before.unsaid.filter((scale) => scale !== "energy" && scale !== "tiredness");
+    // What was said in the check-in still holds, except for energy that was changed since.
+    this.session.said = before.said && (sameEnergy ? before.said : { ...before.said, unsaid: [...(before.said.unsaid ?? []), "energy", "tiredness"] });
   }
 
   private async gatherQuick(
@@ -501,6 +515,8 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
       quick,
       gatheredAt: Date.now(),
       answers,
+      unsaid: [],
+      said: null,
       time,
       health,
       poorNight,
@@ -527,7 +543,7 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
     if (!session?.quick) throw new Error("This check-in no longer exists.");
     if (session.checkInId) return session.checkInId;
     this.recording ??= (async () => {
-      const checkIn = await this.checkIns.record(this.forRecord(session.answers, session.time), session.health, true);
+      const checkIn = await this.checkIns.record(this.forRecord(session.answers, session.time), session.health, { quick: true, unsaid: [...session.unsaid] });
       session.checkInId = checkIn.id;
       if (session.model) await this.checkIns.rankedBy(checkIn.id, "model");
       return checkIn.id;
@@ -572,6 +588,7 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
       const ranking = await rankWithPlan(this.plan, settings.nextMove.model || settings.chat.model, {
         now,
         answers: session.answers,
+        unsaid: session.unsaid,
         minutes,
         until,
         health: settings.nextMove.sendHealth ? session.health : null,
@@ -726,6 +743,12 @@ function chosenId(chosen: CheckInPick, session: Session): string {
     .find((candidate) => candidate.bucket === chosen.bucket && candidate.ref === chosen.ref
       // A list item's ref is its place in the note, which another item takes once it is ticked.
       && (candidate.bucket !== "list" || candidate.title === chosen.title))?.id ?? "";
+}
+
+function saidDto(entry: CheckIn): ElmSaidDto {
+  const [energy, tiredness, mood, stress] = SCALES.map((scale) => saidScale(entry, scale)) as [number | null, number | null, number | null, number | null];
+  const { hungry, thirsty, restless, feelings, strengths } = entry;
+  return { energy, tiredness, mood, stress, hungry, thirsty, restless, feelings, strengths };
 }
 
 function healthLines(health: DayHealth): string[] {

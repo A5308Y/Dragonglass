@@ -193,10 +193,10 @@ function tagsSettings(containerEl: HTMLElement, { settings, save }: SettingsCont
     });
 
   new Setting(containerEl)
-    .setName("Moods file")
+    .setName("Earlier moods file")
     .setDesc(
-      "What you enter with \"Check in mood\". It counts together with the moods from \"What to do next?\". " +
-        "Safe to edit on several devices; changes are merged.",
+      "Your mood check-ins from before there was one check-in. They still count everywhere, and the file is only read. " +
+        "New check-ins go to Dragonglass's check-in file.",
     )
     .addText((text) =>
       text.setValue(settings.moodsFile).onChange(async (value) => {

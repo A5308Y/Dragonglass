@@ -79,7 +79,7 @@ suite =
                         ]
                     )
                     |> List.map (\c -> ( c.energy, c.note, c.chosen ))
-                    |> Expect.equal [ ( 4, "Slept well", Nothing ), ( 2, "", Just "Take a walk" ) ]
+                    |> Expect.equal [ ( Just 4, "Slept well", Nothing ), ( Just 2, "", Just "Take a walk" ) ]
         , test "is empty for a file that isn't JSON" <|
             \_ ->
                 CheckIns.parse "not json" |> Expect.equal []
@@ -124,6 +124,24 @@ suite =
             \_ ->
                 CheckIns.dayMeans { checkIns = [], moods = [ moodAt 12 2 ], zone = berlin } (day "2026-12-08")
                     |> Expect.equal (Just { energy = Nothing, tiredness = Nothing, mood = Just 2, stress = Nothing, feelings = [ "calm" ] })
+        , test "counts only what was said, and the feelings from both dialogs" <|
+            \_ ->
+                let
+                    both =
+                        input
+                            [ entry "a"
+                                "2026-12-08T08:00:00.000Z"
+                                4
+                                5
+                                [ ( "unsaid", E.list E.string [ "energy", "tiredness", "stress" ] )
+                                , ( "moment", E.bool True )
+                                , ( "feelings", E.list E.string [ "angst" ] )
+                                , ( "strengths", E.object [ ( "angst", E.int 7 ) ] )
+                                ]
+                            ]
+                in
+                CheckIns.dayMeans { both | moods = [ moodAt 12 2 ] } (day "2026-12-08")
+                    |> Expect.equal (Just { energy = Nothing, tiredness = Nothing, mood = Just 3.5, stress = Nothing, feelings = [ "calm", "angst" ] })
         , test "writes the star's feelings as German nouns, each once" <|
             \_ ->
                 let

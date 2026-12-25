@@ -6,6 +6,8 @@ import {
 import {
   addCheckIn,
   chooseInCheckIn,
+  completeAnswers,
+  defaultAnswers,
   dismissInCheckIn,
   emptyCheckInStore,
   findCheckIn,
@@ -13,19 +15,24 @@ import {
   mergeCheckInStores,
   newCheckIn,
   parseCheckInStore,
+  recentCheckIn,
+  removeCheckIn,
+  saidExtras,
   setRankedBy,
   unfinishInCheckIn,
   type CheckIn,
   type CheckInAnswers,
+  type CheckInExtras,
   type CheckInPick,
   type CheckInStore,
   type DayHealth,
+  type SaidAnswers,
 } from "../domain/check-in";
 import { SyncedJsonFile } from "../state/synced-json-file";
 import { createUlid } from "../utils/ulid";
 
 /**
- * Owns the check-ins of "What to do next?" (`GTD/check-ins.json`), merged with other devices'
+ * Owns the check-ins (`GTD/check-ins.json`), merged with other devices'
  * changes on every write and on sync. Life Atlas reads the same file for its timeline.
  */
 export class CheckInService {
@@ -72,12 +79,23 @@ export class CheckInService {
     this.notify();
   }
 
-  /** Files a new check-in from the survey. */
-  async record(answers: CheckInAnswers, health: DayHealth, quick = false): Promise<CheckIn> {
+  /** Files how the person is right now, outside "What to do next?". */
+  async recordMoment(said: SaidAnswers, health: DayHealth): Promise<CheckIn> {
     await this.load();
-    const checkIn = newCheckIn(createUlid(), answers, health, new Date(), quick);
+    const base = recentCheckIn(this.store, new Date()) ?? defaultAnswers();
+    return this.record(completeAnswers(said, base), health, { ...saidExtras(said), moment: true });
+  }
+
+  /** Files a new check-in. */
+  async record(answers: CheckInAnswers, health: DayHealth, extras: CheckInExtras = {}): Promise<CheckIn> {
+    await this.load();
+    const checkIn = newCheckIn(createUlid(), answers, health, new Date(), extras);
     await this.update(addCheckIn(this.store, checkIn));
     return checkIn;
+  }
+
+  async remove(id: string): Promise<void> {
+    await this.update(removeCheckIn(this.store, id, new Date()));
   }
 
   find(id: string): CheckIn | undefined {
