@@ -15,6 +15,8 @@ export interface Freshness {
   /** What failed in the last import, and how many in a row had a failure. */
   failed: Source[];
   failures: number;
+  /** Why the first of them failed, in words; missing in what an earlier version saved. */
+  why?: string;
 }
 
 export const NEVER_IMPORTED: Freshness = { at: {}, night: null, triedAt: null, failed: [], failures: 0 };
@@ -33,7 +35,7 @@ const ON_RETURN_FAILED = MINUTE;
 /** The state after an import that ended at `now`: what came in, and what failed. */
 export function imported(
   before: Freshness,
-  result: { ok: Source[]; failed: Source[]; night: string | null },
+  result: { ok: Source[]; failed: Source[]; night: string | null; why?: string },
   now: number,
 ): Freshness {
   return {
@@ -42,6 +44,7 @@ export function imported(
     triedAt: now,
     failed: result.failed,
     failures: result.failed.length ? before.failures + 1 : 0,
+    ...(result.failed.length && result.why ? { why: result.why } : {}),
   };
 }
 
@@ -88,7 +91,7 @@ export function freshnessLine(
     parts.push("Oura is no longer connected, connect again in the settings");
   } else if (state.failures > 0 && state.triedAt !== null) {
     const next = automatic ? `, next try ${when(Math.max(nextImport(state, now), now.getTime()), now)}` : "";
-    parts.push(`${failedText(state.failed)} failed ${when(state.triedAt, now)}${next}`);
+    parts.push(`${failedText(state.failed)} failed ${when(state.triedAt, now)}${state.why ? ` (${state.why.replace(/\.$/, "")})` : ""}${next}`);
   }
   return { text: parts.join(" · "), problem: !connected || state.failures > 0 };
 }
