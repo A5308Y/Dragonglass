@@ -1,0 +1,8 @@
+node_modules/
+main.js
+styles.css
+data.json
+.generated/
+elm-stuff/
+.life-atlas-vaults.json
+Test Vault/

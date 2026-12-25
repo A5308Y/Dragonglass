@@ -1,0 +1,27 @@
+{
+  "name": "life-atlas",
+  "version": "0.1.0",
+  "description": "Obsidian plugin: Oura Ring data, calories, tags, daylight and screen time in your vault.",
+  "main": "main.js",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "obsidian-elm dev",
+    "build": "obsidian-elm build",
+    "deploy": "obsidian-elm build --deploy",
+    "deploy:reload": "obsidian-elm build --deploy --reload",
+    "test-vault": "obsidian-elm build-elm && node scripts/make-test-vault.mjs && obsidian-elm build && obsidian-elm deploy --test-vault-only",
+    "typecheck": "obsidian-elm build-elm && tsc --noEmit",
+    "test": "obsidian-elm elm-config && vitest run && elm-test",
+    "format": "elm-format --yes elm/src tests"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^26.6.3",
+    "esbuild": "^0.28.2",
+    "obsidian": "^1.13.1",
+    "obsidian-elm-kit": "file:../obsidian-elm-kit",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.3"
+  }
+}
