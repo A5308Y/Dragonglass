@@ -4758,6 +4758,13 @@ button.dg-list-toggle:hover { color: var(--text-normal); }
 .dg-subproject-row .dg-progress-bar-wrap { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .dg-subproject-row .dg-progress-bar { width: 56px; height: 5px; }
 .dg-subproject-row button.dg-subproject-row-add { flex: 0 0 auto; height: 28px; min-height: 28px; padding: 3px 10px; font-size: var(--font-ui-smaller); }
+/* Fingers need more than the line of the title: the tick box and the menu take taps out to the edge of the card or
+   row, and up to the title, without looking any different. */
+body.is-mobile .dg-subproject-card { --dg-tap-block: 12px; }
+body.is-mobile .dg-subproject-row { --dg-tap-block: 10px; }
+body.is-mobile .dg-subproject-card .dg-labelled:has(> .dg-subproject-done) { display: flex; flex: 0 0 auto; align-self: flex-start; margin: calc(-1 * var(--dg-tap-block)) -12px; padding: var(--dg-tap-block) 12px; }
+body.is-mobile .dg-subproject-card button.dg-icon-button { position: relative; overflow: visible; }
+body.is-mobile .dg-subproject-card button.dg-icon-button::after { content: ""; position: absolute; inset: calc(-1 * var(--dg-tap-block)) -12px calc(-1 * var(--dg-tap-block)) -10px; }
 
 .dg-project-page .dg-diary-add { flex-direction: column; align-items: stretch; margin-top: 0; }
 .dg-project-aside .dg-diary-add textarea { flex: 0 0 auto; min-height: 36px; padding: 7px 10px; font-size: var(--font-ui-small); }
