@@ -8,20 +8,13 @@
   "scripts": {
     "dev": "obsidian-elm dev",
     "build": "obsidian-elm build",
-    "deploy": "obsidian-elm build --deploy",
-    "deploy:reload": "obsidian-elm build --deploy --reload",
+    "deploy:vaults": "obsidian-elm deploy",
+    "deploy:test-vault": "obsidian-elm deploy --test-vault-only",
+    "deploy:reload": "obsidian-elm deploy --reload",
     "test-vault": "obsidian-elm build-elm && node scripts/make-test-vault.mjs && obsidian-elm build && obsidian-elm deploy --test-vault-only",
     "typecheck": "obsidian-elm build-elm && tsc --noEmit",
-    "test": "obsidian-elm elm-config && vitest run && elm-test",
+    "test": "npm run typecheck && vitest run && elm-test",
     "format": "elm-format --yes elm/src tests"
   },
-  "license": "MIT",
-  "devDependencies": {
-    "@types/node": "^26.6.3",
-    "esbuild": "^0.28.2",
-    "obsidian": "^1.13.1",
-    "obsidian-elm-kit": "file:../obsidian-elm-kit",
-    "typescript": "^5.9.3",
-    "vitest": "^5.0.3"
-  }
+  "license": "MIT"
 }

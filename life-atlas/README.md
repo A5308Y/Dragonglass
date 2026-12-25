@@ -10,8 +10,8 @@ Formerly called "Oura" (plugin id `oura`). On first start, Life Atlas takes over
    Other options:
    - `obsidian://oura-auth`, if Oura accepts custom schemes.
    - Any other URL. In that case you paste the address the browser lands on, even if that page doesn't load.
-2. Build: `npm install && npm run build`.
-3. Copy `manifest.json`, `main.js` and `styles.css` into `<vault>/.obsidian/plugins/oura/` and enable the plugin.
+2. Build, in the repository's root: `npm install && npm run build`.
+3. Copy `manifest.json`, `main.js` and `styles.css` from `life-atlas/` into `<vault>/.obsidian/plugins/life-atlas/` and enable the plugin.
 4. In the plugin settings:
    - Pick or create secrets for **Client ID** and **Client secret**.
    - Make sure **Redirect URI** matches the one in the portal.
@@ -227,7 +227,7 @@ It is an upper estimate. It assumes open sky, uses the weather at home even when
 
 ## Google Calendar
 
-The timeline can show your Google Calendar events. They come through the Google Apps Script bridge that Dragonglass deploys (`integrations/google-calendar/` in the Dragonglass repository). It runs as your own Google account, so Life Atlas never gets a Google token.
+The timeline can show your Google Calendar events. They come through the Google Apps Script bridge that Dragonglass deploys ([integrations/google-calendar](../integrations/google-calendar/README.md)). It runs as your own Google account, so Life Atlas never gets a Google token.
 
 1. Update the bridge to the version with the read-only `list` operation: paste the current `Code.gs` into the Apps Script project, then **Deploy → Manage deployments → Edit → New version**. Saving alone doesn't update the `/exec` deployment.
 2. Under **Google Calendar** in the Life Atlas settings, turn on **Show calendar events**. Then fill in:
@@ -314,16 +314,18 @@ The plugin is Elm with a thin TypeScript host:
 - `elm/src/CaloriesView.elm` and `elm/src/Calories/` are the calorie log's view, ported from the Lamdera app. `Calories/Log.elm` replaces its backend.
 - The plugin also runs on mobile. Node modules (`child_process` for the Mac screen time, `http` for the sign-in callback) are only loaded on desktop, inside the functions that use them; keep it that way.
 
-Needs Elm 0.19.2 and `elm-test` on the `PATH`.
+Life Atlas is a plugin of its own inside the Dragonglass repository. Its packages are Dragonglass's: run `npm install` in the root. In the root, `npm run build`, `npm test`, `npm run deploy` and `npm run deploy:reload` cover both plugins, and both go into the vaults in `.dragonglass-vaults.json`.
+
+These run in this folder, for Life Atlas alone. They need Elm 0.19.2 on the `PATH`.
 
 - `npm run dev`: watch build, recompiling Elm on change.
 - `npm run build`: optimized build into `main.js`, and `styles.css` from `src/styles.css`.
-- `npm run deploy`: build, then copy `main.js`, `manifest.json` and `styles.css` into `Test Vault/` (if present) and every vault listed in `.life-atlas-vaults.json` (`{ "vaults": ["/path/to/vault"] }`, gitignored). `npx obsidian-elm deploy --test-vault-only` skips the listed vaults.
+- `npm run deploy:vaults`: copies the built `main.js`, `manifest.json` and `styles.css` into `Test Vault/` (if present) and the vaults in `.dragonglass-vaults.json`, without building.
 - `npm run deploy:reload`: the same, then reloads the plugin in those vaults. It needs Obsidian's command line tool (Settings → General → Command line interface).
 
 The views use the look they share with Dragonglass: the bar, buttons, fields and corners come from the kit's `css/base.css` and `Kit.Ui`. `src/styles.css` only holds what is Life Atlas's own, so change a shared control in the kit. There are no hover tooltips, and dates read 21.12.2026 (`Kit.Date`).
 
-The build (`obsidian-elm`, configured in `obsidian-elm.config.mjs`), the Elm core wrapper and the base styles come from [obsidian-elm-kit](../obsidian-elm-kit). The compiled Elm is `.generated/elm-runtime.js`; `src/elm/compiled.ts` gives its ports their message types.
+The build (`obsidian-elm`, configured in `obsidian-elm.config.mjs`), the Elm core wrapper and the base styles come from obsidian-elm-kit (`../node_modules/obsidian-elm-kit`). The compiled Elm is `.generated/elm-runtime.js`; `src/elm/compiled.ts` gives its ports their message types.
 - `npm run test-vault`: builds `Test Vault/` (gitignored) with four weeks of made-up data and deploys the plugin there. Open it in Obsidian with **Open folder as vault**. It has no Oura account and no network access. A few effects are planted (alcohol, late coffee, morning walks) so the report has something to find. It also gets three months of Actions, Sittings, check-ins and a usage log as Dragonglass writes them, for the day report. Re-running rebuilds the data; the plugin files stay.
-- `npm test`: vitest for the TypeScript parts, then `elm-test`.
+- `npm test`: type check, vitest for the TypeScript parts, then `elm-test`.
 - `npm run format`: `elm-format` on all Elm code.

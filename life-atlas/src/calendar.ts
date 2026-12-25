@@ -6,7 +6,7 @@ import { zoneEras } from "./zone";
 
 const DAY = 86_400_000;
 
-/** The bridge's payload version (dragonglass/integrations/google-calendar/Code.gs). */
+/** The bridge's payload version (../integrations/google-calendar/Code.gs). */
 const BRIDGE_VERSION = 2;
 
 export interface CalendarImport {

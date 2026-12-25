@@ -1,7 +1,7 @@
 import { type App, normalizePath, stringifyYaml } from "obsidian";
 import { ensureFolder, parentFolder } from "./vault";
 
-/** Dragonglass reads this path too (its src/next-move/day-context.ts): change both together. */
+/** Dragonglass reads this path too (../src/next-move/day-context.ts): change both together. */
 export const TODAY_NOTE = "Life Atlas/Today.md";
 
 const BODY =

@@ -12,5 +12,6 @@ export default {
   minify: true,
   // When this build was made, shown in the settings so two devices can be compared.
   define: { __ATLAS_BUILD__: "build-time" },
-  vaults: ".life-atlas-vaults.json",
+  // The same vaults as Dragonglass.
+  vaults: "../.dragonglass-vaults.json",
 };
