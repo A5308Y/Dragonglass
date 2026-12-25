@@ -24,8 +24,7 @@ export async function setProjectStatus(services: GtdServices, projectId: string,
   await services.repository.setProjectStatus(projectId, status, options);
   if (status === "cancelled" && before && before.status !== "cancelled") offerRestore(services, before, "Cancelled");
   if (status === "completed" && before && before.status !== "completed") {
-    offerRestore(services, before, "Completed");
-    showProjectFinished(services, projectId);
+    celebrateCompleted(services, before);
   }
   if (before && activating.length) offerUndoActivation(services, before, activating);
   return true;
@@ -55,8 +54,7 @@ export async function moveProject(
   if (status === "cancelled" && moving.status !== "cancelled") offerRestore(services, moving, "Cancelled");
   // Completed Projects fold away, so a mis-ticked checkbox can be taken back.
   if (status === "completed" && moving.status !== "completed") {
-    offerRestore(services, moving, "Completed");
-    showProjectFinished(services, projectId);
+    celebrateCompleted(services, moving);
   }
   if (activating.length) offerUndoActivation(services, moving, activating);
 }
@@ -97,6 +95,12 @@ function offerUndoActivation(services: GtdServices, before: Project, activated: 
     await restore(services, before);
     for (const project of [...activated].reverse()) await restore(services, project);
   });
+}
+
+/** A Project was just completed, whichever way: Undo for a slip, and its moment. `before` is the Project as it was. */
+export function celebrateCompleted(services: GtdServices, before: Project): void {
+  offerRestore(services, before, "Completed");
+  showProjectFinished(services, before.id);
 }
 
 function offerRestore(services: GtdServices, before: Project, verb: string): void {

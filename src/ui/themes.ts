@@ -76,6 +76,16 @@ export class DragonglassThemes {
 
   get current(): Theme { return this.selected; }
 
+  /** Horizon's view with the sun up, for a moment that deserves it. */
+  get sunrise(): string { return __DRAGONGLASS_SUNRISE__; }
+
+  /** Horizon's fullest sound, for a completed Project. False when it has none to play, so the caller may use its own. */
+  playFinish(): boolean {
+    if (this.current !== "horizon" || !this.audio.effects) return false;
+    this.audio.cue("confirm");
+    return true;
+  }
+
   toggle(): void {
     this.select(this.current === "plain" ? "horizon" : "plain");
   }

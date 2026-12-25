@@ -1,6 +1,8 @@
 import { Modal, type App } from "obsidian";
 import { focusedTime, projectStory, type ProjectStory } from "../domain/project-story";
 import { displayDate, localDate } from "../utils/date";
+import { DoneChime } from "./done-chime";
+import { finishBurst } from "./finish-burst";
 import { projectImageUrl } from "./image-input";
 import type { GtdServices } from "./services";
 
@@ -14,11 +16,22 @@ export function showProjectFinished(services: GtdServices, projectId: string): v
   if (!project) return;
   const story = projectStory(projectId, snapshot.projects, snapshot.actions, services.finishedSittings(), localDate());
   const image = projectImageUrl(services.app, project, services.getSettings().defaultProjectImage);
-  new ProjectFinishedModal(services.app, story, image).open();
+  const horizon = services.themes?.current === "horizon";
+  const chime = new DoneChime();
+  new ProjectFinishedModal(services.app, story, image || (horizon && services.themes?.sunrise) || "", horizon, () => chime.close()).open();
+  if (!services.themes?.playFinish() && services.getSettings().doneSound) chime.playFinale();
 }
 
 class ProjectFinishedModal extends Modal {
-  constructor(app: App, private readonly story: ProjectStory, private readonly image: string) {
+  private stopBurst: () => void = () => undefined;
+
+  constructor(
+    app: App,
+    private readonly story: ProjectStory,
+    private readonly image: string,
+    private readonly horizon: boolean,
+    private readonly closed: () => void,
+  ) {
     super(app);
   }
 
@@ -32,8 +45,9 @@ class ProjectFinishedModal extends Modal {
     body.createEl("p", { cls: "dg-finished-kicker", text: "Project completed" });
     body.createEl("h2", { cls: "dg-finished-title", text: story.title });
     const facts = body.createEl("ul", { cls: "dg-finished-facts" });
-    for (const fact of storyFacts(story)) {
+    for (const [index, fact] of storyFacts(story).entries()) {
       const item = facts.createEl("li");
+      item.style.setProperty("--dg-finished-step", String(index));
       item.createSpan({ cls: "dg-finished-fact-value", text: fact.value });
       item.createSpan({ cls: "dg-finished-fact-label", text: fact.label });
     }
@@ -42,9 +56,12 @@ class ProjectFinishedModal extends Modal {
     const close = body.createEl("button", { cls: "mod-cta", text: "Close" });
     close.addEventListener("click", () => this.close());
     window.setTimeout(() => close.focus(), 0);
+    this.stopBurst = finishBurst(this.containerEl, this.horizon ? "embers" : "confetti");
   }
 
   onClose(): void {
+    this.stopBurst();
+    this.closed();
     this.contentEl.empty();
   }
 }
