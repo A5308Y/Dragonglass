@@ -522,13 +522,16 @@ export class LifeAtlas extends Component {
     const problems: string[] = [];
     let result: SyncResult | null = null;
     let signInAgain = false;
+    let why = "";
     try {
       try {
         result = await this.importOura(today, automatic);
         problems.push(...result.failed.map((f) => `${f.collection} failed: ${f.message}`));
+        why ||= result.failed[0]?.message ?? "";
         (result.failed.length ? failed : ok).push("oura");
       } catch (e) {
         console.error("Oura import failed", e);
+        why ||= (e as Error).message;
         problems.push(`Oura import failed: ${(e as Error).message}`);
         failed.push("oura");
         signInAgain = e instanceof OuraAuthError;
@@ -541,6 +544,7 @@ export class LifeAtlas extends Component {
           ok.push("weather");
         } catch (e) {
           console.error("Life Atlas: weather fetch failed", e);
+          why ||= (e as Error).message;
           problems.push(`Weather failed: ${(e as Error).message}`);
           failed.push("weather");
         }
@@ -549,22 +553,24 @@ export class LifeAtlas extends Component {
         const calendar = await this.calendar.sync(today, window);
         const calendarProblems = calendar?.problems ?? [];
         problems.push(...calendarProblems.map((p) => `Calendar ${p}`));
+        why ||= calendarProblems[0] ?? "";
         if (calendarProblems.length) failed.push("calendar");
         else if (calendar) ok.push("calendar");
       } catch (e) {
         console.error("Life Atlas: calendar fetch failed", e);
+        why ||= (e as Error).message;
         problems.push(`Calendar failed: ${(e as Error).message}`);
         failed.push("calendar");
       }
       const notes = result ? await this.updateDays(daysBetween(result.days.start, result.days.end)) : 0;
-      this.setFreshness(imported(this.freshness, { ok, failed, night: result?.nightIn ? today : null }, Date.now()));
+      this.setFreshness(imported(this.freshness, { ok, failed, night: result?.nightIn ? today : null, why }, Date.now()));
 
       const tell = !automatic || (failed.length > 0 && (signInAgain || this.freshness.failures === FAILURES_BEFORE_NOTICE));
       if (tell) new Notice([...this.importedText(result, notes), ...problems].join("\n"), problems.length ? 15_000 : 6_000);
     } catch (e) {
       // Reading or writing the vault, not a source: the daily notes, say.
       console.error("Life Atlas: import failed", e);
-      this.setFreshness(imported(this.freshness, { ok, failed: ["oura"], night: null }, Date.now()));
+      this.setFreshness(imported(this.freshness, { ok, failed: ["oura"], night: null, why: (e as Error).message }, Date.now()));
       if (!automatic || this.freshness.failures === FAILURES_BEFORE_NOTICE) {
         new Notice(`Import failed: ${(e as Error).message}`, 10_000);
       }

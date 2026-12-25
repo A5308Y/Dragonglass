@@ -9,6 +9,9 @@ const DAY = 86_400_000;
 /** The bridge's payload version (../integrations/google-calendar/Code.gs). */
 const BRIDGE_VERSION = 2;
 
+/** How long to wait before asking the bridge a second time. */
+const ASK_AGAIN_MS = 4_000;
+
 export interface CalendarImport {
   changed: number;
   events: number;
@@ -111,10 +114,29 @@ export class CalendarData {
     return zoneEras(new Date(y, m - 1, d - 100).getTime(), new Date(y, m - 1, d + 20).getTime());
   }
 
+  /**
+   * Google now and then answers a good request with an error page or a calendar it couldn't read just
+   * then, most of all when Dragonglass's own calendar calls run beside this one at the start. So
+   * anything but a whole answer is asked for once more, and only the second one counts.
+   */
   private async list(timeMin: string, timeMax: string): Promise<unknown> {
+    const { calendarEndpointUrl, calendarSecret } = this.shared();
+    checkedEndpoint(calendarEndpointUrl);
+    if (!calendarSecret) throw new Error("Enter the shared secret under Google Calendar in the Dragonglass settings.");
+    try {
+      const answer = await this.ask(timeMin, timeMax);
+      if (isWhole(answer)) return answer;
+      console.warn("Life Atlas: the calendar bridge gave no whole answer, asking again", bridgeErrors(answer));
+    } catch (error) {
+      console.warn("Life Atlas: the calendar bridge failed, asking again", error);
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, ASK_AGAIN_MS));
+    return this.ask(timeMin, timeMax);
+  }
+
+  private async ask(timeMin: string, timeMax: string): Promise<unknown> {
     const { calendarEndpointUrl, calendarSecret: secret } = this.shared();
     const url = checkedEndpoint(calendarEndpointUrl);
-    if (!secret) throw new Error("Enter the shared secret under Google Calendar in the Dragonglass settings.");
     const response = await requestUrl({
       url,
       method: "POST",
@@ -143,6 +165,24 @@ export class CalendarData {
     }
     return json;
   }
+}
+
+interface BridgeAnswer {
+  ok?: unknown;
+  error?: unknown;
+  calendars?: { error?: unknown }[];
+}
+
+/** Whether the bridge read every calendar it was asked for. */
+function isWhole(answer: unknown): boolean {
+  const { ok, calendars } = answer as BridgeAnswer;
+  return ok === true && Array.isArray(calendars) && calendars.every((calendar) => !calendar?.error);
+}
+
+/** What the bridge said went wrong, without the events beside it. */
+function bridgeErrors(answer: unknown): unknown[] {
+  const { error, calendars } = answer as BridgeAnswer;
+  return [error, ...(Array.isArray(calendars) ? calendars.map((calendar) => calendar?.error) : [])].filter(Boolean);
 }
 
 /** The deployed web-app URL, as Dragonglass checks it: https, script.google.com, ending in /exec. */

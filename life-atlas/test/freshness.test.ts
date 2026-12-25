@@ -77,6 +77,8 @@ describe("how fresh the data is", () => {
     expect(line(state, at(9, 2))).toEqual({
       text: "Oura 08:00, last night included · Calendar 08:00 · Oura failed 09:00, next try 09:05", problem: true,
     });
+    const told = imported(state, { ok: [], failed: ["calendar"], night: null, why: "The bridge didn't answer (500)." }, at(9, 5).getTime());
+    expect(line(told, at(9, 6))?.text).toMatch(/Calendar failed 09:05 \(The bridge didn't answer \(500\)\), next try 09:20$/);
     expect(line(state, at(9, 2), { ...on, automatic: false })?.text).toMatch(/Oura failed 09:00$/);
     const both = imported(good(at(8)), { ok: [], failed: ["weather", "calendar"], night: null }, at(9).getTime());
     expect(line(both, at(9))?.text).toContain("Weather and calendar failed 09:00");
