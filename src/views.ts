@@ -1,4 +1,4 @@
-import type { WorkspaceLeaf } from "obsidian";
+import { Platform, type WorkspaceLeaf } from "obsidian";
 import { ElmItemView, type ElmItemViewOptions, type Surface } from "obsidian-elm-kit";
 import { ElmActionBoardHost } from "./adapter/elm-action-board";
 import { ElmBrainstormHost } from "./adapter/elm-brainstorm";
@@ -22,6 +22,7 @@ import type { ActionDetail } from "./domain/missing-details";
 import type { SittingService } from "./sitting/sitting-service";
 import type { MiteSync } from "./sitting/mite-sync";
 import type { FeedService } from "./feeds/feed-service";
+import { keepFieldInView } from "./ui/field-in-view";
 import type { GtdServices } from "./ui/services";
 import type { UsageLog } from "./usage/usage-log";
 
@@ -64,6 +65,7 @@ abstract class GtdView<S extends Surface> extends ElmItemView<S> {
   constructor(leaf: WorkspaceLeaf, protected readonly services: GtdServices, options: ElmItemViewOptions = {}) {
     super(leaf, options);
     this.themeSwitcher = this.addAction("palette", "Switch Dragonglass theme", () => this.services.themes?.toggle());
+    if (Platform.isMobile) keepFieldInView(this, this.contentEl);
   }
 }
 

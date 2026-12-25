@@ -50,6 +50,13 @@ button [ class "dg-foo dg-flat-button", onClick ... ] [ ... ]
 - On the desktop the status bar floats over the bottom right corner instead; a rule at the same place keeps a
   strip free below every `dragonglass-` view.
 
+## The phone's keyboard
+
+- The on-screen keyboard makes the view shorter only after a field got the focus, so the field ends up below the new
+  edge. `keepFieldInView` (`src/ui/field-in-view.ts`, set up for every view in `GtdView`) scrolls it back.
+- A bar that sticks to the bottom takes half of what is left and covers the field: on mobile let it scroll along while
+  a field has the focus, as `.dg-processor-action` does.
+
 ## Spacing and chips
 
 - Spacing comes in 4px steps (`--dg-space-1` … `--dg-space-5`), and small rounded labels share one chip shape
