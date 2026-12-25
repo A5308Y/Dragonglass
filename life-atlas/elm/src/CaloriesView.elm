@@ -864,8 +864,8 @@ focus id =
 
 view : Model -> Html Msg
 view model =
-    Html.div [ Attr.class "atlas-view atlas-calories" ]
-        [ Html.div [ Attr.class "atlas-toolbar atlas-one-bar" ]
+    Html.div [ Attr.class "dg-view atlas-calories" ]
+        [ Html.div [ Attr.class "dg-toolbar dg-one-bar" ]
             (viewNavigation model.page
                 :: (case model.page of
                         EntryPage ->
@@ -901,7 +901,7 @@ viewNavigation currentPage =
         [ Attr.class "atlas-segments"
         , Attr.attribute "aria-labelledby" "calorie-pages-name"
         ]
-        [ Html.span [ Attr.id "calorie-pages-name", Attr.class "atlas-sr-only" ] [ Html.text "Calorie log" ]
+        [ Html.span [ Attr.id "calorie-pages-name", Attr.class "dg-sr-only" ] [ Html.text "Calorie log" ]
         , viewNavigationLink currentPage EntryPage "Log"
         , viewNavigationLink currentPage AnalysisPage "Analysis"
         ]

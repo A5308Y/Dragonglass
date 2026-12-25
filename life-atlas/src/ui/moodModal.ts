@@ -18,8 +18,8 @@ export class MoodModal extends Modal {
 
   override onOpen(): void {
     // The kit's dialog look (`ElmModal`'s classes).
-    this.modalEl.addClass("atlas-modal-shell", "atlas-mood-modal");
-    this.contentEl.addClass("atlas-modal");
+    this.modalEl.addClass("dg-modal-shell", "atlas-mood-modal");
+    this.contentEl.addClass("dg-modal");
     this.setTitle("How do you feel?");
     const now = Date.now();
     const elm = Elm.MoodDialog.init({

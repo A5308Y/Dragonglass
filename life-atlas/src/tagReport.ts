@@ -1,11 +1,11 @@
-import { type App, moment } from "obsidian";
+import type { App } from "obsidian";
 import type { Core, FoodInput } from "./elm/core";
 import { type LocationLog, startOfDay } from "./location";
 import type { OuraData } from "./ouraData";
 import type { ScreenLog } from "./screen";
-import type { LifeAtlasSettings } from "./settings";
+import type { LifeAtlasSettings } from "./domain/settings";
 import type { TagStore } from "./tagStore";
-import { localDay, openReport } from "./vault";
+import { localDay, moment, openReport } from "./vault";
 
 /**
  * Has the core build the report from all stored data and tags, writes the note

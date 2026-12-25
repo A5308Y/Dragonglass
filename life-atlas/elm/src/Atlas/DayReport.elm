@@ -96,7 +96,7 @@ render nights input =
     in
     [ [ "# Day report"
       , ""
-      , "Generated " ++ Kit.Date.display input.generated ++ " from " ++ basis facts ++ ". Regenerate with **Life Atlas: Create day report**; this note is overwritten."
+      , "Generated " ++ Kit.Date.display input.generated ++ " from " ++ basis facts ++ ". Regenerate with **Dragonglass GTD: Create day report**; this note is overwritten."
       , ""
       , "> [!info] How to read this"
       , "> Everything here goes together, which doesn't mean that one thing causes the other: a free weekend or a holiday changes sleep and work alike. Today isn't counted, since it isn't over, and days on which nothing was ticked off count as 0."
@@ -688,7 +688,7 @@ nightsSection facts =
     [ "## After a good or a poor night", "" ]
         ++ (case splits facts (measures facts) of
                 [] ->
-                    [ "No nights to compare with yet. They come from Oura: **Life Atlas: Import Oura data**.", "" ]
+                    [ "No nights to compare with yet. They come from Oura: **Dragonglass GTD: Import Oura data**.", "" ]
 
                 found ->
                     [ "The day after a night in the poorer half of your nights, against the day after one in the better half. The number of days is in brackets.", "" ]

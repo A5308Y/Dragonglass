@@ -2,6 +2,7 @@
     "type": "application",
     "source-directories": [
         "src/elm",
+        "life-atlas/elm/src",
         "node_modules/obsidian-elm-kit/elm",
         ".generated/elm"
     ],
@@ -12,6 +13,7 @@
             "elm/core": "1.0.5",
             "elm/html": "1.0.0",
             "elm/json": "1.1.4",
+            "elm/svg": "1.0.1",
             "elm/time": "1.0.0",
             "elm/virtual-dom": "1.0.4"
         },

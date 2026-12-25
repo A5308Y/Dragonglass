@@ -1,7 +1,7 @@
 import type * as ChildProcess from "child_process";
 import { type App, normalizePath, Platform, type TFile } from "obsidian";
 import type { Core } from "./elm/core";
-import type { LifeAtlasSettings } from "./settings";
+import type { LifeAtlasSettings } from "./domain/settings";
 import { ensureFolder, parentFolder } from "./vault";
 import { zoneEras } from "./zone";
 

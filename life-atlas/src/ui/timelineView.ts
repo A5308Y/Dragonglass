@@ -1,6 +1,6 @@
 import { ItemView, Platform, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
 import { Elm, type ElmApp, type TimelineOut, type TimelinePorts } from "../elm/compiled.js";
-import type LifeAtlasPlugin from "../main";
+import type { LifeAtlas } from "../life-atlas";
 import { localDay } from "../vault";
 import { zoneEras } from "../zone";
 
@@ -23,7 +23,7 @@ export class TimelineView extends ItemView {
 
   constructor(
     leaf: WorkspaceLeaf,
-    private readonly plugin: LifeAtlasPlugin,
+    private readonly plugin: LifeAtlas,
   ) {
     super(leaf);
   }

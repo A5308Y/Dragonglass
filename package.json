@@ -1,27 +1,25 @@
 {
   "name": "dragonglass-gtd",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A fast, file-first GTD board for Obsidian.",
   "type": "module",
   "main": "main.js",
   "engines": {
     "node": ">=22.12.0"
   },
-  "workspaces": [
-    "life-atlas"
-  ],
   "scripts": {
     "dev": "obsidian-elm dev",
-    "dev:life-atlas": "npm run dev -w life-atlas",
     "build:elm": "obsidian-elm build-elm --optimize",
-    "build": "obsidian-elm build && npm run build -w life-atlas",
-    "deploy": "node scripts/pull-main.mjs && npm run build && npm run deploy:vaults",
-    "deploy:vaults": "obsidian-elm deploy && npm run deploy:vaults -w life-atlas",
-    "deploy:test-vault": "obsidian-elm deploy --test-vault-only && npm run deploy:test-vault -w life-atlas",
-    "deploy:reload": "node scripts/pull-main.mjs && npm run build && obsidian-elm deploy --reload && npm run deploy:reload -w life-atlas",
+    "build": "obsidian-elm build",
+    "deploy": "node scripts/pull-main.mjs && obsidian-elm build --deploy",
+    "deploy:vaults": "obsidian-elm deploy",
+    "deploy:test-vault": "obsidian-elm deploy --test-vault-only",
+    "deploy:reload": "node scripts/pull-main.mjs && obsidian-elm build --deploy --reload",
     "typecheck": "obsidian-elm typecheck",
-    "test": "obsidian-elm build-elm && npm run typecheck && vitest run && npm test -w life-atlas",
-    "test:watch": "vitest"
+    "test": "obsidian-elm build-elm && npm run typecheck && vitest run && npm run test:elm",
+    "test:watch": "vitest",
+    "test:elm": "cd life-atlas && elm-test",
+    "test-vault": "obsidian-elm build && node life-atlas/scripts/make-test-vault.mjs"
   },
   "keywords": [
     "obsidian",

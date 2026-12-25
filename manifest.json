@@ -1,9 +1,9 @@
 {
   "id": "dragonglass-gtd",
   "name": "Dragonglass GTD",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "minAppVersion": "1.13.0",
-  "description": "Manage file-first GTD actions and projects from a fast board.",
+  "description": "Manage file-first GTD actions and projects from a fast board, with Oura, tags, calories, moods and a daily timeline.",
   "author": "Andy",
   "isDesktopOnly": false
 }

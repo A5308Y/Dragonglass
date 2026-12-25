@@ -19,5 +19,5 @@
     "allowSyntheticDefaultImports": true,
     "types": ["node"]
   },
-  "include": ["src/**/*.ts", "tests/**/*.ts"]
+  "include": ["src/**/*.ts", "tests/**/*.ts", "life-atlas/src/**/*.ts", "life-atlas/test/**/*.ts"]
 }
