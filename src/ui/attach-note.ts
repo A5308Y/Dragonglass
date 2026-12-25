@@ -10,6 +10,7 @@ export class AttachNoteModal extends FuzzySuggestModal<TFile> {
     this.files = app.vault.getFiles()
       .filter((file) => (file.extension === "md" || isChatImage(file.extension)) && !exclude.has(file.path))
       .sort((left, right) => right.stat.mtime - left.stat.mtime);
+    this.modalEl.addClass("dg-prompt");
     this.limit = 50;
     this.setPlaceholder("Attach a note or picture to this chat…");
   }

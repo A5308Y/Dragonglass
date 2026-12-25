@@ -1,5 +1,5 @@
 import { delegateActionByEmail } from "../ui/delegate-action";
-import { Menu, Notice, Platform, TFile } from "obsidian";
+import { Notice, Platform, TFile } from "obsidian";
 import { openWebLink } from "../ui/open-link";
 import { showUndoNotice, trashWithUndo } from "../ui/undo";
 import { confirmDialog } from "../ui/confirm";
@@ -21,6 +21,7 @@ import type { SittingService } from "../sitting/sitting-service";
 import { DoneChime } from "../ui/done-chime";
 import { actionImageUrl, isVaultImage } from "../ui/image-input";
 import { noticeUnlessSeen } from "../ui/notices";
+import { themedMenu } from "../ui/menus";
 import { isPathInDirectory } from "../utils/path";
 import {
   elmSnapshot,
@@ -303,7 +304,7 @@ export class ElmActionBoardHost extends ElmSurface<ElmActionBoardEvent> {
   }
 
   private showMenu(x: number, y: number, entries: ElmActionBoardMenuEntry[]): void {
-    const menu = new Menu();
+    const menu = themedMenu(this.services.themes);
     for (const entry of entries) {
       if (entry.separator) {
         menu.addSeparator();

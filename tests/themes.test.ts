@@ -4,10 +4,19 @@ import { HorizonAudio } from "../src/ui/horizon-audio";
 
 vi.mock("obsidian", async original => ({ ...await original<object>(), setIcon: vi.fn() }));
 
+/** Tells the themes that Obsidian put these on the page, or took them off. */
+let changed: MutationCallback;
+
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal("window", globalThis);
-  vi.stubGlobal("document", { hidden: false });
+  vi.stubGlobal("document", { hidden: false, body: {} });
+  vi.stubGlobal("HTMLElement", class {});
+  vi.stubGlobal("MutationObserver", class {
+    constructor(callback: MutationCallback) { changed = callback; }
+    observe = vi.fn();
+    disconnect = vi.fn();
+  });
   vi.stubGlobal("__DRAGONGLASS_HORIZON__", "test.webp");
   vi.stubGlobal("__DRAGONGLASS_SUNRISE__", "sunrise.webp");
 });
@@ -118,6 +127,26 @@ describe("Dragonglass themes", () => {
     expect(today.refresh).toHaveBeenCalledTimes(2);
     expect(board.refresh).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
+    unload();
+  });
+
+  it("dresses every dialog of ours in Horizon, however it was opened, and no one else's", () => {
+    const { themes, unload } = setup();
+    themes.select("horizon");
+    const dialog = (own: "itself" | "inside" | "no") => {
+      const { root, classes } = pane();
+      Object.assign(root, { matches: () => own === "itself", querySelector: () => own === "inside" ? {} : null });
+      return { classes, container: { instanceOf: () => true, querySelector: () => root } as unknown as Node };
+    };
+    const text = { instanceOf: () => false } as unknown as Node;
+    const page = (added: Node[], removed: Node[] = []) => changed([{ addedNodes: added, removedNodes: removed }] as never, {} as never);
+    const search = dialog("itself"), confirm = dialog("inside"), foreign = dialog("no");
+    page([text, search.container, confirm.container, foreign.container]);
+    expect([search, confirm, foreign].map((shown) => shown.classes.has("dg-horizon"))).toEqual([true, true, false]);
+    page([], [search.container, foreign.container]);
+    themes.select("plain");
+    // The closed one is no longer followed; the open one goes along with the theme.
+    expect([search, confirm].map((shown) => shown.classes.has("dg-horizon"))).toEqual([true, false]);
     unload();
   });
 });

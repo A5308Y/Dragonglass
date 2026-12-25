@@ -1,6 +1,6 @@
 import { exportProjectTree } from "../ui/export-project";
 import { delegateActionByEmail } from "../ui/delegate-action";
-import { Menu, Notice, Platform, type MenuItem } from "obsidian";
+import { Notice, Platform, type Menu } from "obsidian";
 import { showUndoNotice, trashWithUndo } from "../ui/undo";
 import { openWebLink } from "../ui/open-link";
 import { ElmSurface } from "obsidian-elm-kit";
@@ -19,6 +19,7 @@ import type { GtdServices } from "../ui/services";
 import { localDate } from "../utils/date";
 import { assertNever } from "./elm-host";
 import { noticeUnlessSeen } from "../ui/notices";
+import { submenuOf, themedMenu } from "../ui/menus";
 import {
   elmSnapshot,
   parseProjectsCommand,
@@ -359,7 +360,7 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
   }
 
   private showMenu(x: number, y: number, entries: ElmProjectsMenuEntry[]): void {
-    const menu = new Menu();
+    const menu = themedMenu(this.services.themes);
     this.fillMenu(menu, entries);
     menu.showAtPosition({ x, y });
   }
@@ -368,9 +369,7 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
     for (const entry of entries) {
       if (entry.separator) menu.addSeparator();
       else if (entry.label && entry.entries) menu.addItem((item) => {
-        // Obsidian has submenus, but its published types don't mention them.
-        const submenu = (item.setTitle(entry.label!) as MenuItem & { setSubmenu(): Menu }).setSubmenu();
-        this.fillMenu(submenu, entry.entries!);
+        this.fillMenu(submenuOf(menu, item.setTitle(entry.label!)), entry.entries!);
       });
       else if (entry.label && entry.command) menu.addItem((item) => item.setTitle(entry.label!).onClick(() => {
         void this.execute(entry.command!).catch((error: unknown) => {

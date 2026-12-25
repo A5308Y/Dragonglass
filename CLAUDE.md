@@ -76,6 +76,9 @@ button [ class "dg-foo dg-flat-button", onClick ... ] [ ... ]
   title is `--font-ui-large`, a section's heading `--font-ui-medium`, and its main step is 40px high and as wide as its
   words. A new view goes into those lists instead of getting its own numbers.
 - A dialog built without Elm needs `dg-button-scope` on its content to get this.
+- Horizon reaches our dialogs through the same classes (`OWN_DIALOG` in `src/ui/themes.ts`); a search
+  (`FuzzySuggestModal`) needs `dg-prompt` on its `modalEl`. Menus come from `themedMenu` and `submenuOf` in
+  `src/ui/menus.ts`, never from `new Menu()`. A `<select>` needs nothing: Horizon opens its choices as such a menu.
 - Narrow and wide layouts ask the pane, not the window: `@container dg-pane (max-width: 600px)`, since a view often
   sits in a side pane. Only what is about the device stays `@media` (`hover: none`) or `body.is-phone`; modals are
   outside the pane, so a rule for them can't be in a `dg-pane` query.

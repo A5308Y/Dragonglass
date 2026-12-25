@@ -5,5 +5,6 @@ import { FilePickerModal } from "obsidian-elm-kit";
 export class LinkFileModal extends FilePickerModal {
   constructor(app: App, files: readonly TFile[], choose: (file: TFile) => void) {
     super(app, files, choose, "Search files to link…");
+    this.modalEl.addClass("dg-prompt");
   }
 }

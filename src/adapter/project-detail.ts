@@ -1,4 +1,4 @@
-import { Menu, Notice, TFile, type MenuItem } from "obsidian";
+import { Notice, TFile } from "obsidian";
 import { CHAT_NOTE_KIND } from "../domain/chat";
 import { parseExternalLink } from "../domain/external-links";
 import { projectSupportFiles } from "../domain/project-board";
@@ -9,6 +9,7 @@ import {
 import type { Project } from "../domain/types";
 import { isVaultImage } from "../ui/image-input";
 import { LinkFileModal } from "../ui/link-file";
+import { submenuOf, themedMenu } from "../ui/menus";
 import type { GtdServices } from "../ui/services";
 import { showUndoNotice, trashWithUndo } from "../ui/undo";
 import { displayDate, localDate } from "../utils/date";
@@ -473,13 +474,12 @@ async function showItemMenu(services: GtdServices, project: Project, ref: Suppor
   const pinnedNow = pinOf(services, project, project.supportLayout ?? { pinned: [], groups: [], linkGroups: {} }, ref) !== undefined;
   // An Action or Project kept in the folder is changed as what it is, not from here.
   const plain = ref.kind !== "file" || file !== null && services.repository.isPlainSupportFile(file);
-  const menu = new Menu();
+  const menu = themedMenu(services.themes);
   if (file || ref.kind === "link") {
     menu.addItem((entry) => entry.setTitle(pinnedNow ? "Unpin" : "Pin on top")
       .onClick(choose(() => pinnedNow ? unpin(services, project, ref) : pin(services, project, ref))));
     if (plain) menu.addItem((entry) => {
-      // Obsidian has submenus, but its published types don't mention them.
-      const submenu = (entry.setTitle("Move to") as MenuItem & { setSubmenu(): Menu }).setSubmenu();
+      const submenu = submenuOf(menu, entry.setTitle("Move to"));
       for (const group of groups) {
         if (!holds(services, project, group, itemId)) {
           submenu.addItem((target) => target.setTitle(group.kind === "loose" ? "No group" : group.label)
@@ -523,7 +523,7 @@ async function showGroupMenu(services: GtdServices, project: Project, group: str
   const files = repository.supportFiles(project).some((file) => file.path.startsWith(`${normalizeVaultPath(project.supportPath ?? "")}/${folder}/`));
   const links = project.supportLayout?.linkGroups[folder]?.length ?? 0;
   const order = (groups: string[]) => choose(() => repository.updateSupportLayout(project.id, (layout) => ({ ...layout, groups })));
-  const menu = new Menu();
+  const menu = themedMenu(services.themes);
   menu.addItem((entry) => entry.setTitle("Rename…").onClick(choose(async () => {
     const name = (await services.promptForText(`Rename “${folder}”`, "New name…")).trim();
     if (name) await repository.renameSupportGroup(project.id, folder, name);
