@@ -6094,7 +6094,7 @@ body.is-phone .atlas-body {
 
 /* A phone's bar keeps the day, "+" and More; Today, the zoom and the hints follow under More. */
 .atlas-add-sign { display: none; }
-body:not(.is-phone) .dg-more-toggle { display: none; }
+body:not(.is-phone) .atlas-timeline .dg-more-toggle { display: none; }
 body.is-phone .atlas-add-words {
   position: absolute;
   width: 1px;
