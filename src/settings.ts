@@ -90,7 +90,7 @@ export class GtdSettingTab extends PluginSettingTab {
     }
     new Setting(containerEl)
       .setName("Theme (this device)")
-      .setDesc("Plain uses Obsidian’s appearance. Horizon adds the lake, navigation bar, timeline and optional audio. Use the palette icon in any Dragonglass tab to switch instantly.")
+      .setDesc("Plain uses Obsidian’s appearance. Horizon adds the lake, navigation bar, timeline and optional audio. It covers Life Atlas too. Use the palette icon in any Dragonglass tab to switch instantly.")
       .addDropdown(dropdown => dropdown
         .addOptions(THEMES)
         .setValue(this.plugin.themes.current)

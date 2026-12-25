@@ -79,6 +79,8 @@ button [ class "dg-foo dg-flat-button", onClick ... ] [ ... ]
 - Horizon reaches our dialogs through the same classes (`OWN_DIALOG` in `src/ui/themes.ts`); a search
   (`FuzzySuggestModal`) needs `dg-prompt` on its `modalEl`. Menus come from `themedMenu` and `submenuOf` in
   `src/ui/menus.ts`, never from `new Menu()`. A `<select>` needs nothing: Horizon opens its choices as such a menu.
+  Life Atlas's views call `themed(this)`; its reports are notes in Obsidian's own view, which `findReports` dresses only
+  while they are shown. Colours for a dark ground go under `.theme-dark, .dg-horizon`, since Horizon is dark in light mode too.
 - Narrow and wide layouts ask the pane, not the window: `@container dg-pane (max-width: 600px)`, since a view often
   sits in a side pane. Only what is about the device stays `@media` (`hover: none`) or `body.is-phone`; modals are
   outside the pane, so a rule for them can't be in a `dg-pane` query.

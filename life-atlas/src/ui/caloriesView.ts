@@ -39,6 +39,7 @@ export class CaloriesView extends ItemView {
     const node = this.contentEl.createDiv();
     const elm = Elm.CaloriesView.init({ node });
     this.elm = elm;
+    this.plugin.dragonglass.themed(this);
 
     const fromElm = (msg: CaloriesOut) => void this.save(msg as CalorieEdit);
     elm.ports.caloriesOut.subscribe(fromElm);

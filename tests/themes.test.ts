@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DragonglassThemes } from "../src/ui/themes";
 import { HorizonAudio } from "../src/ui/horizon-audio";
 
-vi.mock("obsidian", async original => ({ ...await original<object>(), setIcon: vi.fn() }));
+const note = vi.hoisted(() => class { constructor(public contentEl: HTMLElement, public file: { path: string } | null) {} getViewType = () => "markdown"; });
+vi.mock("obsidian", async original => ({ ...await original<object>(), setIcon: vi.fn(), MarkdownView: note }));
 
 /** Tells the themes that Obsidian put these on the page, or took them off. */
 let changed: MutationCallback;
@@ -22,12 +23,16 @@ beforeEach(() => {
   vi.stubGlobal("__DRAGONGLASS_SUNRISE__", "sunrise.webp");
 });
 afterEach(() => {
+  reports.clear();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
-function setup(storage = new Map<string, unknown>(), files = false, view = "today") {
+/** The notes that are Life Atlas's reports, none while it is off. */
+const reports = new Set<string>();
+
+function setup(storage = new Map<string, unknown>(), files = false, view = "today", notes: InstanceType<typeof note>[] = []) {
   const cleanups: (() => void)[] = [];
   const plugin = {
     manifest: { id: "dragonglass-gtd" },
@@ -35,7 +40,7 @@ function setup(storage = new Map<string, unknown>(), files = false, view = "toda
       loadLocalStorage: (key: string) => storage.get(key) ?? null,
       saveLocalStorage: (key: string, value: string) => storage.set(key, value),
       vault: { configDir: ".obsidian", adapter: { exists: async () => files, getResourcePath: (path: string) => path, readBinary: async () => new ArrayBuffer(8) } },
-      workspace: { activeLeaf: { view: { getViewType: () => view } }, on: vi.fn() },
+      workspace: { activeLeaf: { view: { getViewType: () => view } }, on: vi.fn(), getLeavesOfType: () => notes.map(view => ({ view })) },
     },
     registerEvent: vi.fn(), registerDomEvent: vi.fn(),
     register: (cleanup: () => void) => cleanups.push(cleanup),
@@ -43,7 +48,8 @@ function setup(storage = new Map<string, unknown>(), files = false, view = "toda
   const store: { active: { id: string } | null; sessions: { id: string }[] } = { active: null, sessions: [] };
   let sync = () => {};
   const sitting = { subscribe: (fn: () => void) => { sync = fn; return () => {}; }, getStore: () => store };
-  const themes = new DragonglassThemes(plugin as never, { today: "today", projects: "projects", inbox: "inbox" } as never, vi.fn(), vi.fn(), sitting as never);
+  const themes = new DragonglassThemes(plugin as never, { today: "today", projects: "projects", inbox: "inbox" } as never, vi.fn(), vi.fn(), sitting as never,
+    { views: () => [], isReport: path => reports.has(path) });
   return { themes, store, sync, foreground: plugin.app.workspace.activeLeaf.view, unload: () => cleanups.forEach(fn => fn()) };
 }
 
@@ -202,5 +208,31 @@ describe("Dragonglass themes", () => {
     const elsewhere = setup(new Map([["dragonglass-theme", "horizon"]]), false, "markdown");
     expect(body.on.size).toBe(0);
     elsewhere.unload();
+  });
+
+  it("dresses a report for as long as its note is shown and Life Atlas is on, and no other note", () => {
+    const shown = pane(), other = pane();
+    const view = new note(shown.root, { path: "Life Atlas/Day report.md" });
+    const { themes, unload } = setup(new Map([["dragonglass-theme", "horizon"]]), false, "today", [view, new note(other.root, { path: "Foods.md" }), new note(pane().root, null)]);
+    const dressed = () => shown.classes.has("dg-horizon");
+    expect(dressed()).toBe(false);
+    reports.add("Life Atlas/Day report.md");
+    themes.sync();
+    themes.sync();
+    expect([dressed(), other.classes.size]).toEqual([true, 0]);
+    expect(shown.root.prepend).toHaveBeenCalledOnce();
+    themes.select("plain");
+    expect(dressed()).toBe(false);
+    themes.select("horizon");
+    view.file = { path: "Foods.md" };
+    themes.sync();
+    expect(dressed()).toBe(false);
+    view.file = { path: "Life Atlas/Day report.md" };
+    themes.sync();
+    expect(dressed()).toBe(true);
+    reports.clear();
+    themes.sync();
+    expect(dressed()).toBe(false);
+    unload();
   });
 });

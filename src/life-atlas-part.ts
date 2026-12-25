@@ -25,6 +25,10 @@ export interface LifeAtlasHost {
   shared: () => SharedSettings;
   /** Opens the check-in dialog, which is Dragonglass's. */
   checkIn: () => void;
+  /** Gives one of its views the theme. */
+  themed: (view: ItemView) => void;
+  /** It was just switched on or off. */
+  changed: () => void;
   dragonglassSide: () => DragonglassSide;
   saveDragonglassSide: (side: DragonglassSide) => Promise<void>;
 }
@@ -102,13 +106,14 @@ export class LifeAtlasPart {
     }
     this.loadingAnyway = switchedOff;
     this.registerOnce();
-    const atlas = new LifeAtlas(this.plugin, this.settings, this.save, this.host.shared, this.host.checkIn);
+    const atlas = new LifeAtlas(this.plugin, this.settings, this.save, this.host);
     try {
       this.atlas = this.plugin.addChild(atlas);
     } catch (error) {
       this.plugin.removeChild(atlas);
       throw error;
     }
+    this.host.changed();
     if (imported) this.app.workspace.onLayoutReady(() => carryHotkeys(this.app, this.plugin.manifest.id));
     if (switchedOff || imported) {
       new Notice(`Life Atlas now runs inside Dragonglass.${imported ? " Its settings came along." : ""}`
@@ -141,6 +146,22 @@ export class LifeAtlasPart {
     for (const type of LIFE_ATLAS_VIEWS) for (const leaf of this.app.workspace.getLeavesOfType(type)) leaf.detach();
     this.plugin.removeChild(this.atlas);
     this.atlas = null;
+    this.host.changed();
+  }
+
+  /** What Horizon's "All views" lists for it. */
+  views(): { type: string; name: string; open: () => void }[] {
+    const { atlas } = this;
+    return atlas ? [
+      { type: TIMELINE_VIEW, name: "Personal timeline", open: () => void atlas.openTimeline() },
+      { type: CALORIES_VIEW, name: "Calorie log", open: () => void atlas.openCalories() },
+      { type: "", name: "Sleep report", open: () => void atlas.openTagReport(true) },
+      { type: "", name: "Day report", open: () => void atlas.openDayReport(true) },
+    ] : [];
+  }
+
+  isReport(path: string): boolean {
+    return this.atlas?.isReport(path) ?? false;
   }
 
   private failed(error: unknown): void {

@@ -38,7 +38,7 @@ Click the **palette icon** in any Dragonglass tab to switch between **Plain** an
 
 **Plain** is the default and follows Obsidian’s appearance. If you enabled the earlier Horizon demo, that choice carries over. Switching to Plain removes Horizon’s navigation bar, background and timeline and silences its audio. Imported files are kept.
 
-**Horizon** adds a lake backdrop and a navigation bar. When Today is **All clear**, the sun comes up over the mountain. The grid opens the complete view list, **+** captures an item, and the waveform menu includes **Switch to Plain theme**. Today shows decision counts and a timeline built from scheduled Actions and calendar events. Gaps open **What to do next?**. If the calendar reports a problem, the timeline omits free-time estimates. To try the original mockups with fictional data, open the [standalone concept study](examples/today/index.html).
+**Horizon** adds a lake backdrop and a navigation bar. With Life Atlas switched on, it covers the personal timeline, the calorie log and the two reports as well; other notes keep Obsidian's look. When Today is **All clear**, the sun comes up over the mountain. The grid opens the complete view list, **+** captures an item, and the waveform menu includes **Switch to Plain theme**. Today shows decision counts and a timeline built from scheduled Actions and calendar events. Gaps open **What to do next?**. If the calendar reports a problem, the timeline omits free-time estimates. To try the original mockups with fictional data, open the [standalone concept study](examples/today/index.html).
 
 ### Horizon music
 
