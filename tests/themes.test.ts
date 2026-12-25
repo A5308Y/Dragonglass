@@ -6,11 +6,12 @@ vi.mock("obsidian", async original => ({ ...await original<object>(), setIcon: v
 
 /** Tells the themes that Obsidian put these on the page, or took them off. */
 let changed: MutationCallback;
+const body = { on: new Set<string>(), remove: (name: string) => { body.on.delete(name); }, toggle: (name: string, on: boolean) => { if (on) body.on.add(name); else body.on.delete(name); } };
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal("window", globalThis);
-  vi.stubGlobal("document", { hidden: false, body: {} });
+  vi.stubGlobal("document", { hidden: false, body: { classList: body } });
   vi.stubGlobal("HTMLElement", class {});
   vi.stubGlobal("MutationObserver", class {
     constructor(callback: MutationCallback) { changed = callback; }
@@ -26,7 +27,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function setup(storage = new Map<string, unknown>(), files = false) {
+function setup(storage = new Map<string, unknown>(), files = false, view = "today") {
   const cleanups: (() => void)[] = [];
   const plugin = {
     manifest: { id: "dragonglass-gtd" },
@@ -34,7 +35,7 @@ function setup(storage = new Map<string, unknown>(), files = false) {
       loadLocalStorage: (key: string) => storage.get(key) ?? null,
       saveLocalStorage: (key: string, value: string) => storage.set(key, value),
       vault: { configDir: ".obsidian", adapter: { exists: async () => files, getResourcePath: (path: string) => path, readBinary: async () => new ArrayBuffer(8) } },
-      workspace: { activeLeaf: { view: { getViewType: () => "today" } }, on: vi.fn() },
+      workspace: { activeLeaf: { view: { getViewType: () => view } }, on: vi.fn() },
     },
     registerEvent: vi.fn(), registerDomEvent: vi.fn(),
     register: (cleanup: () => void) => cleanups.push(cleanup),
@@ -148,5 +149,21 @@ describe("Dragonglass themes", () => {
     // The closed one is no longer followed; the open one goes along with the theme.
     expect([search, confirm].map((shown) => shown.classes.has("dg-horizon"))).toEqual([true, false]);
     unload();
+  });
+
+  it("shows notices in Horizon only while one of our views is behind them", () => {
+    const { themes, unload } = setup();
+    const today = pane();
+    themes.select("horizon");
+    themes.mount(today.root, "today", today.switcher, today.refresh);
+    expect(body.on.has("dg-horizon-notices")).toBe(true);
+    themes.select("plain");
+    expect(body.on.has("dg-horizon-notices")).toBe(false);
+    themes.select("horizon");
+    unload();
+    expect(body.on.size).toBe(0);
+    const elsewhere = setup(new Map([["dragonglass-theme", "horizon"]]), false, "markdown");
+    expect(body.on.size).toBe(0);
+    elsewhere.unload();
   });
 });
