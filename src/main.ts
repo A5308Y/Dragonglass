@@ -15,6 +15,7 @@ import { unreadItems } from "./domain/feed";
 import { parseCodeAgentSettings } from "./domain/delegation";
 import { NextMoveSource } from "./next-move/next-move-source";
 import { DragonglassThemes, THEMES } from "./ui/themes";
+import { keepNoticesClear, noticeUnlessSeen } from "./ui/notices";
 import { RibbonAttention } from "./ui/ribbon-attention";
 import { describeImport, normalizeMailPort } from "./domain/mail";
 import { ATTACHMENT_LIMIT_MB } from "./domain/mail-attachments";
@@ -122,6 +123,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     configureKit({ pluginId: this.manifest.id, name: "Dragonglass", prefix: "dg" });
     await this.loadSettings();
     setTimingLog(this.settings.logTimings);
+    if (Platform.isPhone) keepNoticesClear(this);
     this.savedViews = new SavedViewService(this.app, () => this.savedViewsChanged(), {
       views: this.settings.savedViews,
       activeId: this.legacyViews?.activeId ?? null,
@@ -610,7 +612,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       id: "toggle-horizon", name: "Switch between Plain and Horizon themes",
       callback: () => {
         this.themes.toggle();
-        new Notice(`Dragonglass theme: ${THEMES[this.themes.current]}`, 1500);
+        noticeUnlessSeen(`Dragonglass theme: ${THEMES[this.themes.current]}`, 1500);
       },
     });
     this.addCommand({ id: "open-today", name: "Open Today", callback: () => void this.activateView(TODAY_VIEW_TYPE) });

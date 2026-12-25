@@ -18,6 +18,7 @@ import { executeSupportCommand, isSupportCommand, projectDetail } from "./projec
 import type { GtdServices } from "../ui/services";
 import { localDate } from "../utils/date";
 import { assertNever } from "./elm-host";
+import { noticeUnlessSeen } from "../ui/notices";
 import {
   elmSnapshot,
   parseProjectsCommand,
@@ -299,7 +300,7 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
         const reference = await this.services.promptForText(linked ? "Change the Linear issue" : "Link a Linear issue", "Its address, or its number such as ENG-123", before);
         if (!reference.trim() || reference.trim() === before) return;
         const issue = await this.services.linear.link(project.id, reference);
-        new Notice(`Linked to ${issue.identifier}: ${issue.title}`);
+        noticeUnlessSeen(`Linked to ${issue.identifier}: ${issue.title}`);
         return;
       }
       case "unlink-linear-issue": {

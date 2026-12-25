@@ -14,6 +14,7 @@ import type { GtdServices } from "../ui/services";
 import { localDate, parseDateOnly } from "../utils/date";
 import { assertNever } from "./elm-host";
 import { elmSnapshot, parseInboxCommand, type ElmInboxCommand, type ElmInboxEvent, type ElmScheduleInput, type ElmSnapshotDto, type InboxOperation } from "./protocol";
+import { noticeUnlessSeen } from "../ui/notices";
 
 /** How much of a folded Item's text stands under its title when several are processed. */
 const PREVIEW_LENGTH = 300;
@@ -146,7 +147,7 @@ export class ElmInboxHost extends ElmSurface<ElmInboxEvent> {
           await this.services.repository.processInboxAsParkedProject(item, input, command.operation);
         } else if (command.operation === "file") await this.services.repository.processInboxAsReference(item, input);
         else await this.services.repository.processInboxAsNextAction(item, input);
-        new Notice(command.operation === "someday"
+        noticeUnlessSeen(command.operation === "someday"
           ? "Filed as a Someday/Maybe Project."
           : command.operation === "backlog"
             ? "Filed as a Backlog Project."
@@ -158,14 +159,14 @@ export class ElmInboxHost extends ElmSurface<ElmInboxEvent> {
       case "combine-inbox-items": {
         const input = { ...command.input, ...scheduleChanges(command.input.schedule) };
         await this.services.repository.combineInboxItems(command.itemIds, input, command.operation);
-        new Notice(`${command.itemIds.length} Items became ${combinedInto(command.operation, input.status)}.`);
+        noticeUnlessSeen(`${command.itemIds.length} Items became ${combinedInto(command.operation, input.status)}.`);
         return;
       }
       case "process-inbox-items": {
         const kept = command.decisions.filter((decision) => decision.role !== "delete");
         if (kept.length) {
           await this.services.repository.processInboxItems(kept, command.project);
-          new Notice(`Processed ${kept.length} Inbox ${kept.length === 1 ? "Item" : "Items"}.`);
+          noticeUnlessSeen(`Processed ${kept.length} Inbox ${kept.length === 1 ? "Item" : "Items"}.`);
         }
         // Last, so nothing is deleted when the rest couldn't be written; with Undo, as everywhere.
         const deleted = command.decisions.filter((decision) => decision.role === "delete").map((decision) => decision.itemId);
