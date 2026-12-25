@@ -13,6 +13,7 @@ export const THEMES = { plain: "Plain", horizon: "Horizon" } as const;
 export type Theme = keyof typeof THEMES;
 /** What tells Dragonglass's own dialogs from Obsidian's and other plugins': the kit's two classes, and ours for a search. */
 const OWN_DIALOG = ".dg-modal-shell, .dg-button-scope, .dg-prompt";
+const NOTICES = "dg-horizon-notices";
 const primary = ["today", "inbox", "board", "projects", "review"] as const;
 const destinations = new Map<ViewLinkName, string>([["today", "Today"], ["next", "What to do next?"]]);
 for (const group of VIEW_GUIDE) for (const entry of group.views) destinations.set(entry.view, entry.name);
@@ -62,6 +63,7 @@ export class DragonglassThemes {
       this.panes.clear();
       for (const modal of this.modals.keys()) modal.classList.remove("dg-horizon");
       this.modals.clear();
+      document.body.classList.remove(NOTICES);
       this.audio.destroy();
     });
     this.update();
@@ -107,7 +109,10 @@ export class DragonglassThemes {
   private sync = (): void => {
     const leaf = this.plugin.app.workspace.activeLeaf;
     const inView = leaf && Object.values(this.types).includes(leaf.view.getViewType());
-    this.audio.setActive(Boolean(this.current === "horizon" && inView && !document.hidden && !this.sitting.getStore().active));
+    const horizon = Boolean(this.current === "horizon" && inView);
+    // Everyone's notices share one place and carry no name, so they go by what is behind them.
+    document.body.classList.toggle(NOTICES, horizon);
+    this.audio.setActive(horizon && !document.hidden && !this.sitting.getStore().active);
   };
 
   /**

@@ -5556,6 +5556,7 @@ body:not(.is-mobile) .dg-board-aside .dg-card > .dg-card-meta:not(:empty) { over
 
 /* Horizon is opt-in per device. The Obsidian shell and other plugins keep their own theme. */
 .dg-horizon:is(.modal, .prompt, .menu),
+.dg-horizon-notices .notice,
 .workspace-leaf-content[data-type^="dragonglass-"] .view-content.dg-horizon {
   --background-primary: #0a1a26;
   --background-primary-alt: #102532;
@@ -5617,6 +5618,13 @@ body:not(.is-mobile) .dg-board-aside .dg-card > .dg-card-meta:not(:empty) { over
   background: var(--background-primary);
   border-top: 2px solid var(--text-accent);
 }
+.dg-horizon-notices .notice {
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border-hover);
+  border-left: 2px solid var(--text-accent);
+  border-radius: var(--dg-panel-radius);
+}
+.dg-horizon-notices .notice button { border-radius: var(--dg-control-radius); }
 .modal-container:has(> .dg-horizon) > .modal-bg { background-color: #020b12b8; }
 .dg-horizon select {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23b8ceda' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E");
