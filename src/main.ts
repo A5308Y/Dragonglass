@@ -185,7 +185,10 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.chat = new ChatService(this.app, this.chatPlan, () => this.settings.chat, projectBriefReader(this.index, this.repository));
     this.register(this.chat.start());
     this.checkIns = new CheckInService(this.app, () => this.settings.nextMove);
-    this.themes = new DragonglassThemes(this, LINKED_VIEWS, name => this.openNamedView(name), () => this.quickCapture(), this.sitting);
+    this.themes = new DragonglassThemes(this, LINKED_VIEWS, name => this.openNamedView(name), () => this.quickCapture(), this.sitting, {
+      views: () => this.lifeAtlas?.views() ?? [],
+      isReport: (path) => this.lifeAtlas?.isReport(path) ?? false,
+    });
     this.services = {
       themes: this.themes,
       app: this.app,
@@ -322,6 +325,8 @@ export default class DragonglassGtdPlugin extends Plugin {
   private async startLifeAtlas(): Promise<void> {
     this.lifeAtlas = new LifeAtlasPart(this, {
       checkIn: () => this.checkIn(),
+      themed: (view) => this.themes.mountView(view),
+      changed: () => this.themes.sync(),
       shared: () => ({
         checkInsFile: this.settings.nextMove.checkInPath,
         sittingsFile: this.settings.sitting.storePath,

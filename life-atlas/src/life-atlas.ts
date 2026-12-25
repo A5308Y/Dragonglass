@@ -1,4 +1,4 @@
-import { type App, type Command, Component, Notice, type Plugin, TFile } from "obsidian";
+import { type App, type Command, Component, type ItemView, normalizePath, Notice, type Plugin, TFile } from "obsidian";
 import {
   dueOnReturn,
   freshnessLine,
@@ -47,6 +47,15 @@ const WEATHER_EVERY = 3 * 3_600_000;
 /** The commands' ids start with this, as they share Dragonglass's. */
 export const COMMAND_PREFIX = "atlas-";
 
+/** What Dragonglass lends it. */
+export interface DragonglassParts {
+  shared: () => SharedSettings;
+  /** Opens the check-in dialog. */
+  checkIn: () => void;
+  /** Gives a view the theme, with the icon that switches it. */
+  themed: (view: ItemView) => void;
+}
+
 /**
  * Life Atlas, the health and daily life part of Dragonglass: Oura, tags, calories, moods, the timeline
  * and the reports. It is a component of its own, so Dragonglass can switch it off (`LifeAtlasPart`) and
@@ -78,9 +87,7 @@ export class LifeAtlas extends Component {
     private readonly host: Plugin,
     readonly settings: LifeAtlasSettings,
     readonly saveSettings: () => Promise<void>,
-    private readonly shared: () => SharedSettings,
-    /** Opens Dragonglass's check-in dialog. */
-    readonly openCheckIn: () => void,
+    readonly dragonglass: DragonglassParts,
   ) {
     super();
     this.app = host.app;
@@ -93,16 +100,16 @@ export class LifeAtlas extends Component {
     this.calorieCatalog = new CalorieCatalog(this.app, this.core, () => this.settings);
     this.data = new OuraData(this.app, () => this.settings.dataFolder);
     this.weather = new WeatherData(this.app, this.core, () => this.settings);
-    this.calendar = new CalendarData(this.app, this.core, () => this.settings, this.shared);
+    this.calendar = new CalendarData(this.app, this.core, () => this.settings, this.dragonglass.shared);
     this.location = new LocationLog(this.app, () => this.settings, this.weather);
     this.screen = new ScreenLog(this.app, this.core, () => this.settings);
     this.moods = new MoodStore(this.app, this.core, () => this.settings.moodsFile);
-    this.checkIns = new CheckInLog(this.app, this.shared, this.moods);
+    this.checkIns = new CheckInLog(this.app, this.dragonglass.shared, this.moods);
     this.dailyNotes = new DailyNotes(
       this.app,
       this.core,
       () => this.settings,
-      this.shared,
+      this.dragonglass.shared,
       this.data,
       this.tags,
       this.location,
@@ -413,6 +420,11 @@ export class LifeAtlas extends Component {
     }
   }
 
+  isReport(path: string): boolean {
+    const { reportFile, dayReportFile } = this.settings;
+    return [reportFile, dayReportFile || DEFAULT_SETTINGS.dayReportFile].some((file) => normalizePath(file) === path);
+  }
+
   /** Regenerates the sleep report and opens it; `newTab` keeps the current view open. */
   async openTagReport(newTab = false): Promise<void> {
     try {
@@ -450,7 +462,7 @@ export class LifeAtlas extends Component {
 
   private async withDayReport(use: (report: { note: string; summary: string }) => Promise<void>): Promise<void> {
     try {
-      await use(await buildDayReport(this.app, this.core, this.shared(), this.settings.minNights, this.data, this.moods.all()));
+      await use(await buildDayReport(this.app, this.core, this.dragonglass.shared(), this.settings.minNights, this.data, this.moods.all()));
     } catch (e) {
       console.error("Life Atlas: day report failed", e);
       new Notice(`Could not create the day report: ${(e as Error).message}`, 10_000);

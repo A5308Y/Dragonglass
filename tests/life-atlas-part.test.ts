@@ -57,6 +57,8 @@ function setup(files: Record<string, string>, { installed = true, on = true, can
   const saved: DragonglassSide[] = [];
   const part = new LifeAtlasPart(plugin as unknown as Plugin, {
     checkIn: () => undefined,
+    themed: () => undefined,
+    changed: () => undefined,
     shared: () => { throw new Error("not asked here"); },
     dragonglassSide: () => dragonglass,
     saveDragonglassSide: async (side) => { saved.push(side); },
@@ -132,7 +134,10 @@ describe("Life Atlas inside Dragonglass", () => {
   it("switches off and on again without adding its views twice", async () => {
     const { part, events, files } = setup({ [HERE]: '{"enabled": true}' }, { on: false });
     await part.start();
+    expect(part.views()).toHaveLength(4);
     await part.setEnabled(false);
+    expect(part.views()).toEqual([]);
+    expect(part.isReport("Life Atlas/Day report.md")).toBe(false);
     expect(part.atlas).toBeNull();
     expect(JSON.parse(files[HERE]!).enabled).toBe(false);
     await part.setEnabled(true);
