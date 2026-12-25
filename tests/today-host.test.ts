@@ -218,7 +218,9 @@ describe("Today", () => {
     const { node, tap } = world({ actions: [late(), next()], projects: [project("P1")] });
     expect(node.withClass("dg-day-picture")).toHaveLength(0);
     await tap("Decide now");
+    expect(node.withClass("dg-day-view")[0]?.attributes["data-dg-decisions"]).toBe("1");
     await tap("Not now");
+    expect(node.withClass("dg-day-view")[0]?.attributes["data-dg-decisions"]).toBe("0");
     await tap("Back to Today");
     expect(node.content).toContain("Enough decided for now");
     expect(node.withClass("dg-day-picture")).toHaveLength(0);
@@ -449,6 +451,7 @@ describe("the physical inbox", () => {
     expect(node.content).toContain("All clear");
     expect(node.withClass("dg-day-picture")).toHaveLength(1);
     expect(node.withClass("is-just-cleared")).toHaveLength(1);
+    expect(node.withClass("dg-day-view")[0]?.attributes["data-dg-clear"]).toBe("sunrise");
   });
 
   it("waits until everything else is done", async () => {
@@ -471,6 +474,7 @@ describe("the physical inbox", () => {
     expect(node.content).toContain("All clear");
     // It was clear all along, so nothing rises.
     expect(node.withClass("is-just-cleared")).toHaveLength(0);
+    expect(node.withClass("dg-day-view")[0]?.attributes["data-dg-clear"]).toBe("clear");
   });
 
   it("can be left for tomorrow, which isn't all clear, and still be gone through", async () => {

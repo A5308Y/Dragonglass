@@ -2679,6 +2679,7 @@ view model =
             , ( "is-processing", model.processing && not (List.isEmpty model.snapshot.inboxItems) )
             , ( "is-picking", model.picking )
             ]
+        , attribute "data-dg-decisions" (String.fromInt (List.length model.snapshot.inboxItems))
         ]
         [ toolbar model
         , Ui.issuesView (\path -> Send IgnoreReply (Command.OpenFile path)) model.snapshot.issues

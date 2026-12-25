@@ -20,6 +20,7 @@ function process(path: string, transcribe = false, readText = false) {
 describe("processing an Inbox Item", () => {
   it("doesn't take the Item's title as a new Project by itself", () => {
     const note = process("Inbox/Birthday present.md");
+    expect(note.withClass("dg-inbox-view")[0]?.attributes["data-dg-decisions"]).toBe("1");
     expect(note.withClass("dg-processor-outcome")[0]!.content).toBe("Next ActionStill needs an Action and a context");
     expect(note.withClass("dg-processing-use-title")).toHaveLength(2);
   });

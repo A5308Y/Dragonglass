@@ -45,10 +45,12 @@ function setup(storage = new Map<string, unknown>(), files = false, view = "toda
     registerEvent: vi.fn(), registerDomEvent: vi.fn(),
     register: (cleanup: () => void) => cleanups.push(cleanup),
   };
-  const sitting = { subscribe: () => () => undefined, getStore: () => ({ active: null }) };
-  const themes = new DragonglassThemes(plugin as never, { today: "today" } as never, vi.fn(), vi.fn(), sitting as never,
+  const store: { active: { id: string } | null; sessions: { id: string }[] } = { active: null, sessions: [] };
+  let sync = () => {};
+  const sitting = { subscribe: (fn: () => void) => { sync = fn; return () => {}; }, getStore: () => store };
+  const themes = new DragonglassThemes(plugin as never, { today: "today", projects: "projects", inbox: "inbox" } as never, vi.fn(), vi.fn(), sitting as never,
     { views: () => [], isReport: path => reports.has(path) });
-  return { themes, unload: () => cleanups.forEach(fn => fn()) };
+  return { themes, store, sync, foreground: plugin.app.workspace.activeLeaf.view, unload: () => cleanups.forEach(fn => fn()) };
 }
 
 function pane() {
@@ -71,6 +73,41 @@ function pane() {
 }
 
 describe("Dragonglass themes", () => {
+  it("listens to the foreground pane and acknowledges a filed Sitting only once", () => {
+    const scene = vi.spyOn(HorizonAudio.prototype, "sceneChanged");
+    const active = vi.spyOn(HorizonAudio.prototype, "setActive");
+    const sunrise = vi.spyOn(HorizonAudio.prototype, "sunrise");
+    const { themes, foreground, sync, store, unload } = setup();
+    const today = pane();
+    const dataset = { dgDecisions: "2", dgClear: "" };
+    const container = { contains: vi.fn(() => true), querySelector: () => ({ dataset }) };
+    Object.assign(foreground, { containerEl: container });
+    themes.select("horizon");
+    themes.mount(today.root, "today", today.switcher, today.refresh);
+    expect(scene).toHaveBeenLastCalledWith({ remaining: 2 });
+    const change = () => changed([{ attributeName: "data-dg-clear", target: { dataset } }] as never, {} as never);
+    dataset.dgClear = "sunrise";
+    container.contains.mockReturnValueOnce(false);
+    change();
+    expect(sunrise).not.toHaveBeenCalled();
+    change();
+    expect(scene).toHaveBeenLastCalledWith("clear");
+    foreground.getViewType = () => "projects";
+    sync();
+    expect(scene).toHaveBeenLastCalledWith("projects");
+    expect(sunrise).toHaveBeenCalledOnce();
+    store.active = { id: "S" };
+    sync();
+    expect(active).toHaveBeenLastCalledWith(false, "sitting");
+    store.sessions.push(store.active);
+    store.active = null;
+    sync();
+    expect(active).toHaveBeenLastCalledWith(true, "return");
+    sync();
+    expect(active).toHaveBeenLastCalledWith(true);
+    unload();
+  });
+
   it("defaults to Plain, respects the demo setting and remembers an explicit switch back after reload", () => {
     const storage = new Map<string, unknown>();
     const initial = setup(storage);

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 
 const artwork = (name) => "data:image/webp;base64," +
   readFileSync(new URL(`./examples/today/assets/${name}.webp`, import.meta.url)).toString("base64");
+const track = (name) => readFileSync(new URL(`./src/audio/${name}.mp3`, import.meta.url)).toString("base64");
 
 /** The build (obsidian-elm-kit): see the kit's README. */
 export default {
@@ -37,6 +38,10 @@ export default {
     __DRAGONGLASS_BUILD__: "build-time",
     __DRAGONGLASS_HORIZON__: artwork("horizon"),
     __DRAGONGLASS_SUNRISE__: artwork("horizon-sunrise"),
+    __DRAGONGLASS_MUSIC__: {
+      score: track("horizon"), projects: track("under-the-ice"),
+      lake: track("lake"), pulse: track("pulse"), resolution: track("resolution"),
+    },
   },
   vaults: ".dragonglass-vaults.json",
 };

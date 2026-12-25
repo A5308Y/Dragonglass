@@ -17,9 +17,10 @@ function setup(sound = { music: false, effects: false }) {
   };
   const report = vi.fn(), remember = vi.fn();
   const source = { start: vi.fn(), connect: vi.fn(), loop: false, loopStart: 0 };
-  const gain = { gain: { value: 0 }, connect: vi.fn() };
+  const gain = { gain: { value: 0, setTargetAtTime: vi.fn() }, connect: vi.fn() };
   const context = {
     state: "running",
+    currentTime: 0,
     resume: vi.fn(async () => undefined),
     suspend: vi.fn(async () => undefined),
     close: vi.fn(async () => undefined),
@@ -125,7 +126,7 @@ describe("Horizon sound", () => {
     await vi.waitFor(() => expect(source.start).toHaveBeenCalledOnce());
     expect(source.loop).toBe(true);
     expect(source.loopStart).toBe(14.75);
-    expect(gain.gain.value).toBe(0.18);
+    expect(gain.gain.setTargetAtTime).toHaveBeenCalledWith(0.18, 0, expect.any(Number));
     audio.toggle("effects");
     audio.cue("select");
     expect(select.play).toHaveBeenCalledTimes(1);
