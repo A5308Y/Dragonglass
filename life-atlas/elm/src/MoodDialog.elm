@@ -238,7 +238,7 @@ view model =
 
                 Nothing ->
                     text ""
-            , div [ class "atlas-modal-actions" ]
+            , div [ class "dg-modal-actions" ]
                 [ button [ type_ "submit", class "mod-cta", disabled (model.saving || model.mood == Nothing) ] [ text "Save" ] ]
             ]
         , today model
@@ -503,7 +503,7 @@ moodRow zone m =
                     div [ class "setting-item-description" ] [ text (String.join " · " parts) ]
             ]
         , div [ class "setting-item-control" ]
-            [ button [ type_ "button", class "atlas-quiet-danger", onClick (Delete m.id) ]
+            [ button [ type_ "button", class "dg-quiet-danger", onClick (Delete m.id) ]
                 [ text "Delete", Ui.srOnly (" the check-in at " ++ time) ]
             ]
         ]

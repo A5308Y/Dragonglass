@@ -1,5 +1,5 @@
 import { type App, normalizePath, TFile } from "obsidian";
-import type { LifeAtlasSettings } from "./settings";
+import type { LifeAtlasSettings } from "./domain/settings";
 import type { WeatherData } from "./weather";
 import { zoneEras } from "./zone";
 

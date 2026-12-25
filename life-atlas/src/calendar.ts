@@ -1,6 +1,6 @@
 import { type App, normalizePath, requestUrl } from "obsidian";
 import type { Core, DayRange } from "./elm/core";
-import type { LifeAtlasSettings } from "./settings";
+import type { LifeAtlasSettings, SharedSettings } from "./domain/settings";
 import { ensureFolder } from "./vault";
 import { zoneEras } from "./zone";
 
@@ -17,7 +17,7 @@ export interface CalendarImport {
 }
 
 /**
- * Google Calendar events through the Apps Script bridge Dragonglass deploys
+ * Google Calendar events through the Apps Script bridge Dragonglass uses
  * (its read-only `list` operation), stored as Life Atlas/calendar/YYYY-MM.json.
  * Which span to fetch and how to merge it is the Elm core's job (Atlas.Calendar).
  */
@@ -26,6 +26,7 @@ export class CalendarData {
     private readonly app: App,
     private readonly core: Core,
     private readonly settings: () => LifeAtlasSettings,
+    private readonly shared: () => SharedSettings,
   ) {}
 
   /** Turned on in the settings: the timeline shows the Calendar track. */
@@ -33,10 +34,16 @@ export class CalendarData {
     return this.settings().calendarEnabled;
   }
 
+  /** The timeline's own calendars, else the ones "What to do next?" reads. */
+  private calendarIds(): readonly string[] {
+    const own = this.settings().calendarIds;
+    return own.length ? own : this.shared().calendarIds;
+  }
+
   /** Fetches the import window and two weeks ahead; null when turned off. */
   async sync(today: string, window: DayRange): Promise<CalendarImport | null> {
     if (!this.enabled()) return null;
-    if (this.settings().calendarIds.length === 0) throw new Error("List at least one calendar ID in the settings.");
+    if (this.calendarIds().length === 0) throw new Error("List at least one calendar ID in the settings.");
     const zone = this.zoneAround(today);
     const plan = await this.core.call("calendarPlan", { zone, today, window });
     const response = await this.list(plan.timeMin, plan.timeMax);
@@ -105,10 +112,9 @@ export class CalendarData {
   }
 
   private async list(timeMin: string, timeMax: string): Promise<unknown> {
-    const s = this.settings();
-    const url = checkedEndpoint(s.calendarEndpointUrl);
-    const secret = s.calendarSecretName ? this.app.secretStorage.getSecret(s.calendarSecretName)?.trim() : null;
-    if (!secret) throw new Error("Choose the calendar bridge's shared secret in the Life Atlas settings.");
+    const { calendarEndpointUrl, calendarSecret: secret } = this.shared();
+    const url = checkedEndpoint(calendarEndpointUrl);
+    if (!secret) throw new Error("Enter the shared secret under Google Calendar in the Dragonglass settings.");
     const response = await requestUrl({
       url,
       method: "POST",
@@ -117,7 +123,7 @@ export class CalendarData {
         version: BRIDGE_VERSION,
         operation: "list",
         secret,
-        calendarIds: s.calendarIds,
+        calendarIds: this.calendarIds(),
         timeMin,
         timeMax,
       }),
@@ -142,7 +148,7 @@ export class CalendarData {
 /** The deployed web-app URL, as Dragonglass checks it: https, script.google.com, ending in /exec. */
 export function checkedEndpoint(raw: string): string {
   const trimmed = raw.trim();
-  if (!trimmed) throw new Error("Set the calendar bridge URL in the Life Atlas settings.");
+  if (!trimmed) throw new Error("Set the Apps Script URL under Google Calendar in the Dragonglass settings.");
   let endpoint: URL;
   try {
     endpoint = new URL(trimmed);

@@ -1,5 +1,4 @@
-import { Notice, Plugin, TFile } from "obsidian";
-import { configureKit } from "obsidian-elm-kit";
+import { type App, type Command, Component, Notice, type Plugin, TFile } from "obsidian";
 import {
   dueOnReturn,
   freshnessLine,
@@ -11,10 +10,10 @@ import {
   type Source,
 } from "./domain/freshness";
 import { PROTOCOL_ACTION } from "./domain/oauth";
+import { DEFAULT_SETTINGS, type LifeAtlasSettings, type SharedSettings } from "./domain/settings";
 import { OuraApi } from "./oura/api";
 import { OuraAuth, OuraAuthError } from "./oura/auth";
 import { AuthorizationFlow } from "./oura/authFlow";
-import { DEFAULT_SETTINGS, LifeAtlasSettingTab, type LifeAtlasSettings } from "./settings";
 import { CalorieCatalog } from "./calorieCatalog";
 import { CalorieStore } from "./calorieStore";
 import { CheckInLog } from "./checkIns";
@@ -46,29 +45,44 @@ const FAILURES_BEFORE_NOTICE = 3;
 /** Weather only feeds the light estimate, so automatic imports fetch it less often. */
 const WEATHER_EVERY = 3 * 3_600_000;
 
-export default class LifeAtlasPlugin extends Plugin {
-  override settings: LifeAtlasSettings = { ...DEFAULT_SETTINGS };
-  auth!: OuraAuth;
-  api!: OuraApi;
-  core!: Core;
-  tags!: TagStore;
-  calories!: CalorieStore;
-  calorieCatalog!: CalorieCatalog;
-  data!: OuraData;
-  dailyNotes!: DailyNotes;
-  location!: LocationLog;
-  screen!: ScreenLog;
-  weather!: WeatherData;
-  calendar!: CalendarData;
-  moods!: MoodStore;
-  checkIns!: CheckInLog;
+/** The commands' ids start with this, as they share Dragonglass's. */
+export const COMMAND_PREFIX = "atlas-";
+
+/**
+ * Life Atlas, the health and daily life part of Dragonglass: Oura, tags, calories, moods, the timeline
+ * and the reports. It is a component of its own, so Dragonglass can switch it off (`LifeAtlasPart`) and
+ * runs on when it fails. Everything it adds to Obsidian goes when it unloads, except the views and the
+ * sign-in link, which Obsidian ties to the plugin: `LifeAtlasPart` registers those once.
+ */
+export class LifeAtlas extends Component {
+  readonly app: App;
+  readonly auth: OuraAuth;
+  readonly api: OuraApi;
+  readonly core: Core;
+  readonly tags: TagStore;
+  readonly calories: CalorieStore;
+  readonly calorieCatalog: CalorieCatalog;
+  readonly data: OuraData;
+  readonly dailyNotes: DailyNotes;
+  readonly location: LocationLog;
+  readonly screen: ScreenLog;
+  readonly weather: WeatherData;
+  readonly calendar: CalendarData;
+  readonly moods: MoodStore;
+  readonly checkIns: CheckInLog;
   private flow: AuthorizationFlow | null = null;
   private syncing = false;
-  private freshness: Freshness = NEVER_IMPORTED;
+  private running = true;
+  private freshness: Freshness;
 
-  override async onload(): Promise<void> {
-    configureKit({ pluginId: this.manifest.id, name: "Life Atlas", prefix: "atlas" });
-    await this.loadSettings();
+  constructor(
+    private readonly host: Plugin,
+    readonly settings: LifeAtlasSettings,
+    readonly saveSettings: () => Promise<void>,
+    private readonly shared: () => SharedSettings,
+  ) {
+    super();
+    this.app = host.app;
     this.freshness = { ...NEVER_IMPORTED, ...(this.app.loadLocalStorage(FRESHNESS_KEY) as Partial<Freshness> | null) };
     this.auth = new OuraAuth(this.app, () => this.settings, () => this.saveSettings());
     this.api = new OuraApi((force) => this.auth.accessToken(force));
@@ -78,15 +92,16 @@ export default class LifeAtlasPlugin extends Plugin {
     this.calorieCatalog = new CalorieCatalog(this.app, this.core, () => this.settings);
     this.data = new OuraData(this.app, () => this.settings.dataFolder);
     this.weather = new WeatherData(this.app, this.core, () => this.settings);
-    this.calendar = new CalendarData(this.app, this.core, () => this.settings);
+    this.calendar = new CalendarData(this.app, this.core, () => this.settings, this.shared);
     this.location = new LocationLog(this.app, () => this.settings, this.weather);
     this.screen = new ScreenLog(this.app, this.core, () => this.settings);
     this.moods = new MoodStore(this.app, this.core, () => this.settings.moodsFile);
-    this.checkIns = new CheckInLog(this.app, () => this.settings, this.moods);
+    this.checkIns = new CheckInLog(this.app, this.shared, this.moods);
     this.dailyNotes = new DailyNotes(
       this.app,
       this.core,
       () => this.settings,
+      this.shared,
       this.data,
       this.tags,
       this.location,
@@ -94,6 +109,9 @@ export default class LifeAtlasPlugin extends Plugin {
       () => this.foodInput(),
       this.checkIns,
     );
+  }
+
+  override onload(): void {
     // Tag edits made on another device are written to the notes by that device.
     this.registerEvent(
       this.tags.on("changed", (days, local) => {
@@ -109,16 +127,9 @@ export default class LifeAtlasPlugin extends Plugin {
       }),
     );
 
-    this.addSettingTab(new LifeAtlasSettingTab(this.app, this));
-    this.registerView(TIMELINE_VIEW, (leaf) => new TimelineView(leaf, this));
     this.addRibbonIcon("activity", "Open personal timeline", () => void this.openTimeline());
-    this.registerView(CALORIES_VIEW, (leaf) => new CaloriesView(leaf, this));
     this.addRibbonIcon("utensils", "Open calorie log", () => void this.openCalories());
     this.addRibbonIcon("smile", "Check in mood", () => this.openMoodDialog());
-    this.registerObsidianProtocolHandler(PROTOCOL_ACTION, (params) => {
-      if (this.flow) void this.flow.handle(params as Record<string, string>);
-      else new Notice("No Oura sign-in in progress.");
-    });
 
     this.addCommand({
       id: "import",
@@ -195,6 +206,8 @@ export default class LifeAtlasPlugin extends Plugin {
       }
     };
     this.app.workspace.onLayoutReady(() => {
+      // Switched off before Obsidian was ready.
+      if (!this.running) return;
       void this.loadTags();
       void this.loadMoods().then(() => this.refreshTimelines());
       void this.loadCalories();
@@ -217,11 +230,28 @@ export default class LifeAtlasPlugin extends Plugin {
     });
   }
 
+  private addRibbonIcon(icon: string, title: string, callback: () => void): void {
+    const el = this.host.addRibbonIcon(icon, title, callback);
+    this.register(() => el.remove());
+  }
+
+  private addCommand(command: Command): void {
+    const id = COMMAND_PREFIX + command.id;
+    this.host.addCommand({ ...command, id });
+    this.register(() => this.host.removeCommand(id));
+  }
+
+  /** What the sign-in page sends back by `obsidian://`. */
+  signInReturned(params: Record<string, string>): void {
+    if (this.flow) void this.flow.handle(params);
+    else new Notice("No Oura sign-in in progress.");
+  }
+
   private async loadTags(): Promise<void> {
     try {
       await this.tags.load();
     } catch (e) {
-      console.error("Oura: could not read tags", e);
+      console.error("Life Atlas: could not read tags", e);
       new Notice(`Could not read ${this.settings.tagsFile}: ${(e as Error).message}`, 10_000);
     }
   }
@@ -247,7 +277,7 @@ export default class LifeAtlasPlugin extends Plugin {
     try {
       await this.calories.load();
     } catch (e) {
-      console.error("Oura: could not read the calorie log", e);
+      console.error("Life Atlas: could not read the calorie log", e);
       new Notice(`Could not read ${this.settings.caloriesFile}: ${(e as Error).message}`, 10_000);
     }
   }
@@ -278,7 +308,7 @@ export default class LifeAtlasPlugin extends Plugin {
           await this.calories.edit({ import: await file.text() });
           new Notice(`Imported ${file.name} into ${this.settings.caloriesFile}.`);
         } catch (e) {
-          console.error("Oura: calorie import failed", e);
+          console.error("Life Atlas: calorie import failed", e);
           new Notice(`Could not import ${file.name}: ${(e as Error).message}`, 10_000);
         }
       })();
@@ -294,6 +324,7 @@ export default class LifeAtlasPlugin extends Plugin {
   }
 
   override onunload(): void {
+    this.running = false;
     this.flow?.cancel();
   }
 
@@ -380,7 +411,7 @@ export default class LifeAtlasPlugin extends Plugin {
     };
     notice.messageEl.addEventListener("click", open);
     try {
-      const notification = new Notification("Oura: tag yesterday", { body: message });
+      const notification = new Notification("Dragonglass: tag yesterday", { body: message });
       notification.onclick = () => {
         window.focus();
         open();
@@ -427,7 +458,7 @@ export default class LifeAtlasPlugin extends Plugin {
 
   private async withDayReport(use: (report: { note: string; summary: string }) => Promise<void>): Promise<void> {
     try {
-      await use(await buildDayReport(this.app, this.core, this.settings, this.data, this.moods.all()));
+      await use(await buildDayReport(this.app, this.core, this.shared(), this.settings.minNights, this.data, this.moods.all()));
     } catch (e) {
       console.error("Life Atlas: day report failed", e);
       new Notice(`Could not create the day report: ${(e as Error).message}`, 10_000);
@@ -439,7 +470,7 @@ export default class LifeAtlasPlugin extends Plugin {
     try {
       await this.screen.refresh(force);
     } catch (e) {
-      console.error("Oura: could not read the Mac's power log", e);
+      console.error("Life Atlas: could not read the Mac's power log", e);
     }
   }
 
@@ -480,7 +511,7 @@ export default class LifeAtlasPlugin extends Plugin {
       return;
     }
     if (!this.auth.isConnected()) {
-      if (!automatic) new Notice("Not connected to Oura yet. Connect in the plugin settings.");
+      if (!automatic) new Notice("Not connected to Oura yet. Connect in the Dragonglass settings.");
       return;
     }
     this.setSyncing(true);
@@ -617,7 +648,7 @@ export default class LifeAtlasPlugin extends Plugin {
     try {
       await this.updateDays(days);
     } catch (e) {
-      console.error("Oura: could not update daily notes", e);
+      console.error("Life Atlas: could not update daily notes", e);
       new Notice(`Could not update daily notes: ${(e as Error).message}`, 10_000);
     }
   }
@@ -625,7 +656,7 @@ export default class LifeAtlasPlugin extends Plugin {
   /** Backfill: every day from the first month with data, or the first tag, to today. */
   private async updateAllDailyNotes(): Promise<void> {
     if (!this.dailyNotes.enabled()) {
-      new Notice("Daily note properties are turned off in the Oura settings.");
+      new Notice("Daily note properties are turned off in the settings.");
       return;
     }
     const firstMonth = this.data.months()[0];
@@ -640,42 +671,9 @@ export default class LifeAtlasPlugin extends Plugin {
       const n = await this.dailyNotes.update(daysBetween(start, localDay()));
       new Notice(`${n} daily note(s) updated.`);
     } catch (e) {
-      console.error("Oura: could not update daily notes", e);
+      console.error("Life Atlas: could not update daily notes", e);
       new Notice(`Could not update daily notes: ${(e as Error).message}`, 10_000);
     }
-  }
-
-  /** Known settings only, so renamed or removed ones drop out of data.json on the next save. */
-  async loadSettings(): Promise<void> {
-    const own = (await this.loadData()) as Record<string, unknown> | null;
-    const migrated = own ? null : await this.settingsFromOuraPlugin();
-    const saved = own ?? migrated ?? {};
-    const known = Object.fromEntries(Object.entries(saved).filter(([key]) => key in DEFAULT_SETTINGS));
-    this.settings = { ...DEFAULT_SETTINGS, ...(known as Partial<LifeAtlasSettings>) };
-    // The tag report became the sleep report; only the old default path moves.
-    const renamedReport = this.settings.reportFile === "Life Atlas/Tag report.md";
-    if (renamedReport) this.settings.reportFile = DEFAULT_SETTINGS.reportFile;
-    if (migrated || renamedReport) await this.saveSettings();
-  }
-
-  /**
-   * Settings of the plugin before its rename (id "oura"), with paths in the
-   * vault's Oura/ folder moved to Life Atlas/. Remove once every vault has switched.
-   */
-  private async settingsFromOuraPlugin(): Promise<Record<string, unknown> | null> {
-    const path = `${this.app.vault.configDir}/plugins/oura/data.json`;
-    if (!(await this.app.vault.adapter.exists(path))) return null;
-    const old = JSON.parse(await this.app.vault.adapter.read(path)) as Record<string, unknown>;
-    return Object.fromEntries(
-      Object.entries(old).map(([key, value]) => [
-        key,
-        typeof value === "string" && value.startsWith("Oura/") ? `Life Atlas/${value.slice("Oura/".length)}` : value,
-      ]),
-    );
-  }
-
-  async saveSettings(): Promise<void> {
-    await this.saveData(this.settings);
   }
 }
 

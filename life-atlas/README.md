@@ -1,8 +1,8 @@
-# Life Atlas for Obsidian (POC)
+# Life Atlas
 
 Brings Oura Ring data, a calorie log, tags, daylight and Mac screen time together in the vault: a timeline, daily note properties, a sleep report and a day report. Oura data comes from the Oura Cloud API v2 and is stored as monthly JSON files.
 
-Formerly called "Oura" (plugin id `oura`). On first start, Life Atlas takes over the old plugin's settings and changes paths in `Oura/` to `Life Atlas/`, so move that folder in the vault before you enable it. **Update daily notes** removes the old `oura_*` names of the properties that are now `atlas_*`.
+Life Atlas is a part of Dragonglass. **Use Life Atlas** in the Dragonglass settings switches it on and off. Switched off, it imports nothing and adds no commands, icons or views, and the data stays in the vault. If something in it fails, the settings say what, and the rest of Dragonglass goes on working.
 
 ## Setup
 
@@ -10,13 +10,23 @@ Formerly called "Oura" (plugin id `oura`). On first start, Life Atlas takes over
    Other options:
    - `obsidian://oura-auth`, if Oura accepts custom schemes.
    - Any other URL. In that case you paste the address the browser lands on, even if that page doesn't load.
-2. Build, in the repository's root: `npm install && npm run build`.
-3. Copy `manifest.json`, `main.js` and `styles.css` from `life-atlas/` into `<vault>/.obsidian/plugins/life-atlas/` and enable the plugin.
-4. In the plugin settings:
+2. In the Dragonglass settings, turn on **Use Life Atlas** and unfold **Oura**:
    - Pick or create secrets for **Client ID** and **Client secret**.
    - Make sure **Redirect URI** matches the one in the portal.
    - Click **Connect**.
-5. Run the command **Life Atlas: Import Oura data**.
+3. Run the command **Dragonglass GTD: Import Oura data**.
+
+## Coming from the separate plugin
+
+Until version 0.2.0, Life Atlas was a plugin of its own. The first time the new Dragonglass starts in a vault that has it:
+
+- It switches the separate plugin off and says so. The plugin stays installed, with its settings as they were. The two never run together: if you switch the separate one on while Life Atlas runs here, it is switched off again within seconds.
+- It copies the settings into `life-atlas.json` in Dragonglass's plugin folder. The calendar bridge and the place of the daily notes are now asked for once, for all of Dragonglass. Where both had a bridge, Dragonglass's counts.
+- The files in the vault stay where they are, and so does the sign-in to Oura on each device. Hotkeys come along. Icons you had hidden in the ribbon show up again, and Life Atlas's commands in the phone's toolbar have to be added again.
+
+**Which one is running?** The Dragonglass settings say so under **Use Life Atlas**, and show Dragonglass's version and build at the top. In the command palette, the commands start with "Dragonglass GTD:" instead of "Life Atlas:".
+
+**Going back:** switch off **Use Life Atlas** first, then enable the separate Life Atlas plugin under Community plugins. It reads the same data files, and its settings are the ones from before the move.
 
 ## What it does
 
@@ -39,7 +49,7 @@ Heart-rate samples are filed by their UTC date. Everything else uses Oura's `day
 
 ## Tags
 
-Command **Life Atlas: Add tag** (bind it to a hotkey) opens a small dialog:
+Command **Dragonglass GTD: Add tag** (bind it to a hotkey) opens a small dialog:
 
 - **Tag:** free text, autocompleted from the tags you have used. Stored lower-case.
 - **Day:** the day the activity happened. It is compared with the night after it.
@@ -62,7 +72,7 @@ Tags are saved to `Life Atlas/tags.json`. Every change is merged with what is on
 
 ## Calorie log
 
-**Life Atlas: Open calorie log** (or the utensils icon in the ribbon) opens the calorie log, carried over from the Lamdera app (`calories`). It works on the phone as well as on the Mac.
+**Dragonglass GTD: Open calorie log** (or the utensils icon in the ribbon) opens the calorie log, carried over from the Lamdera app (`calories`). It works on the phone as well as on the Mac.
 
 The bar at the top switches between **Log** and **Analysis**. Next to it are the day's arrows in the log, and **30 days / 6 months** in the analysis.
 
@@ -108,7 +118,7 @@ Where it shows up:
   - **last meal within 3h of bed** (against the bedtime Oura recorded that night)
   - **calories above median**
 
-**Moving over from the Lamdera app:** its settings page has **Daten exportieren**, which downloads `calories-export.json`. Run **Life Atlas: Import calories from the Lamdera export** and pick that file. Importing it again changes nothing, and entries you've since edited or deleted stay that way.
+**Moving over from the Lamdera app:** its settings page has **Daten exportieren**, which downloads `calories-export.json`. Run **Dragonglass GTD: Import calories from the Lamdera export** and pick that file. Importing it again changes nothing, and entries you've since edited or deleted stay that way.
 
 ## Daily notes
 
@@ -136,13 +146,13 @@ Sleep values are for the night *before* the day, as in the Oura app. Activity an
 
 - By default, only existing notes are updated. In the settings you can switch this off, or have missing notes created.
 - `Life Atlas/Today.md` always holds today's values under the same names, also when there is no daily note yet or daily notes are off. Dragonglass reads the sleep score from it. Life Atlas overwrites it.
-- The folder and file-name format come from the core Daily notes plugin, unless you set them in the Life Atlas settings.
-- **Life Atlas: Update daily notes from Oura data** backfills every day with data or tags.
+- The folder and file-name format come from the core Daily notes plugin, unless you set them in the settings.
+- **Dragonglass GTD: Update daily notes from Oura data** backfills every day with data or tags.
 - Notes are only written when a value changed. Other properties are left alone.
 
 ## Timeline
 
-**Life Atlas: Open personal timeline** (or the pulse icon in the ribbon) shows one day. When the active note is a daily note, it opens at that note's day.
+**Dragonglass GTD: Open personal timeline** (or the pulse icon in the ribbon) shows one day. When the active note is a daily note, it opens at that note's day.
 
 - **Date:** click or tap it to pick any day.
 - **Bar:** the date with its arrows, **Today**, the zoom and **Add tag**. On a phone **+** adds a tag, and **More** holds Today, the zoom and a line on the gestures.
@@ -153,7 +163,7 @@ Sleep values are for the night *before* the day, as in the Oura app. Activity an
 - **Scrolling:** the mouse wheel or trackpad moves the chart through time, across days; on a phone, swipe sideways. The header follows the day in the middle of the chart. The day buttons jump back to a day's own window.
 - **Zoom:** **Day / 12h / 6h** in the bar (on a phone under **More**), ⌘- or Ctrl-scroll or a trackpad pinch on the desktop, a two-finger pinch on a phone. Zoomed in, the day buttons keep the time of day.
 - **How fresh the data is:** the line under the numbers, such as "Oura 08:10, last night included · Calendar 08:10". It also says what failed and when it is tried again. Each device shows its own imports.
-- **Sync** and **Sleep report:** the arrows and moon icons in the view's header. Sync imports new data, like **Life Atlas: Import Oura data** (the arrows turn while it runs); the sleep report is regenerated and opens in a new tab.
+- **Sync** and **Sleep report:** the arrows and moon icons in the view's header. Sync imports new data, like **Dragonglass GTD: Import Oura data** (the arrows turn while it runs); the sleep report is regenerated and opens in a new tab.
 - **Tagging:** drag across the chart to tag a span, or click to tag a moment. On a phone, press and hold to tag a moment, hold and drag for a span. Click or tap a tag to edit it. Past days without any tag show a **No tags · add** marker in the Tags track.
 - **Calendar:** Google Calendar events in their own track, when turned on (see [Google Calendar](#google-calendar)).
 - **Check-in:** Dragonglass's check-ins and your mood check-ins, when there are any (see [Check-ins](#check-ins) and [Mood check-ins](#mood-check-ins)): a bar as tall as the energy and a dot at the height of the mood. The readout gives all four values, the note, hungry/thirsty/restless and what was chosen next.
@@ -174,7 +184,7 @@ Dragonglass's **What to do next?** starts with a short check-in: energy, tiredne
 
 ## Mood check-ins
 
-**Life Atlas: Check in mood** (or the smile icon in the ribbon and in the timeline's header) asks for one tap from 1 (low) to 5 (good). Below it is Stavemann's **Gefühlsstern**, for what the number can't say: eight rays for Trauer, Scham, Freude, Zuneigung, Niedergeschlagenheit, Abneigung, Ärger and Angst. A tap on a ray sets the feeling and, by the distance from the middle, its strength from 1 to 10. Tap again elsewhere on the ray to correct it, or tap the feeling below the star to take it off. Several can go together. A tap in the middle (Gleichgültigkeit) means that nothing much is going on. The star and a note are optional. With the keyboard, Tab goes from ray to ray and the arrow keys set the strength.
+**Dragonglass GTD: Check in mood** (or the smile icon in the ribbon and in the timeline's header) asks for one tap from 1 (low) to 5 (good). Below it is Stavemann's **Gefühlsstern**, for what the number can't say: eight rays for Trauer, Scham, Freude, Zuneigung, Niedergeschlagenheit, Abneigung, Ärger and Angst. A tap on a ray sets the feeling and, by the distance from the middle, its strength from 1 to 10. Tap again elsewhere on the ray to correct it, or tap the feeling below the star to take it off. Several can go together. A tap in the middle (Gleichgültigkeit) means that nothing much is going on. The star and a note are optional. With the keyboard, Tab goes from ray to ray and the arrow keys set the strength.
 
 It counts for the moment you save it. The dialog lists the day's mood check-ins below, where a slip can be deleted. It works on the phone as well as on the Mac.
 
@@ -230,10 +240,7 @@ It is an upper estimate. It assumes open sky, uses the weather at home even when
 The timeline can show your Google Calendar events. They come through the Google Apps Script bridge that Dragonglass deploys ([integrations/google-calendar](../integrations/google-calendar/README.md)). It runs as your own Google account, so Life Atlas never gets a Google token.
 
 1. Update the bridge to the version with the read-only `list` operation: paste the current `Code.gs` into the Apps Script project, then **Deploy → Manage deployments → Edit → New version**. Saving alone doesn't update the `/exec` deployment.
-2. Under **Google Calendar** in the Life Atlas settings, turn on **Show calendar events**. Then fill in:
-   - **Bridge URL:** the same `/exec` URL as in Dragonglass.
-   - **Shared secret:** pick it from Obsidian's secret storage. Dragonglass keeps it as `dragonglass-calendar-secret`, so on a device where Dragonglass is set up there's nothing to copy.
-   - **Calendars:** one calendar ID per line. Use `primary` for your main calendar; other IDs are under Google Calendar's **Settings and sharing → Integrate calendar**.
+2. Under **Google Calendar** in the settings, fill in the bridge's URL and shared secret, if they aren't there yet for the rest of Dragonglass, and turn on **Events in the timeline**. The timeline shows the calendars listed there, unless you give it others.
 3. Use **Test** to check it: it reads today's events and reports how many there are, plus any calendar that couldn't be read.
 
 How it works:
@@ -260,7 +267,7 @@ It only knows that the display was on, not which apps or whether you were there.
 
 ## Sleep report
 
-**Life Atlas: Create sleep report** writes `Life Atlas/Sleep report.md` and opens it.
+**Dragonglass GTD: Create sleep report** writes `Life Atlas/Sleep report.md` and opens it.
 
 For each tag type, every night metric is compared on nights after a tagged day vs. nights after untagged days. The report shows:
 - both averages, with the number of nights on each side
@@ -288,7 +295,7 @@ Settings:
 
 ## Day report
 
-**Life Atlas: Create day report** writes `Life Atlas/Day report.md` from what Dragonglass keeps in the vault, set against the nights, and opens it. The list icon in the timeline's header does the same in a new tab.
+**Dragonglass GTD: Create day report** writes `Life Atlas/Day report.md` from what Dragonglass keeps in the vault, set against the nights, and opens it. The list icon in the timeline's header does the same in a new tab.
 
 - **What stands out:** the few findings with enough data behind them.
 - **When things get done:** finished Actions, Sittings, reached goals, energy and mood by time of day and by weekday.
@@ -300,7 +307,7 @@ Settings:
 
 Quick looks count for what was picked, not for how you felt, since they carry the last answers over. Rows with fewer days or Actions than the sleep report's minimum number of days are marked ⚠︎.
 
-**Life Atlas: Copy the day report's numbers** copies a version to hand to someone else: totals and averages, with no titles, contexts, modes, notes or single days. Nothing is sent anywhere.
+**Dragonglass GTD: Copy the day report's numbers** copies a version to hand to someone else: totals and averages, with no titles, contexts, modes, notes or single days. Nothing is sent anywhere.
 
 The rules are in `elm/src/Atlas/DayReport.elm`; `Dragonglass.elm` beside it reads Dragonglass's files and has to follow their format.
 
@@ -310,22 +317,15 @@ The plugin is Elm with a thin TypeScript host:
 
 - `elm/src/` holds the rules (dates, the import plan, merging month files) and, later, the views. They are tested with `elm-test` in `tests/`.
 - `elm/src/Core.elm` is a headless Elm program. The host sends it `{ id, op, payload }` through a port and gets `{ id, ok }` or `{ id, error }` back. `src/elm/core.ts` wraps this as typed async calls.
-- `src/` (TypeScript) does only what needs Obsidian, Node or the network: the plugin entry, settings, vault files, Oura HTTP calls and OAuth.
+- `src/` (TypeScript) does only what needs Obsidian, Node or the network: the part's start and stop, settings, vault files, Oura HTTP calls and OAuth.
 - `elm/src/CaloriesView.elm` and `elm/src/Calories/` are the calorie log's view, ported from the Lamdera app. `Calories/Log.elm` replaces its backend.
 - The plugin also runs on mobile. Node modules (`child_process` for the Mac screen time, `http` for the sign-in callback) are only loaded on desktop, inside the functions that use them; keep it that way.
 
-Life Atlas is a plugin of its own inside the Dragonglass repository. Its packages are Dragonglass's: run `npm install` in the root. In the root, `npm run build`, `npm test`, `npm run deploy` and `npm run deploy:reload` cover both plugins, and both go into the vaults in `.dragonglass-vaults.json`.
+The commands are the ones in the root: `npm run dev`, `npm run build`, `npm test` and `npm run deploy` (see the main README). `../src/life-atlas-part.ts` starts this part and keeps its settings.
 
-These run in this folder, for Life Atlas alone. They need Elm 0.19.2 on the `PATH`.
+The views use the look they share with Dragonglass: the bar, buttons, fields and corners come from the kit's `css/base.css` and `Kit.Ui`. What is Life Atlas's own is at the end of `../src/styles.css`, so change a shared control in the kit. There are no hover tooltips, and dates read 21.12.2026 (`Kit.Date`).
 
-- `npm run dev`: watch build, recompiling Elm on change.
-- `npm run build`: optimized build into `main.js`, and `styles.css` from `src/styles.css`.
-- `npm run deploy:vaults`: copies the built `main.js`, `manifest.json` and `styles.css` into `Test Vault/` (if present) and the vaults in `.dragonglass-vaults.json`, without building.
-- `npm run deploy:reload`: the same, then reloads the plugin in those vaults. It needs Obsidian's command line tool (Settings → General → Command line interface).
+The compiled Elm is in `../.generated/elm-runtime.js`, together with Dragonglass's; `src/elm/compiled.ts` gives its ports their message types.
 
-The views use the look they share with Dragonglass: the bar, buttons, fields and corners come from the kit's `css/base.css` and `Kit.Ui`. `src/styles.css` only holds what is Life Atlas's own, so change a shared control in the kit. There are no hover tooltips, and dates read 21.12.2026 (`Kit.Date`).
-
-The build (`obsidian-elm`, configured in `obsidian-elm.config.mjs`), the Elm core wrapper and the base styles come from obsidian-elm-kit (`../node_modules/obsidian-elm-kit`). The compiled Elm is `.generated/elm-runtime.js`; `src/elm/compiled.ts` gives its ports their message types.
-- `npm run test-vault`: builds `Test Vault/` (gitignored) with four weeks of made-up data and deploys the plugin there. Open it in Obsidian with **Open folder as vault**. It has no Oura account and no network access. A few effects are planted (alcohol, late coffee, morning walks) so the report has something to find. It also gets three months of Actions, Sittings, check-ins and a usage log as Dragonglass writes them, for the day report. Re-running rebuilds the data; the plugin files stay.
-- `npm test`: type check, vitest for the TypeScript parts, then `elm-test`.
-- `npm run format`: `elm-format` on all Elm code.
+- `npm run test-vault`: builds `Test Vault/` (gitignored) with four weeks of made-up data and puts the plugin there. Open it in Obsidian with **Open folder as vault**. It has no Oura account and no network access. A few effects are planted (alcohol, late coffee, morning walks) so the report has something to find. It also gets three months of Actions, Sittings, check-ins and a usage log as Dragonglass writes them, for the day report. Re-running rebuilds the data and updates the plugin.
+- `npm run test:elm`: only the Elm tests. They need Elm 0.19.2 on the `PATH`.

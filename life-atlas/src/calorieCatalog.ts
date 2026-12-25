@@ -1,7 +1,7 @@
 import { type App, normalizePath, type TFile } from "obsidian";
 import type { CalorieLogJson, Core, FoodInput } from "./elm/core";
 import type { CatalogFile } from "./elm/compiled.js";
-import type { LifeAtlasSettings } from "./settings";
+import type { LifeAtlasSettings } from "./domain/settings";
 import { ensureFolder, parentFolder } from "./vault";
 
 /**

@@ -1,8 +1,8 @@
-import { type App, moment, normalizePath, TFile, TFolder } from "obsidian";
+import { type App, normalizePath, TFile, TFolder } from "obsidian";
 import type { Core, CoreApi, MoodJson } from "./elm/core";
 import type { OuraData } from "./ouraData";
-import type { LifeAtlasSettings } from "./settings";
-import { localDay } from "./vault";
+import type { SharedSettings } from "./domain/settings";
+import { localDay, moment } from "./vault";
 import { zoneEras } from "./zone";
 
 type DayReportPayload = CoreApi["dayReport"]["payload"];
@@ -18,14 +18,15 @@ const DAY = 86_400_000;
 export async function buildDayReport(
   app: App,
   core: Core,
-  settings: LifeAtlasSettings,
+  shared: SharedSettings,
+  minDays: number,
   data: OuraData,
   moods: MoodJson[],
 ): Promise<CoreApi["dayReport"]["result"]> {
   const actions = dragonglassActions(app);
-  const sittings = await readText(app, settings.sittingsFile);
-  const checkIns = await readText(app, settings.checkInsFile);
-  const usage = await usageTexts(app, settings.usageFolder);
+  const sittings = await readText(app, shared.sittingsFile);
+  const checkIns = await readText(app, shared.checkInsFile);
+  const usage = await usageTexts(app, shared.usageFolder);
   if (actions.length === 0 && !sittings && !checkIns && usage.length === 0) {
     throw new Error("Nothing from Dragonglass found in this vault.");
   }
@@ -33,7 +34,7 @@ export async function buildDayReport(
     months: await data.texts(data.months()),
     today: localDay(),
     generated: moment().format("YYYY-MM-DD HH:mm"),
-    minDays: settings.minNights,
+    minDays,
     zone: zoneEras(EARLIEST, Date.now() + DAY),
     actions,
     sittings,

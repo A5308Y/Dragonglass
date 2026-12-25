@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const entries = ["src/elm/ActionBoard.elm", "src/elm/Inbox.elm", "src/elm/Projects.elm", "src/elm/ProjectReview.elm", "src/elm/Brainstorm.elm", "src/elm/Modals.elm"];
+const entries = ["src/elm/ActionBoard.elm", "src/elm/Inbox.elm", "src/elm/Projects.elm", "src/elm/ProjectReview.elm", "src/elm/Brainstorm.elm", "src/elm/Modals.elm",
+  "life-atlas/elm/src/Core.elm", "life-atlas/elm/src/TimelineView.elm", "life-atlas/elm/src/CaloriesView.elm",
+  "life-atlas/elm/src/MoodDialog.elm", "life-atlas/elm/src/TagDialog.elm"];
 
 describe("compiled Elm entry points", () => {
   it("use globally unique port names", () => {
@@ -14,6 +16,6 @@ describe("compiled Elm entry points", () => {
         owners.set(name, path);
       }
     }
-    expect([...owners.keys()].sort()).toEqual(["brainstormFromHost", "brainstormToHost", "fromHost", "inboxFromHost", "inboxToHost", "modalsFromHost", "modalsToHost", "projectsFromHost", "projectsToHost", "reviewFromHost", "reviewToHost", "toHost"]);
+    expect([...owners.keys()].sort()).toEqual(["brainstormFromHost", "brainstormToHost", "caloriesIn", "caloriesOut", "fromHost", "inboxFromHost", "inboxToHost", "modalsFromHost", "modalsToHost", "moodDialogIn", "moodDialogOut", "projectsFromHost", "projectsToHost", "requests", "responses", "reviewFromHost", "reviewToHost", "tagDialogIn", "tagDialogOut", "timelineIn", "timelineOut", "toHost"]);
   });
 });

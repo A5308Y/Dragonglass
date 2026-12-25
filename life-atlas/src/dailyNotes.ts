@@ -1,12 +1,12 @@
-import { type App, moment, normalizePath, TFile } from "obsidian";
+import { type App, normalizePath, TFile } from "obsidian";
 import type { CheckInLog } from "./checkIns";
 import type { Core, FoodInput } from "./elm/core";
 import { type LocationLog, startOfDay } from "./location";
 import type { OuraData } from "./ouraData";
 import type { ScreenLog } from "./screen";
-import type { LifeAtlasSettings } from "./settings";
+import type { LifeAtlasSettings, SharedSettings } from "./domain/settings";
 import type { TagStore } from "./tagStore";
-import { ensureFolder, parentFolder } from "./vault";
+import { ensureFolder, moment, parentFolder } from "./vault";
 
 export type DailyNoteMode = "off" | "existing" | "create";
 
@@ -25,6 +25,7 @@ export class DailyNotes {
     private readonly app: App,
     private readonly core: Core,
     private readonly settings: () => LifeAtlasSettings,
+    private readonly shared: () => SharedSettings,
     private readonly data: OuraData,
     private readonly tags: TagStore,
     private readonly locationLog: LocationLog,
@@ -106,9 +107,9 @@ export class DailyNotes {
     return date.isValid() ? date.format("YYYY-MM-DD") : null;
   }
 
-  /** The plugin's own settings, falling back to the core Daily notes plugin's. */
+  /** Dragonglass's settings, falling back to the core Daily notes plugin's. */
   private location(): DailyNoteLocation {
-    const s = this.settings();
+    const s = this.shared();
     const core = coreDailyNoteOptions(this.app);
     return {
       folder: (s.dailyNoteFolder || core?.folder || "").replace(/^\/+|\/+$/g, ""),

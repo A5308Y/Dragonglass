@@ -1,7 +1,7 @@
 import { ItemView, Notice } from "obsidian";
 import { Elm, type CaloriesOut, type CaloriesPorts, type ElmApp } from "../elm/compiled.js";
 import type { CalorieEdit } from "../elm/core";
-import type LifeAtlasPlugin from "../main";
+import type { LifeAtlas } from "../life-atlas";
 import { localDay } from "../vault";
 
 export const CALORIES_VIEW = "atlas-calories";
@@ -17,7 +17,7 @@ export class CaloriesView extends ItemView {
 
   constructor(
     leaf: ConstructorParameters<typeof ItemView>[0],
-    private readonly plugin: LifeAtlasPlugin,
+    private readonly plugin: LifeAtlas,
   ) {
     super(leaf);
   }

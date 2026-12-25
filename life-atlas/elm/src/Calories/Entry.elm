@@ -411,7 +411,7 @@ viewGramsOperators =
         , Attr.attribute "role" "group"
         , Attr.attribute "aria-labelledby" "calorie-operators-name"
         ]
-        [ Html.span [ Attr.id "calorie-operators-name", Attr.class "atlas-sr-only" ] [ Html.text "Arithmetic operators for the amount" ]
+        [ Html.span [ Attr.id "calorie-operators-name", Attr.class "dg-sr-only" ] [ Html.text "Arithmetic operators for the amount" ]
         , viewGramsOperator "+" "Plus"
         , viewGramsOperator "−" "Minus"
         , viewGramsOperator "×" "Times"
@@ -682,7 +682,7 @@ savingStatus : String -> Bool -> Html Msg
 savingStatus label saving =
     if saving then
         Html.span
-            [ Attr.class "atlas-sr-only", Attr.attribute "role" "status" ]
+            [ Attr.class "dg-sr-only", Attr.attribute "role" "status" ]
             [ Html.text ("Saving " ++ label ++ "…") ]
 
     else

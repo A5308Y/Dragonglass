@@ -7,19 +7,20 @@
 // costs sleep score, HRV and sleep time; late coffee and late screen time
 // lengthen latency; morning daylight outside helps.
 //
-// Rebuilds Life Atlas/ and Daily/ on every run; the plugin files in .obsidian are kept.
+// Rebuilds Life Atlas/, Daily/ and GTD/ on every run, and puts the built plugin in.
 // Usage: npm run test-vault
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const repository = resolve(root, "..");
 const vault = join(root, "Test Vault");
 const DAYS = 28;
 const HOME = { latitude: 51.34, longitude: 12.37 }; // Leipzig
 
-// Compiled by `obsidian-elm build-elm`, which `npm run test-vault` runs first.
-const { Elm } = await import(join(root, ".generated/elm-runtime.js"));
+// Compiled by `obsidian-elm build`, which `npm run test-vault` runs first.
+const { Elm } = await import(join(repository, ".generated/elm-runtime.js"));
 const core = Elm.Core.init();
 const pending = new Map();
 let nextId = 1;
@@ -517,14 +518,15 @@ for (const [month, lines] of Object.entries(usageLines)) write(`GTD/Usage/${mont
 
 for (const day of days) write(`Daily/${day}.md`, `# ${day}\n`);
 
-write(".obsidian/community-plugins.json", JSON.stringify(["oura"], null, 2));
+write(".obsidian/community-plugins.json", JSON.stringify(["dragonglass-gtd"], null, 2));
+const plugin = ".obsidian/plugins/dragonglass-gtd";
 write(
-  ".obsidian/plugins/oura/data.json",
+  `${plugin}/life-atlas.json`,
   JSON.stringify(
     {
+      enabled: true,
       homeLatitude: HOME.latitude,
       homeLongitude: HOME.longitude,
-      dailyNoteFolder: "Daily",
       lastSyncDay: today,
       // No network from the test vault: no Oura account, no daily sync.
       autoSync: false,
@@ -539,6 +541,8 @@ write(
     2,
   ),
 );
+write(`${plugin}/data.json`, JSON.stringify({ nextMove: { dailyNoteFolder: "Daily" } }, null, 2));
+for (const file of ["main.js", "manifest.json", "styles.css"]) copyFileSync(join(repository, file), join(vault, plugin, file));
 
 console.log(`Built ${vault}: ${days.length} days from ${days[0]} to ${today}, ${tags.filter((t) => !t.deleted).length} tags, ${calorieLog.entries.length} food entries, ${events.length} location events.`);
 process.exit(0);

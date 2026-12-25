@@ -2,7 +2,7 @@
 
 Dragonglass GTD is a file-first GTD board for Obsidian. Projects and Actions are ordinary Markdown files, while the Inbox accepts any normal vault file; the plugin keeps only a disposable in-memory index and view configuration.
 
-**[Life Atlas](life-atlas/README.md)**, in `life-atlas/`, is a second plugin for health and daily life: Oura Ring data, calories, moods, a timeline and a day report. It is built and deployed together with Dragonglass, and each works without the other.
+**[Life Atlas](life-atlas/README.md)**, in `life-atlas/`, is the part of Dragonglass for health and daily life: Oura Ring data, calories, moods, a timeline and a day report. It is off until you turn on **Use Life Atlas** in the settings, and Dragonglass works without it. It used to be a plugin of its own; [Coming from the separate plugin](life-atlas/README.md#coming-from-the-separate-plugin) says what changes and how to go back.
 
 ## Development installation
 
@@ -11,7 +11,7 @@ Requires Obsidian 1.13 or newer. Development uses Node.js 24 LTS (pinned in `mis
 1. Run `mise install`; both Node and Elm are pinned by `mise.toml`.
 2. Run `mise exec -- npm install` and `mise exec -- npm run build`.
 3. Create `.obsidian/plugins/dragonglass-gtd` in a dedicated test vault.
-4. Copy `main.js`, `manifest.json`, and `styles.css` into that folder. For Life Atlas, copy the same three files from `life-atlas/` into `.obsidian/plugins/life-atlas`.
+4. Copy `main.js`, `manifest.json`, and `styles.css` into that folder.
 5. Reload Obsidian and enable **Dragonglass GTD** under Community plugins.
 
 Do not first develop or test file-writing plugins against your only copy of an important vault.
@@ -30,7 +30,7 @@ To deploy every build into additional local vaults, copy `.dragonglass-vaults.ex
 }
 ```
 
-The local configuration is ignored by Git. `mise exec -- npm run deploy` pulls the newest `main` of Dragonglass and of the kit beside it, builds, and copies Dragonglass and Life Atlas into those vaults. It stops without changing anything if `main` can't be fast-forwarded, and deploys another branch as it is. Each build copies real plugin files into every configured vault's `.obsidian/plugins/dragonglass-gtd` directory, so Obsidian Sync can carry the plugin to mobile. After the first build, enable **Dragonglass GTD** in that vault; after later builds, reload Obsidian to load the update. `mise exec -- npm run deploy:vaults` redeploys existing build artifacts without rebuilding. `mise exec -- npm run deploy:reload` pulls, builds, deploys and reloads both plugins in those vaults; it needs Obsidian's command line tool (Settings → General → Command line interface).
+The local configuration is ignored by Git. `mise exec -- npm run deploy` pulls the newest `main` of Dragonglass and of the kit beside it, builds, and copies the plugin into those vaults. It stops without changing anything if `main` can't be fast-forwarded, and deploys another branch as it is. Each build copies real plugin files into every configured vault's `.obsidian/plugins/dragonglass-gtd` directory, so Obsidian Sync can carry the plugin to mobile. After the first build, enable **Dragonglass GTD** in that vault; after later builds, reload Obsidian to load the update. `mise exec -- npm run deploy:vaults` redeploys existing build artifacts without rebuilding. `mise exec -- npm run deploy:reload` pulls, builds, deploys and reloads the plugin in those vaults; it needs Obsidian's command line tool (Settings → General → Command line interface).
 
 ## Dragonglass themes
 
@@ -410,7 +410,7 @@ The last view uses `file.backlinks` and the convenience `project` wiki-link. Obs
 - The in-memory index can always be rebuilt from Markdown files.
 - The plugin uses no external database, Electron API, telemetry, or custom synchronization.
 - The usage log (`GTD/Usage/`, one file per device and month) notes which Dragonglass view was open and for how long, and which note was created, changed or reviewed from it. It holds ids and times, no titles or text, and is never sent anywhere; The Statistics view and Life Atlas's day report read it. Settings → Usage log switches it off or moves it.
-- Network access is confined to the optional integrations you configure yourself: the Google Calendar bridge, Feeds, Email, Linear, and GitHub. All are off by default, and none sends vault content anywhere a feed, your mail server, or your own Apps Script deployment does not already require. Linear is only asked for issues, and GitHub only for reviews waiting for you.
+- Network access is confined to the optional integrations you configure yourself: the Google Calendar bridge, Feeds, Email, Linear, GitHub, and Life Atlas (Oura, and the weather from Open-Meteo). All are off by default, and none sends vault content anywhere a feed, your mail server, or your own Apps Script deployment does not already require. Linear is only asked for issues, and GitHub only for reviews waiting for you.
 - Email import is the one feature that uses a Node API, because IMAP needs a TLS socket and Obsidian's own API offers no way to open one. It is reached for lazily and only on desktop, so mobile is unaffected rather than broken.
 
 ## Scope

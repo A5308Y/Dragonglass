@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { CollectionName, Core } from "../src/elm/core";
 import { OuraApiError, type OuraApi } from "../src/oura/api";
-import type { LifeAtlasSettings } from "../src/settings";
+import type { LifeAtlasSettings } from "../src/domain/settings";
 import { runSync } from "../src/sync";
 
 const TODAY = "2026-10-08";

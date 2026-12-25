@@ -3,7 +3,7 @@
 // `unknown`; these say what this plugin's programs actually send and expect.
 import type { ElmApp, InPort, OutPort } from "obsidian-elm-kit";
 import type { MoodEdit } from "./core";
-import { Elm as compiled } from "../../.generated/elm-runtime.js";
+import { Elm as compiled } from "../../../.generated/elm-runtime.js";
 
 export type { ElmApp, InPort, OutPort };
 

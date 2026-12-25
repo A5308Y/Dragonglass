@@ -30,8 +30,8 @@ export class TagModal extends Modal {
 
   override onOpen(): void {
     // The kit's dialog look (`ElmModal`'s classes).
-    this.modalEl.addClass("atlas-modal-shell", "atlas-tag-modal");
-    this.contentEl.addClass("atlas-modal");
+    this.modalEl.addClass("dg-modal-shell", "atlas-tag-modal");
+    this.contentEl.addClass("dg-modal");
     this.setTitle(this.options.edit ? "Edit tag" : "Add tag");
     const now = new Date();
     const elm = Elm.TagDialog.init({

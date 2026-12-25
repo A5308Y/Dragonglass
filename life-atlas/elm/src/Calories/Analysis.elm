@@ -850,11 +850,11 @@ goalStatusText value =
 viewRange : Model -> Html Msg
 viewRange model =
     Html.div
-        [ Attr.class "atlas-segments atlas-bar-end"
+        [ Attr.class "atlas-segments dg-bar-end"
         , Attr.attribute "role" "group"
         , Attr.attribute "aria-labelledby" "analysis-range-name"
         ]
-        [ Html.span [ Attr.id "analysis-range-name", Attr.class "atlas-sr-only" ] [ Html.text "Analysis period" ]
+        [ Html.span [ Attr.id "analysis-range-name", Attr.class "dg-sr-only" ] [ Html.text "Analysis period" ]
         , viewAnalysisRangeButton model.analysisRange RecentThirtyDays "30 days"
         , viewAnalysisRangeButton model.analysisRange SixMonthWeight "6 months"
         ]

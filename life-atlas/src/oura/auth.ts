@@ -7,7 +7,7 @@ import {
   tokenSetFrom,
   type TokenSet,
 } from "../domain/oauth";
-import type { LifeAtlasSettings } from "../settings";
+import type { LifeAtlasSettings } from "../domain/settings";
 
 // Fixed secret-storage ids for the tokens the plugin manages itself. Client ID
 // and secret are user-chosen secrets referenced from the settings.
@@ -35,7 +35,7 @@ export class OuraAuth {
     const clientId = s.clientIdSecret ? this.secret(s.clientIdSecret)?.trim() : null;
     const clientSecret = s.clientSecretSecret ? this.secret(s.clientSecretSecret)?.trim() : null;
     if (!clientId || !clientSecret) {
-      throw new OuraAuthError("Set the Oura client ID and client secret in the plugin settings first.");
+      throw new OuraAuthError("Set the Oura client ID and client secret in the Dragonglass settings first.");
     }
     return { clientId, clientSecret };
   }
@@ -71,7 +71,7 @@ export class OuraAuth {
 
   private async refresh(): Promise<string> {
     const refreshToken = this.secret(REFRESH_TOKEN_ID);
-    if (!refreshToken) throw new OuraAuthError("Not connected to Oura. Connect in the plugin settings.");
+    if (!refreshToken) throw new OuraAuthError("Not connected to Oura. Connect in the Dragonglass settings.");
     const { clientId, clientSecret } = this.credentials();
     let json: unknown;
     try {

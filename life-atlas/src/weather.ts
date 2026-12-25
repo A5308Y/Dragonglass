@@ -1,6 +1,6 @@
 import { type App, normalizePath, requestUrl } from "obsidian";
 import type { Core, DayRange } from "./elm/core";
-import type { LifeAtlasSettings } from "./settings";
+import type { LifeAtlasSettings } from "./domain/settings";
 import { ensureFolder } from "./vault";
 
 /**
