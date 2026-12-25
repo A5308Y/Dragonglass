@@ -7,16 +7,20 @@
   "engines": {
     "node": ">=22.12.0"
   },
+  "workspaces": [
+    "life-atlas"
+  ],
   "scripts": {
     "dev": "obsidian-elm dev",
+    "dev:life-atlas": "npm run dev -w life-atlas",
     "build:elm": "obsidian-elm build-elm --optimize",
-    "build": "obsidian-elm build",
-    "deploy": "node scripts/pull-main.mjs && obsidian-elm build --deploy",
-    "deploy:vaults": "obsidian-elm deploy",
-    "deploy:test-vault": "obsidian-elm deploy --test-vault-only",
-    "deploy:reload": "node scripts/pull-main.mjs && obsidian-elm build --deploy --reload",
+    "build": "obsidian-elm build && npm run build -w life-atlas",
+    "deploy": "node scripts/pull-main.mjs && npm run build && npm run deploy:vaults",
+    "deploy:vaults": "obsidian-elm deploy && npm run deploy:vaults -w life-atlas",
+    "deploy:test-vault": "obsidian-elm deploy --test-vault-only && npm run deploy:test-vault -w life-atlas",
+    "deploy:reload": "node scripts/pull-main.mjs && npm run build && obsidian-elm deploy --reload && npm run deploy:reload -w life-atlas",
     "typecheck": "obsidian-elm typecheck",
-    "test": "obsidian-elm build-elm && npm run typecheck && vitest run",
+    "test": "obsidian-elm build-elm && npm run typecheck && vitest run && npm test -w life-atlas",
     "test:watch": "vitest"
   },
   "keywords": [
@@ -28,6 +32,7 @@
   "license": "MIT",
   "devDependencies": {
     "@types/node": "^24.5.2",
+    "elm-test": "0.19.2-0",
     "esbuild": "^0.28.2",
     "obsidian": "^1.13.1",
     "obsidian-elm-kit": "file:../obsidian-elm-kit",

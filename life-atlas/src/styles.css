@@ -1,0 +1,1646 @@
+.atlas-tag-dialog .atlas-tag-editing {
+  background: var(--background-modifier-active-hover);
+  border-radius: var(--radius-s);
+}
+
+/* THE VIEWS
+   What the views share. The controls, the bar and the spacing are obsidian-elm-kit's ("THE SHARED LOOK" in its
+   base.css), the same as in Dragonglass: change them there. */
+
+/* A view fills its tab edge to edge: the bar stays, `.atlas-body` below it scrolls. */
+.workspace-leaf-content[data-type^="atlas-"] .view-content {
+  padding: 0;
+  overflow: hidden;
+}
+
+/* On the desktop Obsidian's status bar floats over the bottom right corner; a strip of its height stays free. */
+body:not(.is-mobile):has(.status-bar) .mod-root .workspace-leaf-content[data-type^="atlas-"] .view-content {
+  box-sizing: border-box;
+  padding-bottom: 28px;
+}
+
+/* On a phone Obsidian's title floats over the top. The navigation bar floats over the bottom, and the last lines
+   scroll clear of it. */
+body.is-phone .workspace-leaf-content[data-type^="atlas-"] .view-content {
+  box-sizing: border-box;
+  margin-top: 0;
+  padding-top: var(--view-top-spacing, 0px);
+}
+
+.atlas-view {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  color: var(--text-normal);
+  background: var(--background-primary);
+}
+
+.atlas-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: var(--atlas-space-3);
+  overflow: hidden auto;
+}
+
+body.is-phone .atlas-body {
+  padding: var(--atlas-space-3) var(--atlas-space-4) calc(max(var(--view-bottom-spacing, 0px), var(--safe-area-inset-bottom, 0px)) + 80px);
+}
+
+/* Arrows to the day before and after. */
+.atlas-one-bar > button.atlas-step {
+  padding: 0 var(--atlas-space-3);
+  font-size: var(--font-ui-medium);
+}
+
+/* A few choices, one of them on: the calorie log's pages, the zoom, the analysis period. One outlined control with
+   a line between its parts; the chosen part is tinted, since filled accent is the main step's. */
+.atlas-segments {
+  display: inline-flex;
+  overflow: hidden;
+  border-radius: var(--atlas-control-radius);
+  box-shadow: var(--input-shadow);
+}
+
+.atlas-view .atlas-segments > button {
+  flex: 1 1 auto;
+  height: var(--input-height);
+  padding: 0 var(--atlas-space-3);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+}
+
+.atlas-view .atlas-segments > button + button { border-left: 1px solid var(--background-modifier-border-hover); }
+
+.atlas-view .atlas-segments > button.is-on {
+  background: var(--background-modifier-active-hover);
+  color: var(--text-normal);
+  font-weight: var(--font-semibold);
+}
+
+.atlas-view .atlas-segments > button:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -2px;
+}
+
+/* A phone's bar keeps the day, "+" and More; Today, the zoom and the hints follow under More. */
+.atlas-add-sign { display: none; }
+body:not(.is-phone) .atlas-more-toggle { display: none; }
+body.is-phone .atlas-add-words {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+body.is-phone .atlas-add-sign { display: inline; font-size: 20px; line-height: 1; }
+body.is-phone .atlas-timeline > .atlas-one-bar > .atlas-date-picker { flex: 1 1 auto; text-align: center; }
+body.is-phone .atlas-timeline:not(.is-controls-open) > .atlas-one-bar > :is(.atlas-today, .atlas-zoom) { display: none; }
+body.is-phone .atlas-timeline.is-controls-open > .atlas-one-bar > :is(.atlas-step, .atlas-date-picker, .atlas-bar-end) { order: 0; }
+body.is-phone .atlas-one-bar > button.atlas-step { padding: 0 10px; }
+.atlas-shortcut-hint { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+
+/* The calorie log's day: "Today · Tue, 22.12.", on a phone "Today" or "21.12." */
+.atlas-day { white-space: nowrap; font-weight: var(--font-semibold); font-variant-numeric: tabular-nums; }
+body.is-phone .atlas-calories > .atlas-one-bar > .atlas-day-back { margin-left: auto; }
+body.is-phone .atlas-day:not(.is-today) :is(.atlas-day-relative, .atlas-day-separator, .atlas-day-weekday),
+body.is-phone .atlas-day.is-today > :not(.atlas-day-relative) { display: none; }
+
+/* The day's numbers in small boxes. */
+.atlas-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 6px;
+}
+
+body.is-phone .atlas-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.atlas-tile {
+  min-width: 0;
+  padding: var(--atlas-space-1) 10px;
+  border-radius: var(--radius-s);
+  background: var(--background-secondary);
+  line-height: 1.35;
+}
+
+.atlas-tile-value {
+  font-size: var(--font-ui-medium);
+  font-weight: var(--font-semibold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.atlas-tile-label {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.atlas-tiles-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--atlas-space-3);
+  margin: var(--atlas-space-1) 0;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+/* When the data came in, right under the numbers it belongs to. */
+.atlas-freshness {
+  margin: 0 0 var(--atlas-space-2);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+}
+
+.atlas-freshness-problem { color: var(--text-warning); }
+
+.atlas-timeline button.atlas-tiles-toggle {
+  flex: 0 0 auto;
+  height: auto;
+  padding: var(--atlas-space-1) 0;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.atlas-timeline button.atlas-tiles-toggle:hover { color: var(--text-normal); }
+
+/* The tag dialog: the kit's two-column form. The day's tags are rows with their buttons at the right. */
+.atlas-tag-dialog form > .setting-item { padding: var(--atlas-space-2) 0; border: 0; }
+.atlas-tag-dialog h6 { margin: var(--atlas-space-5) 0 var(--atlas-space-1); }
+
+.atlas-tag-list > .setting-item {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: var(--atlas-space-2);
+}
+
+.atlas-tag-list .setting-item-info { flex: 1 1 auto; }
+
+.atlas-tag-list .setting-item-control {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  gap: var(--atlas-space-2);
+  width: auto;
+}
+
+/* The mood dialog: five equal buttons from low to good, the star, a note, and today's check-ins like the day's tags. */
+.modal.atlas-mood-modal { width: min(440px, calc(100vw - 32px)); }
+.atlas-mood-scale {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--atlas-space-2);
+  margin-bottom: var(--atlas-space-3);
+}
+
+.atlas-mood-ends {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: space-between;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.atlas-mood-dialog button.atlas-mood-choice {
+  height: 44px;
+  font-size: var(--font-ui-medium);
+}
+
+.atlas-mood-dialog button.atlas-mood-choice.is-active {
+  background: var(--interactive-accent) !important;
+  color: var(--text-on-accent);
+  font-weight: var(--font-semibold);
+}
+
+/* The star (Atlas.Star): eight rays filled from the middle as far as the feeling is strong. Taps land on the face. */
+.atlas-star { position: relative; margin-bottom: var(--atlas-space-3); }
+.atlas-star-face { max-width: 400px; margin: 0 auto; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.atlas-star-face svg { display: block; width: 100%; height: auto; pointer-events: none; user-select: none; -webkit-user-select: none; }
+
+/* Neighbours keep apart in hue, on the palette the tags use. */
+.atlas-star-1 { --atlas-ray: var(--atlas-cat-1); }
+.atlas-star-2 { --atlas-ray: var(--atlas-cat-2); }
+.atlas-star-3 { --atlas-ray: var(--atlas-cat-4); }
+.atlas-star-4 { --atlas-ray: var(--atlas-cat-5); }
+.atlas-star-5 { --atlas-ray: var(--atlas-cat-7); }
+.atlas-star-6 { --atlas-ray: var(--atlas-cat-6); }
+.atlas-star-7 { --atlas-ray: var(--atlas-cat-8); }
+.atlas-star-8 { --atlas-ray: var(--atlas-cat-3); }
+
+.atlas-star-track { fill: var(--atlas-ray); opacity: 0.16; }
+.atlas-star-fill { fill: var(--atlas-ray); }
+.atlas-star-name { fill: var(--text-muted); font-size: 12px; }
+.atlas-star-name.is-active { fill: var(--text-normal); font-weight: var(--font-semibold); }
+.atlas-star-name.is-focused { text-decoration: underline; text-underline-offset: 3px; }
+.atlas-star-middle { fill: var(--background-modifier-border); }
+.atlas-star-middle.is-active { fill: var(--text-muted); }
+.atlas-star:has(.atlas-star-keys button:focus-visible) .atlas-star-middle { stroke: var(--text-normal); stroke-width: 2; }
+
+/* For the keyboard and screen readers only: the star shows what they set. */
+.atlas-star-keys {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* As tall empty as with one row, so the first tap doesn't move the star. */
+.atlas-star-picked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+}
+
+.atlas-star-hint { color: var(--text-muted); font-size: var(--font-ui-smaller); text-align: center; }
+
+/* Real pills, unlike the other buttons: they say what is picked. */
+.atlas-mood-dialog button.atlas-mood-pill {
+  gap: 6px;
+  height: auto;
+  min-height: 30px;
+  padding: var(--atlas-space-1) 12px;
+  border-radius: 999px;
+  font-size: var(--font-ui-small);
+}
+
+body.is-phone .atlas-mood-dialog button.atlas-mood-pill { min-height: 38px; padding-inline: 14px; }
+
+.atlas-mood-problem { margin-top: var(--atlas-space-2); color: var(--text-error); }
+.atlas-mood-dialog h6 { margin: var(--atlas-space-5) 0 var(--atlas-space-1); }
+
+/* Tags the day probably had (Atlas.TagSuggestions); a tap fills tag and time. */
+.atlas-tag-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0 0 var(--atlas-space-2);
+}
+
+.atlas-tag-dialog button.atlas-tag-suggestion {
+  max-width: 100%;
+  height: auto;
+  min-height: 30px;
+  padding: var(--atlas-space-1) 10px;
+  text-align: left;
+  white-space: normal;
+}
+
+.atlas-tag-suggestion-why {
+  margin-left: 6px;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+body.is-phone .atlas-tag-dialog button.atlas-tag-suggestion {
+  display: block;
+  width: 100%;
+  min-height: var(--input-height);
+}
+
+body.is-phone .atlas-tag-suggestion-why { display: block; margin-left: 16px; }
+
+/* Timeline ------------------------------------------------------------------
+   Colors were checked with a colorblind/contrast validator against Obsidian's
+   default surfaces (#ffffff light, #1e1e1e dark). Sleep stages are one blue
+   ramp, deeper sleep = more ink; heart rate and tags each have their own hue
+   and every tag carries a text label, so nothing depends on color alone. */
+
+.theme-light .atlas-timeline {
+  --atlas-stage-awake: #86b6ef;
+  --atlas-stage-rem: #3987e5;
+  --atlas-stage-light: #1c5cab;
+  --atlas-stage-deep: #0d366b;
+  --atlas-hr: #e34948;
+  --atlas-tag: #1baf7a;
+  --atlas-sky: #eda100;
+}
+
+.theme-dark .atlas-timeline {
+  --atlas-stage-awake: #184f95;
+  --atlas-stage-rem: #256abf;
+  --atlas-stage-light: #5598e7;
+  --atlas-stage-deep: #9ec5f4;
+  --atlas-hr: #e66767;
+  --atlas-tag: #199e70;
+  --atlas-sky: #c98500;
+}
+
+.atlas-timeline {
+  --atlas-tag-ink: #0b0b0b;
+  user-select: none;
+  -webkit-user-select: none;
+  /* No callout menu when a finger holds still to start a selection. */
+  -webkit-touch-callout: none;
+}
+
+.atlas-problem {
+  color: var(--text-error);
+  margin: var(--size-4-2) 0;
+}
+
+.atlas-chart-hint,
+.atlas-allday-label {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.atlas-allday {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+  margin-bottom: var(--size-4-2);
+}
+
+.atlas-chart {
+  position: relative;
+}
+
+.atlas-svg {
+  display: block;
+  overflow: visible;
+}
+
+.atlas-grid {
+  stroke: var(--background-modifier-border);
+  stroke-width: 1;
+}
+
+.atlas-grid-midnight,
+.atlas-baseline {
+  stroke: var(--text-faint);
+  stroke-width: 1;
+}
+
+.atlas-axis-label,
+.atlas-track-label,
+.atlas-empty {
+  fill: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+}
+
+.atlas-stage-awake { fill: var(--atlas-stage-awake); }
+.atlas-stage-rem { fill: var(--atlas-stage-rem); }
+.atlas-stage-light { fill: var(--atlas-stage-light); }
+.atlas-stage-deep { fill: var(--atlas-stage-deep); }
+
+.atlas-hr-line {
+  fill: none;
+  stroke: var(--atlas-hr);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.atlas-hr-dot {
+  fill: var(--atlas-hr);
+}
+
+.atlas-crosshair {
+  stroke: var(--text-muted);
+  stroke-width: 1;
+}
+
+.atlas-selection {
+  fill: var(--interactive-accent);
+  opacity: 0.15;
+}
+
+.atlas-hit {
+  position: absolute;
+  top: 0;
+  cursor: crosshair;
+  /* Up and down scrolls the view; sideways is the timeline's own panning. */
+  touch-action: pan-y;
+}
+
+.atlas-tag {
+  position: absolute;
+  z-index: 1;
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+  cursor: pointer;
+  overflow: visible;
+}
+
+.atlas-tag-mark {
+  background: var(--atlas-tag);
+  border-radius: 4px;
+}
+
+.atlas-tag-point {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  /* Surface ring so the dot stays legible over grid lines. */
+  box-shadow: 0 0 0 2px var(--background-primary);
+}
+
+.atlas-tag:hover .atlas-tag-mark,
+.atlas-tag:focus-visible .atlas-tag-mark {
+  filter: brightness(1.15);
+}
+
+.atlas-tag-label {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-normal);
+}
+
+.atlas-tag-label-inside {
+  color: var(--atlas-tag-ink);
+}
+
+/* Above the chart: the values at the crosshair. The strip sticks to the top, so
+   they stay in sight while the chart scrolls, and keeps its height when empty,
+   so the chart doesn't jump. */
+.atlas-readout {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  min-height: calc(2 * 1.5em + 2 * var(--atlas-space-1) + 1px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--atlas-space-3);
+  margin-bottom: var(--atlas-space-1);
+  padding: var(--atlas-space-1) 0;
+  border-bottom: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  font-size: var(--font-ui-small);
+  line-height: 1.5;
+}
+
+body.is-phone .atlas-readout {
+  min-height: calc(4 * 1.5em + 2 * var(--atlas-space-1) + 1px);
+}
+
+.atlas-readout-empty {
+  color: var(--text-faint);
+}
+
+.atlas-readout-time {
+  font-weight: var(--font-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.atlas-readout-row {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-1);
+  min-width: 0;
+}
+
+.atlas-readout-label {
+  min-width: 0;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.atlas-readout-value {
+  font-weight: var(--font-semibold);
+  color: var(--text-normal);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The date heading with a see-through date input over it. Stretching
+   Chromium's picker button over the whole input makes a click anywhere on the
+   date open the picker; on iOS and Android a tap on the input does that anyway. */
+.atlas-date-picker {
+  position: relative;
+}
+
+.atlas-date-picker h4 {
+  margin: 0;
+  font-size: var(--font-ui-medium);
+  font-weight: var(--font-semibold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.atlas-date-picker input[type="date"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.atlas-date-picker input[type="date"]::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  cursor: pointer;
+}
+
+.atlas-date-picker:hover h4,
+.atlas-date-picker:focus-within h4 {
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+}
+
+/* The view header's sync action turns while a sync runs. */
+.atlas-syncing svg {
+  animation: atlas-spin 1s linear infinite;
+}
+
+@keyframes atlas-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Line keys, not boxes. */
+.atlas-key {
+  display: inline-block;
+  width: 12px;
+  height: 2px;
+  border-radius: 1px;
+}
+
+.atlas-key-hr { background: var(--atlas-hr); }
+.atlas-key-tag { background: var(--atlas-tag); }
+.atlas-key-stage.atlas-stage-awake { background: var(--atlas-stage-awake); }
+.atlas-key-stage.atlas-stage-rem { background: var(--atlas-stage-rem); }
+.atlas-key-stage.atlas-stage-light { background: var(--atlas-stage-light); }
+.atlas-key-stage.atlas-stage-deep { background: var(--atlas-stage-deep); }
+
+.atlas-chart-hint {
+  margin-top: var(--atlas-space-3);
+}
+
+.atlas-table {
+  margin-top: var(--size-4-4);
+  /* The table is wider than a phone; it scrolls on its own, not the whole view. */
+  overflow-x: auto;
+}
+
+.atlas-table td,
+.atlas-table th {
+  white-space: nowrap;
+}
+
+.atlas-timeline .atlas-table-toggle {
+  height: auto;
+  padding: 0;
+  margin-bottom: var(--size-4-2);
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-semibold);
+  color: var(--text-muted);
+  background: none;
+  border: none;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.atlas-timeline .atlas-table-toggle:hover {
+  color: var(--text-normal);
+}
+
+/* The hour under the crosshair. */
+.atlas-table tr.is-current td,
+.atlas-hour-list li.is-current {
+  background: var(--background-modifier-hover);
+}
+
+/* On a phone: one line per hour. */
+.atlas-hour-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: var(--font-ui-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.atlas-hour-list li {
+  padding: var(--size-4-1) var(--size-4-1);
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.atlas-hour-list-hour {
+  font-weight: var(--font-semibold);
+  margin-right: var(--size-4-2);
+}
+
+/* Track names fold their track. */
+.atlas-track-toggle {
+  cursor: pointer;
+}
+
+.atlas-track-toggle:hover {
+  fill: var(--text-normal);
+}
+
+.atlas-track-toggle:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+}
+
+.atlas-track-toggle.is-folded {
+  fill: var(--text-faint);
+}
+
+.atlas-track-folded {
+  stroke: var(--text-faint);
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+}
+
+/* Focusable for the keys, without a ring when clicked into. */
+.atlas-timeline:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.atlas-chart-problem {
+  color: var(--text-warning, var(--text-muted));
+}
+
+.atlas-table table {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Location: neutral tones, so they don't compete with the data hues above.
+   Night is a light wash behind everything; outside is a bar in its own
+   labelled "Place" track, home a thin line, unknown left empty. Outside time
+   in daylight is where a bar sits on an unshaded stretch. */
+
+.atlas-night {
+  fill: var(--text-normal);
+  opacity: 0.06;
+}
+
+.atlas-outside {
+  fill: var(--atlas-outside);
+}
+
+.atlas-home {
+  fill: var(--text-faint);
+}
+
+.atlas-key-outside { background: var(--atlas-outside); }
+.atlas-key-home { background: var(--text-faint); }
+.atlas-key-unknown { box-shadow: inset 0 0 0 1px var(--text-faint); }
+
+/* Estimated outdoor light per hour (weather): a soft yellow step area. As a
+   wash in its own labelled track it doesn't need to be told apart from the
+   red heart-rate line by color; height carries the value. */
+.atlas-sky {
+  fill: var(--atlas-sky);
+  opacity: 0.45;
+}
+
+.atlas-key-sky { background: var(--atlas-sky); opacity: 0.7; }
+
+/* Activity (MET per 5 minutes), shown by bar height in its own track. */
+.atlas-activity {
+  fill: var(--text-normal);
+  opacity: 0.55;
+}
+
+.atlas-key-activity { background: var(--text-normal); opacity: 0.55; }
+
+/* Where the ring recorded no heart rate: a thin neutral bridge, not data. */
+.atlas-hr-gap {
+  stroke: var(--text-faint);
+  stroke-width: 1;
+}
+
+/* A day without any tag: a quiet prompt in the Tags track. */
+.atlas-untagged {
+  position: absolute;
+  z-index: 1;
+  transform: translateX(-50%);
+  padding: 0 var(--size-4-2);
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  background: none;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 4px;
+  box-shadow: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.atlas-untagged:hover {
+  color: var(--text-normal);
+  border-color: var(--text-muted);
+}
+
+
+
+/* Colors by meaning, checked for color-blind separation and contrast against
+   Obsidian's default surfaces in both themes:
+   - tags: the eight categorical colors, picked by a hash of the tag name
+     (same tag, same color); the label inside a bar uses dark or white ink,
+     whichever reads better on that color;
+   - activity: one green ramp by Oura's class, light (inactive) to dark (high);
+   - screen: a light purple, in its own labelled track;
+   - outside (Place track): dark green, lighter in dark mode to stay visible. */
+
+.theme-light {
+  --atlas-cat-1: #2a78d6; --atlas-cat-ink-1: #ffffff;
+  --atlas-cat-2: #eb6834; --atlas-cat-ink-2: #0b0b0b;
+  --atlas-cat-3: #1baf7a; --atlas-cat-ink-3: #0b0b0b;
+  --atlas-cat-4: #eda100; --atlas-cat-ink-4: #0b0b0b;
+  --atlas-cat-5: #e87ba4; --atlas-cat-ink-5: #0b0b0b;
+  --atlas-cat-6: #008300; --atlas-cat-ink-6: #ffffff;
+  --atlas-cat-7: #4a3aa7; --atlas-cat-ink-7: #ffffff;
+  --atlas-cat-8: #e34948; --atlas-cat-ink-8: #0b0b0b;
+  --atlas-activity-1: #6fbf6a;
+  --atlas-activity-2: #43a047;
+  --atlas-activity-3: #2e7d32;
+  --atlas-activity-4: #1b5e20;
+  --atlas-screen: #9b8ae0;
+  --atlas-outside: #1f6b2a;
+  --atlas-food: #b8875a;
+  --atlas-food-caffeine: #4e342e;
+  --atlas-food-alcohol: #c2185b;
+  --atlas-checkin-energy: #e08a00;
+  --atlas-checkin-mood: #1565c0;
+}
+
+.theme-dark {
+  --atlas-cat-1: #3987e5; --atlas-cat-ink-1: #0b0b0b;
+  --atlas-cat-2: #d95926; --atlas-cat-ink-2: #0b0b0b;
+  --atlas-cat-3: #199e70; --atlas-cat-ink-3: #0b0b0b;
+  --atlas-cat-4: #c98500; --atlas-cat-ink-4: #0b0b0b;
+  --atlas-cat-5: #d55181; --atlas-cat-ink-5: #0b0b0b;
+  --atlas-cat-6: #008300; --atlas-cat-ink-6: #ffffff;
+  --atlas-cat-7: #9085e9; --atlas-cat-ink-7: #0b0b0b;
+  --atlas-cat-8: #e66767; --atlas-cat-ink-8: #0b0b0b;
+  --atlas-activity-1: #1e5e22;
+  --atlas-activity-2: #2e7d32;
+  --atlas-activity-3: #4caf50;
+  --atlas-activity-4: #8fd18a;
+  --atlas-screen: #9085e9;
+  --atlas-outside: #4a9d4f;
+  --atlas-food: #9c7048;
+  --atlas-food-caffeine: #e0c4a4;
+  --atlas-food-alcohol: #ec6f9e;
+  --atlas-checkin-energy: #f2a93b;
+  --atlas-checkin-mood: #64a8f0;
+}
+
+/* A tag's color slot sets the variables its marks, chips and keys use. */
+.atlas-tag-color-1 { --atlas-tag: var(--atlas-cat-1); --atlas-tag-ink: var(--atlas-cat-ink-1); }
+.atlas-tag-color-2 { --atlas-tag: var(--atlas-cat-2); --atlas-tag-ink: var(--atlas-cat-ink-2); }
+.atlas-tag-color-3 { --atlas-tag: var(--atlas-cat-3); --atlas-tag-ink: var(--atlas-cat-ink-3); }
+.atlas-tag-color-4 { --atlas-tag: var(--atlas-cat-4); --atlas-tag-ink: var(--atlas-cat-ink-4); }
+.atlas-tag-color-5 { --atlas-tag: var(--atlas-cat-5); --atlas-tag-ink: var(--atlas-cat-ink-5); }
+.atlas-tag-color-6 { --atlas-tag: var(--atlas-cat-6); --atlas-tag-ink: var(--atlas-cat-ink-6); }
+.atlas-tag-color-7 { --atlas-tag: var(--atlas-cat-7); --atlas-tag-ink: var(--atlas-cat-ink-7); }
+.atlas-tag-color-8 { --atlas-tag: var(--atlas-cat-8); --atlas-tag-ink: var(--atlas-cat-ink-8); }
+
+.atlas-chip[class*="atlas-tag-color-"] {
+  box-shadow: inset 4px 0 0 var(--atlas-tag);
+  padding-left: 12px;
+}
+
+.atlas-tag-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 3px;
+  background: var(--atlas-tag);
+  vertical-align: baseline;
+}
+
+.atlas-activity { fill: var(--atlas-activity-1); opacity: 1; }
+.atlas-activity-low { fill: var(--atlas-activity-2); }
+.atlas-activity-medium { fill: var(--atlas-activity-3); }
+.atlas-activity-high { fill: var(--atlas-activity-4); }
+.atlas-key-activity { background: var(--atlas-activity-3); opacity: 1; }
+
+/* Calendar events: a tinted bar in the calendar's colour with the title on it. */
+.atlas-calendar { fill: var(--atlas-tag); fill-opacity: 0.3; stroke: var(--atlas-tag); stroke-width: 1; }
+.atlas-calendar-label { fill: var(--text-normal); font-size: var(--font-ui-smaller); pointer-events: none; }
+
+/* Oura's workouts and sessions use the same bars, coloured by what they are. */
+.atlas-session-workout { --atlas-tag: var(--atlas-activity-2); }
+.atlas-session-mindful { --atlas-tag: var(--atlas-cat-7); }
+.atlas-session-resting { --atlas-tag: var(--atlas-cat-1); }
+.atlas-calendar-chip {
+  padding: 2px 8px;
+  border-radius: var(--radius-s);
+  background: var(--background-secondary);
+  font-size: var(--font-ui-small);
+}
+
+.atlas-screen { fill: var(--atlas-screen); }
+.atlas-key-screen { background: var(--atlas-screen); }
+
+/* Meals are bars as tall as their size; caffeine and alcohol entries add a
+   full-height tick in their own colour, so they show without hovering. */
+.atlas-food { fill: var(--atlas-food); }
+.atlas-food-caffeine { fill: var(--atlas-food-caffeine); }
+.atlas-food-alcohol { fill: var(--atlas-food-alcohol); }
+.atlas-key-food { background: var(--atlas-food); }
+
+/* Check-ins from Dragonglass: a bar as tall as the energy, a dot at the mood's height. */
+.atlas-checkin-energy { fill: var(--atlas-checkin-energy); }
+.atlas-checkin-mood { fill: var(--atlas-checkin-mood); }
+.atlas-key-checkin { background: var(--atlas-checkin-energy); }
+.atlas-key-mood { background: var(--atlas-checkin-mood); }
+
+/* Calorie log ---------------------------------------------------------------
+   Carried over from the Lamdera app (calories, Frontend/Styles.elm), scoped to
+   the view. Controls and colours follow the theme and the shared look; only the
+   charts' colours (calorie bands, weight, goal zone) are the app's own. */
+
+.atlas-calories-host {
+  container: atlas-calories / inline-size;
+}
+
+.atlas-calories .atlas-calories__error {
+  color: var(--text-error);
+  font-size: 0.875rem;
+}
+
+.atlas-calories .atlas-calories__problems {
+  margin-bottom: 1rem;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.atlas-calories .atlas-calories__problems summary {
+  color: var(--text-warning);
+  cursor: pointer;
+}
+
+.atlas-calories .atlas-calories__problems ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.2rem;
+}
+
+.atlas-calories .daily-form__control--readonly {
+  align-items: baseline;
+  gap: 0.5rem;
+  min-height: var(--input-height);
+}
+
+.atlas-calories .daily-form__value {
+  font-size: 1.1rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.atlas-calories .daily-form__source {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.atlas-calories,
+.atlas-calories * { box-sizing: border-box; }
+
+.atlas-calories__page {
+    max-width: 38rem;
+    margin: 0 auto;
+}
+
+.atlas-calories .entry-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 8rem 9rem;
+    gap: 0.75rem;
+    align-items: end;
+}
+
+.atlas-calories .grams-operators {
+    display: grid;
+    grid-column: 2;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.25rem;
+    margin-top: -0.35rem;
+}
+
+.atlas-calories .calorie-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem 0.75rem;
+    margin-bottom: var(--atlas-space-4);
+    font-variant-numeric: tabular-nums;
+}
+
+.atlas-calories .calorie-status__remaining {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 1.4rem;
+    line-height: 1.15;
+}
+
+.atlas-calories .calorie-status__remaining .calorie-status__caret {
+    flex: 0 0 auto;
+    background: none;
+    color: var(--calorie-band-color);
+    font-size: 0.72em;
+    line-height: 1;
+}
+
+.atlas-calories .calorie-status__details {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-left: auto;
+}
+
+.atlas-calories .calorie-status__total {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.15rem 0.45rem;
+    border-radius: 999px;
+    color: #fff;
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.atlas-calories .calorie-status__calculation {
+    color: var(--text-muted);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+/* The lighter graph bands need dark text when reused as the total's background. */
+.atlas-calories .calorie-status__total.chart__bar--mid,
+.atlas-calories .calorie-status__total.chart__bar--high { color: var(--text-normal); }
+
+.atlas-calories .calorie-status--loading {
+    color: var(--text-muted);
+    font-size: 0.875rem;
+}
+
+.atlas-calories .field { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; }
+
+.atlas-calories textarea {
+    resize: vertical;
+    line-height: 1.45;
+}
+
+/* These are set once per day and stay compact above the repeated food-entry
+   task. They wrap as complete controls rather than stretching with the page. */
+.atlas-calories .day-inputs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.atlas-calories .daily-form {
+    display: flex;
+    width: min(100%, 15.15rem);
+    flex-direction: column;
+    gap: 0.35rem;
+    min-width: 0;
+}
+
+.atlas-calories .daily-form__control {
+    display: grid;
+    grid-template-columns: minmax(0, 8rem) 6.75rem;
+    gap: 0.4rem;
+    min-width: 0;
+}
+
+.atlas-calories .daily-form input {
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.atlas-calories .daily-form__submit--saving { cursor: wait; }
+
+.atlas-calories .preset-picker {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 8rem 9rem;
+    align-items: end;
+    gap: 0.75rem;
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--background-modifier-border);
+}
+
+.atlas-calories .preset-picker__search { min-width: 0; }
+
+.atlas-calories .preset-multiplier {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.atlas-calories .preset-multiplier__control button:first-child { border-right: 1px solid var(--background-modifier-border); }
+
+.atlas-calories .preset-multiplier__control button:last-child { border-left: 1px solid var(--background-modifier-border); }
+
+.atlas-calories .preset-multiplier__value {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.atlas-calories .favorites { margin: 1rem 0 0; }
+
+.atlas-calories .favorites__label { margin: 0 0 0.45rem; }
+
+.atlas-calories .presets__list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+/* Quiet by default — these sit above the day's entries and must not outshout
+   the form they shortcut. */
+.atlas-calories .preset__kcal { color: var(--text-muted); font-size: 0.8rem; }
+
+.atlas-calories .autocomplete { position: relative; }
+
+.atlas-calories .suggestions {
+    position: absolute;
+    z-index: 10;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    margin: 0;
+    padding: 0.25rem;
+    list-style: none;
+    background: var(--background-primary);
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 6px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.09);
+    max-height: 15rem;
+    overflow-y: auto;
+}
+
+.atlas-calories .suggestion {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.75rem;
+    padding: 0.45rem 0.55rem;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.atlas-calories .suggestion__kcal { font-size: 0.8rem; color: var(--text-muted); white-space: nowrap; }
+
+.atlas-calories .entries { margin-top: 2rem; }
+
+.atlas-calories .entries--compact { margin-top: 1.25rem; }
+
+.atlas-calories .entries__title {
+    grid-column: 1 / 3;
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.atlas-calories .entries__header,
+.atlas-calories .entry {
+    display: grid;
+    grid-template-columns: 2.5rem minmax(0, 1fr) 2.25rem 2.75rem 1.75rem;
+    gap: 0.45rem;
+}
+
+.atlas-calories .entries__header {
+    align-items: baseline;
+    padding: 0 0.25rem 0.35rem;
+}
+
+.atlas-calories .entries__unit {
+    color: var(--text-faint);
+    font-size: 0.68rem;
+    text-align: right;
+}
+
+.atlas-calories .entries__unit--grams { grid-column: 3; }
+
+.atlas-calories .entries__unit--kcal { grid-column: 4; }
+
+.atlas-calories .entries ul { list-style: none; margin: 0; padding: 0; }
+
+.atlas-calories .comment-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-top: 2rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--background-modifier-border);
+}
+
+.atlas-calories .comment-form__actions { display: flex; justify-content: flex-end; }
+
+.atlas-calories .entry {
+    align-items: center;
+    padding: 0.7rem 0.25rem;
+    border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.atlas-calories .entry__time {
+    color: var(--text-faint);
+    font-size: 0.68rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.atlas-calories .entry__grams {
+    color: var(--text-muted);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.atlas-calories .entry__kcal { text-align: right; font-variant-numeric: tabular-nums; }
+
+.atlas-calories .empty { margin-top: 2rem; color: var(--text-muted); }
+
+/* CHART
+   Recorded net calories are banded by daily total, estimates are striped, and
+   blue marks active calories stacked above and subtracted from them. The legend
+   carries all three meanings.
+   Green and red are the one pair a red-green colourblind reader cannot separate,
+   which is why the threshold lines are drawn: a net segment's band is also its
+   height against them. */
+.atlas-calories .chart { margin-top: 3rem; padding-bottom: 1.25rem; }
+
+.atlas-calories .analysis .chart { margin-top: 0; }
+
+.atlas-calories .weight-goal__value {
+    display: block;
+    font-size: 1.4rem;
+    line-height: 1.2;
+}
+
+.atlas-calories .weight-goal__trend,
+.atlas-calories .weight-goal__pending {
+    margin: 0.45rem 0 0;
+    font-size: 0.875rem;
+}
+
+.atlas-calories .weight-goal__target {
+    margin: 0.3rem 0 0;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+
+.atlas-calories .basal-estimate__value {
+    display: block;
+    font-size: 1.4rem;
+    line-height: 1.2;
+}
+
+.atlas-calories .basal-estimate__range,
+.atlas-calories .basal-estimate__pending {
+    margin: 0.45rem 0 0;
+    font-size: 0.875rem;
+}
+
+.atlas-calories .basal-estimate__days {
+    margin: 0.3rem 0 0;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+
+.atlas-calories .chart__header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+}
+
+.atlas-calories .chart__title { font-size: 0.95rem; font-weight: 600; margin: 0; }
+
+.atlas-calories .chart__readout {
+    margin: 0;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    text-align: right;
+}
+
+.atlas-calories .analysis-comment {
+    margin-top: 1.5rem;
+    padding: 0.9rem 1rem;
+    border-left: 3px solid var(--interactive-accent);
+    background: var(--background-secondary);
+}
+
+.atlas-calories .analysis-comment__label {
+    margin: 0 0 0.35rem;
+    color: var(--text-accent);
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.atlas-calories .analysis-comment__text {
+    margin: 0;
+    line-height: 1.5;
+    white-space: pre-wrap;
+}
+
+/* Tall enough that the 2000 and 2200 lines keep their labels apart at a typical
+   axis maximum. */
+.atlas-calories .chart__plot { position: relative; height: 12rem; padding-left: 2.75rem; }
+
+/* Behind the bars, and never in the way of a hover. */
+.atlas-calories .chart__grid { position: absolute; inset: 0 0 0 2.75rem; pointer-events: none; }
+
+/* A touch darker than a decorative grid would be: these lines are what a
+   red-green colourblind reader reads the bands off. */
+.atlas-calories .chart__gridline {
+    position: absolute;
+    left: 0;
+    right: 0;
+    border-top: 1px solid var(--background-modifier-border);
+}
+
+.atlas-calories .chart__gridline--minor { border-top-color: var(--background-modifier-border); }
+
+.atlas-calories .chart__tick-y {
+    position: absolute;
+    right: calc(100% + 0.5rem);
+    transform: translateY(-50%);
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.atlas-calories .chart__columns {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    /* The 2px of page showing between bars is what separates them — no strokes. */
+    gap: 2px;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.atlas-calories .chart__column { position: relative; flex: 1 1 0; min-width: 0; height: 100%; }
+
+/* Neutral, not green: a tinted wash would read as a fifth band. */
+.atlas-calories .chart__column--selected { background: var(--background-modifier-hover); }
+
+.atlas-calories .chart__hit {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    position: relative;
+    padding: 0;
+    border-radius: 0;
+}
+
+.atlas-calories .chart__column:hover .chart__hit { background: var(--background-modifier-hover) !important; }
+
+.atlas-calories .chart__hit:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: -2px; }
+
+/* Deliberately narrower than its slot: the leftover is air, so thirty days read
+   as thirty marks rather than one solid block. Each bar stacks the net calories
+   under the active calories that were subtracted from them. */
+.atlas-calories .chart__bar {
+    display: flex;
+    flex-direction: column;
+    width: 70%;
+    min-width: 3px;
+    max-width: 24px;
+    min-height: 2px;
+    border-radius: 4px 4px 0 0;
+    overflow: hidden;
+}
+
+.atlas-calories .chart__bar-segment { display: block; width: 100%; flex: none; }
+
+/* Shared by the bars, legend swatches and calorie-status caret, so the three
+   can never drift. */
+.atlas-calories .chart__bar--low { --calorie-band-color: #2f7f47; background: var(--calorie-band-color); }
+
+.atlas-calories .chart__bar--mid { --calorie-band-color: #72bd8c; background: var(--calorie-band-color); }
+
+.atlas-calories .chart__bar--high { --calorie-band-color: #d69400; background: var(--calorie-band-color); }
+
+.atlas-calories .chart__bar--over { --calorie-band-color: #cf3f3f; background: var(--calorie-band-color); }
+
+.atlas-calories .chart__bar--active { background: #5b9bd5; }
+
+.atlas-calories .chart__bar--estimated {
+    background: repeating-linear-gradient(
+        135deg,
+        #76658f 0,
+        #76658f 3px,
+        #b9adc9 3px,
+        #b9adc9 6px
+    );
+}
+
+.atlas-calories .chart__legend {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.45rem;
+    margin: 2rem 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+.atlas-calories .chart__legend-item { display: flex; align-items: center; gap: 0.4rem; }
+
+.atlas-calories .chart__swatch {
+    width: 0.6rem;
+    height: 0.6rem;
+    border-radius: 2px;
+    flex: none;
+}
+
+.atlas-calories .chart__tick-x {
+    position: absolute;
+    top: calc(100% + 0.45rem);
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.atlas-calories .weight { margin-top: 1.75rem; }
+
+.atlas-calories .weight__label {
+    margin: 0 0 0.4rem;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+}
+
+.atlas-calories .chart__plot--weight { height: 8rem; }
+
+.atlas-calories .chart__plot--weight-history {
+    height: 12rem;
+    margin-bottom: 2rem;
+}
+
+/* No baseline: the panel is zoomed to the readings, so a rule along the bottom
+   would look like a zero it is not. */
+.atlas-calories .chart__columns--weight { z-index: 1; border-bottom: 0; }
+
+/* An SVG carrying a viewBox has an intrinsic 1:1 ratio, so an auto width
+   resolves to its height rather than stretching between left and right. The
+   width has to be stated, and it is the plot less the axis gutter. */
+.atlas-calories .weight__line {
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    left: 2.75rem;
+    width: calc(100% - 2.75rem);
+    height: 100%;
+    pointer-events: none;
+}
+
+.atlas-calories .weight__line polyline { fill: none; stroke: #4a3aa7; stroke-width: 2px; }
+
+/* The raw readings, set back behind the trend they average into. */
+.atlas-calories .weight__dot {
+    position: absolute;
+    left: 50%;
+    width: 5px;
+    height: 5px;
+    margin: -2.5px 0 0 -2.5px;
+    border-radius: 50%;
+    background: var(--text-faint);
+}
+
+.atlas-calories .weight__dot--week {
+    width: 7px;
+    height: 7px;
+    margin: -3.5px 0 0 -3.5px;
+    background: #4a3aa7;
+}
+
+.atlas-calories .weight__goal-zone {
+    position: absolute;
+    left: 2.75rem;
+    right: 0;
+    z-index: 1;
+    min-height: 2px;
+    border-top: 1px dashed rgba(47, 127, 71, 0.7);
+    border-bottom: 1px dashed rgba(47, 127, 71, 0.7);
+    background: rgba(47, 127, 71, 0.1);
+    pointer-events: none;
+}
+
+.atlas-calories .weight__goal-zone-label {
+    position: absolute;
+    top: 0.2rem;
+    right: 0.25rem;
+    color: #2f7f47;
+    font-size: 0.65rem;
+}
+
+.atlas-calories .weight__goal-edge {
+    position: absolute;
+    right: 0.25rem;
+    z-index: 3;
+    padding: 0.1rem 0.25rem;
+    border-radius: 3px;
+    background: var(--background-primary);
+    color: #2f7f47;
+    font-size: 0.65rem;
+    pointer-events: none;
+}
+
+.atlas-calories .weight__goal-edge--above { top: 0.15rem; }
+
+.atlas-calories .weight__goal-edge--below { bottom: 0.15rem; }
+
+.atlas-calories .chart__column--week:focus-visible {
+    outline: 2px solid var(--interactive-accent);
+    outline-offset: -2px;
+}
+
+.atlas-calories .chart__column--hovered { background: var(--background-modifier-hover); }
+
+/* Today's tick would hang off the right edge if it stayed centred. */
+.atlas-calories .chart__column:last-child .chart__tick-x { left: auto; right: 0; transform: none; }
+
+/* Fields and buttons take the shared look; here is only what the forms need. */
+.atlas-calories :is(label, .daily-form__label, .preset-multiplier__label, .favorites__label) {
+    color: var(--text-muted);
+    font-size: var(--font-ui-small);
+}
+
+.atlas-calories .favorites__label { margin: 0 0 0.45rem; }
+
+.atlas-calories input,
+.atlas-calories textarea { width: 100%; }
+
+.atlas-calories .entry-forms {
+    padding: var(--atlas-space-4);
+    border: 1px solid var(--background-modifier-border);
+    border-radius: var(--atlas-control-radius);
+}
+
+.atlas-calories button.grams-operators__button {
+    min-width: 0;
+    height: 28px;
+    padding: 0;
+}
+
+body.is-mobile .atlas-calories button.grams-operators__button { height: 36px; }
+
+/* Save is there once there is something to save. */
+.atlas-calories .daily-form__submit:disabled:not(.daily-form__submit--saving) { visibility: hidden; }
+
+.atlas-calories .preset-multiplier__control {
+    display: grid;
+    grid-template-columns: 2.5rem 3rem 2.5rem;
+    height: var(--input-height);
+    overflow: hidden;
+    border-radius: var(--atlas-control-radius);
+    box-shadow: var(--input-shadow);
+}
+
+.atlas-calories .preset-multiplier__control button {
+    height: 100%;
+    padding: 0;
+    border-radius: 0;
+    font-size: 1.1rem;
+}
+
+.atlas-calories .preset-multiplier__control button:disabled { color: var(--text-faint); }
+
+.atlas-calories button.preset {
+    height: auto;
+    min-height: 30px;
+    padding: var(--atlas-space-1) var(--atlas-space-3);
+    gap: var(--atlas-space-2);
+}
+
+.atlas-calories .suggestion--active { background: var(--background-modifier-hover); }
+
+.atlas-calories .suggestion__items {
+    display: block;
+    color: var(--text-muted);
+    font-size: var(--font-ui-smaller);
+}
+
+.atlas-calories .entry__food { min-width: 0; overflow-wrap: anywhere; }
+
+.atlas-calories button.entry__delete {
+    height: auto;
+    padding: 0.1rem 0.4rem;
+    color: var(--text-faint);
+    font-size: 1.15rem;
+    line-height: 1.2;
+}
+
+.atlas-calories button.entry__delete:hover { color: var(--text-error); }
+
+.atlas-calories :is(.weight-goal, .basal-estimate) {
+    margin-bottom: var(--atlas-space-3);
+    padding: var(--atlas-space-3) var(--atlas-space-4);
+    border: 1px solid var(--background-modifier-border);
+    border-radius: var(--atlas-control-radius);
+    background: var(--background-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+.atlas-calories :is(.weight-goal__label, .basal-estimate__label) {
+    margin: 0 0 0.3rem;
+    color: var(--text-accent);
+    font-size: var(--font-ui-smaller);
+    font-weight: var(--font-semibold);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+/* On a phone the forms lose their frame and run from edge to edge, like Dragonglass's lists. */
+body.is-phone .atlas-calories .entry-forms {
+    margin-inline: calc(-1 * var(--atlas-space-4));
+    border-width: 1px 0;
+    border-radius: 0;
+}
+
+body.is-phone .atlas-calories .day-inputs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+body.is-phone .atlas-calories .daily-form { width: auto; }
+body.is-phone .atlas-calories .daily-form__control { grid-template-columns: minmax(0, 1fr); }
+body.is-phone .atlas-calories .daily-form__submit:disabled:not(.daily-form__submit--saving) { display: none; }
+body.is-phone .atlas-calories .calorie-status__remaining { font-size: 1.2rem; }
+
+@container atlas-calories (max-width: 30rem) {
+.atlas-calories .entry-form {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        align-items: end;
+    }
+
+.atlas-calories .entry-form .field--food { grid-column: 1 / -1; }
+
+.atlas-calories .entry-form .field--grams { grid-column: 1; }
+
+.atlas-calories .grams-operators { grid-column: 1; }
+
+.atlas-calories .entry-form__submit {
+        grid-column: 2;
+        min-width: 0;
+        padding-right: 0.75rem;
+        padding-left: 0.75rem;
+    }
+
+.atlas-calories .preset-picker { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+
+.atlas-calories .preset-picker__search { grid-column: 1 / -1; }
+
+.atlas-calories .preset-multiplier__control { grid-template-columns: 2.75rem 1fr 2.75rem; }
+
+.atlas-calories .preset-picker__submit { min-width: 0; }
+
+/* Give the thirty columns back what the y-axis gutter was taking. */
+.atlas-calories .chart__plot { padding-left: 2.25rem; }
+
+.atlas-calories .chart__grid { inset: 0 0 0 2.25rem; }
+
+.atlas-calories .weight__line { left: 2.25rem; width: calc(100% - 2.25rem); }
+
+.atlas-calories .weight__goal-zone { left: 2.25rem; }
+
+.atlas-calories .chart__header { flex-direction: column; gap: 0.25rem; }
+
+.atlas-calories .chart__readout { text-align: left; }
+}

@@ -2,6 +2,8 @@
 
 Dragonglass GTD is a file-first GTD board for Obsidian. Projects and Actions are ordinary Markdown files, while the Inbox accepts any normal vault file; the plugin keeps only a disposable in-memory index and view configuration.
 
+**[Life Atlas](life-atlas/README.md)**, in `life-atlas/`, is a second plugin for health and daily life: Oura Ring data, calories, moods, a timeline and a day report. It is built and deployed together with Dragonglass, and each works without the other.
+
 ## Development installation
 
 Requires Obsidian 1.13 or newer. Development uses Node.js 24 LTS (pinned in `mise.toml`) and Elm 0.19.2; Node.js 22.12 or newer is the supported tooling minimum. The build checks the Elm compiler version before compiling the Elm surfaces.
@@ -9,7 +11,7 @@ Requires Obsidian 1.13 or newer. Development uses Node.js 24 LTS (pinned in `mis
 1. Run `mise install`; both Node and Elm are pinned by `mise.toml`.
 2. Run `mise exec -- npm install` and `mise exec -- npm run build`.
 3. Create `.obsidian/plugins/dragonglass-gtd` in a dedicated test vault.
-4. Copy `main.js`, `manifest.json`, and `styles.css` into that folder.
+4. Copy `main.js`, `manifest.json`, and `styles.css` into that folder. For Life Atlas, copy the same three files from `life-atlas/` into `.obsidian/plugins/life-atlas`.
 5. Reload Obsidian and enable **Dragonglass GTD** under Community plugins.
 
 Do not first develop or test file-writing plugins against your only copy of an important vault.
@@ -28,7 +30,7 @@ To deploy every build into additional local vaults, copy `.dragonglass-vaults.ex
 }
 ```
 
-The local configuration is ignored by Git. `mise exec -- npm run deploy` pulls the newest `main` of Dragonglass and of the kit beside it, builds, and copies the plugin into those vaults. It stops without changing anything if `main` can't be fast-forwarded, and deploys another branch as it is. Each build copies real plugin files into every configured vault's `.obsidian/plugins/dragonglass-gtd` directory, so Obsidian Sync can carry the plugin to mobile. After the first build, enable **Dragonglass GTD** in that vault; after later builds, reload Obsidian to load the update. `mise exec -- npm run deploy:vaults` redeploys existing build artifacts without rebuilding. `mise exec -- npm run deploy:reload` pulls, builds, deploys and reloads the plugin in those vaults; it needs Obsidian's command line tool (Settings → General → Command line interface).
+The local configuration is ignored by Git. `mise exec -- npm run deploy` pulls the newest `main` of Dragonglass and of the kit beside it, builds, and copies Dragonglass and Life Atlas into those vaults. It stops without changing anything if `main` can't be fast-forwarded, and deploys another branch as it is. Each build copies real plugin files into every configured vault's `.obsidian/plugins/dragonglass-gtd` directory, so Obsidian Sync can carry the plugin to mobile. After the first build, enable **Dragonglass GTD** in that vault; after later builds, reload Obsidian to load the update. `mise exec -- npm run deploy:vaults` redeploys existing build artifacts without rebuilding. `mise exec -- npm run deploy:reload` pulls, builds, deploys and reloads both plugins in those vaults; it needs Obsidian's command line tool (Settings → General → Command line interface).
 
 ## Dragonglass themes
 

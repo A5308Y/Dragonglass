@@ -3,7 +3,7 @@ import { healthFromProperties, type DayHealth } from "../domain/check-in";
 import { parseListNote, type ListNote, type NextMoveSettings } from "../domain/next-move";
 import { isPathInDirectory } from "../utils/path";
 
-/** Life Atlas's note with today's values, written with or without a daily note (its src/todayNote.ts): change both together. */
+/** Life Atlas's note with today's values, written with or without a daily note (life-atlas/src/todayNote.ts): change both together. */
 export const LIFE_ATLAS_TODAY = "Life Atlas/Today.md";
 
 /**
