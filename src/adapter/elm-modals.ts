@@ -10,7 +10,7 @@ import { parseProjectTags, planProjectParentChange, projectTagAdditions } from "
 import type { Action, ActionInput, Project, ProjectChanges, ActionChanges } from "../domain/types";
 import { confirmCompleteProject } from "../ui/complete-project";
 import { confirmDeleteProject } from "../ui/delete-project";
-import { activationOptions } from "../ui/project-moves";
+import { activationOptions, celebrateCompleted } from "../ui/project-moves";
 import { isVaultImage, resolveVaultImage } from "../ui/image-input";
 import type { GtdServices } from "../ui/services";
 import { normalizeVaultPath } from "../utils/path";
@@ -190,6 +190,7 @@ class ModalsSurface extends ElmSurface<ElmModalEvent> {
           parentProjectId,
         }, options);
         if (activating.length) new Notice(`Also activated ${activating.map((item) => `“${item.title}”`).join(", ")}.`);
+        if (current && status === "completed" && current.status !== "completed") celebrateCompleted(this.services, current);
         return;
       }
       case "trash-project":

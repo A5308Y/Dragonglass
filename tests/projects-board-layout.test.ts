@@ -173,3 +173,24 @@ it("knows the Projects an Action would unstick", () => {
   expect(stuck([action("A1", { projectId: "P2" })])).toEqual(["P3"]);
   expect(projectsWithoutActions(project("P1", { status: "backlog" }), projects, [])).toEqual([]);
 });
+
+describe("completing a Project from the board", () => {
+  it("completes a Project from its row: a tick, and words once every Action is done", async () => {
+    const actions = [
+      action("A1", { projectId: "P1", status: "next" }), action("A2", { projectId: "P1", status: "done" }),
+      action("A3", { projectId: "P2", status: "done" }),
+    ];
+    const { page, row, commands } = board(PROJECTS, { actions, meta: { P2: { actionIssue: "No open Actions" }, P3: { actionIssue: "No open Actions" } } });
+    const ways = (id: string) => [row(id).withClass("dg-project-tick").length, row(id).withClass("dg-complete-project").length];
+    expect([ways("P1"), ways("P2"), ways("P3"), ways("B1")]).toEqual([[1, 0], [0, 1], [1, 0], [0, 0]]);
+    page.click("✓Complete Project: Project P2");
+    expect(await commands()).toContain('"projectId":"P2","status":"completed"');
+  });
+
+  it("doesn't call a Project done while a sub-project is still open", () => {
+    const projects = [project("P1"), project("K1", { parentProjectId: "P1", status: "backlog" })];
+    const { row } = board(projects, { actions: [action("A1", { projectId: "P1", status: "done" })], meta: { P1: { actionIssue: "No open Actions" } } });
+    expect(row("P1").withClass("dg-complete-project")).toHaveLength(0);
+    expect(row("P1").withClass("dg-project-tick")).toHaveLength(1);
+  });
+});

@@ -1,6 +1,9 @@
 import { Modal, type App } from "obsidian";
 import { focusedTime, projectStory, type ProjectStory } from "../domain/project-story";
 import { displayDate, localDate } from "../utils/date";
+import { DoneChime } from "./done-chime";
+import { throwConfetti } from "./confetti";
+import { decodeDigits, showHologram } from "./hologram";
 import { projectImageUrl } from "./image-input";
 import type { GtdServices } from "./services";
 
@@ -14,11 +17,23 @@ export function showProjectFinished(services: GtdServices, projectId: string): v
   if (!project) return;
   const story = projectStory(projectId, snapshot.projects, snapshot.actions, services.finishedSittings(), localDate());
   const image = projectImageUrl(services.app, project, services.getSettings().defaultProjectImage);
-  new ProjectFinishedModal(services.app, story, image).open();
+  const horizon = services.themes?.current === "horizon";
+  const chime = new DoneChime();
+  new ProjectFinishedModal(services.app, story, image || (horizon && services.themes?.sunrise) || "", horizon, () => chime.close()).open();
+  if (!services.themes?.playFinish() && services.getSettings().doneSound) chime.playFinale();
 }
 
 class ProjectFinishedModal extends Modal {
-  constructor(app: App, private readonly story: ProjectStory, private readonly image: string) {
+  /** What ends the parts of the flourish that are still running. */
+  private effects: (() => void)[] = [];
+
+  constructor(
+    app: App,
+    private readonly story: ProjectStory,
+    private readonly image: string,
+    private readonly horizon: boolean,
+    private readonly closed: () => void,
+  ) {
     super(app);
   }
 
@@ -28,13 +43,15 @@ class ProjectFinishedModal extends Modal {
     const content = this.contentEl;
     if (this.image) content.createDiv({ cls: "dg-finished-cover" }).createEl("img", { attr: { src: this.image, alt: "" } });
     const body = content.createDiv({ cls: "dg-finished-body" });
-    body.createDiv({ cls: "dg-finished-check", text: "✓", attr: { "aria-hidden": "true" } });
+    const check = body.createDiv({ cls: "dg-finished-check", text: "✓", attr: { "aria-hidden": "true" } });
     body.createEl("p", { cls: "dg-finished-kicker", text: "Project completed" });
     body.createEl("h2", { cls: "dg-finished-title", text: story.title });
     const facts = body.createEl("ul", { cls: "dg-finished-facts" });
-    for (const fact of storyFacts(story)) {
+    for (const [index, fact] of storyFacts(story).entries()) {
       const item = facts.createEl("li");
-      item.createSpan({ cls: "dg-finished-fact-value", text: fact.value });
+      item.style.setProperty("--dg-finished-step", String(index));
+      const value = item.createSpan({ cls: "dg-finished-fact-value", text: fact.value });
+      if (this.horizon) this.effects.push(decodeDigits(value, 500 + index * 140));
       item.createSpan({ cls: "dg-finished-fact-label", text: fact.label });
     }
     const path = storyPath(story);
@@ -42,9 +59,12 @@ class ProjectFinishedModal extends Modal {
     const close = body.createEl("button", { cls: "mod-cta", text: "Close" });
     close.addEventListener("click", () => this.close());
     window.setTimeout(() => close.focus(), 0);
+    this.effects.push(this.horizon ? showHologram(this.containerEl, check) : throwConfetti(this.containerEl));
   }
 
   onClose(): void {
+    for (const stop of this.effects) stop();
+    this.closed();
     this.contentEl.empty();
   }
 }

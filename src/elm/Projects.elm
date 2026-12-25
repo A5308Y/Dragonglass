@@ -2164,6 +2164,7 @@ viewProjectRowContent model project =
 
       else
         text ""
+    , completeTick model project
     , button
         [ class "dg-icon-button dg-flat-button"
         , Ui.onPointer (\x y -> Send IgnoreReply (projectMenu x y model project))
@@ -2173,14 +2174,86 @@ viewProjectRowContent model project =
         (\issue ->
             div [ class "dg-project-row-issue" ]
                 [ span [] [ text issue ]
-                , Ui.maybeView meta.issueProjectId
-                    (\stuck ->
-                        button [ onClick (Send IgnoreReply (Command.NewActionModal (Just stuck))) ]
-                            [ text "Add Action", Ui.srOnly (" to unstick " ++ project.title) ]
-                    )
+                , div [ class "dg-project-row-ways-out" ]
+                    [ Ui.maybeView meta.issueProjectId
+                        (\stuck ->
+                            button [ onClick (Send IgnoreReply (Command.NewActionModal (Just stuck))) ]
+                                [ text "Add Action", Ui.srOnly (" to unstick " ++ project.title) ]
+                        )
+                    , if readyToComplete model project && not model.selecting then
+                        completeButton [] project
+
+                      else
+                        text ""
+                    ]
                 ]
         )
     ]
+
+
+{-| Completing a Project from its row or card, one press away. Once nothing is left to do in it,
+the button with words takes over (`completeButton`), so there is never both.
+-}
+completeTick : Model -> Project -> Html Msg
+completeTick model project =
+    if project.status /= ProjectStatus.Active || model.selecting || readyToComplete model project then
+        text ""
+
+    else
+        button [ class "dg-project-tick dg-flat-button", onClick (complete project) ]
+            (Ui.iconLabel "✓" ("Complete " ++ project.title))
+
+
+completeButton : List (Html.Attribute Msg) -> Project -> Html Msg
+completeButton attributes project =
+    button (class "dg-complete-project" :: onClick (complete project) :: attributes)
+        [ span [ attribute "aria-hidden" "true" ] [ text "✓" ], text "Complete Project", Ui.srOnly (": " ++ project.title) ]
+
+
+complete : Project -> Msg
+complete project =
+    Send IgnoreReply (Command.SetProjectStatus project.id ProjectStatus.Completed)
+
+
+{-| Something was done in the Project and nothing is left: no open Action in its tree, and no
+sub-project that is still Active or in the Backlog.
+-}
+readyToComplete : Model -> Project -> Bool
+readyToComplete model project =
+    let
+        { done, total } =
+            treeProgress model project
+    in
+    (project.status == ProjectStatus.Active)
+        && (total > 0)
+        && (done == total)
+        && not
+            (List.any
+                (\child ->
+                    child.parentProjectId
+                        == Just project.id
+                        && List.member child.status [ ProjectStatus.Active, ProjectStatus.Backlog ]
+                )
+                model.snapshot.projects
+            )
+
+
+{-| On a Project's page, below what it is for. It is the page's main step once nothing is left to do.
+-}
+completeOnPage : Model -> Project -> Html Msg
+completeOnPage model project =
+    if List.member project.status [ ProjectStatus.Active, ProjectStatus.Backlog ] then
+        div [ class "dg-project-complete" ]
+            [ completeButton [ classList [ ( "mod-cta", readyToComplete model project ) ] ] project
+            , if readyToComplete model project then
+                span [ class "dg-muted" ] [ text "Every Action is done." ]
+
+              else
+                text ""
+            ]
+
+    else
+        text ""
 
 
 {-| What a row says below the title: what holds the Project up, else its Next Action, and where it
@@ -2343,6 +2416,7 @@ viewProjectCardContent model project =
             ]
             [ text project.title ]
         , Ui.focusBadge project.focus
+        , completeTick model project
         , button
             [ class "dg-icon-button dg-flat-button"
             , Ui.onPointer (\x y -> Send IgnoreReply (projectMenu x y model project))
@@ -2387,6 +2461,11 @@ viewProjectCardContent model project =
       else
         text ""
     , Ui.maybeView meta.actionIssue (\issue -> div [ class "dg-project-health" ] [ text issue ])
+    , if readyToComplete model project && not model.selecting then
+        completeButton [] project
+
+      else
+        text ""
     ]
 
 
@@ -2450,7 +2529,7 @@ viewPageDetail model project =
                 , button [ onClick (Send IgnoreReply (Command.EditProjectModal project.id)) ] [ text "Edit" ]
                 , Ui.moreToggle { open = model.controlsOpen, active = 0 } ToggleControls
                 , button [ onClick (Send IgnoreReply (Command.OpenSitting project.id)) ] [ text "Start Sitting" ]
-                , button [ class "mod-cta", onClick (Send IgnoreReply (Command.NewActionModal (Just project.id))) ] [ text "New Action" ]
+                , button [ classList [ ( "mod-cta", not (readyToComplete model project) ) ], onClick (Send IgnoreReply (Command.NewActionModal (Just project.id))) ] [ text "New Action" ]
                 , div [ class "dg-more-controls" ]
                     [ button [ onClick (Send IgnoreReply (Command.PlanProject project.id)) ] [ text "Plan…" ]
                     , button [ onClick (Send IgnoreReply (Command.ChatAboutProject project.id)) ] [ text "Chat…" ]
@@ -2577,6 +2656,7 @@ viewHero model project =
                             ]
                        )
                 )
+            , completeOnPage model project
             ]
         , viewCover model project
         ]
@@ -3466,6 +3546,7 @@ viewOutcome model project =
 
           else
             markdownView outcome project.file.path
+        , completeOnPage model project
         ]
 
 
