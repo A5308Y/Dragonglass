@@ -110,7 +110,7 @@ button [ class "dg-foo dg-flat-button", onClick ... ] [ ... ]
   walk; build a list's rows from `statusSections` / `areaSections`, or the two drift apart. The board shows an error as
   its own first child: a wrapper would redraw the board and lose the focused row.
 - However a Project gets completed, `celebrateCompleted` (`src/ui/project-moves.ts`) gives it Undo and its moment. Its
-  flourish (`src/ui/finish-burst.ts`) is one canvas that takes itself off the page in under three seconds; the user
+  flourish (`confetti.ts` in Plain, `hologram.ts` in Horizon) is one canvas that takes itself off the page in under three seconds; the user
   minds effects that keep the fan running, so nothing may loop on.
 - Keys on a card or row go through `Gtd.Keys`.
 - A list that works from the keyboard shows its keys at its foot (`Ui.keyLegend`), takes the focus when it is opened

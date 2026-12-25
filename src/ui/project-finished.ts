@@ -2,7 +2,8 @@ import { Modal, type App } from "obsidian";
 import { focusedTime, projectStory, type ProjectStory } from "../domain/project-story";
 import { displayDate, localDate } from "../utils/date";
 import { DoneChime } from "./done-chime";
-import { finishBurst } from "./finish-burst";
+import { throwConfetti } from "./confetti";
+import { decodeDigits, showHologram } from "./hologram";
 import { projectImageUrl } from "./image-input";
 import type { GtdServices } from "./services";
 
@@ -23,7 +24,8 @@ export function showProjectFinished(services: GtdServices, projectId: string): v
 }
 
 class ProjectFinishedModal extends Modal {
-  private stopBurst: () => void = () => undefined;
+  /** What ends the parts of the flourish that are still running. */
+  private effects: (() => void)[] = [];
 
   constructor(
     app: App,
@@ -41,14 +43,15 @@ class ProjectFinishedModal extends Modal {
     const content = this.contentEl;
     if (this.image) content.createDiv({ cls: "dg-finished-cover" }).createEl("img", { attr: { src: this.image, alt: "" } });
     const body = content.createDiv({ cls: "dg-finished-body" });
-    body.createDiv({ cls: "dg-finished-check", text: "✓", attr: { "aria-hidden": "true" } });
+    const check = body.createDiv({ cls: "dg-finished-check", text: "✓", attr: { "aria-hidden": "true" } });
     body.createEl("p", { cls: "dg-finished-kicker", text: "Project completed" });
     body.createEl("h2", { cls: "dg-finished-title", text: story.title });
     const facts = body.createEl("ul", { cls: "dg-finished-facts" });
     for (const [index, fact] of storyFacts(story).entries()) {
       const item = facts.createEl("li");
       item.style.setProperty("--dg-finished-step", String(index));
-      item.createSpan({ cls: "dg-finished-fact-value", text: fact.value });
+      const value = item.createSpan({ cls: "dg-finished-fact-value", text: fact.value });
+      if (this.horizon) this.effects.push(decodeDigits(value, 500 + index * 140));
       item.createSpan({ cls: "dg-finished-fact-label", text: fact.label });
     }
     const path = storyPath(story);
@@ -56,11 +59,11 @@ class ProjectFinishedModal extends Modal {
     const close = body.createEl("button", { cls: "mod-cta", text: "Close" });
     close.addEventListener("click", () => this.close());
     window.setTimeout(() => close.focus(), 0);
-    this.stopBurst = finishBurst(this.containerEl, this.horizon ? "embers" : "confetti");
+    this.effects.push(this.horizon ? showHologram(this.containerEl, check) : throwConfetti(this.containerEl));
   }
 
   onClose(): void {
-    this.stopBurst();
+    for (const stop of this.effects) stop();
     this.closed();
     this.contentEl.empty();
   }
