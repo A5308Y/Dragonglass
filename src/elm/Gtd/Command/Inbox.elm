@@ -35,6 +35,9 @@ type Command
     | SuggestProcessing Encode.Value
       -- A recording's transcript, only to show.
     | TranscribeInboxItem InboxItemId
+      -- The text in a photo, and that text as corrected.
+    | ReadPhotoText InboxItemId
+    | KeepPhotoText InboxItemId String
 
 
 type Disposition
@@ -112,6 +115,12 @@ encode command =
 
             TranscribeInboxItem itemId ->
                 Base.TranscribeInboxItem itemId
+
+            ReadPhotoText itemId ->
+                Base.ReadPhotoText itemId
+
+            KeepPhotoText itemId words ->
+                Base.KeepPhotoText itemId words
         )
 
 

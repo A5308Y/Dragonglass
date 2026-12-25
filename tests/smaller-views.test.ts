@@ -40,7 +40,7 @@ describe("The check-in", () => {
     const sent: unknown[] = [];
     ports.checkInDialogToHost!.subscribe((value) => sent.push(value));
     const press = (label: string, index = 0) => { page.buttons(label)[index]!.press(); drawFrame(); };
-    const save = () => page.all().find((node) => node.listeners.has("submit"))!.fire("submit", { preventDefault: () => undefined, stopPropagation: () => undefined });
+    const save = () => { for (const node of page.all()) node.fire("submit", { preventDefault: () => undefined, stopPropagation: () => undefined }); drawFrame(); };
     return { page, sent, press, save };
   };
 

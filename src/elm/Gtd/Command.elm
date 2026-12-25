@@ -233,6 +233,8 @@ type Command
       -- The processing partner's question about one Item, built by the Inbox from what it shows.
     | SuggestProcessing Encode.Value
     | TranscribeInboxItem InboxItemId
+    | ReadPhotoText InboxItemId
+    | KeepPhotoText InboxItemId String
     | CaptureInboxItem String
       -- Pasted lists
     | ParseImportList ImportKind String
@@ -1081,6 +1083,12 @@ encode command =
 
         TranscribeInboxItem itemId ->
             object "transcribe-inbox-item" [ ( "itemId", Encode.string itemId ) ]
+
+        ReadPhotoText itemId ->
+            object "read-photo-text" [ ( "itemId", Encode.string itemId ) ]
+
+        KeepPhotoText itemId words ->
+            object "keep-photo-text" [ ( "itemId", Encode.string itemId ), ( "text", Encode.string words ) ]
 
         TrashInboxItem itemId ->
             object "trash-inbox-item" [ ( "itemId", Encode.string itemId ) ]

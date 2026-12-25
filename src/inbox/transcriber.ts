@@ -1,8 +1,4 @@
 import type { App, TFile } from "obsidian";
-import type * as ChildProcess from "node:child_process";
-import type * as FsPromises from "node:fs/promises";
-import type * as NodeOs from "node:os";
-import type * as NodePath from "node:path";
 import {
   HOMEBREW_BIN,
   cleanTranscript,
@@ -13,13 +9,7 @@ import {
   whisperProblem,
   type TranscriptionSettings,
 } from "../domain/transcription";
-
-interface NodeModules {
-  fs: typeof FsPromises;
-  path: typeof NodePath;
-  os: typeof NodeOs;
-  child: typeof ChildProcess;
-}
+import { inTemporaryFolder, nodeModules, run, type NodeModules } from "./local-program";
 
 /** A long memo takes whisper.cpp a while; one that takes longer than this is stuck. */
 const WHISPER_TIMEOUT_MS = 20 * 60_000;
@@ -56,8 +46,7 @@ export class Transcriber {
     const whisper = await program(node, settings.whisperPath, "whisper-cli", "brew install whisper-cpp");
     const ffmpeg = await program(node, settings.ffmpegPath, "ffmpeg", "brew install ffmpeg");
 
-    const folder = await node.fs.mkdtemp(node.path.join(node.os.tmpdir(), "dragonglass-transcribe-"));
-    try {
+    return inTemporaryFolder(node, "dragonglass-transcribe-", async (folder) => {
       // Named apart: a WAV recording would otherwise be both ffmpeg's input and its output.
       const input = node.path.join(folder, `recording.${file.extension}`);
       const wav = node.path.join(folder, "for-whisper.wav");
@@ -66,22 +55,8 @@ export class Transcriber {
       const transcript = cleanTranscript(await run(node, whisper, whisperArgs(model, wav, settings.language), WHISPER_TIMEOUT_MS, "whisper.cpp failed", whisperProblem));
       if (!transcript) throw new Error("whisper.cpp heard no speech in this recording.");
       return transcript;
-    } finally {
-      await node.fs.rm(folder, { recursive: true, force: true });
-    }
+    });
   }
-}
-
-function nodeModules(): NodeModules | null {
-  const required = (globalThis as Record<string, unknown>).require;
-  if (typeof required !== "function") return null;
-  const load = required as (id: string) => unknown;
-  return {
-    fs: load("fs/promises") as typeof FsPromises,
-    path: load("path") as typeof NodePath,
-    os: load("os") as typeof NodeOs,
-    child: load("child_process") as typeof ChildProcess,
-  };
 }
 
 /** Reads the model file's size and first bytes, to say plainly what is wrong before whisper.cpp tries. */
@@ -120,30 +95,4 @@ async function program(node: NodeModules, configured: string, name: string, inst
     }
   }
   throw new Error(configured.trim() ? `${name} isn't at ${configured.trim()}.` : `${name} wasn't found. Install it with “${install}”.`);
-}
-
-function run(
-  node: NodeModules,
-  file: string,
-  args: string[],
-  timeout: number,
-  failure: string,
-  explain: (errors: string) => string | null = () => null,
-): Promise<string> {
-  return new Promise((resolve, reject) => {
-    node.child.execFile(file, args, { timeout, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
-      if (!error) {
-        resolve(String(stdout));
-        return;
-      }
-      const known = explain(String(stderr));
-      if (known && !error.killed) {
-        reject(new Error(known));
-        return;
-      }
-      // The last line is often only the consequence ("Error opening output files"); the cause comes before it.
-      const detail = String(stderr).trim().split("\n").map((line) => line.trim()).filter(Boolean).slice(-4).join(" · ");
-      reject(new Error(error.killed ? `${failure}: it took too long.` : `${failure}${detail ? `: ${detail}` : "."}`));
-    });
-  });
 }
