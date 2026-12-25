@@ -1,4 +1,4 @@
-import { Notice, Platform, setIcon, type Plugin } from "obsidian";
+import { MarkdownView, Notice, Platform, setIcon, type ItemView, type Plugin } from "obsidian";
 import { VIEW_GUIDE, type ViewLinkName } from "../domain/view-links";
 import type { SittingService } from "../sitting/sitting-service";
 import { HorizonAudio, type HorizonSound } from "./horizon-audio";
@@ -18,7 +18,14 @@ const primary = ["today", "inbox", "board", "projects", "review"] as const;
 const destinations = new Map<ViewLinkName, string>([["today", "Today"], ["next", "What to do next?"]]);
 for (const group of VIEW_GUIDE) for (const entry of group.views) destinations.set(entry.view, entry.name);
 
-type Pane = { type: string; refresh: () => void; switcher: HTMLElement; bar?: HTMLElement };
+type Pane = { type: string; refresh: () => void; switcher?: HTMLElement | undefined; bar?: HTMLElement };
+
+/** What Life Atlas adds, for as long as it is switched on. */
+export interface ThemedExtras {
+  views: () => readonly { type: string; name: string; open: () => void }[];
+  /** Whether a note is one of its reports, which are drawn by Obsidian but belong to us. */
+  isReport: (path: string) => boolean;
+}
 
 /** The dialog or search in what Obsidian just put on, or took off, the page. */
 function dialogIn(node: Node): HTMLElement | null {
@@ -30,6 +37,7 @@ export class DragonglassThemes {
   private panes = new Map<HTMLElement, Pane>();
   private audio: HorizonAudio;
   private selected: Theme;
+  private reports = new Map<HTMLElement, () => void>();
   private modals = new Map<HTMLElement, () => void>();
   private timer?: number;
 
@@ -39,6 +47,7 @@ export class DragonglassThemes {
     private readonly open: (name: ViewLinkName) => void,
     private readonly capture: () => void,
     private readonly sitting: Pick<SittingService, "getStore" | "subscribe">,
+    private readonly extras: ThemedExtras = { views: () => [], isReport: () => false },
   ) {
     const { app, manifest } = plugin;
     // Retain a previous demo choice until the first explicit theme selection.
@@ -50,6 +59,7 @@ export class DragonglassThemes {
       this.storedSound(), sound => app.saveLocalStorage(SOUND_KEY, sound));
     plugin.registerEvent(app.workspace.on("active-leaf-change", this.sync));
     plugin.registerEvent(app.workspace.on("layout-change", this.sync));
+    plugin.registerEvent(app.workspace.on("file-open", this.sync));
     plugin.registerDomEvent(document, "visibilitychange", this.sync);
     for (const type of ["click", "keydown"] as const) {
       plugin.registerDomEvent(document, type, () => this.audio.touched(), { capture: true });
@@ -61,6 +71,7 @@ export class DragonglassThemes {
       window.clearInterval(this.timer);
       for (const [root, pane] of this.panes) this.clear(root, pane);
       this.panes.clear();
+      this.reports.clear();
       for (const modal of this.modals.keys()) modal.classList.remove("dg-horizon");
       this.modals.clear();
       document.body.classList.remove(NOTICES);
@@ -116,14 +127,35 @@ export class DragonglassThemes {
     this.sync();
   }
 
-  private sync = (): void => {
+  /** Goes by what is open now; also for the plugin to call once Life Atlas is there or gone. */
+  readonly sync = (): void => {
+    this.findReports();
     const leaf = this.plugin.app.workspace.activeLeaf;
-    const inView = leaf && Object.values(this.types).includes(leaf.view.getViewType());
+    const inView = leaf && (Object.values(this.types).includes(leaf.view.getViewType()) || this.panes.has((leaf.view as ItemView).contentEl));
     const horizon = Boolean(this.current === "horizon" && inView);
     // Everyone's notices share one place and carry no name, so they go by what is behind them.
     document.body.classList.toggle(NOTICES, horizon);
     this.audio.setActive(horizon && !document.hidden && !this.sitting.getStore().active);
   };
+
+  /** A report is a note in Obsidian's own view, which shows another note a moment later: the theme comes and goes with it. */
+  private findReports(): void {
+    const open = new Set<HTMLElement>();
+    for (const { view } of this.plugin.app.workspace.getLeavesOfType("markdown")) {
+      if (!(view instanceof MarkdownView) || !view.file || !this.extras.isReport(view.file.path)) continue;
+      open.add(view.contentEl);
+      if (this.reports.has(view.contentEl)) continue;
+      const pane: Pane = { type: "markdown", refresh: () => undefined };
+      this.panes.set(view.contentEl, pane);
+      this.reports.set(view.contentEl, () => this.unmount(view.contentEl, pane));
+      this.decorate(view.contentEl, pane);
+    }
+    for (const [root, unmount] of this.reports) {
+      if (open.has(root)) continue;
+      this.reports.delete(root);
+      unmount();
+    }
+  }
 
   /**
    * Dialogs open outside our views, some from the kit, so they are met where Obsidian puts them: every one of ours
@@ -169,16 +201,24 @@ export class DragonglassThemes {
     return unmount;
   }
 
-  mount(root: HTMLElement, type: string, switcher: HTMLElement, refresh: () => void): () => void {
-    const pane = { type, switcher, refresh };
+  /** Life Atlas's views, which have nothing to draw anew. A phone's title bar has no room for one more icon. */
+  mountView(view: ItemView): void {
+    const switcher = Platform.isPhone ? undefined : view.addAction("palette", "Switch Dragonglass theme", () => this.toggle());
+    view.register(this.mount(view.contentEl, view.getViewType(), switcher, () => undefined));
+  }
+
+  mount(root: HTMLElement, type: string, switcher: HTMLElement | undefined, refresh: () => void): () => void {
+    const pane: Pane = { type, switcher, refresh };
     this.panes.set(root, pane);
     this.decorate(root, pane);
     this.sync();
-    return () => {
-      this.clear(root, pane);
-      this.panes.delete(root);
-      if (!this.panes.size) this.audio.setActive(false);
-    };
+    return () => this.unmount(root, pane);
+  }
+
+  private unmount(root: HTMLElement, pane: Pane): void {
+    this.clear(root, pane);
+    this.panes.delete(root);
+    if (!this.panes.size) this.audio.setActive(false);
   }
 
   private clear(root: HTMLElement, pane: Pane): void {
@@ -202,7 +242,7 @@ export class DragonglassThemes {
 
   private decorate(root: HTMLElement, pane: Pane): void {
     const next = this.current === "plain" ? "Horizon" : "Plain";
-    pane.switcher.setAttribute("aria-label", `Switch to ${next} theme`);
+    pane.switcher?.setAttribute("aria-label", `Switch to ${next} theme`);
     if (this.current === "plain") return this.clear(root, pane);
     root.classList.add("dg-horizon");
     root.style.setProperty("--dg-horizon-art", `url("${__DRAGONGLASS_HORIZON__}")`);
@@ -232,6 +272,14 @@ export class DragonglassThemes {
       const menu = themedMenu(this);
       for (const [key, name] of destinations) {
         menu.addItem(item => item.setTitle(name).setChecked(pane.type === this.types[key]).onClick(() => go(key)));
+      }
+      const extras = this.extras.views();
+      if (extras.length) menu.addSeparator();
+      for (const { type, name, open } of extras) {
+        menu.addItem(item => item.setTitle(name).setChecked(pane.type === type).onClick(() => {
+          this.audio.cue("open");
+          open();
+        }));
       }
       menu.showAtMouseEvent(event);
     }, "layout-grid");

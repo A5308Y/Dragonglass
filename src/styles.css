@@ -5678,7 +5678,7 @@ body:not(.is-mobile) .dg-board-aside .dg-card > .dg-card-meta:not(:empty) { over
 /* Horizon is opt-in per device. The Obsidian shell and other plugins keep their own theme. */
 .dg-horizon:is(.modal, .prompt, .menu),
 .dg-horizon-notices .notice,
-.workspace-leaf-content[data-type^="dragonglass-"] .view-content.dg-horizon {
+.workspace-leaf-content:is([data-type^="dragonglass-"], [data-type^="atlas-"], [data-type="markdown"]) .view-content.dg-horizon {
   --background-primary: #0a1a26;
   --background-primary-alt: #102532;
   --background-secondary: #102330;
@@ -5757,7 +5757,7 @@ body:not(.is-mobile) .dg-board-aside .dg-card > .dg-card-meta:not(:empty) { over
   background-size: 1em;
   padding-inline-end: calc(1em + 14px);
 }
-.workspace-leaf-content[data-type^="dragonglass-"] .view-content.dg-horizon {
+.workspace-leaf-content:is([data-type^="dragonglass-"], [data-type^="atlas-"], [data-type="markdown"]) .view-content.dg-horizon {
   display: flex;
   flex-direction: column;
   background: #04111b var(--dg-horizon-art) 76% 32% / cover no-repeat;
@@ -5995,6 +5995,70 @@ body:not(.is-mobile) .dg-horizon .dg-day-standing > .dg-day-mist {
   .dg-horizon-counts button.dg-flat-button { height: 44px; }
 }
 
+/* Life Atlas in Horizon: the timeline, the calorie log and its two reports. Their graphs keep the dark theme's colours,
+   which were checked for contrast, whatever Obsidian's own theme is (see "Timeline" and "Calorie log" below). */
+.dg-horizon .atlas-date-picker h4 { font: 400 20px/1.3 var(--dg-horizon-serif); }
+.dg-horizon .atlas-tile { background: var(--dg-horizon-panel); border-top: 1px solid #98dcf578; border-radius: var(--dg-panel-radius); }
+.dg-horizon .atlas-tile-value { color: var(--text-accent); }
+/* Thin lines and small bars need a calmer ground than the lake. */
+.dg-horizon .atlas-chart { background: var(--dg-horizon-panel); }
+.dg-horizon :is(.atlas-calories .entries__title,.atlas-calories .chart__title,.atlas-table-toggle) {
+  font: 600 12px/1.5 var(--font-interface);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--text-accent);
+}
+.dg-horizon .atlas-calories .entry-forms { background: var(--dg-horizon-panel); border-radius: var(--dg-panel-radius); }
+
+/* A report is a note in Obsidian's own view. What Obsidian works out on `body` for notes is set again here. */
+.workspace-leaf-content[data-type="markdown"] .view-content.dg-horizon {
+  --link-color: var(--text-accent);
+  --link-color-hover: var(--text-accent-hover);
+  --link-external-color: var(--text-accent);
+  --link-external-color-hover: var(--text-accent-hover);
+  --link-unresolved-color: var(--text-accent);
+  --table-border-color: var(--background-modifier-border);
+  --table-header-border-color: var(--background-modifier-border);
+  --table-header-color: var(--text-accent);
+  --table-add-button-border-color: var(--background-modifier-border);
+  --table-drag-handle-color: var(--text-faint);
+  --hr-color: var(--background-modifier-border);
+  --code-background: var(--background-primary-alt);
+  --code-normal: var(--text-normal);
+  --list-marker-color: var(--text-faint);
+  --collapse-icon-color: var(--text-faint);
+  --collapse-icon-color-collapsed: var(--text-accent);
+  --heading-formatting: var(--text-faint);
+  --inline-title-color: var(--text-normal);
+  --h1-color: var(--text-normal);
+  --h2-color: var(--text-normal);
+  --h3-color: var(--text-accent);
+  --inline-title-font: var(--dg-horizon-serif);
+  --inline-title-weight: 400;
+  --h1-font: var(--dg-horizon-serif);
+  --h1-weight: 400;
+  --h2-font: var(--dg-horizon-serif);
+  --h2-weight: 400;
+  --callout-info: 167, 232, 244;
+  --callout-radius: var(--dg-panel-radius);
+  --callout-blend-mode: normal;
+  container: dg-pane / inline-size;
+  padding: 0;
+}
+/* On a phone the bar stands below Obsidian's floating title, so the note itself needn't make room for that. */
+body.is-phone .workspace-leaf-content[data-type="markdown"] .view-content.dg-horizon {
+  box-sizing: border-box;
+  padding-top: calc(var(--view-top-spacing-markdown, 8px) - 8px);
+}
+.dg-horizon > :is(.markdown-reading-view, .markdown-source-view) {
+  --view-top-spacing-markdown: 8px;
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto;
+  background: linear-gradient(110deg, #03101bf2, #04121fdb 60%, #04121fc2);
+}
+.dg-horizon > .markdown-reading-view > .markdown-preview-view, .dg-horizon > .markdown-source-view .cm-scroller { background: transparent; }
+
 /* LIFE ATLAS
    The timeline, the calorie log, and the tag and mood dialogs (life-atlas/). */
 
@@ -6011,6 +6075,7 @@ body:not(.is-mobile) .dg-horizon .dg-day-standing > .dg-day-mist {
 .workspace-leaf-content[data-type^="atlas-"] .view-content {
   padding: 0;
   overflow: hidden;
+  container: dg-pane / inline-size;
 }
 
 /* On the desktop Obsidian's status bar floats over the bottom right corner; a strip of its height stays free. */
@@ -6347,7 +6412,8 @@ body.is-phone .atlas-tag-suggestion-why { display: block; margin-left: 16px; }
   --atlas-sky: #eda100;
 }
 
-.theme-dark .atlas-timeline {
+.theme-dark .atlas-timeline,
+.dg-horizon .atlas-timeline {
   --atlas-stage-awake: #184f95;
   --atlas-stage-rem: #256abf;
   --atlas-stage-light: #5598e7;
@@ -6801,9 +6867,12 @@ body.is-phone .atlas-readout {
   --atlas-food-alcohol: #c2185b;
   --atlas-checkin-energy: #e08a00;
   --atlas-checkin-mood: #1565c0;
+  --calorie-goal: #2f7f47;
 }
 
-.theme-dark {
+.theme-dark,
+.dg-horizon {
+  --calorie-goal: #6fbf86;
   --atlas-cat-1: #3987e5; --atlas-cat-ink-1: #0b0b0b;
   --atlas-cat-2: #d95926; --atlas-cat-ink-2: #0b0b0b;
   --atlas-cat-3: #199e70; --atlas-cat-ink-3: #0b0b0b;
@@ -6893,8 +6962,8 @@ body.is-phone .atlas-readout {
    the view. Controls and colours follow the theme and the shared look; only the
    charts' colours (calorie bands, weight, goal zone) are the app's own. */
 
-.atlas-calories-host {
-  container: atlas-calories / inline-size;
+.workspace-leaf-content .atlas-calories-host.view-content {
+  container: atlas-calories dg-pane / inline-size;
 }
 
 .atlas-calories .atlas-calories__error {
@@ -7010,7 +7079,7 @@ body.is-phone .atlas-readout {
 
 /* The lighter graph bands need dark text when reused as the total's background. */
 .atlas-calories .calorie-status__total.chart__bar--mid,
-.atlas-calories .calorie-status__total.chart__bar--high { color: var(--text-normal); }
+.atlas-calories .calorie-status__total.chart__bar--high { color: #0b0b0b; }
 
 .atlas-calories .calorie-status--loading {
     color: var(--text-muted);
@@ -7451,7 +7520,7 @@ body.is-phone .atlas-readout {
     pointer-events: none;
 }
 
-.atlas-calories .weight__line polyline { fill: none; stroke: #4a3aa7; stroke-width: 2px; }
+.atlas-calories .weight__line polyline { fill: none; stroke: var(--atlas-cat-7); stroke-width: 2px; }
 
 /* The raw readings, set back behind the trend they average into. */
 .atlas-calories .weight__dot {
@@ -7468,7 +7537,7 @@ body.is-phone .atlas-readout {
     width: 7px;
     height: 7px;
     margin: -3.5px 0 0 -3.5px;
-    background: #4a3aa7;
+    background: var(--atlas-cat-7);
 }
 
 .atlas-calories .weight__goal-zone {
@@ -7487,7 +7556,7 @@ body.is-phone .atlas-readout {
     position: absolute;
     top: 0.2rem;
     right: 0.25rem;
-    color: #2f7f47;
+    color: var(--calorie-goal);
     font-size: 0.65rem;
 }
 
@@ -7498,7 +7567,7 @@ body.is-phone .atlas-readout {
     padding: 0.1rem 0.25rem;
     border-radius: 3px;
     background: var(--background-primary);
-    color: #2f7f47;
+    color: var(--calorie-goal);
     font-size: 0.65rem;
     pointer-events: none;
 }
