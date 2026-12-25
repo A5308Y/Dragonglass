@@ -2,7 +2,6 @@
 // with the messages each port carries. The generated declarations type every port as
 // `unknown`; these say what this plugin's programs actually send and expect.
 import type { ElmApp, InPort, OutPort } from "obsidian-elm-kit";
-import type { MoodEdit } from "./core";
 import { Elm as compiled } from "../../../.generated/elm-runtime.js";
 
 export type { ElmApp, InPort, OutPort };
@@ -16,13 +15,6 @@ export interface TagDialogPorts {
   /** `cues` asks for what the data up to that day says about the days. */
   tagDialogOut: OutPort<{ save?: unknown; remove?: string; cues?: string }>;
   tagDialogIn: InPort<{ tags: unknown[] } | { cues: unknown[] } | { saved: true } | { error: string }>;
-}
-
-export type MoodDialogOut = MoodEdit;
-
-export interface MoodDialogPorts {
-  moodDialogOut: OutPort<MoodDialogOut>;
-  moodDialogIn: InPort<{ moods: unknown[] } | { error: string }>;
 }
 
 export type TimelineOut =
@@ -81,7 +73,6 @@ export interface CaloriesPorts {
 export const Elm = compiled as unknown as {
   Core: { init(options?: { flags?: unknown }): ElmApp<CorePorts> };
   TagDialog: { init(options: { node: HTMLElement; flags: unknown }): ElmApp<TagDialogPorts> };
-  MoodDialog: { init(options: { node: HTMLElement; flags: unknown }): ElmApp<MoodDialogPorts> };
   TimelineView: { init(options: { node: HTMLElement; flags: { width: number; touch: boolean } }): ElmApp<TimelinePorts> };
   CaloriesView: { init(options: { node: HTMLElement }): ElmApp<CaloriesPorts> };
 };

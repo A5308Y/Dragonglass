@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { elmSnapshot, parseNextMoveCommand } from "../src/adapter/protocol";
+import { elmSnapshot } from "../src/adapter/protocol";
 import type { GtdSnapshot } from "../src/domain/types";
 import { defaultSettings } from "../src/state/defaults";
 import { action, drawFrame, loadElm, project, start } from "./fake-elm";
@@ -34,15 +34,44 @@ describe("Brainstorm", () => {
   });
 });
 
-describe("What to do next?", () => {
-  it("has a way back from the full check-in", async () => {
-    const { page, ports } = start(elm.NextMove!, { today: [], recent: null, planReady: false, session: null, calendar: { now: null, next: null, problem: "" }, modes: [], fillIn: null });
+describe("The check-in", () => {
+  const open = (flags: object = {}) => {
+    const { page, ports } = start(elm.CheckInDialog!, { today: [], away: false, chatGptReads: false, ...flags });
     const sent: unknown[] = [];
-    ports.nextMoveToHost!.subscribe((value) => sent.push(value));
-    page.click("Back");
-    // Elm sends through its scheduler, a moment later.
+    ports.checkInDialogToHost!.subscribe((value) => sent.push(value));
+    const press = (label: string, index = 0) => { page.buttons(label)[index]!.press(); drawFrame(); };
+    const save = () => { for (const node of page.all()) node.fire("submit", { preventDefault: () => undefined, stopPropagation: () => undefined }); drawFrame(); };
+    return { page, sent, press, save };
+  };
+
+  it("sends what was tapped, and the rest as not answered", async () => {
+    const { page, sent, press, save } = open();
+    // Nothing to save yet.
+    save();
+    // The mood's buttons come first, then energy, tiredness and stress.
+    press("4");
+    press("2", 1);
+    press("5", 3);
+    press("5", 3);
+    press("Restless");
+    save();
     await vi.waitFor(() => expect(sent).toHaveLength(1));
-    expect(parseNextMoveCommand(sent[0])).toMatchObject({ command: { type: "back-to-suggestions" } });
+    expect(sent[0]).toEqual({ save: {
+      mood: 4, energy: 2, tiredness: null, stress: null, feelings: [], strengths: {}, hungry: false, thirsty: false, restless: true, note: "", away: [],
+    } });
+    expect(page.content).not.toContain("stayed away");
+  });
+
+  it("asks what kept someone away only before suggestions", () => {
+    expect(open({ away: true, chatGptReads: true }).page.content).toMatch(/If you stayed away, why\?.*not the feelings/s);
+  });
+
+  it("lists the day's check-ins, with what was said, to take one back", async () => {
+    const { page, sent, press } = open({ today: [{ id: "C1", time: "09:12", mood: 3, energy: null, tiredness: null, stress: 2, feelings: ["angst"], strengths: { angst: 7 }, note: "Rain" }] });
+    expect(page.content).toContain("09:12 · Mood 3 · Stress 2");
+    expect(page.content).toContain("Angst 7 · Rain");
+    press("Delete the check-in at 09:12");
+    await vi.waitFor(() => expect(sent).toEqual([{ remove: "C1" }]));
   });
 });
 

@@ -4156,36 +4156,14 @@ button:is(.dg-chip, .dg-progress-range) { height: auto; padding: var(--dg-chip-p
   padding: var(--dg-space-3) var(--dg-space-4) var(--dg-space-5);
   overflow-y: auto;
 }
-.dg-next-move-survey { display: flex; flex-direction: column; gap: var(--dg-space-3); }
 .dg-next-move-suggestions { display: flex; flex-direction: column; gap: var(--dg-space-4); }
-.dg-next-move-intro { margin: 0; font-size: var(--font-ui-medium); font-weight: var(--font-semibold); }
-.dg-next-move-recent {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--dg-space-2) var(--dg-space-3);
-  padding: var(--dg-space-2) var(--dg-space-3);
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-m);
-  background: var(--background-secondary);
-}
-.dg-next-move-row { display: grid; grid-template-columns: minmax(9em, 12em) 1fr; align-items: center; gap: var(--dg-space-2) var(--dg-space-3); }
-.dg-next-move-label { color: var(--text-muted); }
 .dg-next-move-choices { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dg-space-2); }
-.dg-next-move-scale { display: flex; gap: var(--dg-space-1); }
-.dg-next-move-end { color: var(--text-muted); font-size: var(--font-ui-smaller); }
-/* The scales start at the same place on every row, whatever their low end is called. */
-.dg-next-move-end.is-low { width: 6em; text-align: right; }
 .dg-next-move-choice { min-width: 2.4em; }
 .dg-next-move-choice.is-pressed {
   background: var(--interactive-accent) !important;
   color: var(--text-on-accent);
   font-weight: var(--font-semibold);
 }
-.dg-next-move-note { width: 100%; resize: vertical; }
-.dg-next-move-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--dg-space-3); }
-.dg-next-move-hint { color: var(--text-muted); font-size: var(--font-ui-smaller); }
-
 .dg-next-move-summary { display: flex; flex-wrap: wrap; gap: var(--dg-space-1); }
 /* The quick look as a sentence, "I have [an hour] and [normal] energy.": each word a chip that opens its choices. */
 .dg-next-move-sentence { display: flex; flex-direction: column; gap: var(--dg-space-2); }
@@ -4412,9 +4390,6 @@ body.is-phone .dg-fill-in-dismiss { min-width: 44px; min-height: 36px; }
 .dg-next-move-all { display: flex; flex-direction: column; gap: var(--dg-space-2); }
 .dg-next-move-all-toggle { align-self: flex-start; padding: 0; color: var(--text-muted); }
 .dg-next-move-group h3 { margin: var(--dg-space-2) 0 var(--dg-space-1); font-size: var(--font-ui-small); color: var(--text-muted); }
-@container dg-pane (max-width: 520px) {
-  .dg-next-move-row { grid-template-columns: 1fr; }
-}
 
 /* SHAPE, BUTTONS AND FIELDS
    The shape of buttons and fields comes from obsidian-elm-kit's base.css; here is only what differs. */
@@ -6215,16 +6190,16 @@ body.is-phone .atlas-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   width: auto;
 }
 
-/* The mood dialog: five equal buttons from low to good, the star, a note, and today's check-ins like the day's tags. */
-.modal.atlas-mood-modal { width: min(440px, calc(100vw - 32px)); }
-.atlas-mood-scale {
+/* The check-in: five equal buttons from low to good, the star, three more scales, and today's check-ins like the day's tags. */
+.modal.dg-check-in-modal { width: min(440px, calc(100vw - 32px)); }
+.dg-check-in-mood {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--dg-space-2);
   margin-bottom: var(--dg-space-3);
 }
 
-.atlas-mood-ends {
+.dg-check-in-ends {
   display: flex;
   grid-column: 1 / -1;
   justify-content: space-between;
@@ -6232,16 +6207,36 @@ body.is-phone .atlas-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   font-size: var(--font-ui-smaller);
 }
 
-.atlas-mood-dialog button.atlas-mood-choice {
+.dg-check-in button.dg-check-in-choice {
   height: 44px;
   font-size: var(--font-ui-medium);
 }
 
-.atlas-mood-dialog button.atlas-mood-choice.is-active {
+.dg-check-in button.dg-check-in-choice.is-active {
   background: var(--interactive-accent) !important;
   color: var(--text-on-accent);
   font-weight: var(--font-semibold);
 }
+
+.dg-check-in-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(5, 44px);
+  align-items: center;
+  gap: var(--dg-space-1);
+  margin-bottom: var(--dg-space-2);
+}
+
+.dg-check-in-range { display: block; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.dg-check-in-row button.dg-check-in-choice, .dg-check-in-body button.dg-check-in-choice, .dg-check-in-reasons button.dg-check-in-choice { height: 34px; font-size: var(--font-ui-small); }
+.dg-check-in-body { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--dg-space-2); margin: var(--dg-space-3) 0; }
+.dg-check-in-reasons { display: flex; flex-wrap: wrap; gap: var(--dg-space-1); margin-top: var(--dg-space-2); }
+.dg-check-in-away { margin-bottom: var(--dg-space-3); }
+.dg-check-in-away summary { color: var(--text-muted); font-size: var(--font-ui-small); cursor: pointer; }
+.dg-check-in input.dg-check-in-note { width: 100%; }
+.dg-check-in-hint { margin-top: var(--dg-space-2); color: var(--text-muted); font-size: var(--font-ui-smaller); }
+body.is-phone .dg-check-in-row { grid-template-columns: minmax(0, 1fr) repeat(5, 40px); }
+body.is-phone .dg-check-in-row button.dg-check-in-choice { padding: 0; }
+body.is-phone .dg-check-in-row button.dg-check-in-choice, body.is-phone .dg-check-in-body button.dg-check-in-choice { height: 40px; }
 
 /* The star (Atlas.Star): eight rays filled from the middle as far as the feeling is strong. Taps land on the face. */
 .atlas-star { position: relative; margin-bottom: var(--dg-space-3); }
@@ -6290,7 +6285,7 @@ body.is-phone .atlas-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .atlas-star-hint { color: var(--text-muted); font-size: var(--font-ui-smaller); text-align: center; }
 
 /* Real pills, unlike the other buttons: they say what is picked. */
-.atlas-mood-dialog button.atlas-mood-pill {
+.dg-check-in button.dg-check-in-picked {
   gap: 6px;
   height: auto;
   min-height: 30px;
@@ -6299,10 +6294,10 @@ body.is-phone .atlas-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   font-size: var(--font-ui-small);
 }
 
-body.is-phone .atlas-mood-dialog button.atlas-mood-pill { min-height: 38px; padding-inline: 14px; }
+body.is-phone .dg-check-in button.dg-check-in-picked { min-height: 38px; padding-inline: 14px; }
 
-.atlas-mood-problem { margin-top: var(--dg-space-2); color: var(--text-error); }
-.atlas-mood-dialog h6 { margin: var(--dg-space-5) 0 var(--dg-space-1); }
+.dg-check-in-problem { margin-top: var(--dg-space-2); color: var(--text-error); }
+.dg-check-in h6 { margin: var(--dg-space-5) 0 var(--dg-space-1); }
 
 /* Tags the day probably had (Atlas.TagSuggestions); a tap fills tag and time. */
 .atlas-tag-suggestions {
@@ -6886,9 +6881,10 @@ body.is-phone .atlas-readout {
 .atlas-food-alcohol { fill: var(--atlas-food-alcohol); }
 .atlas-key-food { background: var(--atlas-food); }
 
-/* Check-ins from Dragonglass: a bar as tall as the energy, a dot at the mood's height. */
+/* Check-ins: a bar as tall as the energy, a dot at the mood's height; a ring with neither. */
 .atlas-checkin-energy { fill: var(--atlas-checkin-energy); }
 .atlas-checkin-mood { fill: var(--atlas-checkin-mood); }
+.atlas-checkin-other { fill: none; stroke: var(--atlas-checkin-mood); stroke-width: 1.5; }
 .atlas-key-checkin { background: var(--atlas-checkin-energy); }
 .atlas-key-mood { background: var(--atlas-checkin-mood); }
 

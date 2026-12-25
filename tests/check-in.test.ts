@@ -4,16 +4,22 @@ import {
   QUICK_ENERGY,
   addCheckIn,
   chooseInCheckIn,
+  completeAnswers,
   capacityLevel,
   defaultAnswers,
   dismissInCheckIn,
   emptyCheckInStore,
   healthFromProperties,
   latestCheckIn,
+  mergeCheckInStores,
   newCheckIn,
   parseCheckInStore,
   recentCheckIn,
+  removeCheckIn,
+  saidExtras,
+  saidScale,
   type CheckInStore,
+  type SaidAnswers,
 } from "../src/domain/check-in";
 
 const at = (iso: string) => new Date(iso);
@@ -63,7 +69,7 @@ describe("A check-in", () => {
 
   it("marks a quick look, whose energy level reads back as chosen", () => {
     expect(newCheckIn("a", defaultAnswers(), {}, at("2026-12-06T09:00:00Z")).quick).toBeUndefined();
-    expect(newCheckIn("b", defaultAnswers(), {}, at("2026-12-06T09:00:00Z"), true).quick).toBe(true);
+    expect(newCheckIn("b", defaultAnswers(), {}, at("2026-12-06T09:00:00Z"), { quick: true }).quick).toBe(true);
     for (const level of ["low", "normal", "high"] as const) {
       expect(capacityLevel({ ...defaultAnswers(), ...QUICK_ENERGY[level] })).toBe(level);
     }
@@ -96,7 +102,7 @@ describe("The check-in file", () => {
   });
 
   it("keeps a quick look's mark", () => {
-    const store = addCheckIn(emptyCheckInStore(), newCheckIn("q", defaultAnswers(), {}, at("2026-12-06T09:00:00Z"), true));
+    const store = addCheckIn(emptyCheckInStore(), newCheckIn("q", defaultAnswers(), {}, at("2026-12-06T09:00:00Z"), { quick: true }));
     expect(parseCheckInStore(JSON.parse(JSON.stringify(store)))).toEqual(store);
     expect(parseCheckInStore({ entries: [{ id: "x", at: "2026-12-06T09:00:00Z", quick: "yes" }] }).entries[0]).not.toHaveProperty("quick");
   });
@@ -113,5 +119,54 @@ describe("The check-in file", () => {
     const read = parseCheckInStore({ entries });
     expect(read.entries).toHaveLength(CHECK_IN_LIMIT);
     expect(read.entries[0]!.id).toBe(`id${CHECK_IN_LIMIT + 2}`);
+  });
+});
+
+describe("What was said", () => {
+  const said = (changes: Partial<SaidAnswers>): SaidAnswers => ({
+    energy: null, tiredness: null, mood: null, stress: null, hungry: false, thirsty: false, restless: false, note: "", away: [], feelings: [], strengths: {}, ...changes,
+  });
+  const base = { ...defaultAnswers(), energy: 4, tiredness: 2, stress: 5, mode: "focused", contexts: ["Home"] };
+  const file = (answers: SaidAnswers, extras = {}) =>
+    newCheckIn("a", completeAnswers(answers, base), {}, at("2026-12-06T09:00:00Z"), { ...saidExtras(answers), ...extras });
+
+  it("keeps the values from before for what was left out, without passing them off as answers", () => {
+    const entry = file(said({ mood: 5, hungry: true }));
+    expect(entry).toMatchObject({ energy: 4, tiredness: 2, mood: 5, stress: 5, hungry: true, mode: "focused", contexts: ["Home"], unsaid: ["energy", "tiredness", "stress"] });
+    expect([saidScale(entry, "mood"), saidScale(entry, "energy")]).toEqual([5, null]);
+  });
+
+  it("takes tiredness for energy, and energy for tiredness, when only one was said", () => {
+    expect(completeAnswers(said({ tiredness: 5 }), base)).toMatchObject({ energy: 1, tiredness: 5 });
+    expect(completeAnswers(said({ energy: 5 }), base)).toMatchObject({ energy: 5, tiredness: 1 });
+    expect(completeAnswers(said({ energy: 5, tiredness: 4 }), base)).toMatchObject({ energy: 5, tiredness: 4 });
+  });
+
+  it("keeps the feelings and their strength in the file", () => {
+    const entry = file(said({ feelings: ["Angst", "gleichgültigkeit", "angst"], strengths: { angst: 7, freude: 3 } }), { moment: true });
+    expect(entry).toMatchObject({ feelings: ["angst", "gleichgültigkeit"], strengths: { angst: 7 }, moment: true });
+    const store = addCheckIn(emptyCheckInStore(), entry);
+    expect(parseCheckInStore(JSON.parse(JSON.stringify(store)))).toEqual(store);
+  });
+
+  it("reads check-ins from before the feelings, with every scale as said", () => {
+    const old = parseCheckInStore({ schema: 1, entries: [{ id: "x", at: "2026-12-06T09:00:00Z", energy: 2, tiredness: 4, mood: 1, stress: 5 }] }).entries[0]!;
+    expect(old.feelings).toEqual([]);
+    expect([saidScale(old, "energy"), saidScale(old, "mood")]).toEqual([2, 1]);
+    expect(old).not.toHaveProperty("unsaid");
+  });
+
+  it("leaves nothing of a removed check-in to come back from another device", () => {
+    const store = addCheckIn(emptyCheckInStore(), file(said({ note: "Long day", feelings: ["angst"], strengths: { angst: 7 } })));
+    const removed = removeCheckIn(store, "a", at("2026-12-06T09:01:00Z"));
+    expect(removed.entries[0]).toMatchObject({ deleted: true, note: "", feelings: [], strengths: {} });
+    expect(latestCheckIn(mergeCheckInStores(store, removed, store))).toBeUndefined();
+    expect(latestCheckIn(mergeCheckInStores(store, store, removed))).toBeUndefined();
+  });
+
+  it("keeps the feelings when a device with an older version wrote the file without them", () => {
+    const store = addCheckIn(emptyCheckInStore(), file(said({ feelings: ["angst"], strengths: { angst: 7 } })));
+    const older = { ...store, entries: store.entries.map((entry) => ({ ...entry, feelings: [], strengths: {} })) };
+    expect(mergeCheckInStores(store, store, older).entries[0]!.feelings).toEqual(["angst"]);
   });
 });

@@ -23,6 +23,8 @@ export const LIFE_ATLAS_VIEWS = [TIMELINE_VIEW, CALORIES_VIEW];
 /** What Dragonglass's settings give Life Atlas, and take from it when it moves in. */
 export interface LifeAtlasHost {
   shared: () => SharedSettings;
+  /** Opens the check-in dialog, which is Dragonglass's. */
+  checkIn: () => void;
   dragonglassSide: () => DragonglassSide;
   saveDragonglassSide: (side: DragonglassSide) => Promise<void>;
 }
@@ -100,7 +102,7 @@ export class LifeAtlasPart {
     }
     this.loadingAnyway = switchedOff;
     this.registerOnce();
-    const atlas = new LifeAtlas(this.plugin, this.settings, this.save, this.host.shared);
+    const atlas = new LifeAtlas(this.plugin, this.settings, this.save, this.host.shared, this.host.checkIn);
     try {
       this.atlas = this.plugin.addChild(atlas);
     } catch (error) {

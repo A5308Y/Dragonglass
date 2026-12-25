@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultAnswers, newCheckIn, chooseInCheckIn, addCheckIn, emptyCheckInStore } from "../src/domain/check-in";
+import { defaultAnswers, newCheckIn, chooseInCheckIn, addCheckIn, emptyCheckInStore, type CheckInExtras } from "../src/domain/check-in";
 import type { Candidate } from "../src/domain/next-move";
 import { parseRanking, rankingInput, recentForRanking } from "../src/domain/next-move-ranking";
 
@@ -96,5 +96,16 @@ describe("What the model reads", () => {
     expect(recent).toHaveLength(10);
     expect(recent[0]).toMatchObject({ chosen: "Walk", dismissed: [] });
     expect(recent.every((entry) => entry.at >= "2026-12-06")).toBe(true);
+  });
+
+  it("leaves out scales nobody answered, feelings, and check-ins made for their own sake", () => {
+    const text = rankingInput({ now: new Date(), answers, unsaid: ["mood", "stress"], health: null, recent: [], candidates: [], minutes: 60, until: "" });
+    expect(text).toContain("- energy 3");
+    expect(text).not.toMatch(/- (mood|stress)/);
+    const entry = (id: string, extras: CheckInExtras) => newCheckIn(id, { ...answers, note: "private" }, {}, new Date(Date.UTC(2026, 11, 20, 9)), extras);
+    const recent = recentForRanking([entry("own", { moment: true }), entry("asked", { unsaid: ["mood"], feelings: ["angst"], strengths: { angst: 7 } })], new Date(Date.UTC(2026, 11, 20, 10)), "");
+    expect(recent).toHaveLength(1);
+    expect(recent[0]).toMatchObject({ energy: 3, mood: null });
+    expect(JSON.stringify(recent)).not.toContain("angst");
   });
 });

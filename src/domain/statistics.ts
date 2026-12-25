@@ -1,5 +1,5 @@
 import { addLocalDays } from "../utils/date";
-import type { CheckIn } from "./check-in";
+import { saidScale, type CheckIn } from "./check-in";
 import { localDayOf, progress, weekdayIndex, type DayProgress } from "./progress";
 import { projectArea } from "./project-hierarchy";
 import type { SittingSession } from "./sitting";
@@ -57,7 +57,7 @@ export interface StatisticsInput {
   actions: readonly Pick<Action, "status" | "created" | "completed" | "context">[];
   projects: readonly Project[];
   sessions: readonly Pick<SittingSession, "projectId" | "endedAt" | "focusedSeconds">[];
-  checkIns: readonly Pick<CheckIn, "at" | "energy" | "mood" | "quick" | "deleted">[];
+  checkIns: readonly Pick<CheckIn, "at" | "energy" | "tiredness" | "mood" | "stress" | "quick" | "unsaid" | "deleted">[];
   /** From `firstWeek` on; anything older isn't counted. */
   usage: readonly UsageEntry[];
   /** Whether the usage log is switched on. */
@@ -173,19 +173,24 @@ function averages(
   weekCount: number,
   weekOf: (value: string) => number,
 ): { energy: (number | null)[]; mood: (number | null)[] } {
-  const weeks = Array.from({ length: weekCount }, () => ({ count: 0, energy: 0, mood: 0 }));
+  const weeks = Array.from({ length: weekCount }, () => ({ energy: [] as number[], mood: [] as number[] }));
   for (const checkIn of checkIns) {
     if (checkIn.deleted || checkIn.quick) continue;
     const week = weeks[weekOf(checkIn.at)];
     if (!week) continue;
-    week.count++;
-    week.energy += checkIn.energy;
-    week.mood += checkIn.mood;
+    for (const scale of ["energy", "mood"] as const) {
+      const value = saidScale(checkIn, scale);
+      if (value !== null) week[scale].push(value);
+    }
   }
   return {
-    energy: weeks.map((week) => week.count ? week.energy / week.count : null),
-    mood: weeks.map((week) => week.count ? week.mood / week.count : null),
+    energy: weeks.map((week) => mean(week.energy)),
+    mood: weeks.map((week) => mean(week.mood)),
   };
+}
+
+function mean(values: readonly number[]): number | null {
+  return values.length ? values.reduce((total, value) => total + value, 0) / values.length : null;
 }
 
 function contextRows(done: ReadonlyMap<string, number>): Statistics["contexts"] {

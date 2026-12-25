@@ -2,25 +2,24 @@ port module NextMove exposing (main)
 
 {-| "What to do next?": one suggestion, large, with the rules' next few as plain rows under it,
 shown at once and never moved, and the ChatGPT plan's picks below them once it answers. What was
-done today comes first, in one line. It opens on a quick look ("I have [an hour] and [normal]
-energy", the rest is the last check-in's), so something worth
-doing shows before anything is asked; "Tell me more" opens the full check-in (energy, tiredness,
-mood, stress, time available, hungry / thirsty / restless).
+done today comes first, in one line. One sentence says what the suggestions are for ("I have [an
+hour] and [normal] energy", from the last check-in), so something worth doing shows before anything
+is asked; "Check in" opens the check-in dialog (`CheckInDialog`), whose answers are shown below it.
 The time ends at the next commitment on the calendar, and one of the Actions' modes can be named, so
 Actions that have it come first, and the contexts possible now, so the others stay away. An Action is started and finished on its large card, without leaving.
 The host gathers them from fixed buckets and keeps the check-ins; this view only asks and shows.
 -}
 
+import Atlas.Moods as Moods exposing (Feeling)
 import Browser
 import Browser.Dom as Dom
 import Dict exposing (Dict)
-import Gtd.Command exposing (CheckInAnswers)
 import Gtd.Command.NextMove as Command exposing (Command)
 import Gtd.Mode as Mode
 import Gtd.Ui as Ui
-import Html exposing (Html, button, div, h2, h3, header, li, p, section, span, strong, text, textarea, ul)
-import Html.Attributes exposing (attribute, class, classList, id, placeholder, rows, style, value)
-import Html.Events exposing (onClick, onInput)
+import Html exposing (Html, button, div, h2, h3, header, li, p, section, span, strong, text, ul)
+import Html.Attributes exposing (attribute, class, classList, id, style)
+import Html.Events exposing (onClick)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Kit.Host as Host exposing (Requests)
@@ -88,10 +87,12 @@ picks point into them and are shown in a column of their own.
 -}
 type alias Session =
     { checkInId : String
-    , quick : Bool
     , calm : Bool
     , level : String
-    , answers : CheckInAnswers
+    , available : String
+    , mode : String
+    , contexts : List String
+    , said : Maybe Said
     , health : List String
 
     -- The sleep score low energy is guessed from, until the person says how they are.
@@ -107,6 +108,20 @@ type alias Session =
     }
 
 
+{-| What was said in the check-in; a scale nobody answered is `Nothing`.
+-}
+type alias Said =
+    { energy : Maybe Int
+    , tiredness : Maybe Int
+    , mood : Maybe Int
+    , stress : Maybe Int
+    , hungry : Bool
+    , thirsty : Bool
+    , restless : Bool
+    , feelings : List Feeling
+    }
+
+
 {-| One line of "Already today": what kind, what it says, and the titles behind it.
 -}
 type alias TodayLine =
@@ -115,7 +130,6 @@ type alias TodayLine =
 
 type alias State =
     { today : List TodayLine
-    , recent : Maybe { answers : CheckInAnswers, minutesAgo : Int }
     , planReady : Bool
     , session : Maybe Session
     , calendar : Calendar
@@ -155,12 +169,11 @@ topCount =
 
 type alias Model =
     { state : State
-    , form : CheckInAnswers
     , showAll : Bool
     , showToday : Bool
     , showModelMore : Bool
 
-    -- Which word of the quick look's sentence has its choices open.
+    -- Which word of the sentence has its choices open.
     , picking : Maybe Word
     , requests : Requests ()
     , error : Maybe String
@@ -176,30 +189,8 @@ type Word
     | ContextWord
 
 
-type Scale
-    = Energy
-    | Tiredness
-    | Mood
-    | Stress
-
-
-type Toggle
-    = Hungry
-    | Thirsty
-    | Restless
-
-
 type Msg
     = GotHost Decode.Value
-    | SetScale Scale Int
-    | SetAvailable String
-    | Flip Toggle
-    | FlipAway String
-    | SetMode String
-    | SetContexts (List String)
-    | SetNote String
-    | Submit
-    | SameAsBefore
     | ToggleAll
     | ToggleToday
     | ToggleModelMore
@@ -223,38 +214,15 @@ init : Decode.Value -> ( Model, Cmd Msg )
 init flags =
     case Decode.decodeValue stateDecoder flags of
         Ok state ->
-            ( { state = state, form = startingForm state, showAll = False, showToday = False, showModelMore = False, picking = Nothing, requests = Host.noRequests, error = Nothing }, Cmd.none )
+            ( { state = state, showAll = False, showToday = False, showModelMore = False, picking = Nothing, requests = Host.noRequests, error = Nothing }, Cmd.none )
 
         Err error ->
-            ( { state = emptyState, form = defaultAnswers, showAll = False, showToday = False, showModelMore = False, picking = Nothing, requests = Host.noRequests, error = Just (Decode.errorToString error) }, Cmd.none )
+            ( { state = emptyState, showAll = False, showToday = False, showModelMore = False, picking = Nothing, requests = Host.noRequests, error = Just (Decode.errorToString error) }, Cmd.none )
 
 
 emptyState : State
 emptyState =
-    { today = [], recent = Nothing, planReady = False, session = Nothing, calendar = { now = Nothing, next = Nothing, problem = "" }, modes = [], contexts = [], fillIn = Nothing }
-
-
-defaultAnswers : CheckInAnswers
-defaultAnswers =
-    { energy = 3, tiredness = 3, mood = 3, stress = 3, available = "1h", hungry = False, thirsty = False, restless = False, mode = "", contexts = [], note = "", away = [] }
-
-
-{-| A recent check-in's answers to start from, without its note: the scales rarely change in
-three quarters of an hour, but what was on the mind did.
--}
-startingForm : State -> CheckInAnswers
-startingForm state =
-    case state.recent of
-        Just recent ->
-            let
-                answers =
-                    recent.answers
-            in
-            { answers | note = "", away = [] }
-
-        Nothing ->
-            defaultAnswers
-
+    { today = [], planReady = False, session = Nothing, calendar = { now = Nothing, next = Nothing, problem = "" }, modes = [], contexts = [], fillIn = Nothing }
 
 
 -- UPDATE
@@ -262,86 +230,9 @@ startingForm state =
 
 update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
-    let
-        form =
-            model.form
-    in
     case msg of
         GotHost value ->
             receiveHost value model
-
-        SetScale scale amount ->
-            ( { model
-                | form =
-                    case scale of
-                        Energy ->
-                            { form | energy = amount }
-
-                        Tiredness ->
-                            { form | tiredness = amount }
-
-                        Mood ->
-                            { form | mood = amount }
-
-                        Stress ->
-                            { form | stress = amount }
-              }
-            , Cmd.none
-            )
-
-        SetAvailable available ->
-            ( { model | form = { form | available = available } }, Cmd.none )
-
-        Flip toggle ->
-            ( { model
-                | form =
-                    case toggle of
-                        Hungry ->
-                            { form | hungry = not form.hungry }
-
-                        Thirsty ->
-                            { form | thirsty = not form.thirsty }
-
-                        Restless ->
-                            { form | restless = not form.restless }
-              }
-            , Cmd.none
-            )
-
-        FlipAway reason ->
-            ( { model
-                | form =
-                    { form
-                        | away =
-                            if List.member reason form.away then
-                                List.filter ((/=) reason) form.away
-
-                            else
-                                form.away ++ [ reason ]
-                    }
-              }
-            , Cmd.none
-            )
-
-        SetMode mode ->
-            ( { model | form = { form | mode = mode } }, Cmd.none )
-
-        SetContexts contexts ->
-            ( { model | form = { form | contexts = contexts } }, Cmd.none )
-
-        SetNote note ->
-            ( { model | form = { form | note = note } }, Cmd.none )
-
-        Submit ->
-            send (Command.CheckIn model.form) { model | showAll = False, showModelMore = False }
-
-        SameAsBefore ->
-            case model.state.recent of
-                Just recent ->
-                    send (Command.CheckIn recent.answers) { model | showAll = False, showModelMore = False }
-
-                Nothing ->
-                    ( model, Cmd.none )
 
         ToggleAll ->
             ( { model | showAll = not model.showAll }, Cmd.none )
@@ -409,21 +300,7 @@ receiveHost value model =
     else
         case Decode.decodeValue hostEventDecoder value of
             Ok (StateEvent state) ->
-                let
-                    -- Back at the survey after a check-in or quick look: start from the answers just shown.
-                    form =
-                        case ( model.state.session, state.session ) of
-                            ( Just previous, Nothing ) ->
-                                let
-                                    answers =
-                                        previous.answers
-                                in
-                                { answers | note = "", away = [] }
-
-                            _ ->
-                                model.form
-                in
-                ( { model | state = state, form = form }, focusStarted model.state state )
+                ( { model | state = state }, focusStarted model.state state )
 
             Ok (Replied outcome) ->
                 let
@@ -490,14 +367,7 @@ view model =
                     div [ class "dg-header-actions" ]
                         [ calmSwitch session
                         , button [ class "dg-next-move-new", onClick (Send Command.NewCheckIn) ]
-                            [ text
-                                (if session.quick then
-                                    "Tell me more"
-
-                                 else
-                                    "New check-in"
-                                )
-                            ]
+                            [ text "Check in" ]
                         ]
 
                 Nothing ->
@@ -510,138 +380,10 @@ view model =
                     suggestionsView model session
 
                 Nothing ->
-                    surveyView model
+                    text ""
             ]
         ]
 
-
-
--- SURVEY
-
-
-surveyView : Model -> Html Msg
-surveyView model =
-    let
-        form =
-            model.form
-    in
-    section [ class "dg-next-move-survey", Ui.onModEnter Submit ]
-        [ Ui.maybeView model.state.recent
-            (\recent ->
-                div [ class "dg-next-move-recent" ]
-                    [ span [] [ text ("Your last check-in was " ++ minutesAgoText recent.minutesAgo ++ ".") ]
-                    , button [ onClick SameAsBefore ] [ text "Same as before" ]
-                    ]
-            )
-        , p [ class "dg-next-move-intro" ] [ text "How are you right now?" ]
-        , scaleRow "energy" "Energy" ( "drained", "full of energy" ) Energy form.energy
-        , scaleRow "tiredness" "Tiredness" ( "wide awake", "very tired" ) Tiredness form.tiredness
-        , scaleRow "mood" "Mood" ( "low", "good" ) Mood form.mood
-        , scaleRow "stress" "Stress" ( "calm", "very tense" ) Stress form.stress
-        , choiceRow "available"
-            "Time until the next commitment"
-            (List.map
-                (\( key, label ) ->
-                    pressButton (shownTime model.state form.available == key) (SetAvailable key) [ text label ]
-                )
-                (availableChoices model.state)
-            )
-        , calendarLine model.state
-        , choiceRow "body"
-            "Right now I'm…"
-            [ pressButton form.hungry (Flip Hungry) [ text "Hungry" ]
-            , pressButton form.thirsty (Flip Thirsty) [ text "Thirsty" ]
-            , pressButton form.restless (Flip Restless) [ text "Restless" ]
-            ]
-        , if List.isEmpty (modeChoices model.state form.mode) then
-            text ""
-
-          else
-            choiceRow "mode"
-                "Mode"
-                (List.map
-                    (\( key, label ) -> pressButton (form.mode == key) (SetMode key) [ text label ])
-                    (modeChoices model.state form.mode)
-                )
-        , if List.isEmpty (contextChoices model.state form.contexts) then
-            text ""
-
-          else
-            choiceRow "context" "Contexts possible now" (contextButtons model.state form.contexts SetContexts)
-        , choiceRow "away"
-            "If you stayed away, why? (optional)"
-            (List.map
-                (\( key, label ) -> pressButton (List.member key form.away) (FlipAway key) [ text label ])
-                awayReasons
-            )
-        , Ui.labelled "Anything else on your mind"
-            (textarea
-                [ class "dg-next-move-note"
-                , rows 2
-                , value form.note
-                , placeholder "Anything else on your mind? (optional)"
-                , onInput SetNote
-                ]
-                []
-            )
-        , div [ class "dg-next-move-controls" ]
-            [ button [ class "mod-cta", onClick Submit ] [ text "Suggest" ]
-            , button [ onClick (Send Command.BackToSuggestions) ] [ text "Back" ]
-            , span [ class "dg-next-move-hint" ]
-                [ text
-                    (if model.state.planReady then
-                        "ChatGPT's picks appear beside the rules' order."
-
-                     else
-                        "Ordered by rules; signing in with ChatGPT (Chat settings) adds its picks beside them."
-                    )
-                ]
-            ]
-        ]
-
-
-{-| `AWAY_REASONS` / `AWAY_REASON_TEXT` in `src/domain/check-in.ts`: change both together.
--}
-awayReasons : List ( String, String )
-awayReasons =
-    [ ( "trust", "I don't trust the list" )
-    , ( "options", "Too many options" )
-    , ( "energy", "Not enough energy" )
-    , ( "obligations", "I didn't want to be reminded" )
-    , ( "unclear", "Tasks not clear enough" )
-    , ( "known", "I already knew what to do" )
-    , ( "leisure", "I needed time off" )
-    ]
-
-
-scaleRow : String -> String -> ( String, String ) -> Scale -> Int -> Html Msg
-scaleRow key name ( low, high ) scale current =
-    choiceRow key
-        name
-        [ span [ class "dg-next-move-end is-low" ] [ text low ]
-        , div [ class "dg-next-move-scale" ]
-            (List.map
-                (\amount ->
-                    pressButton (amount == current) (SetScale scale amount) [ text (String.fromInt amount) ]
-                )
-                (List.range 1 5)
-            )
-        , span [ class "dg-next-move-end" ] [ text high ]
-        ]
-
-
-{-| A labelled group of choices; the label names the group for screen readers too.
--}
-choiceRow : String -> String -> List (Html Msg) -> Html Msg
-choiceRow key name choices =
-    let
-        labelId =
-            "dg-next-move-" ++ key
-    in
-    div [ class "dg-next-move-row" ]
-        [ span [ class "dg-next-move-label", id labelId ] [ text name ]
-        , div [ class "dg-next-move-choices", attribute "role" "group", attribute "aria-labelledby" labelId ] choices
-        ]
 
 
 pressButton : Bool -> Msg -> List (Html Msg) -> Html Msg
@@ -691,11 +433,8 @@ suggestionsView model session =
     in
     div [ class "dg-next-move-suggestions" ]
         [ todayStrip model
-        , if session.quick then
-            quickSentence model session
-
-          else
-            checkInSummary model.state session
+        , sentence model session
+        , Ui.maybeView session.said (checkInSummary session.health)
         , calendarLine model.state
         , case top of
             [] ->
@@ -1235,37 +974,33 @@ bucketGlyph suggestion =
                     "•"
 
 
-checkInSummary : State -> Session -> Html Msg
-checkInSummary state session =
+{-| What the check-in said, as far as it was answered, and the day's health values beside it.
+-}
+checkInSummary : List String -> Said -> Html Msg
+checkInSummary health said =
     let
-        answers =
-            session.answers
-
         -- An emoji and the value; the name is there for screen readers.
         chip ( glyph, name, value ) =
             span [ class "dg-next-move-chip" ]
                 [ span [ attribute "aria-hidden" "true" ] [ text glyph ], Ui.srOnly (name ++ " "), text value ]
 
-        body =
-            List.filterMap identity
-                [ when answers.hungry ( "🍽️", "Hungry", "" )
-                , when answers.thirsty ( "💧", "Thirsty", "" )
-                , when answers.restless ( "🦶", "Restless", "" )
-                , when (answers.mode /= "") ( Mode.symbol, "Mode", answers.mode )
-                , when (not (List.isEmpty answers.contexts)) ( "📍", "Contexts", String.join ", " answers.contexts )
-                ]
+        scale name glyph =
+            Maybe.map (\amount -> ( glyph amount, name, String.fromInt amount ))
     in
     div [ class "dg-next-move-summary" ]
         (List.map chip
-            ([ ( "⚡", "Energy", String.fromInt answers.energy )
-             , ( "😴", "Tiredness", String.fromInt answers.tiredness )
-             , ( moodGlyph answers.mood, "Mood", String.fromInt answers.mood )
-             , ( "😬", "Stress", String.fromInt answers.stress )
-             , ( "⏱", "Time", shortAvailable state answers.available )
-             ]
-                ++ body
+            (List.filterMap identity
+                [ scale "Mood" moodGlyph said.mood
+                , when (not (List.isEmpty said.feelings)) ( "💭", "Feelings", Moods.describe said.feelings )
+                , scale "Energy" (always "⚡") said.energy
+                , scale "Tiredness" (always "😴") said.tiredness
+                , scale "Stress" (always "😬") said.stress
+                , when said.hungry ( "🍽️", "Hungry", "" )
+                , when said.thirsty ( "💧", "Thirsty", "" )
+                , when said.restless ( "🦶", "Restless", "" )
+                ]
             )
-            ++ List.map (\line -> span [ class "dg-next-move-chip is-health" ] [ text line ]) session.health
+            ++ List.map (\line -> span [ class "dg-next-move-chip is-health" ] [ text line ]) health
         )
 
 
@@ -1288,40 +1023,21 @@ moodGlyph mood =
             "😐"
 
 
-shortAvailable : State -> String -> String
-shortAvailable state available =
-    case available of
-        "next" ->
-            untilNext state |> Maybe.withDefault "1h"
-
-        "15m" ->
-            "15m"
-
-        "2h" ->
-            "2h"
-
-        "open" ->
-            "open"
-
-        _ ->
-            "1h"
-
-
-{-| The quick look's only questions as one sentence, "I have [until 14:00] and [normal] energy, in
+{-| What the suggestions are for, as one sentence, "I have [until 14:00] and [normal] energy, in
 [any] mode and [any] context.": each
 word opens its choices below, and a choice gathers the suggestions again.
 -}
-quickSentence : Model -> Session -> Html Msg
-quickSentence model session =
+sentence : Model -> Session -> Html Msg
+sentence model session =
     let
         available =
-            session.answers.available
+            session.available
 
         mode =
-            session.answers.mode
+            session.mode
 
         contexts =
-            session.answers.contexts
+            session.contexts
 
         choice =
             { energy = session.level, available = available, mode = mode, contexts = contexts }
@@ -1583,36 +1299,18 @@ when condition label =
         Nothing
 
 
-minutesAgoText : Int -> String
-minutesAgoText minutes =
-    if minutes < 1 then
-        "just now"
-
-    else
-        Ui.plural minutes "minute" ++ " ago"
-
-
-
 -- DECODING
 
 
 stateDecoder : Decoder State
 stateDecoder =
-    Decode.map8 State
+    Decode.map7 State
         (Decode.field "today"
             (Decode.list
                 (Decode.map3 TodayLine
                     (Decode.field "kind" Decode.string)
                     (Decode.field "text" Decode.string)
                     (Decode.field "detail" Decode.string)
-                )
-            )
-        )
-        (Decode.field "recent"
-            (Decode.nullable
-                (Decode.map2 (\answers minutesAgo -> { answers = answers, minutesAgo = minutesAgo })
-                    (Decode.field "answers" answersDecoder)
-                    (Decode.field "minutesAgo" Decode.int)
                 )
             )
         )
@@ -1637,31 +1335,33 @@ stateDecoder =
         )
 
 
-answersDecoder : Decoder CheckInAnswers
-answersDecoder =
-    Decode.succeed CheckInAnswers
-        |> andMap (Decode.field "energy" Decode.int)
-        |> andMap (Decode.field "tiredness" Decode.int)
-        |> andMap (Decode.field "mood" Decode.int)
-        |> andMap (Decode.field "stress" Decode.int)
-        |> andMap (Decode.field "available" Decode.string)
-        |> andMap (Decode.field "hungry" Decode.bool)
-        |> andMap (Decode.field "thirsty" Decode.bool)
-        |> andMap (Decode.field "restless" Decode.bool)
-        |> andMap (Decode.field "mode" Decode.string)
-        |> andMap (Decode.field "contexts" (Decode.list Decode.string))
-        |> andMap (Decode.field "note" Decode.string)
-        |> andMap (Decode.field "away" (Decode.list Decode.string))
+saidDecoder : Decoder Said
+saidDecoder =
+    let
+        scale name =
+            Decode.field name (Decode.nullable Decode.int)
+    in
+    Decode.map8 Said
+        (scale "energy")
+        (scale "tiredness")
+        (scale "mood")
+        (scale "stress")
+        (Decode.field "hungry" Decode.bool)
+        (Decode.field "thirsty" Decode.bool)
+        (Decode.field "restless" Decode.bool)
+        Moods.feelingsDecoder
 
 
 sessionDecoder : Decoder Session
 sessionDecoder =
     Decode.succeed Session
         |> andMap (Decode.field "checkInId" Decode.string)
-        |> andMap (Decode.field "quick" Decode.bool)
         |> andMap (Decode.field "calm" Decode.bool)
         |> andMap (Decode.field "level" Decode.string)
-        |> andMap (Decode.field "answers" answersDecoder)
+        |> andMap (Decode.field "available" Decode.string)
+        |> andMap (Decode.field "mode" Decode.string)
+        |> andMap (Decode.field "contexts" (Decode.list Decode.string))
+        |> andMap (Decode.field "said" (Decode.nullable saidDecoder))
         |> andMap (Decode.field "health" (Decode.list Decode.string))
         |> andMap (Decode.field "poorNight" (Decode.nullable Decode.int))
         |> andMap (Decode.field "ranking" Decode.string)

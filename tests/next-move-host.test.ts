@@ -1,8 +1,9 @@
 import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import type { CalendarEvent } from "../src/domain/commitments";
 import {
+  defaultAnswers,
   addCheckIn, chooseInCheckIn, dismissInCheckIn, emptyCheckInStore, findCheckIn, finishInCheckIn, newCheckIn, unfinishInCheckIn,
-  type CheckInAnswers, type CheckInPick, type DayHealth,
+  type CheckInAnswers, type CheckInExtras, type CheckInPick, type SaidAnswers, type DayHealth,
 } from "../src/domain/check-in";
 import type { Action } from "../src/domain/types";
 import { defaultSettings } from "../src/state/defaults";
@@ -54,8 +55,8 @@ function world(actions: Action[], events: CalendarEvent[] = []) {
   const opened = { project: vi.fn(), board: vi.fn(), file: vi.fn() };
   const checkIns = {
     subscribe: listen(heard.checkIns), load: async () => undefined, getStore: () => store, find: (id: string) => findCheckIn(store, id),
-    record: async (answers: CheckInAnswers, health: DayHealth, quick = false) => {
-      const checkIn = newCheckIn(`C${store.entries.length + 1}`, answers, health, new Date(), quick);
+    record: async (answers: CheckInAnswers, health: DayHealth, extras: CheckInExtras = {}) => {
+      const checkIn = newCheckIn(`C${store.entries.length + 1}`, answers, health, new Date(), extras);
       await saved(addCheckIn(store, checkIn));
       return checkIn;
     },
@@ -89,6 +90,8 @@ function world(actions: Action[], events: CalendarEvent[] = []) {
     { ...quiet, getStore: () => ({ sessions: [], active: null }) }, { ...quiet, getStore: () => ({ runs: [] }), dailyDue: () => false }, { getStore: () => ({}) },
     { subscribe: listen(heard.calendar), refresh: async () => undefined, getEvents: () => events, problem: () => "" },
   ] as const;
+  /** The check-in dialog the view asked for. */
+  const dialog: { save: ((said: SaidAnswers) => Promise<void>) | null } = { save: null };
   /** What Today shows. */
   const today = async () => new NextMoveSource(services as never, checkIns as never, ...sources as unknown as [never, never, never, never]).forToday();
   const open = async (lead = "") => {
@@ -97,17 +100,28 @@ function world(actions: Action[], events: CalendarEvent[] = []) {
     const host = new ElmNextMoveHost(
       node, services as never, checkIns as never, { ...quiet, status: () => ({ available: false, signedIn: false }) } as never,
       ...sources as unknown as [never, never, never, never],
-      { openActionBoard: opened.board } as never,
+      { openActionBoard: opened.board, checkIn: (save: (said: SaidAnswers) => Promise<void>) => { dialog.save = save; } } as never,
     );
     if (lead) host.freshen(lead);
     const settle = async (ms = 500) => { await vi.advanceTimersByTimeAsync(ms); drawFrame(); drawFrame(); };
     await settle();
     const title = () => page.withClass("dg-next-move-hero-title")[0]?.content;
     const press = async (label: string, ms = 1_000) => { page.click(label); await settle(ms); };
-    return { page, host, title, press, settle };
+    /** "Check in", with these answers in the dialog and the rest left out. */
+    const checkIn = async (said: Partial<SaidAnswers> = {}) => {
+      await press("Check in");
+      await dialog.save!({
+        energy: null, tiredness: null, mood: null, stress: null, hungry: false, thirsty: false, restless: false, note: "", away: [], feelings: [], strengths: {}, ...said,
+      });
+      await settle();
+    };
+    return { page, host, title, press, settle, checkIn };
   };
   return {
     open, today, opened, latest: () => store.entries[0], action: (id: string) => actions.find((entry) => entry.id === id)!,
+    /** A check-in made outside this view. */
+    moment: (answers: Partial<CheckInAnswers>, extras: CheckInExtras = {}) =>
+      checkIns.record({ ...defaultAnswers(), ...answers }, {}, { ...extras, moment: true }),
     calendar: (next: CalendarEvent[]) => { events = next; tell(heard.calendar); },
   };
 }
@@ -259,16 +273,17 @@ describe("Contexts in What to do next?", () => {
     expect(page.content).toContain("Mow the lawn");
   });
 
-  it("can be chosen in the full check-in too, with the mode", async () => {
+  it("goes with a check-in, like the mode", async () => {
     const vault = world([
       action("A1", { title: "Mow the lawn", context: "Garden", focus: true }),
       action("A2", { title: "Write the plan", context: "Laptop", mode: "focused" }),
     ]);
-    const { title, press } = await vault.open();
-    await press("Tell me more");
+    const { title, press, checkIn } = await vault.open();
+    await press("any▾");
     await press("◐ focused");
+    await press("any▾");
     await press("Laptop");
-    await press("Suggest");
+    await checkIn({ energy: 3 });
     expect(title()).toBe("Write the plan");
     expect(vault.latest()).toMatchObject({ mode: "focused", contexts: ["Laptop"] });
   });
@@ -326,12 +341,56 @@ describe("What Today suggests", () => {
 
   it("comes first after a check-in too", async () => {
     const vault = world(some());
-    const { host, title, press, settle } = await vault.open();
-    await press("Tell me more");
-    await press("Suggest");
+    const { host, title, settle, checkIn } = await vault.open();
+    await checkIn({ mood: 4 });
     host.freshen("actions:A2");
     await settle();
     expect(title()).toBe("Order seeds");
+  });
+});
+
+describe("A check-in", () => {
+  const work = () => [
+    action("A1", { title: "Write the proposal", energy: "high", focus: true }),
+    action("A2", { title: "Book the dentist", energy: "low" }),
+  ];
+  const chips = (page: FakeNode) => page.withClass("dg-next-move-chip").map((chip) => chip.content);
+
+  it("changes the suggestions, and shows only what was said", async () => {
+    const vault = world(work());
+    const { page, title, checkIn } = await vault.open();
+    expect(title()).toBe("Write the proposal");
+    await checkIn({ energy: 1, feelings: ["angst"], strengths: { angst: 7 } });
+    expect(title()).toBe("Book the dentist");
+    expect(sentence(page)).toContain("low▾ energy");
+    expect(chips(page)).toEqual(["💭Feelings Angst 7", "⚡Energy 1"]);
+    expect(vault.latest()).toMatchObject({ energy: 1, tiredness: 5, unsaid: ["tiredness", "mood", "stress"], feelings: ["angst"] });
+    expect(vault.latest()).not.toHaveProperty("moment");
+  });
+
+  it("stays below the sentence when the time changes, and without its energy when that changes", async () => {
+    const { page, press, checkIn } = await world(work()).open();
+    await checkIn({ energy: 1, mood: 4 });
+    await press("an hour▾");
+    await press("15 min");
+    expect(chips(page)).toEqual(["🙂Mood 4", "⚡Energy 1"]);
+    await press("low▾");
+    await press("High");
+    expect(chips(page)).toEqual(["🙂Mood 4"]);
+  });
+
+  it("made elsewhere counts at once on an untouched view, but not over what was chosen there", async () => {
+    const vault = world(work());
+    const { page, title, press, settle } = await vault.open();
+    await settle(1_000);
+    await vault.moment({ energy: 1, tiredness: 5 });
+    await settle();
+    expect(title()).toBe("Book the dentist");
+    await press("low▾");
+    await press("High");
+    await vault.moment({ energy: 1, tiredness: 5 });
+    await settle();
+    expect(sentence(page)).toContain("high▾ energy");
   });
 });
 
@@ -351,6 +410,16 @@ describe("After a poor night", () => {
     expect(title()).toBe("Book the dentist");
     expect(page.content).toContain("Write the proposal");
     expect(await vault.today()).toMatchObject({ poorNight: 58, sitting: { candidate: { ref: "A3" } } });
+  });
+
+  it("keeps the low energy after a check-in that doesn't mention energy", async () => {
+    night.health = { sleepScore: 58 };
+    const { page, checkIn } = await world(work()).open();
+    await checkIn({ mood: 4 });
+    expect(sentence(page)).toContain("low");
+    expect(page.withClass("dg-next-move-guess")[0]!.content).toContain("sleep score is 58");
+    await checkIn({ energy: 4 });
+    expect(page.withClass("dg-next-move-guess")).toEqual([]);
   });
 
   it("starts as always after a good night, without a score, or switched off", async () => {

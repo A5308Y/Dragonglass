@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
+import type { Scale } from "../src/domain/check-in";
 import { statistics, type StatisticsInput } from "../src/domain/statistics";
 import type { GtdSnapshot } from "../src/domain/types";
 import { usageView, type UsageEntry } from "../src/domain/usage-log";
@@ -12,7 +13,7 @@ type Actions = GtdSnapshot["actions"];
 
 const of = (input: Partial<StatisticsInput>) => statistics({ actions: [], projects: [], sessions: [], checkIns: [], usage: [], logging: true, today: TODAY, ...input });
 const session = (projectId: string, endedAt: string, hours: number) => ({ projectId, endedAt, focusedSeconds: hours * 3600 });
-const checkIn = (at: string, energy: number, mood: number, more: { quick?: true; deleted?: boolean } = {}) =>
+const checkIn = (at: string, energy: number, mood: number, more: { quick?: true; unsaid?: Scale[]; deleted?: boolean } = {}) =>
   ({ at, energy, mood, deleted: false, ...more }) as StatisticsInput["checkIns"][number];
 const done = (count: number, context: string | undefined, completed = "2026-12-01") =>
   Array.from({ length: count }, (_, index) => action(`${context}-${index}`, { status: "done", completed, ...(context === undefined ? { context: undefined } : { context }) } as Partial<Actions[number]>));
@@ -85,6 +86,7 @@ describe("Statistics", () => {
       checkIns: [
         checkIn("2026-12-21T09:00:00Z", 2, 4),
         checkIn("2026-12-22T09:00:00Z", 3, 5),
+        checkIn("2026-12-22T11:00:00Z", 5, 1, { unsaid: ["energy", "mood"] }),
         checkIn("2026-12-22T12:00:00Z", 5, 1, { quick: true }),
         checkIn("2026-12-22T13:00:00Z", 5, 1, { deleted: true }),
       ],

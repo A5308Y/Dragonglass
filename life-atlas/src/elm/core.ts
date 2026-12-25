@@ -54,11 +54,8 @@ export interface MoodJson {
   deleted: boolean;
 }
 
-export type MoodEdit = { save: Pick<MoodJson, "mood" | "feelings" | "strengths" | "note"> } | { remove: string };
-
 interface MoodsResult {
   moods: MoodJson[];
-  text: string;
 }
 
 /** A tag worth recording for a day, from Atlas.TagSuggestions; `time` is for reading, e.g. "19:00–22:00". */
@@ -236,10 +233,6 @@ export interface CoreApi {
   };
   loadMoods: {
     payload: { disk: string; local: MoodJson[] };
-    result: MoodsResult;
-  };
-  editMoods: {
-    payload: { disk: string | null; local: MoodJson[]; edit: MoodEdit; now: number; newId: string };
     result: MoodsResult;
   };
   suggestTags: {

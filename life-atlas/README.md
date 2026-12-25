@@ -58,7 +58,7 @@ Command **Dragonglass GTD: Add tag** (bind it to a hotkey) opens a small dialog:
 
 Under **Maybe** it suggests up to five tags for the day, each with a time and the reason; a tap fills in tag and time. They come from, in this order:
 
-- **The day itself:** a tag you have used before that a calendar event, an Oura workout or session, or a mood check-in names. "Sauna with Tom" suggests `sauna`, at the event's time.
+- **The day itself:** a tag you have used before that a calendar event, an Oura workout or session, or a check-in names. "Sauna with Tom" suggests `sauna`, at the event's time.
 - **Earlier days like it:** tags that days with the same event, a word from its title, the same workout or the same feeling usually got. It looks at the 90 days before, and a tag needs at least three such days, 60% of them, and 1.5 times the share it has on other days. Days without any tag don't count, since they may just not have been looked at.
 - **Habits:** tags from at least two of the last eight same weekdays, or three of the last 28 days.
 
@@ -133,14 +133,14 @@ After each import, and whenever you change a tag or log food, the plugin writes 
 | `oura_activity`, `oura_steps` | Activity score and steps for the day |
 | `oura_workout`, `oura_meditation` | Minutes of workouts, and of meditation, breathing and relaxation sessions, on days with any |
 | `atlas_tags` | Tag types of the day |
-| `atlas_feelings` | The feelings from the day's mood check-ins |
+| `atlas_feelings` | The feelings from the day's check-ins |
 | `atlas_outside`, `atlas_daylight_outside` | Minutes away from home that day, and how many of them were between sunrise and sunset (see Location) |
 | `atlas_first_daylight_outside` | When you were first outside in daylight, as `HH:MM` |
 | `atlas_outdoor_light` | Estimated light from time outside, in kilolux-hours (see Weather) |
 | `atlas_screen_mac`, `atlas_screen_after_21`, `atlas_screen_before_bed` | Minutes this Mac's display was on: all day, after 21:00 (until 4:00), and in the hour before bed (see Mac screen time) |
 | `atlas_kcal` | Calories eaten that day, from the calorie log |
 | `atlas_last_meal`, `atlas_last_caffeine` | When the last meal (100 kcal or more) and the last caffeine were, as `HH:MM`, on days where the times are known (see Calorie log) |
-| `atlas_energy`, `atlas_tiredness`, `atlas_mood`, `atlas_stress` | The day's average of the check-ins (1–5, one decimal; see Check-ins and Mood check-ins) |
+| `atlas_energy`, `atlas_tiredness`, `atlas_mood`, `atlas_stress` | The day's average of the check-ins (1–5, one decimal; see Check-ins) |
 
 Sleep values are for the night *before* the day, as in the Oura app. Activity and tags are for the day itself.
 
@@ -166,7 +166,7 @@ Sleep values are for the night *before* the day, as in the Oura app. Activity an
 - **Sync** and **Sleep report:** the arrows and moon icons in the view's header. Sync imports new data, like **Dragonglass GTD: Import Oura data** (the arrows turn while it runs); the sleep report is regenerated and opens in a new tab.
 - **Tagging:** drag across the chart to tag a span, or click to tag a moment. On a phone, press and hold to tag a moment, hold and drag for a span. Click or tap a tag to edit it. Past days without any tag show a **No tags · add** marker in the Tags track.
 - **Calendar:** Google Calendar events in their own track, when turned on (see [Google Calendar](#google-calendar)).
-- **Check-in:** Dragonglass's check-ins and your mood check-ins, when there are any (see [Check-ins](#check-ins) and [Mood check-ins](#mood-check-ins)): a bar as tall as the energy and a dot at the height of the mood. The readout gives all four values, the note, hungry/thirsty/restless and what was chosen next.
+- **Check-in:** your check-ins, when there are any (see [Check-ins](#check-ins)): a bar as tall as the energy and a dot at the height of the mood, or a ring when neither was answered. The readout gives the values, the feelings, the note, hungry/thirsty/restless and what was chosen next.
 - **Readout:** the strip above the chart shows heart rate, sleep stage, tags, calendar events and the other tracks at the pointer (on a phone: where you tapped). It stays at the top while you scroll.
 - **Folding tracks:** click or tap a track's name (Calendar, Place, Sky, Screen, Food, Check-in, Sessions, Activity, the sleep stages, HR) to fold it to a thin dotted row, and again to bring it back. Folded tracks are left out of the readout as well. The timeline remembers them per device.
 - **Keys** (after clicking into the timeline): ← → move through time, `[` `]` previous and next day, `+` `−` zoom, `0` the whole day, `T` today, `N` add a tag.
@@ -175,28 +175,21 @@ Sleep values are for the night *before* the day, as in the Oura app. Activity an
 
 ## Check-ins
 
-Dragonglass's **What to do next?** starts with a short check-in: energy, tiredness, mood and stress (1–5), time available, hungry/thirsty/restless and a note. It saves them to `GTD/check-ins.json` (setting **Check-ins file**; empty turns this off). Life Atlas only reads that file, never writes it:
+**Dragonglass GTD: Check in** (or the smile icon in the ribbon and in the timeline's header) asks how you are right now. It is the same dialog as in [What to do next?](../README.md#what-to-do-next). Nothing in it has to be answered: one tap and **Save** is a whole check-in, and what you leave out counts nowhere.
+
+- **Mood** from 1 (low) to 5 (good).
+- Stavemann's **Gefühlsstern**, for what the number can't say: eight rays for Trauer, Scham, Freude, Zuneigung, Niedergeschlagenheit, Abneigung, Ärger and Angst. A tap on a ray sets the feeling and, by the distance from the middle, its strength from 1 to 10. Tap again elsewhere on the ray to correct it, or tap the feeling below the star to take it off. Several can go together. A tap in the middle (Gleichgültigkeit) means that nothing much is going on. With the keyboard, Tab goes from ray to ray and the arrow keys set the strength.
+- **Energy**, **Tiredness** and **Stress** from 1 to 5, **Hungry**, **Thirsty**, **Restless** and a note. A second tap takes an answer back.
+
+It counts for the moment you save it. The dialog lists the day's check-ins below, where a slip can be deleted. Check-ins are saved to `GTD/check-ins.json` (**Check-in file** under **What to do next?** in the settings). From there they go to:
 
 - **Timeline:** a **Check-in** track (see Timeline).
-- **Daily notes:** `atlas_energy`, `atlas_tiredness`, `atlas_mood` and `atlas_stress`, the day's averages. They are updated for today and yesterday whenever the file changes; **Update daily notes from Oura data** fills in earlier days.
+- **Daily notes:** `atlas_energy`, `atlas_tiredness`, `atlas_mood` and `atlas_stress`, the day's averages, and `atlas_feelings`, the day's feelings. They are updated for today and yesterday whenever the file changes; **Update daily notes from Oura data** fills in earlier days. If you change the time or energy in **What to do next?** instead of checking in, the mood is carried over from the check-in before, so it only counts on days without any other.
+- **Day report:** energy, mood and stress by time of day, by weekday and after a good or a poor night, and under **How you felt** how often each feeling came up, how strong it was, at what time of day, and how strong it was after a good or a poor night. The feelings aren't part of the copied numbers.
 - **Days:** like meals, a check-in before 4:00 counts for the evening before.
-- Deleted check-ins (kept in the file as tombstones) and entries that can't be read are skipped.
 
-## Mood check-ins
+**Earlier check-ins** all stay and count together with the new ones. The mood check-ins from Life Atlas's own dialog are in `Life Atlas/moods.json` (setting **Earlier moods file**), which is only read now, never written. The oldest keep the words they were saved with (happy, calm…), which have no strength.
 
-**Dragonglass GTD: Check in mood** (or the smile icon in the ribbon and in the timeline's header) asks for one tap from 1 (low) to 5 (good). Below it is Stavemann's **Gefühlsstern**, for what the number can't say: eight rays for Trauer, Scham, Freude, Zuneigung, Niedergeschlagenheit, Abneigung, Ärger and Angst. A tap on a ray sets the feeling and, by the distance from the middle, its strength from 1 to 10. Tap again elsewhere on the ray to correct it, or tap the feeling below the star to take it off. Several can go together. A tap in the middle (Gleichgültigkeit) means that nothing much is going on. The star and a note are optional. With the keyboard, Tab goes from ray to ray and the arrow keys set the strength.
-
-It counts for the moment you save it. The dialog lists the day's mood check-ins below, where a slip can be deleted. It works on the phone as well as on the Mac.
-
-They count together with the moods from Dragonglass's check-ins, on the same scale:
-
-- **Timeline:** a dot in the **Check-in** track, as high as the mood. The readout gives the mood, the feelings with their strength ("Angst 7, Trauer 3") and the note.
-- **Daily notes:** `atlas_feelings` lists the day's feelings, and `atlas_mood` averages both sources. A quick look in Dragonglass repeats the mood from the check-in before, so it only counts on days without any other.
-- **Day report:** mood by time of day, by weekday and after a good or a poor night, and under **How you felt** how often each feeling came up, how strong it was, at what time of day, and how strong it was after a good or a poor night. The feelings aren't part of the copied numbers.
-
-Earlier check-ins keep the words they were saved with (happy, calm…), which have no strength.
-
-They are saved to `Life Atlas/moods.json` (setting **Moods file**) and merged on every change, like the tags. Dragonglass's file stays untouched: an entry there is a whole survey, so a mood alone would read as average energy and stress, and Dragonglass would base its next suggestions on it.
 
 ## Location
 
@@ -300,7 +293,7 @@ Settings:
 - **What stands out:** the few findings with enough data behind them.
 - **When things get done:** finished Actions, Sittings, reached goals, energy and mood by time of day and by weekday.
 - **After a good or a poor night:** Actions done, focused time, energy, mood and stress on the day after a night in the poorer half of your nights against the better half, by sleep score and by time asleep. Compared as in the sleep report.
-- **How you felt:** the feelings from your mood check-ins (see [Mood check-ins](#mood-check-ins)).
+- **How you felt:** the feelings from your check-ins (see [Check-ins](#check-ins)).
 - **Which Actions get done:** the share done within two weeks, by size, energy, context and mode, and the ten that have been open the longest.
 - **What gets picked in "What to do next?"**, and what kept you away from the system.
 - **Which views help:** visits, their length, and how many led to something. This needs Dragonglass's usage log.

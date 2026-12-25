@@ -259,7 +259,29 @@ suite =
                             , has "| 9:00–12:00 | 1 (100%) | 0 | – | 2.0 (n=1) | 3.0 (n=3) |"
                             , has "| – | 5.0 (n=1) |"
                             , has "| Secret word | 2 | – | 3.0 (n=2) |"
-                            , has "1 check-in, 2 mood check-ins and 2 nights"
+                            , has "3 check-ins and 2 nights"
+                            ]
+            , test "reads the feelings and the scales that were said from the one check-in too" <|
+                \_ ->
+                    note (nights [ ( "2026-12-20", 60 ), ( "2026-12-21", 80 ) ])
+                        { nothing
+                            | checkIns =
+                                [ checkIn "2026-12-20T09:00:00.000Z"
+                                    2
+                                    [ ( "moment", E.bool True )
+                                    , ( "unsaid", E.list E.string [ "energy", "mood" ] )
+                                    , ( "feelings", E.list E.string [ "angst" ] )
+                                    , ( "strengths", E.object [ ( "angst", E.int 8 ) ] )
+                                    ]
+                                ]
+                            , moods = [ starOn 21 4 [ ( "angst", 2 ) ] ]
+                        }
+                        |> Expect.all
+                            [ has "| Angst | 2 | 5.0 (n=2) | 4.0 (n=1) |"
+                            , has "| Angst ⚠︎ | 8.0 (n=1) | 2.0 (n=1) | +6.0 |"
+                            , has "| Energy (1–5) ⚠︎ | – | – |"
+                            , has "2 check-ins and 2 nights"
+                            , hasNot "led to a pick"
                             ]
             , test "says when the star's feelings come up, counting those not marked as 0" <|
                 \_ ->

@@ -175,11 +175,13 @@ The view suggests one thing to do, large, with a few alternatives below. An Acti
 
 **Open Project** on a started Action opens its Project page. An Action without a Project has **Show on the board** instead, which opens the Action board with its card above the columns (**Picked in What to do next?**), whatever the view filters or hides. It stays there until it is finished or dismissed with ×, and the view itself doesn't change.
 
+**Check in** opens the same check-in as the smile icon in the ribbon ([Check-ins](life-atlas/README.md#check-ins)), and works without Life Atlas too. Its energy, tiredness, stress and what your body needs change the suggestions, and everything is optional. A check-in from the last 45 minutes counts already when the view opens. If you use ChatGPT here, it gets the answers and the note, but never the feelings, nor the note of a check-in made elsewhere.
+
 The sentence on top says what the suggestions are based on, for example "I have until 14:00 and normal energy, in focused mode and Laptop or Phone context". Each word can be changed:
 
 - **Time** ends at the next event on your calendar, if that is sooner than the time you would have otherwise. Actions with a longer estimate are left out. Picking a time by hand overrides the calendar. All-day events don't count.
 - **Energy** starts at low after a poor night: when Life Atlas has brought a sleep score under 70 for last night, with or without a daily note, light Actions gain and heavy ones come last, on Today too, and a line says why. They stay on the list, while picking low energy yourself leaves them out. It is only a guess, so once a check-in today says normal or high energy, it is over for the day. **Poor night** in the view's settings sets the score, and 0 switches it off.
-- **Mode** is one of the modes your Next Actions have. Actions with that mode come first and those with another mode later; Actions without one stay where they are. The word is only there once an Action has a mode. **Restless** in the full check-in also favors Actions with the mode "restless".
+- **Mode** is one of the modes your Next Actions have. Actions with that mode come first and those with another mode later; Actions without one stay where they are. The word is only there once an Action has a mode. **Restless** in the check-in also favors Actions with the mode "restless".
 - **Context** is where you are and what you have at hand. Several can be chosen, for example Home and Laptop. Actions that need another context are left out; Actions without one stay, and so do Calendar Actions, the reading list and an Action you already started. The word is only there once a Next Action has a context. The choice is kept for the next look within 45 minutes, then starts at "any" again.
 
 Calendar Actions are suggested from 15 minutes before their start, all day when they have no time, and afterwards until they are ticked off. Events from Google Calendar are read through the [calendar bridge](integrations/google-calendar/README.md) while Google Calendar sync is on; **Calendars** in the view's settings lists which ones (your main calendar by default, empty for none). ChatGPT, if you use it there, is told when the next event starts, never what it is.
@@ -336,7 +338,7 @@ When an Action is edited from Project Details, it can be converted into an Activ
 - **Added and finished**: the Actions created and done in each of the last twelve weeks.
 - **Focus time by area**: hours in Sittings a week, by the Project's area (a sub-project's is its top-level Project's). The four areas with the most time in the year have a colour; the rest is added up.
 - **Where things get done**: the year's Actions done by context.
-- **Energy and mood**: weekly averages of your check-ins in **What to do next?**. Quick looks are left out, because they repeat the answers from before.
+- **Energy and mood**: weekly averages of your check-ins. Answers you left out don't count, and neither does a changed word in **What to do next?**, which repeats the rest from before.
 - **Which views you use**: how long each Dragonglass view was open in the last twelve weeks, how often, and how many changes were made from it, with the views you didn't open named below.
 - **Time in Dragonglass**: the hours in all its views a week.
 

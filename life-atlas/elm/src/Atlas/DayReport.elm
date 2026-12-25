@@ -14,7 +14,7 @@ Like meals and check-ins, what happens before 4:00 belongs to the evening before
 import Atlas.CheckIns as CheckIns exposing (CheckIn)
 import Atlas.Day as Day exposing (Day, Range)
 import Atlas.Dragonglass as Dragonglass exposing (Action, Change, Pickings, Sitting, Visit)
-import Atlas.Moods as Moods exposing (Mood)
+import Atlas.Moods as Moods exposing (Feeling)
 import Atlas.Numbers as Numbers
 import Atlas.Report as Report
 import Atlas.Star as Star
@@ -40,14 +40,23 @@ type alias Input =
     -- How someone felt, from filled-in check-ins only.
     , feelings : List CheckIn
 
-    -- Moods from those and from the mood check-ins.
+    -- Moods from those and from the earlier mood check-ins.
     , moods : List { time : Int, mood : Int }
-    , moodCheckIns : List Mood
+
+    -- Moods with the feelings beside them, likewise from both.
+    , felt : List Felt
+    , checkInCount : Int
     , pickings : List Pickings
 
     -- One per device and month.
     , usage : List { visits : List Visit, changes : List Change }
     }
+
+
+{-| What a check-in said beyond energy and stress, whichever dialog it is from.
+-}
+type alias Felt =
+    { time : Int, mood : Maybe Int, feelings : List Feeling }
 
 
 inputDecoder : D.Decoder Input
@@ -62,6 +71,9 @@ inputWithoutMoods =
             let
                 checkIns =
                     CheckIns.parse checkInsText
+
+                felt mood entry =
+                    { time = entry.time, mood = mood, feelings = entry.feelings }
             in
             { today = today
             , generated = generated
@@ -71,7 +83,11 @@ inputWithoutMoods =
             , sittings = Dragonglass.parseSittings sittings
             , feelings = List.filter (not << .quick) checkIns
             , moods = CheckIns.moodRatings checkIns moods
-            , moodCheckIns = moods
+            , felt =
+                List.map (\m -> felt (Just m.mood) m) moods
+                    ++ List.map (\c -> felt c.mood c) checkIns
+                    |> List.sortBy .time
+            , checkInCount = List.length moods + List.length checkIns
             , pickings = Dragonglass.parsePickings checkInsText
             , usage = List.map (Dragonglass.parseUsage zone) usage
             }
@@ -152,7 +168,7 @@ type alias Facts =
     , focus : List { day : Day, minutes : Int, sitting : Sitting }
     , feelings : List { day : Day, minutes : Int, checkIn : CheckIn }
     , moods : List { day : Day, minutes : Int, mood : Int }
-    , moodCheckIns : List { day : Day, minutes : Int, checkIn : Mood }
+    , felt : List { day : Day, minutes : Int, checkIn : Felt }
     , nights : Dict Int NightMetrics
 
     -- From the first completion or Sitting to yesterday.
@@ -216,8 +232,8 @@ gather nights input =
                     )
                 |> List.filter over
 
-        moodCheckIns =
-            input.moodCheckIns
+        felt =
+            input.felt
                 |> List.map
                     (\m ->
                         let
@@ -241,7 +257,7 @@ gather nights input =
     , focus = focus
     , feelings = feelings
     , moods = moods
-    , moodCheckIns = moodCheckIns
+    , felt = felt
     , nights = nights
     , doneDays = since (List.map .day done)
     , focusDays = since (List.map .day focus)
@@ -252,12 +268,7 @@ basis : Facts -> String
 basis facts =
     [ Just (plural (List.length facts.done) "finished Action" ++ " in " ++ plural (List.length facts.doneDays) "day")
     , Just (plural (List.length facts.focus) "Sitting")
-    , Just (plural (List.length facts.input.pickings) "check-in")
-    , if List.isEmpty facts.input.moodCheckIns then
-        Nothing
-
-      else
-        Just (plural (List.length facts.input.moodCheckIns) "mood check-in")
+    , Just (plural facts.input.checkInCount "check-in")
     , Just (plural (Dict.size facts.nights) "night")
     ]
         |> List.filterMap identity
@@ -435,7 +446,7 @@ timesSection facts =
                             ]
                                 ++ focusCells (List.filter (within b) facts.focus)
                                 ++ [ feltCell (.checkIn >> .energy) (List.filter (within b) facts.feelings)
-                                   , feltCell .mood (List.filter (within b) facts.moods)
+                                   , feltCell (.mood >> Just) (List.filter (within b) facts.moods)
                                    ]
                         )
                 )
@@ -458,7 +469,7 @@ timesSection facts =
                             , perDay (\_ -> Numbers.duration) (List.sum (List.map (.sitting >> .minutes) focused)) (daysOf facts.focusDays)
                             , goalCell focused
                             , feltCell (.checkIn >> .energy) (on facts.feelings)
-                            , feltCell .mood (on facts.moods)
+                            , feltCell (.mood >> Just) (on facts.moods)
                             ]
                         )
                 )
@@ -493,11 +504,15 @@ achieved entry =
     entry.sitting.outcome == Just "achieved"
 
 
-feltCell : (a -> Int) -> List a -> String
+feltCell : (a -> Maybe Int) -> List a -> String
 feltCell get list =
-    case Stats.mean (List.map (get >> toFloat) list) of
+    let
+        given =
+            List.filterMap get list
+    in
+    case Stats.mean (List.map toFloat given) of
         Just mean ->
-            Report.fixed 1 mean ++ " (n=" ++ String.fromInt (List.length list) ++ ")"
+            Report.fixed 1 mean ++ " (n=" ++ String.fromInt (List.length given) ++ ")"
 
         Nothing ->
             "–"
@@ -573,19 +588,20 @@ measures facts =
     [ { metric = metric "Actions done" "" True, days = facts.doneDays, on = \day -> Just (Dict.get (Day.toInt day) doneOn |> Maybe.withDefault 0) }
     , { metric = metric "Focused time" "min" True, days = facts.focusDays, on = \day -> Just (Dict.get (Day.toInt day) focusOn |> Maybe.withDefault 0) }
     , averageADay "Energy (1–5)" True facts.feelings (.checkIn >> .energy)
-    , averageADay "Mood (1–5)" True facts.moods .mood
+    , averageADay "Mood (1–5)" True facts.moods (.mood >> Just)
     , averageADay "Stress (1–5)" False facts.feelings (.checkIn >> .stress)
     ]
 
 
 {-| The average of a day's entries, on the days that have any.
 -}
-averageADay : String -> Bool -> List { a | day : Day } -> ({ a | day : Day } -> Int) -> Measure
+averageADay : String -> Bool -> List { a | day : Day } -> ({ a | day : Day } -> Maybe Int) -> Measure
 averageADay label higherIsBetter list get =
     let
         means =
             list
-                |> List.foldl (\f -> Dict.update (Day.toInt f.day) (Maybe.withDefault [] >> (::) (toFloat (get f)) >> Just)) Dict.empty
+                |> List.filterMap (\f -> Maybe.map (Tuple.pair (Day.toInt f.day)) (get f))
+                |> List.foldl (\( day, value ) -> Dict.update day (Maybe.withDefault [] >> (::) (toFloat value) >> Just)) Dict.empty
                 |> Dict.map (\_ values -> Stats.mean values)
     in
     { metric = metric label "" higherIsBetter
@@ -594,30 +610,30 @@ averageADay label higherIsBetter list get =
     }
 
 
-{-| What came up in the mood check-ins, the most frequent first. Only in the note: feelings are too personal for the
+{-| What came up in the check-ins, the most frequent first. Only in the note: feelings are too personal for the
 numbers for someone else.
 -}
 feelingsSection : Facts -> List String
 feelingsSection facts =
     let
         with name =
-            List.filter (\f -> List.any (.name >> (==) name) f.checkIn.feelings) facts.moodCheckIns
+            List.filter (\f -> List.any (.name >> (==) name) f.checkIn.feelings) facts.felt
 
         times =
             with >> List.length
     in
-    case Moods.feelingNames (List.map .checkIn facts.moodCheckIns) |> List.sortBy (\name -> ( -(times name), name )) of
+    case Moods.feelingNames (List.map .checkIn facts.felt) |> List.sortBy (\name -> ( -(times name), name )) of
         [] ->
             []
 
         names ->
-            [ "## How you felt", "", "The feelings from your mood check-ins, how strong they were and the average mood that went with them.", "" ]
+            [ "## How you felt", "", "The feelings from your check-ins, how strong they were and the average mood that went with them.", "" ]
                 ++ table [ "Feeling", "Times", "Strength (1–10)", "Mood (1–5)" ]
                     (List.map
                         (\name ->
                             [ feelingCell name
                             , String.fromInt (times name)
-                            , feltCell identity (List.filterMap (.checkIn >> strengthOf name) (with name))
+                            , feltCell (.checkIn >> strengthOf name) (with name)
                             , feltCell (.checkIn >> .mood) (with name)
                             ]
                         )
@@ -626,7 +642,7 @@ feelingsSection facts =
                 ++ starSection facts (List.filter (\name -> List.member name Star.rays) names)
 
 
-strengthOf : String -> Mood -> Maybe Int
+strengthOf : String -> Felt -> Maybe Int
 strengthOf name checkIn =
     List.filter (\f -> f.name == name) checkIn.feelings |> List.head |> Maybe.andThen .strength
 
@@ -640,7 +656,7 @@ starSection facts names =
         onStar =
             List.filter
                 (\f -> List.any (\feeling -> feeling.strength /= Nothing || feeling.name == Star.neutral) f.checkIn.feelings)
-                facts.moodCheckIns
+                facts.felt
 
         inBlocks =
             blocks
@@ -654,7 +670,7 @@ starSection facts names =
             averageADay (Star.label name)
                 (List.member name [ "freude", "zuneigung" ])
                 onStar
-                (.checkIn >> strengthOf name >> Maybe.withDefault 0)
+                (.checkIn >> strengthOf name >> Maybe.withDefault 0 >> Just)
     in
     if List.isEmpty names then
         []

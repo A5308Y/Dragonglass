@@ -772,11 +772,10 @@ export class GtdSettingTab extends PluginSettingTab {
     });
     const sectionEl = section.createDiv({ cls: "dg-settings-section-content" });
     sectionEl.createEl("p", {
-      text: "A short check-in (energy, tiredness, mood, stress, time, hungry / thirsty / restless), then suggestions for the "
-        + "next move: Actions, processing, a Sitting, checklists, a walk, food or a break, the reading list, and the lists "
-        + "below. The view opens on a quick look (energy and time only, from the last check-in) ordered by rules; the "
-        + "full check-in is one click away. The time you have ends at the next thing on your calendar. When you're signed in with ChatGPT (Chat, above), it picks too, using the "
-        + "ChatGPT plan's allowance: after a full check-in by itself, on a quick look when asked. ChatGPT's picks need "
+      text: "Suggestions for the next move: Actions, processing, a Sitting, checklists, a walk, food or a break, the reading list, and the lists "
+        + "below, ordered by rules for the time and energy you have. A check-in (mood, feelings, energy, tiredness, "
+        + "stress) is one click away. The time you have ends at the next thing on your calendar. When you're signed in with ChatGPT (Chat, above), it picks too, using the "
+        + "ChatGPT plan's allowance: after a check-in by itself, otherwise when asked. ChatGPT's picks need "
         + "the desktop app; the rest works on the phone too.",
     });
 

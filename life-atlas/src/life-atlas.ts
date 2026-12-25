@@ -32,7 +32,6 @@ import { MoodStore } from "./moodStore";
 import { TagStore } from "./tagStore";
 import { writeTodayNote } from "./todayNote";
 import { CALORIES_VIEW, CaloriesView } from "./ui/caloriesView";
-import { MoodModal } from "./ui/moodModal";
 import { TagModal, type TagDialogOptions } from "./ui/tagModal";
 import { TIMELINE_VIEW, TimelineView } from "./ui/timelineView";
 import type { DayCues, FoodInput } from "./elm/core";
@@ -80,6 +79,8 @@ export class LifeAtlas extends Component {
     readonly settings: LifeAtlasSettings,
     readonly saveSettings: () => Promise<void>,
     private readonly shared: () => SharedSettings,
+    /** Opens Dragonglass's check-in dialog. */
+    readonly openCheckIn: () => void,
   ) {
     super();
     this.app = host.app;
@@ -129,7 +130,6 @@ export class LifeAtlas extends Component {
 
     this.addRibbonIcon("activity", "Open personal timeline", () => void this.openTimeline());
     this.addRibbonIcon("utensils", "Open calorie log", () => void this.openCalories());
-    this.addRibbonIcon("smile", "Check in mood", () => this.openMoodDialog());
 
     this.addCommand({
       id: "import",
@@ -140,11 +140,6 @@ export class LifeAtlas extends Component {
       id: "add-tag",
       name: "Add tag",
       callback: () => this.openTagDialog(),
-    });
-    this.addCommand({
-      id: "check-in-mood",
-      name: "Check in mood",
-      callback: () => this.openMoodDialog(),
     });
     this.addCommand({
       id: "open-timeline",
@@ -362,9 +357,6 @@ export class LifeAtlas extends Component {
     }
   }
 
-  openMoodDialog(): void {
-    new MoodModal(this.app, this.moods).open();
-  }
 
   /**
    * Once a day, from the reminder time in the morning on: if yesterday has no

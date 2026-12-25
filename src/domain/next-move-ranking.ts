@@ -9,7 +9,7 @@
  */
 
 import { jsonObject, tidy, withoutThinking } from "./brainstorm-partner";
-import { AWAY_REASON_TEXT, capacityLevel, type CheckIn, type CheckInAnswers, type DayHealth } from "./check-in";
+import { AWAY_REASON_TEXT, capacityLevel, saidScale, type CheckIn, type CheckInAnswers, type DayHealth, type Scale } from "./check-in";
 import { TOP_COUNT, type Candidate } from "./next-move";
 
 export interface RankingPick {
@@ -26,8 +26,8 @@ export interface Ranking {
 /** A past check-in as the model sees it. */
 export interface RecentCheckIn {
   at: string;
-  energy: number;
-  mood: number;
+  energy: number | null;
+  mood: number | null;
   chosen: string | null;
   dismissed: string[];
 }
@@ -68,6 +68,8 @@ export function promptKeys(candidates: readonly Candidate[]): Map<string, Candid
 export interface RankingRequest {
   now: Date;
   answers: CheckInAnswers;
+  /** The scales the person left out, which are left out here too. */
+  unsaid?: readonly Scale[];
   /** The minutes there are. */
   minutes: number;
   /** When the next commitment starts, if that is what ends the time. Never what it is: it may be someone else's business. */
@@ -85,10 +87,12 @@ export function rankingInput(request: RankingRequest): string {
     `Now: ${weekday}, ${pad(now.getHours())}:${pad(now.getMinutes())}`,
     "",
     "Check-in (scales 1 to 5):",
-    `- energy ${answers.energy} (1 drained, 5 full)`,
-    `- tiredness ${answers.tiredness} (1 wide awake, 5 very tired)`,
-    `- mood ${answers.mood} (1 low, 5 good)`,
-    `- stress ${answers.stress} (1 calm, 5 very tense)`,
+    ...([
+      ["energy", "1 drained, 5 full"],
+      ["tiredness", "1 wide awake, 5 very tired"],
+      ["mood", "1 low, 5 good"],
+      ["stress", "1 calm, 5 very tense"],
+    ] as const).filter(([scale]) => !request.unsaid?.includes(scale)).map(([scale, ends]) => `- ${scale} ${answers[scale]} (${ends})`),
     `- overall capacity: ${capacityLevel(answers)}`,
     `- time available: ${request.until
       ? `about ${request.minutes} minutes, until their next calendar event at ${request.until}`
@@ -140,12 +144,12 @@ export function parseRanking(text: string, candidates: readonly Candidate[], ava
 export function recentForRanking(entries: readonly CheckIn[], now: Date, excludeId: string): RecentCheckIn[] {
   const since = now.getTime() - 14 * 86_400_000;
   return entries
-    .filter((entry) => !entry.deleted && entry.id !== excludeId && Date.parse(entry.at) >= since)
+    .filter((entry) => !entry.deleted && !entry.moment && entry.id !== excludeId && Date.parse(entry.at) >= since)
     .slice(0, 10)
     .map((entry) => ({
       at: entry.at,
-      energy: entry.energy,
-      mood: entry.mood,
+      energy: saidScale(entry, "energy"),
+      mood: saidScale(entry, "mood"),
       chosen: entry.chosen?.title ?? null,
       dismissed: entry.dismissed.map((pick) => pick.title),
     }));
@@ -195,11 +199,11 @@ function recentLines(recent: readonly RecentCheckIn[]): string[] {
       const at = new Date(entry.at);
       const when = `${at.toLocaleDateString("en-GB", { weekday: "short" })} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
       const parts = [
-        `energy ${entry.energy}, mood ${entry.mood}`,
+        [entry.energy === null ? "" : `energy ${entry.energy}`, entry.mood === null ? "" : `mood ${entry.mood}`].filter(Boolean).join(", "),
         entry.chosen ? `chose “${clipLine(entry.chosen, 120)}”` : "chose nothing",
         ...(entry.dismissed.length ? [`set aside ${entry.dismissed.slice(0, 5).map((title) => `“${clipLine(title, 80)}”`).join(", ")}`] : []),
       ];
-      return `- ${when}: ${parts.join("; ")}`;
+      return `- ${when}: ${parts.filter(Boolean).join("; ")}`;
     }),
     "",
   ];
