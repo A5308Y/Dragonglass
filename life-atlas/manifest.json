@@ -1,9 +1,0 @@
-{
-  "id": "life-atlas",
-  "name": "Life Atlas",
-  "version": "0.1.0",
-  "minAppVersion": "1.11.4",
-  "description": "Oura Ring data, calories, tags, daylight and screen time in your vault: a timeline, daily note properties and a tag report.",
-  "author": "Andreas Hellwig",
-  "isDesktopOnly": false
-}

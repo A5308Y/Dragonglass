@@ -347,7 +347,7 @@ view model =
                 (Just (timeHint model))
                 [ input [ id "atlas-tag-time", type_ "text", placeholder "now, 19:00, 19-22, empty = all day", value model.time, onInput SetTime ] [] ]
             , field "Note" Nothing [ input [ type_ "text", placeholder "optional", value model.note, onInput SetNote ] [] ]
-            , div [ class "atlas-modal-actions" ]
+            , div [ class "dg-modal-actions" ]
                 [ if List.any (\t -> t.tagType == model.checkInTag) (Tags.onDay model.day model.tags) then
                     text ""
 
@@ -453,7 +453,7 @@ tagRow model tag =
             ]
         , div [ class "setting-item-control" ]
             [ button [ type_ "button", onClick (Edit tag) ] [ text "Edit", Ui.srOnly (" " ++ tag.tagType) ]
-            , button [ type_ "button", class "atlas-quiet-danger", onClick (Delete tag.id) ] [ text "Delete", Ui.srOnly (" " ++ tag.tagType) ]
+            , button [ type_ "button", class "dg-quiet-danger", onClick (Delete tag.id) ] [ text "Delete", Ui.srOnly (" " ++ tag.tagType) ]
             ]
         ]
 

@@ -35,7 +35,7 @@ render meta analyses =
                 ++ Day.toString meta.range.start
                 ++ " to "
                 ++ Day.toString meta.range.end
-                ++ "). Regenerate with **Life Atlas: Create sleep report**; this note is overwritten."
+                ++ "). Regenerate with **Dragonglass GTD: Create sleep report**; this note is overwritten."
             , ""
             , "> [!info] How to read this"
             , "> A tag on a day is compared with the night after it, and in the last column with the night after that."
@@ -47,7 +47,7 @@ render meta analyses =
                 ++ [ "" ]
     in
     if List.isEmpty analyses then
-        String.join "\n" (intro ++ [ "No tags in this range yet. Add some with **Life Atlas: Add tag**.", "" ])
+        String.join "\n" (intro ++ [ "No tags in this range yet. Add some with **Dragonglass GTD: Add tag**.", "" ])
 
     else
         let

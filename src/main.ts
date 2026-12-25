@@ -46,6 +46,7 @@ import { describeLinearSync, parseLinearSettings } from "./domain/linear";
 import { MiteSync } from "./sitting/mite-sync";
 import { MailPasswords } from "./mail/mail-passwords";
 import { CalendarSecret } from "./calendar/calendar-secret";
+import { LIFE_ATLAS_VIEWS, LifeAtlasPart } from "./life-atlas-part";
 import { parseMiteSettings } from "./domain/mite";
 import { AgentService } from "./agent/agent-service";
 import { checkDeviceCopy } from "./ui/check-device-copy";
@@ -102,6 +103,7 @@ export default class DragonglassGtdPlugin extends Plugin {
   mailPasswords!: MailPasswords;
   calendarSecret!: CalendarSecret;
   agent!: AgentService;
+  lifeAtlas!: LifeAtlasPart;
   chatPlan!: ChatGptPlan;
   private chat!: ChatService;
   private checkIns!: CheckInService;
@@ -267,7 +269,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       processInboxItem: (itemId) => void this.processInbox(itemId),
     }));
     // Uncaught errors from Dragonglass's code show above its views, not only in the console.
-    new ErrorBar(this.app, Object.values(LINKED_VIEWS)).register(this);
+    new ErrorBar(this.app, [...Object.values(LINKED_VIEWS), ...LIFE_ATLAS_VIEWS]).register(this);
     this.register(this.sitting.start(this.addStatusBarItem()));
     this.addRibbonIcon("sun", "Open Today", () => void this.activateView(TODAY_VIEW_TYPE));
     const board = this.addRibbonIcon("list-checks", "Open GTD Action Board", () => void this.openList(BOARD_VIEW_TYPE));
@@ -287,6 +289,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.register(() => this.ribbonAttention.stop());
     this.addSettingTab(new GtdSettingTab(this.app, this));
     this.registerCommands();
+    await this.startLifeAtlas();
 
     this.app.workspace.onLayoutReady(() => void this.initializeIndex());
     this.app.workspace.onLayoutReady(() => this.usageLog.start(this));
@@ -297,6 +300,35 @@ export default class DragonglassGtdPlugin extends Plugin {
       const timer = window.setTimeout(() => void this.sendToMite(false), 30_000);
       this.register(() => window.clearTimeout(timer));
     });
+  }
+
+  /** Last, since the GTD views don't need it: it tells its own problems and never throws. */
+  private async startLifeAtlas(): Promise<void> {
+    this.lifeAtlas = new LifeAtlasPart(this, {
+      shared: () => ({
+        checkInsFile: this.settings.nextMove.checkInPath,
+        sittingsFile: this.settings.sitting.storePath,
+        usageFolder: this.settings.usageLog.directory,
+        calendarEndpointUrl: this.settings.googleCalendar.endpointUrl,
+        calendarSecret: this.calendarSecret.get(),
+        calendarIds: this.settings.nextMove.calendarIds,
+        dailyNoteFolder: this.settings.nextMove.dailyNoteFolder,
+        dailyNoteFormat: this.settings.nextMove.dailyNoteFormat,
+      }),
+      dragonglassSide: () => ({
+        calendarEndpointUrl: this.settings.googleCalendar.endpointUrl,
+        calendarIds: this.settings.nextMove.calendarIds,
+        dailyNoteFolder: this.settings.nextMove.dailyNoteFolder,
+        dailyNoteFormat: this.settings.nextMove.dailyNoteFormat,
+      }),
+      saveDragonglassSide: async ({ calendarEndpointUrl, dailyNoteFolder, dailyNoteFormat }) => {
+        this.settings.googleCalendar.endpointUrl = calendarEndpointUrl;
+        Object.assign(this.settings.nextMove, { dailyNoteFolder, dailyNoteFormat });
+        await this.saveData(this.persistedSettings());
+      },
+    });
+    await this.lifeAtlas.start();
+    this.calendarSecret.adopt(this.lifeAtlas.settings.calendarSecretName);
   }
 
   /** What waits in which view: the dots on the ribbon and in Today's list of views. */

@@ -1616,7 +1616,7 @@ view model =
     -- Focusable, so the keys work once you click into the timeline. The bar and the
     -- body are always there: the host measures the body's width for the chart.
     div
-        [ classList [ ( "atlas-view atlas-timeline", True ), ( "is-controls-open", model.controlsOpen ) ]
+        [ classList [ ( "dg-view atlas-timeline", True ), ( "is-controls-open", model.controlsOpen ) ]
         , attribute "tabindex" "0"
         , Html.Events.custom "keydown" keyDecoder
         ]
@@ -1680,13 +1680,13 @@ the sleep report are actions in the view's own header (src/ui/timelineView.ts).
 -}
 viewBar : Model -> Loaded -> Html Msg
 viewBar model loaded =
-    div [ class "atlas-toolbar atlas-one-bar" ]
+    div [ class "dg-toolbar dg-one-bar" ]
         [ button [ class "atlas-step", onClick (Navigate (Day.add -1 loaded.day)) ] (Ui.iconLabel "‹" "Previous day")
         , datePicker loaded.day
         , button [ class "atlas-step", onClick (Navigate (Day.add 1 loaded.day)) ] (Ui.iconLabel "›" "Next day")
         , button [ class "atlas-today", onClick Today ] [ text "Today" ]
         , zoomControl model loaded
-        , button [ class "mod-cta atlas-bar-end", onClick AddTag ]
+        , button [ class "mod-cta dg-bar-end", onClick AddTag ]
             [ span [ class "atlas-add-sign", attribute "aria-hidden" "true" ] [ text "+" ]
             , span [ class "atlas-add-words" ] [ text "Add tag" ]
             ]
@@ -1696,8 +1696,8 @@ viewBar model loaded =
           else
             text ""
         , if model.touchDevice then
-            div [ class "atlas-more-controls" ]
-                [ div [ class "atlas-shortcut-hint" ]
+            div [ class "dg-more-controls" ]
+                [ div [ class "dg-shortcut-hint" ]
                     [ text "Swipe sideways to move through time, pinch to zoom, tap to see the values. Press and hold to tag a moment, hold and drag to tag a span. Tap a tag to edit it, a track's name to fold it." ]
                 ]
 
@@ -2008,7 +2008,7 @@ zoomControl model loaded =
                 [ text label ]
     in
     div [ class "atlas-segments atlas-zoom", attribute "role" "group", attribute "aria-labelledby" "atlas-zoom-name" ]
-        (span [ Html.Attributes.id "atlas-zoom-name", class "atlas-sr-only" ] [ text "Zoom" ] :: List.map step zoomSteps)
+        (span [ Html.Attributes.id "atlas-zoom-name", class "dg-sr-only" ] [ text "Zoom" ] :: List.map step zoomSteps)
 
 
 {-| Vertical or horizontal scrolling, whichever is larger, in pixels. With

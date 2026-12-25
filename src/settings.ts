@@ -28,6 +28,9 @@ import { addImagePathSetting } from "./ui/image-input";
 import { describeImport, describeMailboxState, mailboxState, normalizeMailPort } from "./domain/mail";
 import { ATTACHMENT_LIMIT_MB, MAX_ATTACHMENTS_PER_MESSAGE } from "./domain/mail-attachments";
 import { DEFAULT_GITHUB, describeGithubSync, GITHUB_NEW_TOKEN } from "./domain/github";
+import { DEFAULT_SETTINGS as DEFAULT_LIFE_ATLAS } from "../life-atlas/src/domain/settings";
+import { SETTINGS_SECTIONS } from "../life-atlas/src/settings";
+import type { LifeAtlasPart } from "./life-atlas-part";
 import { DEFAULT_LINEAR, describeLinearSync } from "./domain/linear";
 import { createUlid as createAccountId } from "./utils/ulid";
 import { isPathInDirectory, normalizeVaultPath } from "./utils/path";
@@ -54,6 +57,8 @@ export class GtdSettingTab extends PluginSettingTab {
   private transcriptionExpanded = false;
   private chatExpanded = false;
   private nextMoveExpanded = false;
+  /** The names of Life Atlas's unfolded sections. */
+  private readonly lifeAtlasExpanded = new Set<string>();
 
   constructor(app: App, private readonly plugin: DragonglassGtdPlugin) {
     super(app, plugin);
@@ -79,7 +84,7 @@ export class GtdSettingTab extends PluginSettingTab {
     containerEl.createEl("h2", { text: "Dragonglass GTD" });
     if (BUILD_TIME) {
       containerEl.createEl("p", {
-        text: `Build ${displayDateTime(new Date(BUILD_TIME))}. Devices that sync the plugin through the vault can run `
+        text: `Version ${this.plugin.manifest.version}, build ${displayDateTime(new Date(BUILD_TIME))}. Devices that sync the plugin through the vault can run `
           + "different builds for a while: if two devices disagree, compare this first.",
       });
     }
@@ -204,10 +209,12 @@ export class GtdSettingTab extends PluginSettingTab {
     this.displayGithub(containerEl);
     this.displayAgent(containerEl);
     this.displayCalendar(containerEl);
+    this.displayLifeAtlas(containerEl);
+    new Setting(containerEl).setName("Usage and timings").setHeading();
     const usageLog = this.plugin.settings.usageLog;
     new Setting(containerEl)
       .setName("Usage log")
-      .setDesc("Notes which Dragonglass view is open and for how long, and what is changed from it, so Statistics and Life Atlas's "
+      .setDesc("Notes which Dragonglass view is open and for how long, and what is changed from it, so Statistics and the "
         + "day report can show which views you use. It holds ids and times, no titles or text, and stays in the vault: one file "
         + "per device and month.")
       .addToggle((toggle) => toggle.setValue(usageLog.enabled).onChange(async (value) => {
@@ -351,6 +358,18 @@ export class GtdSettingTab extends PluginSettingTab {
         });
       });
 
+    const nextMove = this.plugin.settings.nextMove;
+    calendarIdsSetting(sectionEl, nextMove.calendarIds, async (ids) => {
+      nextMove.calendarIds = ids;
+      await this.plugin.saveSettings(false);
+    })
+      .setName("Calendars")
+      .setDesc("Google calendars whose next event ends the time you have in What to do next?, one calendar ID per line: "
+        + "primary is your main one, others are under Google Calendar's Settings and sharing → Integrate calendar. They are "
+        + "only read while the sync above is on. Empty reads none; Calendar Actions always count. ChatGPT is only told when "
+        + "the next event starts.");
+    this.displayTimelineCalendar(sectionEl);
+
     const connectionSetting = new Setting(sectionEl)
       .setName("Connection and sync")
       .addButton((button) => button.setButtonText("Test").onClick(async () => {
@@ -380,6 +399,94 @@ export class GtdSettingTab extends PluginSettingTab {
     const refreshStatus = () => connectionSetting.setDesc(calendarStatusText(this.plugin.getGoogleCalendarStatus()));
     refreshStatus();
     this.unsubscribeCalendarStatus = this.plugin.subscribeGoogleCalendarStatus(refreshStatus);
+  }
+
+  /** The calendar events in Life Atlas's timeline, which come through the same bridge. */
+  private displayTimelineCalendar(sectionEl: HTMLElement): void {
+    const { atlas, settings, save } = this.plugin.lifeAtlas;
+    if (!atlas) return;
+    new Setting(sectionEl)
+      .setName("Events in the timeline")
+      .setDesc("Shows calendar events in Life Atlas's personal timeline, also while the sync above is off. Each Oura import "
+        + "fetches its days and two weeks ahead, and keeps them in the vault.")
+      .addButton((button) => button.setButtonText("Test").onClick(async () => {
+        button.setDisabled(true);
+        try {
+          const { events, calendars, problems } = await atlas.calendar.test(localDate());
+          new Notice([`${events} event(s) today in ${calendars} calendar(s).`, ...problems].join("\n"), problems.length ? 15_000 : 6_000);
+        } catch (error) {
+          new Notice(error instanceof Error ? error.message : "Could not read the calendar.", 10_000);
+        } finally {
+          button.setDisabled(false);
+        }
+      }))
+      .addToggle((toggle) => toggle.setValue(settings.calendarEnabled).onChange(async (value) => {
+        settings.calendarEnabled = value;
+        await save();
+        this.display();
+      }));
+    if (!settings.calendarEnabled) return;
+    calendarIdsSetting(sectionEl, settings.calendarIds, async (ids) => {
+      settings.calendarIds = ids;
+      await save();
+    })
+      .setName("Other calendars in the timeline")
+      .setDesc("Only if the timeline should show other calendars than the ones above. Empty shows the same.");
+    new Setting(sectionEl)
+      .setName("Calendar folder")
+      .setDesc("Vault folder for the timeline's events, one file a month.")
+      .addText((text) => text.setValue(settings.calendarFolder).onChange(async (value) => {
+        settings.calendarFolder = normalizeVaultPath(value) || DEFAULT_LIFE_ATLAS.calendarFolder;
+        await save();
+      }));
+  }
+
+  /** Life Atlas: whether it runs and which plugin runs it, then its sections. */
+  private displayLifeAtlas(containerEl: HTMLElement): void {
+    const part = this.plugin.lifeAtlas;
+    new Setting(containerEl).setName("Life Atlas").setHeading();
+    new Setting(containerEl)
+      .setName("Use Life Atlas")
+      .setDesc(lifeAtlasStatus(part))
+      .addToggle((toggle) => toggle.setValue(part.settings.enabled).onChange(async (value) => {
+        toggle.setDisabled(true);
+        await part.setEnabled(value);
+        this.display();
+      }));
+    const { atlas, settings, save } = part;
+    if (!atlas) return;
+    for (const { name, draw } of SETTINGS_SECTIONS) {
+      const section = containerEl.createEl("details", { cls: "dg-settings-section" });
+      section.open = this.lifeAtlasExpanded.has(name);
+      if (name === "Oura") sectionSummary(section, name, () => atlas.auth.isConnected() ? "Connected" : "Not connected");
+      else section.createEl("summary", { text: name, cls: "dg-settings-section-summary" });
+      section.addEventListener("toggle", () => {
+        if (section.open) this.lifeAtlasExpanded.add(name);
+        else this.lifeAtlasExpanded.delete(name);
+      });
+      const sectionEl = section.createDiv({ cls: "dg-settings-section-content" });
+      draw(sectionEl, { app: this.app, atlas, settings, save, redraw: () => this.display() });
+      if (name === "Daily notes") this.displayDailyNotePlace(sectionEl);
+    }
+  }
+
+  /** Where the daily notes are: Life Atlas writes the health values there, and "What to do next?" reads them. */
+  private displayDailyNotePlace(sectionEl: HTMLElement): void {
+    const settings = this.plugin.settings.nextMove;
+    new Setting(sectionEl)
+      .setName("Daily notes folder")
+      .setDesc("Empty uses the core Daily notes plugin's folder.")
+      .addText((text) => text.setValue(settings.dailyNoteFolder).onChange(async (value) => {
+        settings.dailyNoteFolder = normalizeVaultPath(value);
+        await this.plugin.saveSettings(false);
+      }));
+    new Setting(sectionEl)
+      .setName("Daily note name")
+      .setDesc("The daily note's file name as a date format, e.g. YYYY-MM-DD. Empty uses the core Daily notes plugin's.")
+      .addText((text) => text.setPlaceholder("YYYY-MM-DD").setValue(settings.dailyNoteFormat).onChange(async (value) => {
+        settings.dailyNoteFormat = value.trim();
+        await this.plugin.saveSettings(false);
+      }));
   }
 
   /**
@@ -675,7 +782,7 @@ export class GtdSettingTab extends PluginSettingTab {
 
     new Setting(sectionEl)
       .setName("Check-in file")
-      .setDesc("Vault-relative JSON file holding every check-in and what was chosen. Life Atlas can read it for its timeline.")
+      .setDesc("Vault-relative JSON file holding every check-in and what was chosen. The timeline and the day report read it too.")
       .addText((text) => text.setPlaceholder(DEFAULT_NEXT_MOVE.checkInPath).setValue(settings.checkInPath).onChange(async (value) => {
         settings.checkInPath = normalizeVaultPath(value) || DEFAULT_NEXT_MOVE.checkInPath;
         await this.plugin.saveSettings(false);
@@ -700,20 +807,6 @@ export class GtdSettingTab extends PluginSettingTab {
       }));
 
     new Setting(sectionEl)
-      .setName("Calendars")
-      .setDesc("Google calendars whose next event ends the time you have, one calendar ID per line: primary is your main one, "
-        + "others are under Google Calendar's Settings and sharing → Integrate calendar. They are read through the bridge "
-        + "set up under Google Calendar, above, and only while that is on. Empty reads none; Calendar Actions always count. "
-        + "Events stay on this device and are never sent to ChatGPT, only the time the next one starts.")
-      .addTextArea((text) => {
-        text.inputEl.rows = 3;
-        text.setPlaceholder("primary").setValue(settings.calendarIds.join("\n")).onChange(async (value) => {
-          settings.calendarIds = parseCalendarIds(value);
-          await this.plugin.saveSettings(false);
-        });
-      });
-
-    new Setting(sectionEl)
       .setName("Send health values")
       .setDesc("Health values come from the properties Life Atlas writes into today's daily note, or into its own Today note without one: sleep, readiness, HRV, "
         + "steps, time outside, last meal and caffeine. They are always saved with the check-in in the vault. Switched on, "
@@ -735,22 +828,6 @@ export class GtdSettingTab extends PluginSettingTab {
           await this.plugin.saveSettings(false);
         });
       });
-
-    new Setting(sectionEl)
-      .setName("Daily notes folder")
-      .setDesc("Where today's daily note is. Empty uses the core Daily notes plugin's folder; set it like Life Atlas's if that one differs.")
-      .addText((text) => text.setValue(settings.dailyNoteFolder).onChange(async (value) => {
-        settings.dailyNoteFolder = normalizeVaultPath(value);
-        await this.plugin.saveSettings(false);
-      }));
-
-    new Setting(sectionEl)
-      .setName("Daily note name")
-      .setDesc("The daily note's file name as a date format, e.g. YYYY-MM-DD. Empty uses the core Daily notes plugin's.")
-      .addText((text) => text.setPlaceholder("YYYY-MM-DD").setValue(settings.dailyNoteFormat).onChange(async (value) => {
-        settings.dailyNoteFormat = value.trim();
-        await this.plugin.saveSettings(false);
-      }));
   }
 
   /** Checklist notes, and the one to work through every day. */
@@ -2173,6 +2250,28 @@ function calendarStatusText(status: ReturnType<DragonglassGtdPlugin["getGoogleCa
   if (status.state === "syncing") return "Syncing…";
   if (status.state === "disabled") return "Sync is disabled.";
   return "Ready to sync.";
+}
+
+/** A list of calendar IDs, one per line. */
+function calendarIdsSetting(sectionEl: HTMLElement, ids: readonly string[], save: (ids: string[]) => Promise<void>): Setting {
+  return new Setting(sectionEl).addTextArea((text) => {
+    text.inputEl.rows = 3;
+    text.setPlaceholder("primary").setValue(ids.join("\n")).onChange((value) => save(parseCalendarIds(value)));
+  });
+}
+
+/** Which app Life Atlas runs in, so the one from before can't be mistaken for it. */
+function lifeAtlasStatus(part: LifeAtlasPart): string {
+  const separate = part.separatePlugin();
+  if (part.atlas) {
+    return "Running inside Dragonglass: Oura, tags, calories, moods, the timeline and the reports."
+      + (separate === "none" ? "" : separate === "off"
+        ? " The old, separate Life Atlas plugin is switched off."
+        : " ⚠ The old, separate Life Atlas plugin is switched on too. Switch it off under Community plugins.");
+  }
+  if (part.problem) return `⚠ Not running. ${part.problem}`;
+  if (separate === "on") return "Switched off here. The old, separate Life Atlas plugin is running instead.";
+  return "Switched off. It adds Oura, tags, calories, moods, a timeline and reports. Your data stays in the vault either way.";
 }
 
 /** "On", "Off", or "On, not set up" for a switched-on feature that still lacks something it needs. */

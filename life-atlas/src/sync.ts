@@ -2,7 +2,7 @@ import { type App, normalizePath } from "obsidian";
 import type { CollectionName, Core, DayRange, OuraRecord } from "./elm/core";
 import { type OuraApi, OuraApiError } from "./oura/api";
 import { OuraAuthError } from "./oura/auth";
-import type { LifeAtlasSettings } from "./settings";
+import type { LifeAtlasSettings } from "./domain/settings";
 import { ensureFolder } from "./vault";
 
 export interface SyncResult {

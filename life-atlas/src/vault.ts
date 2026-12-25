@@ -1,4 +1,13 @@
-import { type App, normalizePath, TFile } from "obsidian";
+import { type App, moment as obsidianMoment, normalizePath, TFile } from "obsidian";
+
+interface Moment {
+  format(pattern: string): string;
+  isValid(): boolean;
+}
+
+/** Obsidian's `moment` is typed as the module namespace here; it is the function at runtime. */
+export const moment = (...args: [] | [input: string, format: string, strict?: boolean]): Moment =>
+  (obsidianMoment as unknown as (...args: unknown[]) => Moment)(...args);
 
 export async function ensureFolder(app: App, folder: string): Promise<void> {
   const normalized = normalizePath(folder);

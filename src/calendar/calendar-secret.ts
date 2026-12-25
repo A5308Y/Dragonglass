@@ -30,6 +30,13 @@ export class CalendarSecret {
     return true;
   }
 
+  /** Takes over the secret from the entry the separate Life Atlas plugin used, if this device has none here. */
+  adopt(id: string): void {
+    if (!id || this.get()) return;
+    const secret = this.app.secretStorage.getSecret(id);
+    if (secret) this.set(secret);
+  }
+
   hasLegacyCopy(): boolean {
     return Boolean(this.getSettings().sharedSecret);
   }

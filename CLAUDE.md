@@ -485,24 +485,28 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 
 ## Life Atlas
 
-- `life-atlas/` holds a second plugin (`life-atlas`: Oura, calories, moods, the timeline and the day report), moved in
-  from its own repository. It is built, tested and deployed together with Dragonglass, but runs on its own: its own
-  `manifest.json`, `main.js`, settings and Elm bundle, with the prefix `atlas`. The two share no code except the kit, and
+- `life-atlas/` holds the health part (Oura, calories, moods, the timeline and the day report), a plugin of its own
+  until 0.2.0. It is in the same `main.js`, Elm bundle and settings page, but nothing in it may stop the GTD views:
+  `src/life-atlas-part.ts` starts and stops it (**Use Life Atlas**), catches what goes wrong and never runs it beside
+  the separate plugin. Everything it registers in Obsidian it must also take back in `onunload`.
+- Its settings are in `life-atlas.json` beside `data.json`, so an import never rewrites the GTD settings. What both need
+  (the calendar bridge, where daily notes are) is asked for once and reaches it as `SharedSettings`.
+- Shared looks use the kit's `dg-` classes; its own classes and command ids start with `atlas-`. Its Elm
+  modules must not share a name with Dragonglass's. The two
   read each other only through files in the vault (`src/next-move/day-context.ts`, `life-atlas/src/checkIns.ts`,
   `life-atlas/src/dayReport.ts`). Its `README.md` describes it.
-- Its packages are the root's (`package.json` lists it as a workspace), so add one there.
+- `life-atlas/elm.json` is only for `elm-test`; the build uses the root's, so add an Elm package to both.
 
 ## Building and deploying
 
-- `npm run build` compiles Elm, writes `styles.css`, type-checks and bundles `main.js`, for Dragonglass and then for
-  Life Atlas. `npm run dev` watches Dragonglass, `npm run dev:life-atlas` Life Atlas.
+- `npm run build` compiles Elm, writes `styles.css`, type-checks and bundles `main.js`. `npm run dev` watches.
 - `npm run deploy` first fast-forwards `main` here and in the kit beside it (`scripts/pull-main.mjs`; another
-  branch is deployed as it is), then builds and copies both plugins into `Test Vault/` and the vaults in
+  branch is deployed as it is), then builds and copies the plugin into `Test Vault/` and the vaults in
   `.dragonglass-vaults.json`; `npm run deploy:vaults` only copies the existing `main.js`,
-  `manifest.json` and `styles.css`. `npm run deploy:reload` also reloads them in those
+  `manifest.json` and `styles.css`. `npm run deploy:reload` also reloads it in those
   vaults, through Obsidian's command line tool.
-- `npm test` compiles Elm (for its generated types), type-checks the TypeScript and runs the vitest suite, for both
-  plugins, and Life Atlas's Elm tests.
+- `npm test` compiles Elm (for its generated types), type-checks the TypeScript and runs the vitest suite (`tests/` and
+  `life-atlas/test/`) and Life Atlas's Elm tests.
   `npm run typecheck` does only the type check; vitest itself never checks types.
 
 ## Elm views that keep time
