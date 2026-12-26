@@ -5371,6 +5371,12 @@ body:not(.is-mobile) .dg-day-thumb + .dg-day-arrow { grid-column: 3; }
 .dg-day-rows > li { border-bottom: 1px solid var(--background-modifier-border); }
 .dg-day-rows > li:last-child { border-bottom: 0; }
 .dg-day-row { display: flex; align-items: center; min-height: 48px; }
+/* A spot to clean: its two other answers stand under its words, in line with them. */
+.dg-day-spot { display: grid; flex: 1 1 0; min-width: 0; padding: var(--dg-space-2) 0; }
+.dg-day-steps { display: flex; flex-wrap: wrap; gap: var(--dg-space-4); margin-left: 32px; }
+.dg-day-view .dg-day-steps button { min-height: 36px; padding: 0; color: var(--text-muted); font-size: var(--font-ui-small); }
+.dg-day-view .dg-day-steps button:hover { color: var(--text-normal); }
+body.is-mobile .dg-day-view .dg-day-steps button { min-height: 44px; }
 .dg-day-row.is-fixed,
 .dg-day-row.is-stalled { gap: var(--dg-space-3); }
 .dg-day-row.is-stalled > div.dg-day-main { display: grid; flex: 1 1 0; min-width: 0; padding: var(--dg-space-2) 0; }

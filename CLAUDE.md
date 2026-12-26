@@ -1007,6 +1007,9 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - There is always something easy (Andy's wish): without such an Action, `upkeepStep` (`src/domain/upkeep.ts`) offers one piece of
   upkeep, at last writing an easy step. One small thing each, never a whole list. Don't fall back to a
   long Action there.
+- Every few days the easy one is a spot to clean (`src/domain/cleanup.ts`, Andy's wish: "If in doubt, clean a drawer"). It takes the
+  easy line instead of adding a third suggestion, is one small spot and five minutes (Andy: "Smaller is better", so never a whole
+  room), never piles up and never holds back "All clear". The tray question is something else: don't merge the two.
 - Which easy Action it is, is chance (`variedPick`), kept per device until it is done or set aside, so that reloading isn't a way to
   look for a nicer one. The Sitting has no chance in it, and Today doesn't ask what is in the way of one: Andy decided against that.
 - A tap on either opens "What to do next?" with it first (`lead`). `NextMoveSource` (`src/next-move/next-move-source.ts`)

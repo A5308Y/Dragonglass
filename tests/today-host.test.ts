@@ -3,8 +3,11 @@ import type { TFile } from "obsidian";
 import type { Action, ActionInput, ActionChanges, GtdSnapshot, InboxItem, InboxProcessingInput, Project } from "../src/domain/types";
 import { defaultSettings } from "../src/state/defaults";
 import { finishSitting, pauseSitting, recordCompletedAction, resumeSitting, startSitting, emptySittingStore, type SittingStart, type SittingWrapUp } from "../src/domain/sitting";
+import { cleanupOffer, emptyCleanupStore, withCleaned, withNotToday, withFine } from "../src/domain/cleanup";
 import type { PhysicalInboxState } from "../src/domain/physical-inbox";
 import { rememberNote } from "../src/ui/note-restore";
+import { showUndoNotice } from "../src/ui/undo";
+import { localDate } from "../src/utils/date";
 import { PhotoTexts } from "../src/state/photo-texts";
 import { REVIEW_PUT_OFF_KEY } from "../src/state/put-off";
 import { FakeNode, action, drawFrame, inboxItem, loadElm, project as anyProject } from "./fake-elm";
@@ -47,7 +50,7 @@ const suggestions = (fields: object = {}) => ({
 const project = (id: string, fields: Partial<Project> = {}) => anyProject(id, { reviewed: "2026-12-21", ...fields });
 
 /** A vault of notes that hold their record as JSON, so putting a note back puts the record back. */
-function world(records: { horizon?: boolean; actions?: Action[]; projects?: Project[]; inbox?: InboxItem[]; unread?: boolean; tray?: PhysicalInboxState | null }) {
+function world(records: { horizon?: boolean; actions?: Action[]; projects?: Project[]; inbox?: InboxItem[]; unread?: boolean; tray?: PhysicalInboxState | null; spots?: string[] }) {
   const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).buffer as ArrayBuffer;
   const files = new Map<string, { file: TFile; data: ArrayBuffer }>();
   type Entry = Action | Project | InboxItem;
@@ -137,6 +140,17 @@ function world(records: { horizon?: boolean; actions?: Action[]; projects?: Proj
   let tray = records.tray === undefined ? "empty" as const : records.tray as PhysicalInboxState | null;
   const trayListeners = new Set<() => void>();
   const setTray = (next: PhysicalInboxState) => { tray = next; for (const listener of trayListeners) listener(); };
+  let cleaned = emptyCleanupStore();
+  const cleanupListeners = new Set<() => void>();
+  const setCleaned = async (next: typeof cleaned) => { cleaned = next; for (const listener of cleanupListeners) listener(); };
+  const cleanup = {
+    subscribe: (listener: () => void) => { cleanupListeners.add(listener); return () => cleanupListeners.delete(listener); },
+    // Nothing to clean, unless a test says otherwise.
+    offer: () => cleanupOffer(cleaned, records.spots ?? [], 2, localDate()),
+    clean: async (spot: string) => { const before = cleaned; await setCleaned(withCleaned(before, spot, new Date())); return () => setCleaned(before); },
+    fine: async (spot: string) => setCleaned(withFine(cleaned, spot, new Date())),
+    notToday: async () => setCleaned(withNotToday(cleaned, new Date())),
+  };
   const opened = { suggestion: vi.fn(), view: vi.fn(), overview: vi.fn(), context: vi.fn(), item: vi.fn(), project: vi.fn(), missing: vi.fn() };
   const quiet = () => () => undefined;
   const createAction = vi.fn();
@@ -162,6 +176,7 @@ function world(records: { horizon?: boolean; actions?: Action[]; projects?: Proj
       subscribe: (listener: () => void) => { trayListeners.add(listener); return () => trayListeners.delete(listener); },
       state: () => tray, answer: async (empty: boolean) => setTray(empty ? "empty" : "later"),
     },
+    cleanup,
     calendar: { subscribe: quiet, refresh: async () => undefined, getEvents: () => [], problem: () => "" },
     checklists: { subscribe: quiet }, feeds: { subscribe: quiet },
     attention: () => ({ inbox: false, board: false, projects: false, review: false, feeds: true, checklists: false }),
@@ -383,6 +398,38 @@ describe("Today", () => {
     expect(clear.node.content).toContain("Or something easy, which fits your check-in");
     await clear.tap("Write one easy step for “Garden”");
     expect(clear.createAction).toHaveBeenCalledWith("P1", { energy: "low", estimate: 5 });
+  });
+
+  it("offers one spot to clean as the easy one, until it is done, and takes that back", async () => {
+    const { node, tap, settle } = world({ ...roses(), spots: ["Clean a drawer", "Clear the desk"] });
+    await settle();
+    expect(node.content).toContain("Prune the roses");
+    expect(node.content).toContain("Or something easyMark “Clean a drawer” doneClean a drawer5 min");
+    expect(node.content).not.toContain("Clear the desk");
+    await tap("Already fine");
+    expect(node.content).toContain("Clear the desk");
+    await tap("Mark “Clear the desk” done");
+    expect(node.content).not.toContain("Clean a drawer");
+    expect(node.content).toContain("Order seeds");
+    const [message, undo] = vi.mocked(showUndoNotice).mock.lastCall!;
+    expect(message).toBe("Done: “Clear the desk”.");
+    await undo();
+    await settle();
+    expect(node.content).toContain("Clear the desk");
+    await tap("Not today");
+    expect(node.content).not.toContain("Already fine");
+    expect(node.content).toContain("Order seeds");
+  });
+
+  it("lets a break come before cleaning, and cleaning before upkeep", async () => {
+    const { node, settle, suggest } = world({ ...roses(), spots: ["Clean a drawer"] });
+    await settle();
+    await suggest(suggestions({ other: { candidate: { ...candidate("b", "Take a break"), act: { kind: "none" } }, minutes: 10, kind: "break" } }));
+    expect(node.content).toContain("Take a break");
+    expect(node.content).not.toContain("Clean a drawer");
+    await suggest(nothingEasy());
+    expect(node.content).toContain("Clean a drawer");
+    expect(node.content).not.toContain("Write one easy step");
   });
 
   it("offers no upkeep in place of an Action ticked off a moment ago", async () => {

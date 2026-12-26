@@ -181,6 +181,8 @@ When no such Action is open, there is one small piece of upkeep instead, the fir
 3. Three or more Actions that don't say how much energy or time they need: some of them may be easy.
 4. Writing one easy step, for the Project in focus whose turn it is, or for another Active Project each day. The form starts at low energy and 5 minutes.
 
+Every other day it is one small spot at home to clean instead, such as the kitchen counter, a drawer or one surface in your room, never a whole room: about five minutes, away from the screen. The box marks it done, **Already fine** moves on to the next spot and **Not today** asks again tomorrow. Once it is done or left for tomorrow, the easy Action is back. Dragonglass can’t see what needs cleaning, so the spot left alone for longest comes first, and Today says when you last cleaned it. It has nothing to do with **All clear**. Under **What to do next?** in the settings you can write your own spots and choose how many days lie between two of them, or 0 for never. One answer counts on all your devices (`GTD/cleanup.json`).
+
 An appointment, an Action you started and a break after long focus take its place while they last.
 
 A phone opens Today when Obsidian starts, unless **Open on start** in its settings says otherwise.

@@ -3,6 +3,7 @@ import { Elm } from "../../.generated/elm-runtime.js";
 import type { CalendarReader } from "../calendar/calendar-reader";
 import type { ChecklistService } from "../checklists/checklist-service";
 import { isDoable } from "../domain/action-status";
+import { CLEANUP_MINUTES, type CleanupAnswer } from "../domain/cleanup";
 import type { Attention } from "../domain/attention";
 import { clock, horizonSchedule, minutesUntil, type Commitment, upcomingToday } from "../domain/commitments";
 import {
@@ -34,6 +35,7 @@ import { dueReviews } from "../domain/weekly-review";
 import type { FeedService } from "../feeds/feed-service";
 import type { NextMoveSource } from "../next-move/next-move-source";
 import type { SittingService } from "../sitting/sitting-service";
+import type { CleanupService } from "../state/cleanup-service";
 import type { PhysicalInboxService } from "../state/physical-inbox-service";
 import { askAgain, askTomorrow, DECISIONS_PUT_OFF_KEY, readPutOff, REVIEW_PUT_OFF_KEY } from "../state/put-off";
 import { rememberNote } from "../ui/note-restore";
@@ -61,6 +63,7 @@ export interface TodayHooks {
   checklists: Pick<ChecklistService, "subscribe">;
   feeds: Pick<FeedService, "subscribe">;
   physicalInbox: Pick<PhysicalInboxService, "subscribe" | "state" | "answer">;
+  cleanup: Pick<CleanupService, "subscribe" | "offer" | "clean" | "fine" | "notToday">;
   /** The dots, for the list of views. */
   attention: () => Attention;
   openView: (view: ViewLinkName) => void;
@@ -90,7 +93,7 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
   private readonly settling = new Set<string>();
   /** The texts of the Items asked about, by path and time of change. */
   private readonly notes = new Map<string, NotePreview>();
-  private suggestions: Omit<NonNullable<ElmTodayDto["suggestions"]>, "upkeep"> | undefined;
+  private suggestions: Omit<NonNullable<ElmTodayDto["suggestions"]>, "upkeep" | "cleanup"> | undefined;
   /** The Sitting being filed: its Action is done a moment before the Sitting is over. */
   private finishing = false;
   private savingPhotos = 0;
@@ -114,6 +117,7 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
       }));
     }
     this.listen(hooks.physicalInbox.subscribe(() => this.refresh()));
+    this.listen(hooks.cleanup.subscribe(() => this.refresh()));
     // "In 25 min" moves on, and a new day asks again what was put off.
     const timer = window.setInterval(() => this.refresh(), 60_000);
     this.listen(() => window.clearInterval(timer));
@@ -261,14 +265,26 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
       decisions(snapshot, today).filter((decision) => !this.settling.has(decision.key)), readPutOff(this.services.app, DECISIONS_PUT_OFF_KEY), today);
   }
 
-  /** The suggestions less an Action finished since they were gathered, and with upkeep where nothing easy was found. */
+  /** The spot to clean, when it is time for one. */
+  private cleanup(): NonNullable<ElmTodayDto["suggestions"]>["cleanup"] {
+    const offer = this.hooks.cleanup.offer();
+    return offer && {
+      spot: offer.spot,
+      detail: `${CLEANUP_MINUTES} min${offer.lastCleaned ? `, last done ${displayDate(offer.lastCleaned)}` : ""}`,
+    };
+  }
+
+  /** The suggestions less an Action finished since they were gathered, with something to clean or upkeep in place of the easy one. */
   private stillOpen(snapshot: GtdSnapshot): ElmTodayDto["suggestions"] {
     if (!this.suggestions) return undefined;
     const open = <T extends { actionId: string }>(entry: T | null): T | null =>
       entry && (!entry.actionId || isDoable(snapshot.actionsById.get(entry.actionId)?.status)) ? entry : null;
     const { sitting, other, easyFits, poorNight } = this.suggestions;
-    const upkeep = !other || other.kind === "other" ? this.upkeep() : null;
-    return { sitting: open(sitting), other: upkeep ? null : open(other), upkeep, easyFits, poorNight };
+    const nothingEasy = !other || other.kind === "other";
+    // What has its time, was started, or a break comes before it.
+    const cleanup = nothingEasy || other.kind === "easy" ? this.cleanup() : null;
+    const upkeep = nothingEasy && !cleanup ? this.upkeep() : null;
+    return { sitting: open(sitting), other: cleanup || upkeep ? null : open(other), upkeep, cleanup, easyFits, poorNight };
   }
 
   private running(snapshot: GtdSnapshot, now: Date): ElmTodayDto["sitting"] {
@@ -449,6 +465,8 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
         return this.hooks.openSuggestion(command.id);
       case "open-upkeep":
         return this.openUpkeep();
+      case "answer-cleanup":
+        return this.answerCleanup(command.spot, command.answer);
       case "start-action-sitting":
         return this.startSitting(this.action(command.actionId), command.minutes);
       case "finish-action-sitting":
@@ -474,6 +492,16 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
       default:
         return assertNever(command);
     }
+  }
+
+  private async answerCleanup(spot: string, answer: CleanupAnswer): Promise<void> {
+    const { cleanup } = this.hooks;
+    // Answered on another device a moment ago.
+    if (cleanup.offer()?.spot !== spot) return this.refresh();
+    if (answer === "fine") return cleanup.fine(spot);
+    if (answer === "not-today") return cleanup.notToday();
+    const undo = await cleanup.clean(spot);
+    showUndoNotice(`Done: “${spot}”.`, undo);
   }
 
   private openUpkeep(): void {
