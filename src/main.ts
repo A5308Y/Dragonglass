@@ -204,6 +204,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     });
     this.themes = new DragonglassThemes(this, LINKED_VIEWS, name => this.openNamedView(name), () => this.quickCapture(), this.sitting, {
       views: () => this.lifeAtlas?.views() ?? [],
+      checkIn: () => this.checkIn(),
       isReport: (path) => this.lifeAtlas?.isReport(path) ?? false,
     });
     this.services = {
@@ -296,6 +297,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       openOverview: () => void this.openOverview(),
       openSuggestion: (id) => void this.openNextMove(id),
       openContext: (context) => void this.showContext(context),
+      checkIn: () => this.checkIn(),
       processInboxItem: (itemId) => void this.processInbox(itemId),
       openMissing: (detail) => void this.showMissing(detail),
     }));

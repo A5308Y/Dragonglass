@@ -5,6 +5,7 @@ import type { ChecklistService } from "../checklists/checklist-service";
 import { isDoable } from "../domain/action-status";
 import { CLEANUP_MINUTES, type CleanupAnswer } from "../domain/cleanup";
 import type { Attention } from "../domain/attention";
+import { checkedInAt } from "../domain/check-in";
 import { clock, horizonSchedule, minutesUntil, type Commitment, upcomingToday } from "../domain/commitments";
 import {
   anotherWeekChanges, askedToday, decisionMinutes, decisions, doTodayChanges, forToday, scheduledDay,
@@ -57,7 +58,7 @@ const SUGGEST_EVERY_MS = 5 * 60_000;
 
 /** What Today reads and opens beyond the shared services. */
 export interface TodayHooks {
-  suggestions: Pick<NextMoveSource, "forToday"> & { checkIns: Pick<NextMoveSource["checkIns"], "subscribe"> };
+  suggestions: Pick<NextMoveSource, "forToday"> & { checkIns: Pick<NextMoveSource["checkIns"], "subscribe" | "getStore"> };
   sitting: Pick<SittingService, "subscribe" | "getStore" | "begin" | "pause" | "resume" | "recordAction" | "finish">;
   calendar: Pick<CalendarReader, "subscribe" | "refresh" | "getEvents" | "problem">;
   checklists: Pick<ChecklistService, "subscribe">;
@@ -72,6 +73,8 @@ export interface TodayHooks {
   /** "What to do next?", on a suggestion shown here. */
   openSuggestion: (id: string) => void;
   openContext: (context: string) => void;
+  /** The check-in dialog. */
+  checkIn: () => void;
   processInboxItem: (itemId: string) => void;
   /** The board's list of what lacks a detail. */
   openMissing: (detail: MissingDetail) => void;
@@ -212,6 +215,7 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
     const along = broughtAlong(focused.filter(({ steps }) => !steps.some((action) => suggested.has(action.id))));
     const fixed = upcomingToday(snapshot.actions, this.hooks.calendar.getEvents(), now);
     const calendarProblem = this.hooks.calendar.problem();
+    const checkedIn = checkedInAt(this.hooks.suggestions.checkIns.getStore(), today);
     return {
       horizon: this.services.themes && this.services.themes.current !== "plain" ? horizonSchedule(fixed, now, calendarProblem) : null,
       read: snapshot.revision > 0 && physicalInbox !== null,
@@ -235,6 +239,7 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
         time: clock(entry.start), title: entry.title, when: whenText(entry, now),
       })),
       ...(suggestions ? { suggestions } : {}),
+      checkedIn: checkedIn ? clock(checkedIn) : "",
       sitting: this.running(snapshot, now),
       calendarProblem,
       contexts: contextCounts(snapshot.actions, snapshot.projectsById, settings.feeds.readingContext.trim() || "Read/Review"),
@@ -463,6 +468,8 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
         return this.hooks.openOverview();
       case "open-today-suggestion":
         return this.hooks.openSuggestion(command.id);
+      case "new-check-in":
+        return this.hooks.checkIn();
       case "open-upkeep":
         return this.openUpkeep();
       case "answer-cleanup":

@@ -175,7 +175,7 @@ Sleep values are for the night *before* the day, as in the Oura app. Activity an
 
 ## Check-ins
 
-**Dragonglass GTD: Check in** (or the smile icon in the ribbon and in the timeline's header) asks how you are right now. It is the same dialog as in [What to do next?](../README.md#what-to-do-next). Nothing in it has to be answered: one tap and **Save** is a whole check-in, and what you leave out counts nowhere.
+**Check in** on [Today](../README.md#today-and-decide) (or **Dragonglass GTD: Check in**, or the smile icon in the ribbon, in the bar of Horizon and Shelter and in the timeline's header) asks how you are right now. It is the same dialog as in [What to do next?](../README.md#what-to-do-next). Nothing in it has to be answered: one tap and **Save** is a whole check-in, and what you leave out counts nowhere.
 
 - **Mood** from 1 (low) to 5 (good), and below it **Stress** from 1 (calm) to 5 (tense).
 - Stavemann's **Gefühlsstern**, for what the number can't say: eight rays for Trauer, Scham, Freude, Zuneigung, Niedergeschlagenheit, Abneigung, Ärger and Angst. A tap on a ray sets the feeling and, by the distance from the middle, its strength from 1 to 10. Tap again elsewhere on the ray to correct it, or tap the feeling below the star to take it off. Several can go together. A tap in the middle (Gleichgültigkeit) means that nothing much is going on. With the keyboard, Tab goes from ray to ray and the arrow keys set the strength.

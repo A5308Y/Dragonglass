@@ -314,6 +314,13 @@ export function latestCheckIn(store: CheckInStore): CheckIn | undefined {
   return store.entries.find((entry) => !entry.deleted);
 }
 
+/** When the person last said how they are on this local day; a quick look says nothing. */
+export function checkedInAt(store: CheckInStore, today: string): Date | null {
+  const latest = store.entries.find((entry) => !entry.deleted && !entry.quick);
+  const at = latest && new Date(latest.at);
+  return at && localDate(at) === today ? at : null;
+}
+
 /** The last check-in, if it is recent enough to offer again. */
 export function recentCheckIn(store: CheckInStore, now: Date): CheckIn | undefined {
   const latest = latestCheckIn(store);

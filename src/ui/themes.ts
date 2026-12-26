@@ -31,6 +31,8 @@ type Pane = { type: string; refresh: () => void; switcher?: HTMLElement | undefi
 /** What Life Atlas adds, for as long as it is switched on. */
 export interface ThemedExtras {
   views: () => readonly { type: string; name: string; open: () => void }[];
+  /** Opens the check-in, which is asked in every view. */
+  checkIn: () => void;
   /** Whether a note is one of its reports, which are drawn by Obsidian but belong to us. */
   isReport: (path: string) => boolean;
 }
@@ -56,7 +58,7 @@ export class DragonglassThemes {
     private readonly open: (name: ViewLinkName) => void,
     private readonly capture: () => void,
     private readonly sitting: Pick<SittingService, "getStore" | "subscribe">,
-    private readonly extras: ThemedExtras = { views: () => [], isReport: () => false },
+    private readonly extras: ThemedExtras = { views: () => [], checkIn: () => undefined, isReport: () => false },
   ) {
     const { app } = plugin;
     // Retain a previous demo choice until the first explicit theme selection.
@@ -337,6 +339,7 @@ export class DragonglassThemes {
       menu.showAtMouseEvent(event);
     }, "layout-grid");
     bar.createEl("time", { text: this.date() });
+    button("Check in", () => { this.audio.cue("open"); this.extras.checkIn(); }, "smile");
     button("Quick Capture", () => { this.audio.cue("open"); this.capture(); }, "plus");
     button(`${THEMES[this.current]} sound and theme options`, event => {
       const menu = themedMenu(this)

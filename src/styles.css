@@ -5366,6 +5366,9 @@ body:not(.is-mobile) .dg-day-thumb + .dg-day-arrow { grid-column: 3; }
 @container dg-pane (max-width: 600px) { .dg-day-view .dg-day-tray > button.dg-decide-later { padding-inline: 0; } }
 .dg-tray-noted:empty { display: none; }
 .dg-tray-noted { margin: var(--dg-space-4) 0 0; overflow-wrap: anywhere; }
+.dg-day-now-head { display: flex; align-items: center; gap: var(--dg-space-3); margin: var(--dg-space-5) 0 var(--dg-space-2); }
+.dg-day-now-head > .dg-day-about { white-space: nowrap; }
+.dg-day-now-head > h3.dg-day-heading { flex: 1 1 auto; margin: 0; }
 .dg-day-heading { margin: var(--dg-space-5) 0 var(--dg-space-1); font-size: var(--font-ui-medium); font-weight: var(--font-semibold); }
 .dg-day-rows { margin: 0; padding: 0; list-style: none; }
 .dg-day-rows > li { border-bottom: 1px solid var(--background-modifier-border); }
@@ -5841,6 +5844,8 @@ body:not(.is-mobile) .dg-board-aside .dg-card > .dg-card-meta:not(:empty) { over
 }
 @container dg-pane (max-width: 590px) {
   .dg-horizon-bar { padding: 0 6px; min-height: 46px; gap: 0; }
+  /* The spaced capitals leave no room for the time beside them. */
+  .dg-horizon .dg-day-now-head .dg-day-about { display: none; }
   .dg-horizon-bar button.dg-flat-button { min-width: 44px; height: 44px; }
   .dg-horizon-bar button[data-view]:not([data-view="today"],[aria-current]) { display: none; }
 }
