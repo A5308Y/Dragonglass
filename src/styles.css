@@ -6064,6 +6064,83 @@ body.is-phone .workspace-leaf-content[data-type="markdown"] .view-content.dg-hor
 }
 .dg-horizon > .markdown-reading-view > .markdown-preview-view, .dg-horizon > .markdown-source-view .cm-scroller { background: transparent; }
 
+/* Shelter shares Horizon's layout, pane isolation and reduced-motion transitions. */
+.dg-shelter:is(.modal, .prompt, .menu),
+.dg-shelter-notices .notice,
+.workspace-leaf-content:is([data-type^="dragonglass-"], [data-type^="atlas-"], [data-type="markdown"]) .view-content.dg-shelter {
+  --background-primary: #0b211e;
+  --background-primary-alt: #112d29;
+  --background-secondary: #102824;
+  --background-secondary-alt: #193932;
+  --background-modifier-border: #b4f4df38;
+  --background-modifier-border-hover: #b4f4df8c;
+  --background-modifier-form-field: #061b17ed;
+  --background-modifier-hover: #b4f4df1c;
+  --background-modifier-active-hover: #b4f4df30;
+  --text-normal: #f3fbf7;
+  --text-muted: #bdd7cf;
+  --text-faint: #96b5aa;
+  --text-accent: #b4f4df;
+  --text-accent-hover: #defff2;
+  --text-on-accent: #051f1c;
+  --text-selection: #b4f4df40;
+  --interactive-normal: #1a3b34;
+  --interactive-hover: #29574b;
+  --interactive-accent: var(--text-accent);
+  --interactive-accent-hover: var(--text-accent-hover);
+  --dg-horizon-shade: linear-gradient(110deg, #031612ed 8%, #051f1ccb 54%, #051f1c94);
+  --dg-horizon-panel: #0a211deb;
+  --dg-panel-radius: 9px;
+  --dg-shelter-light: #ffcf87;
+  --callout-info: 180, 244, 223;
+}
+.dg-shelter .dg-horizon-bar { background: linear-gradient(90deg, #061b17fc, #0b241fee); }
+.dg-shelter .dg-horizon-brand::before { background: var(--dg-shelter-light); }
+.dg-shelter .dg-horizon-bar button[aria-current] { box-shadow: inset 0 -2px var(--dg-shelter-light) !important; }
+.dg-shelter .dg-column-header { background: var(--background-secondary-alt); }
+.dg-shelter .dg-card:not(.is-selected,:focus,:hover) { background-color: #16352ec9; }
+.dg-shelter :is(.dg-sitting-view,.dg-next-move-view,.dg-brainstorm-view) { background: var(--dg-horizon-shade); }
+.dg-shelter > :is(.markdown-reading-view, .markdown-source-view) { background: linear-gradient(110deg, #061813f5, #0b211ed4); }
+.dg-shelter .atlas-tile { border-top-color: var(--background-modifier-border-hover); }
+.dg-shelter.dg-finished-modal { --dg-finished-light: var(--dg-shelter-light); }
+.dg-shelter .dg-day-view:has(.dg-day-standing) {
+  background: linear-gradient(90deg, #041b17f2, #051f1c99 var(--dg-shade-middle), transparent var(--dg-shade-end)),
+              linear-gradient(transparent 36%, #041b1780 62%, #041713f5);
+}
+@container dg-pane (max-width: 600px) {
+  .dg-shelter .dg-day-view:has(.dg-day-standing) { background: linear-gradient(110deg, #031612cd, #03161240), linear-gradient(transparent, #041713ee 64%); }
+}
+body:not(.is-mobile) .dg-shelter .dg-day-standing > .dg-day-mist {
+  background: radial-gradient(ellipse 52% 28% at 62% 91%, #b4f4df38, transparent);
+}
+.dg-shelter .dg-day-standing h2, .dg-shelter .dg-view-header h2, .dg-shelter .dg-finished-title { font-style: italic; }
+.dg-shelter .dg-day-standing p { color: #e1f4ec; }
+.dg-shelter .dg-day-standing > button.dg-day-decide,
+.dg-shelter .dg-day-view .dg-day-sitting-card > button.dg-day-start {
+  border-radius: 4px 20px 20px;
+  clip-path: none;
+}
+.dg-shelter .dg-day-page .dg-day-sitting-card {
+  background: linear-gradient(90deg, #061b17ee, #0b241f9c 72%, #0b241f33);
+  border-left-color: var(--dg-shelter-light);
+}
+.dg-shelter .dg-day-sitting-title { font-family: Georgia, serif; }
+.dg-shelter .dg-day-view .dg-day-sitting-card > button.dg-day-start {
+  background: #051f1cd9;
+  border-color: var(--background-modifier-border-hover);
+}
+.dg-shelter .dg-day-view .dg-day-sitting-card > button.dg-day-start:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--interactive-accent-hover);
+  border-color: var(--interactive-accent-hover);
+  color: var(--text-on-accent);
+  text-shadow: none;
+}
+.dg-shelter .dg-day-page > section:not(.dg-day-standing,[aria-labelledby="dg-day-now"],[aria-labelledby="dg-day-fixed"]),
+.dg-shelter .dg-day-capture, .dg-shelter .dg-horizon-track { background: var(--dg-horizon-panel); }
+.dg-shelter .dg-horizon-track li::before { background: #b4f4dfab; }
+.dg-shelter .dg-horizon-track li::after { background: var(--text-accent); border-radius: 0 50% 50%; }
+.dg-shelter .dg-horizon-track li:first-child::after { background: var(--dg-shelter-light); box-shadow: 0 0 10px #ffae47; }
+
 /* LIFE ATLAS
    The timeline, the calorie log, and the tag and mood dialogs (life-atlas/). */
 

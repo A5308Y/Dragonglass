@@ -60,6 +60,8 @@ export class HorizonMusic {
   private cueSource: AudioBufferSourceNode | undefined;
   private cueBuffer: Promise<AudioBuffer> | undefined;
   private generation = 0;
+  private instrumental = true;
+  private ambience = true;
 
   constructor(
     readonly context: AudioContext,
@@ -67,6 +69,29 @@ export class HorizonMusic {
     private readonly readScore: () => Promise<ArrayBuffer>,
     private readonly failed: () => void,
   ) {}
+
+  /** Horizon mixes its lake with the score. Shelter can also play rain on its own. */
+  layers(instrumental: boolean, ambience: boolean): void {
+    if (instrumental === this.instrumental && ambience === this.ambience) return;
+    this.instrumental = instrumental;
+    this.ambience = ambience;
+    // A suspended context freezes the old gain. Don't briefly bring the previous
+    // layer back when resuming with just the other one switched on.
+    if (!this.running) {
+      for (const [layer, voice] of this.voices) {
+        if (layer === "lake" ? ambience : instrumental) continue;
+        voice.gain.setValueAtTime(0, this.context.currentTime);
+        voice.level = 0;
+      }
+    }
+    if (!instrumental) {
+      this.generation++;
+      this.cueSource?.stop();
+      this.cueSource = undefined;
+      this.cueUntil = 0;
+    }
+    this.mix();
+  }
 
   start(scene: MusicScene): void {
     if (this.running || this.closed) return;
@@ -110,7 +135,7 @@ export class HorizonMusic {
   /** A brief glint on return, the full phrase for a Project, a slower bloom at sunrise. */
   accent(kind: "arrival" | "return" | "project" | "sunrise"): boolean {
     const { context, files } = this;
-    if (!this.running || !files || context.state !== "running") return false;
+    if (!this.instrumental || !this.running || !files || context.state !== "running") return false;
     if (context.currentTime < this.cueUntil) {
       if (kind !== "project" && kind !== "sunrise") return true;
       this.cueSource?.stop();
@@ -150,19 +175,20 @@ export class HorizonMusic {
     }
     const scene = this.scene;
     const processing = typeof scene === "object";
-    const quiet = this.resting || scene === "clear" || (processing && !scene.remaining);
+    const quiet = !this.instrumental || this.resting || scene === "clear" || (processing && !scene.remaining);
     const duck = now < this.cueUntil;
     const levels: Record<Layer, number> = {
       score: quiet || scene === "projects" ? 0 : processing ? 0.11 : 0.18,
       projects: !quiet && scene === "projects" ? 0.18 : 0,
       pulse: processing && !quiet && now < this.pulseUntil ? 0.08 + this.momentum * 0.04 : 0,
-      lake: quiet ? 0.24 : 0.055,
+      lake: !this.ambience ? 0 : quiet ? 0.24 : 0.055,
     };
     for (const layer of Object.keys(levels) as Layer[]) {
       if (!this.files && layer !== "score") continue;
       const target = levels[layer] * (duck ? 0.18 : 1);
       const voice = this.voices.get(layer);
-      if (voice) this.level(voice, target, duck ? 0.14 : 0.78);
+      const muted = layer === "lake" ? !this.ambience : !this.instrumental;
+      if (voice) this.level(voice, target, muted ? 0.04 : duck ? 0.14 : 0.78);
       else if (target && !this.requested.has(layer)) this.load(layer);
     }
   }

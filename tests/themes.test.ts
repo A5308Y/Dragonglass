@@ -19,6 +19,10 @@ beforeEach(() => {
     observe = vi.fn();
     disconnect = vi.fn();
   });
+  vi.stubGlobal("__DRAGONGLASS_SHELTER__", "cabin.webp");
+  vi.stubGlobal("__DRAGONGLASS_SHELTER_CLEAR__", "clearing.webp");
+  vi.stubGlobal("__DRAGONGLASS_SHELTER_AUDIO__", { effects: { select: "click", open: "open", confirm: "confirm" } });
+  vi.stubGlobal("Audio", class { play = async () => undefined; pause = () => undefined; });
   vi.stubGlobal("__DRAGONGLASS_HORIZON__", "test.webp");
   vi.stubGlobal("__DRAGONGLASS_SUNRISE__", "sunrise.webp");
 });
@@ -116,7 +120,7 @@ describe("Dragonglass themes", () => {
     storage.set("dragonglass-horizon-demo", true);
     const demo = setup(storage);
     expect(demo.themes.current).toBe("horizon");
-    demo.themes.toggle();
+    demo.themes.select("plain");
     demo.unload();
     const restored = setup(storage);
     expect(restored.themes.current).toBe("plain");
@@ -129,6 +133,37 @@ describe("Dragonglass themes", () => {
     const unknown = setup(storage);
     expect(unknown.themes.current).toBe("plain");
     unknown.unload();
+  });
+
+  it("cycles into Shelter without stacking bars, restores it, and clears both themes on exit", () => {
+    const storage = new Map<string, unknown>();
+    const { themes, unload } = setup(storage);
+    const today = pane(), dialog = pane();
+    themes.mount(today.root, "today", today.switcher, today.refresh);
+    themes.mountModal(dialog.root);
+    themes.toggle();
+    themes.toggle();
+    expect(themes.current).toBe("shelter");
+    expect(today.bar.remove).toHaveBeenCalledOnce();
+    expect(today.root.prepend).toHaveBeenCalledTimes(2);
+    expect(today.root.style.setProperty).toHaveBeenCalledWith("--dg-horizon-art", 'url("cabin.webp")');
+    expect(today.root.style.setProperty).toHaveBeenCalledWith("--dg-horizon-sunrise", 'url("clearing.webp")');
+    expect(body.on.has("dg-shelter-notices")).toBe(true);
+    for (const view of [today, dialog]) expect(view.classes.has("dg-shelter")).toBe(true);
+    const audio = (themes as unknown as { audio: HorizonAudio }).audio;
+    expect(audio.effects).toBe(false);
+    audio.toggle("effects");
+    expect(audio.effects).toBe(true);
+    expect(storage.has("dragonglass-horizon-sound")).toBe(false);
+    unload();
+    for (const view of [today, dialog]) expect(view.classes.size).toBe(0);
+    const restored = setup(storage);
+    expect(restored.themes.current).toBe("shelter");
+    expect((restored.themes as unknown as { audio: HorizonAudio }).audio.effects).toBe(true);
+    restored.themes.toggle();
+    expect(restored.themes.current).toBe("plain");
+    expect(body.on.size).toBe(0);
+    restored.unload();
   });
 
   it("remembers music and effects on this device through a restart", async () => {
@@ -157,8 +192,8 @@ describe("Dragonglass themes", () => {
     expect(audio).toHaveBeenLastCalledWith(true);
     for (const view of [today, board, modal]) expect(view.classes.has("dg-horizon")).toBe(true);
     expect(today.root.prepend).toHaveBeenCalledOnce();
-    expect(today.switcher.setAttribute).toHaveBeenLastCalledWith("aria-label", "Switch to Plain theme");
-    themes.toggle();
+    expect(today.switcher.setAttribute).toHaveBeenLastCalledWith("aria-label", "Switch to Shelter theme");
+    themes.select("plain");
     expect(audio).toHaveBeenLastCalledWith(false);
     for (const view of [today, board, modal]) expect(view.classes.size).toBe(0);
     expect(today.root.style.setProperty).toHaveBeenCalledWith("--dg-horizon-sunrise", 'url("sunrise.webp")');

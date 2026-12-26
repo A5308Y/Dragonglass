@@ -17,9 +17,9 @@ export function showProjectFinished(services: GtdServices, projectId: string): v
   if (!project) return;
   const story = projectStory(projectId, snapshot.projects, snapshot.actions, services.finishedSittings(), localDate());
   const image = projectImageUrl(services.app, project, services.getSettings().defaultProjectImage);
-  const horizon = services.themes?.current === "horizon";
+  const themed = !!services.themes && services.themes.current !== "plain";
   const chime = new DoneChime();
-  new ProjectFinishedModal(services.app, story, image || (horizon && services.themes?.sunrise) || "", horizon, () => chime.close()).open();
+  new ProjectFinishedModal(services.app, story, image || (themed && services.themes?.sunrise) || "", themed, () => chime.close()).open();
   if (!services.themes?.playFinish() && services.getSettings().doneSound) chime.playFinale();
 }
 
@@ -31,7 +31,7 @@ class ProjectFinishedModal extends Modal {
     app: App,
     private readonly story: ProjectStory,
     private readonly image: string,
-    private readonly horizon: boolean,
+    private readonly themed: boolean,
     private readonly closed: () => void,
   ) {
     super(app);
@@ -51,7 +51,7 @@ class ProjectFinishedModal extends Modal {
       const item = facts.createEl("li");
       item.style.setProperty("--dg-finished-step", String(index));
       const value = item.createSpan({ cls: "dg-finished-fact-value", text: fact.value });
-      if (this.horizon) this.effects.push(decodeDigits(value, 500 + index * 140));
+      if (this.themed) this.effects.push(decodeDigits(value, 500 + index * 140));
       item.createSpan({ cls: "dg-finished-fact-label", text: fact.label });
     }
     const path = storyPath(story);
@@ -59,7 +59,7 @@ class ProjectFinishedModal extends Modal {
     const close = body.createEl("button", { cls: "mod-cta", text: "Close" });
     close.addEventListener("click", () => this.close());
     window.setTimeout(() => close.focus(), 0);
-    this.effects.push(this.horizon ? showHologram(this.containerEl, check) : throwConfetti(this.containerEl));
+    this.effects.push(this.themed ? showHologram(this.containerEl, check) : throwConfetti(this.containerEl));
   }
 
   onClose(): void {

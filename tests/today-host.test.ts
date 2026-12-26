@@ -469,6 +469,10 @@ describe("Today", () => {
     host.refresh();
     await settle();
     expect(node.withClass("dg-horizon-counts")).toHaveLength(1);
+    themes.current = "shelter";
+    host.refresh();
+    await settle();
+    expect(node.withClass("dg-horizon-counts")).toHaveLength(1);
     themes.current = "plain";
     host.refresh();
     await settle();
