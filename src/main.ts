@@ -45,6 +45,7 @@ import { SteamService } from "./steam/steam-service";
 import { parseSteamSettings } from "./domain/steam";
 import { LinearService } from "./linear/linear-service";
 import { describeGithubSync, parseGithubSettings } from "./domain/github";
+import { parseHandoffSettings } from "./domain/handoff";
 import { describeLinearSync, parseLinearSettings } from "./domain/linear";
 import { MiteSync } from "./sitting/mite-sync";
 import { MailPasswords } from "./mail/mail-passwords";
@@ -52,6 +53,7 @@ import { CalendarSecret } from "./calendar/calendar-secret";
 import { LIFE_ATLAS_VIEWS, LifeAtlasPart } from "./life-atlas-part";
 import { parseMiteSettings } from "./domain/mite";
 import { AgentService } from "./agent/agent-service";
+import { HandoffService } from "./handoff/handoff-service";
 import { checkDeviceCopy } from "./ui/check-device-copy";
 import { limitReadingList } from "./ui/limit-reading-list";
 import { READING_LIST_KEEP } from "./domain/reading-list";
@@ -112,6 +114,7 @@ export default class DragonglassGtdPlugin extends Plugin {
   mailPasswords!: MailPasswords;
   calendarSecret!: CalendarSecret;
   agent!: AgentService;
+  handoff!: HandoffService;
   lifeAtlas!: LifeAtlasPart;
   chatPlan!: ChatGptPlan;
   private chat!: ChatService;
@@ -193,6 +196,9 @@ export default class DragonglassGtdPlugin extends Plugin {
     });
     this.mite = new MiteSync(this.app, this.sitting, () => this.settings.sitting.mite, () => this.index.getSnapshot().projects);
     this.agent = new AgentService(this.app, this.repository, () => this.settings.agent);
+    this.handoff = new HandoffService(this.app, this.repository, () => this.settings.handoff, (message) => {
+      new Notice(message, 10_000);
+    });
     this.chatPlan = new ChatGptPlan(this.app);
     this.chat = new ChatService(this.app, this.chatPlan, () => this.settings.chat, projectBriefReader(this.index, this.repository));
     this.register(this.chat.start());
@@ -211,6 +217,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       app: this.app,
       repository: this.repository,
       agent: this.agent,
+      handoff: this.handoff,
       linear: this.linear,
       steam: this.steam,
       transcriber: new Transcriber(this.app, () => this.settings.transcription),
@@ -239,7 +246,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       openSitting: (projectId) => void this.openSitting(projectId),
       openChecklistSitting: (path) => void this.openChecklistSitting(path),
       openChecklists: (runId) => void this.openChecklists(runId),
-      delegateProject: (projectId) => delegateProject(this.app, this.agent, projectId, this.settings.agent),
+      delegateProject: (projectId) => delegateProject(this.services, projectId),
       planProject: (projectId) => this.planProject(projectId),
       chatAboutProject: (projectId) => this.chatAboutProject(projectId),
       showChat: (path) => this.showChat(path),
@@ -247,7 +254,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       deleteAgentRun: (runId) => confirmDeleteAgentRun(this.app, this.agent, runId),
       rerunAgentRun: async (runId) => {
         const previous = await this.agent.rerunDefaults(runId);
-        await delegateProject(this.app, this.agent, previous.projectId, this.settings.agent, previous);
+        await delegateProject(this.services, previous.projectId, previous);
       },
     };
 
@@ -458,6 +465,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       },
       linear: parseLinearSettings(saved?.linear),
       github: parseGithubSettings(saved?.github),
+      handoff: parseHandoffSettings(saved?.handoff),
       steam: parseSteamSettings(saved?.steam),
       sitting: {
         ...defaults.sitting,
@@ -816,6 +824,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.register(this.github.start());
     this.register(this.steam.start());
     this.register(this.agent.start());
+    this.register(this.handoff.start());
     // Dots on the ribbon icons for views with something to do; the hourly pass catches a new day.
     this.register(this.index.subscribe(() => {
       this.ribbonAttention.schedule();

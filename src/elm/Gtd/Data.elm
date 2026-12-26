@@ -9,6 +9,7 @@ module Gtd.Data exposing
     , actionDecoder
     , areas
     , contexts
+    , delegatedLabel
     , empty
     , findAction
     , findProject
@@ -302,6 +303,17 @@ schedule action =
 
             else
                 Maybe.map (Timed start) action.durationMinutes
+
+
+{-| Who a Waiting Action waits for. The host words an agent as "Claude on Studio", which no email address can be.
+-}
+delegatedLabel : String -> String
+delegatedLabel to =
+    if String.contains " on " to then
+        "🤖 " ++ to
+
+    else
+        "✉ " ++ to
 
 
 {-| How a card or row words an Action's schedule, in local time: "Today 09:00–10:30",

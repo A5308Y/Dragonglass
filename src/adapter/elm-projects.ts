@@ -1,5 +1,6 @@
 import { exportProjectTree } from "../ui/export-project";
 import { delegateActionByEmail } from "../ui/delegate-action";
+import { handOverAction, handOverLabel } from "../ui/handoff";
 import { Notice, Platform, type Menu } from "obsidian";
 import { showUndoNotice, trashWithUndo } from "../ui/undo";
 import { openWebLink } from "../ui/open-link";
@@ -59,6 +60,7 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
     });
     this.listen(services.repository.index.subscribe(() => this.sendSnapshot(), "Projects"));
     this.listen(services.agent.subscribe(() => this.sendAgent()));
+    this.listen(services.handoff.subscribe(() => this.sendAgent()));
     this.listen(services.linear.subscribe(() => this.sendMeta()));
     this.sendAgent();
   }
@@ -142,13 +144,14 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
   }
 
   private sendAgent(): void {
-    const agent = this.services.agent;
+    const { agent, handoff } = this.services;
     this.send({
       type: "agent",
       agent: {
         available: agent.available(),
+        handoff: handoff.ready(),
         creatingImages: agent.creatingImages(),
-        runs: agent.views().map((run) => ({
+        runs: [...agent.views().map((run) => ({
           id: run.id,
           projectId: run.projectId,
           createdAt: localDateTime(run.createdAt),
@@ -169,7 +172,28 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
           branch: run.branch ?? "",
           pullRequestUrl: run.pullRequestUrl ?? "",
           previewUrl: run.previewUrl ?? "",
-        })),
+        })), ...handoff.views().filter(({ projectId }) => projectId).map((task) => ({
+          id: task.id,
+          projectId: task.projectId,
+          createdAt: localDateTime(task.createdAt),
+          status: task.status,
+          statusText: task.statusText,
+          costUsd: null,
+          budgetUsd: 0,
+          runtime: "remote",
+          harness: "",
+          model: `${task.agent}: ${task.title}`,
+          offline: false,
+          wholeVault: false,
+          reportPath: task.reportPath,
+          canUpdate: false,
+          questions: task.questions,
+          activity: [],
+          repository: "",
+          branch: "",
+          pullRequestUrl: "",
+          previewUrl: "",
+        }))].sort((left, right) => right.createdAt.localeCompare(left.createdAt)),
         costs: [...agent.costs()].map(([projectId, cost]) => ({ projectId, ...cost })),
       },
     });
@@ -197,6 +221,8 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
       case "delegate-action":
         await delegateActionByEmail(this.services, command.actionId);
         return;
+      case "delegate-action-to-agent":
+        return handOverAction(this.services, command.actionId);
       case "update-action":
         await this.services.repository.updateAction(command.actionId, {
           ...(command.projectId !== undefined ? { projectId: command.projectId } : {}),
@@ -283,9 +309,9 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
       case "delegate-project":
         return this.services.delegateProject(command.projectId);
       case "answer-agent-question":
-        return this.services.agent.answer(command.runId, command.questionId, command.answer);
+        return this.agentWith(command.runId).answer(command.runId, command.questionId, command.answer);
       case "stop-agent-run":
-        return this.services.agent.stop(command.runId);
+        return this.agentWith(command.runId).stop(command.runId);
       case "rerun-agent-run":
         return this.services.rerunAgentRun(command.runId);
       case "plan-project":
@@ -359,6 +385,12 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
     return project;
   }
 
+  /** Who looks after a run: this Mac, or the hand-off to another machine. */
+  private agentWith(runId: string) {
+    const { agent, handoff } = this.services;
+    return handoff.views().some(({ id }) => id === runId) ? handoff : agent;
+  }
+
   private showMenu(x: number, y: number, entries: ElmProjectsMenuEntry[]): void {
     const menu = themedMenu(this.services.themes);
     this.fillMenu(menu, entries);
@@ -371,11 +403,14 @@ export class ElmProjectsHost extends ElmSurface<ElmProjectsEvent> {
       else if (entry.label && entry.entries) menu.addItem((item) => {
         this.fillMenu(submenuOf(menu, item.setTitle(entry.label!)), entry.entries!);
       });
-      else if (entry.label && entry.command) menu.addItem((item) => item.setTitle(entry.label!).onClick(() => {
-        void this.execute(entry.command!).catch((error: unknown) => {
-          new Notice(error instanceof Error ? error.message : "The Project operation failed.");
-        });
-      }));
+      else if (entry.label && entry.command) {
+        const label = entry.command.type === "delegate-action-to-agent" ? handOverLabel(this.services, entry.command.actionId) : entry.label;
+        if (label) menu.addItem((item) => item.setTitle(label).onClick(() => {
+          void this.execute(entry.command!).catch((error: unknown) => {
+            new Notice(error instanceof Error ? error.message : "The Project operation failed.");
+          });
+        }));
+      }
     }
   }
 }

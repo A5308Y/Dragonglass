@@ -225,6 +225,8 @@ export interface RunReportInput {
   hasReport: boolean;
   /** The start of REPORT.md, as the agent wrote it. */
   reportExcerpt: string;
+  /** How to try again after a run that failed; left out for one from the Project's page. */
+  again?: string;
 }
 
 const REPORT_EXCERPT_CHARS = 1_500;
@@ -252,7 +254,7 @@ export function runReportInboxItem(input: RunReportInput): { title: string; body
       input.resultsFolder
         ? `Results: ${input.hasReport ? `${link(`${input.resultsFolder}/REPORT.md`, "the report")}, and the rest in ` : ""}\`${input.resultsFolder}\`.`
         : "It left no results.",
-      ...(finished ? [] : ["", "To try again, use “Run again…” in the Agent section of the Project's page."]),
+      ...(finished ? [] : ["", input.again ?? "To try again, use “Run again…” in the Agent section of the Project's page."]),
       ...(quoted ? ["", "## Report", "", quoted] : []),
     ].join("\n"),
   };

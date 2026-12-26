@@ -34,6 +34,7 @@ type Command
     | FillInEstimate ActionId Int
     | TrashAction ActionId
     | DelegateActionByEmail ActionId
+    | DelegateActionToAgent ActionId
     | MoveActionToInbox ActionId
     | SetActiveSavedView (Maybe String)
     | UpsertSavedView SavedView Bool
@@ -120,6 +121,9 @@ toBase command =
 
         DelegateActionByEmail actionId ->
             Base.DelegateActionByEmail actionId
+
+        DelegateActionToAgent actionId ->
+            Base.DelegateActionToAgent actionId
 
         MoveActionToInbox actionId ->
             Base.MoveActionToInbox actionId

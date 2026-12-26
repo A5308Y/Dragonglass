@@ -69,6 +69,7 @@ type Command
     | FillInEstimate ActionId Int
     | TrashAction ActionId
     | DelegateActionByEmail ActionId
+    | DelegateActionToAgent ActionId
     | MoveActionToInbox ActionId
     | CreateAction NewActionInput
     | UpdateAction ActionId ActionChanges
@@ -519,6 +520,9 @@ encode command =
 
         DelegateActionByEmail actionId ->
             object "delegate-action" [ ( "actionId", Encode.string actionId ) ]
+
+        DelegateActionToAgent actionId ->
+            object "delegate-action-to-agent" [ ( "actionId", Encode.string actionId ) ]
 
         MoveActionToInbox actionId ->
             object "move-action-to-inbox" [ ( "actionId", Encode.string actionId ) ]

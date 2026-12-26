@@ -1,6 +1,7 @@
 import type { TFile } from "obsidian";
 import type { MiteSettings } from "./mite";
 import type { GithubSettings } from "./github";
+import type { HandoffSettings } from "./handoff";
 import type { SteamSettings } from "./steam";
 import type { LinearSettings } from "./linear";
 import type { TranscriptionSettings } from "./transcription";
@@ -92,7 +93,10 @@ export interface Action {
   waitingSince?: string;
   /** The day to chase up a Waiting Action. Only Waiting Actions carry one, and it is optional. */
   followUp?: string;
-  /** The email address a Waiting Action was delegated to (`delegated_to`); see `email-delegation.ts`. */
+  /**
+   * Who a Waiting Action was delegated to (`delegated_to`): an email address (`email-delegation.ts`), or an agent
+   * on another machine and what it asks (`handoff.ts`).
+   */
   delegatedTo?: string;
   scheduledStart?: string;
   durationMinutes?: number;
@@ -329,6 +333,8 @@ export interface GtdSettings {
   linear: LinearSettings;
   /** Reading which GitHub pull requests wait for the person's review; see `github.ts`. */
   github: GithubSettings;
+  /** Handing tasks to agents on another machine; see `handoff.ts`. */
+  handoff: HandoffSettings;
   /** Suggesting the person's Steam games; see `steam.ts`. */
   steam: SteamSettings;
   sitting: SittingSettings;

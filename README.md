@@ -380,6 +380,12 @@ Deleting a Project from its card menu moves its Project note, directly linked Ac
 
 When an Action is edited from Project Details, it can be converted into an Active sub-project of its selected Project. The Action title becomes the Project title, its Markdown body is retained in Project Notes, and the original Action is moved to Obsidian's trash only after the new Project is created.
 
+## Agents on another Mac
+
+**Delegate to agent…** in an Action's menu, and on a Project's page, hands a task to an agent on a second Mac that never sees the vault, also from the phone. You choose which notes it may read, and **Show the message** shows what else it is told. Everything travels through a private GitHub repository of yours. The Action waits for the agent; when it has a question, the Action asks for a follow-up and its menu opens the question with room for the answer. In the end the Action is done, a report is in the Inbox, and the results and the conversation are in the Project Material under `Agent runs`, or in `Agent results` for an Action without a Project. If the task fails or you stop it, the Action is yours again as it was.
+
+The second Mac runs the agent in a container on your Claude plan. [agent/README.md](agent/README.md) has the set-up.
+
 ## Statistics
 
 **Open Statistics** (the bar chart in the ribbon, or `obsidian://dragonglass?view=statistics`) draws what got done, to look at:

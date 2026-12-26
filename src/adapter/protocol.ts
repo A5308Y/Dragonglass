@@ -158,6 +158,8 @@ export interface ElmDiaryEntryDto {
 export interface ElmAgentDto {
   /** Whether this device can delegate at all: the desktop app on macOS. */
   available: boolean;
+  /** Whether it can hand tasks to an agent on another machine. */
+  handoff: boolean;
   /** The Projects a main image is being created for. */
   creatingImages: string[];
   runs: Array<{
@@ -169,6 +171,7 @@ export interface ElmAgentDto {
     statusText: string;
     costUsd: number | null;
     budgetUsd: number;
+    /** "remote" for one on another machine, named in `model`. */
     runtime: string;
     /** For local runs: "loop" or "smolagents". */
     harness: string;
@@ -806,6 +809,8 @@ export type ElmNonMenuCommand =
   | { type: "set-quick-wins"; on: boolean }
   | { type: "trash-action"; actionId: string }
   | { type: "delegate-action"; actionId: string }
+  /** To an agent on another machine, or to see how far it is. */
+  | { type: "delegate-action-to-agent"; actionId: string }
   | { type: "move-action-to-inbox"; actionId: string }
   | { type: "export-project"; projectId: string }
   | { type: "edit-project"; projectId: string }
@@ -1043,12 +1048,12 @@ interface ElmProjectsMenuCommand {
 export const SURFACE_COMMANDS = {
   actionBoard: [
     "create-action", "quick-capture", "open-inbox", "show-project", "edit-action", "set-action-status", "update-action",
-    "set-action-priorities", "trash-action", "delegate-action", "move-action-to-inbox", "set-active-saved-view", "upsert-saved-view", "delete-saved-view", "prompt",
+    "set-action-priorities", "trash-action", "delegate-action", "delegate-action-to-agent", "move-action-to-inbox", "set-active-saved-view", "upsert-saved-view", "delete-saved-view", "prompt",
     "clear-focus", "limit-reading-list", "set-focus-only", "set-quick-wins", "fill-in-detail",
     "show-menu", "open-file", "open-link", "open-note-link",
   ],
   projects: [
-    "create-action", "create-project", "set-project-selection", "edit-action", "set-action-status", "trash-action", "delegate-action",
+    "create-action", "create-project", "set-project-selection", "edit-action", "set-action-status", "trash-action", "delegate-action", "delegate-action-to-agent",
     "update-action", "edit-project", "set-project-status", "set-project-focus", "set-project-area", "move-subproject", "trash-project", "trash-projects", "batch-project-tags",
     "batch-project-parent", "project-dependencies", "import-actions", "import-subprojects", "load-project-detail",
     "link-project-file", "add-project-link", "open-link",
@@ -1407,6 +1412,7 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
     case "edit-action":
     case "trash-action":
     case "delegate-action":
+    case "delegate-action-to-agent":
     case "move-action-to-inbox":
       return typeof value.actionId === "string";
     case "edit-project":
