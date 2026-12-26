@@ -36,7 +36,7 @@ describe("Brainstorm", () => {
 
 describe("The check-in", () => {
   const open = (flags: object = {}) => {
-    const { page, ports } = start(elm.CheckInDialog!, { today: [], away: false, chatGptReads: false, ...flags });
+    const { page, ports } = start(elm.CheckInDialog!, { today: [], used: {}, away: false, chatGptReads: false, ...flags });
     const sent: unknown[] = [];
     ports.checkInDialogToHost!.subscribe((value) => sent.push(value));
     const press = (label: string, index = 0) => { page.buttons(label)[index]!.press(); drawFrame(); };
@@ -48,11 +48,11 @@ describe("The check-in", () => {
     const { page, sent, press, save } = open();
     // Nothing to save yet.
     save();
-    // The mood's buttons come first, then energy, tiredness and stress.
+    // The mood's buttons come first, then stress, energy and tiredness.
     press("4");
-    press("2", 1);
-    press("5", 3);
-    press("5", 3);
+    press("2", 2);
+    press("5", 1);
+    press("5", 1);
     press("Restless");
     save();
     await vi.waitFor(() => expect(sent).toHaveLength(1));
@@ -60,6 +60,21 @@ describe("The check-in", () => {
       mood: 4, energy: 2, tiredness: null, stress: null, feelings: [], strengths: {}, hungry: false, thirsty: false, restless: true, note: "", away: [],
     } });
     expect(page.content).not.toContain("stayed away");
+  });
+
+  it("sends the words picked in the cloud and one's own, without a strength", async () => {
+    const { page, sent, press, save } = open({ used: { ruhig: 3, "müde vom Tag": 1 } });
+    press("stolz");
+    press("ruhig");
+    press("stolz");
+    press("müde vom Tag");
+    page.all().find((node) => (node as unknown as { placeholder?: string }).placeholder === "Another word…")!
+      .fire("input", { target: { value: " Albern,  ruhig, Freude " }, stopPropagation: () => undefined });
+    drawFrame();
+    // Not added yet, but it was meant too.
+    save();
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ save: { feelings: ["ruhig", "müde vom Tag", "albern", "freude"], strengths: { freude: 5 } } });
   });
 
   it("asks what kept someone away only before suggestions", () => {

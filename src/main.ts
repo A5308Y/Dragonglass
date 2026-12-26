@@ -36,7 +36,7 @@ import { createUlid } from "./utils/ulid";
 import { setTimingLog } from "./utils/timing";
 import { ActionBoardView, BOARD_VIEW_TYPE, BRAINSTORM_VIEW_TYPE, CHAT_VIEW_TYPE, CHECKLISTS_VIEW_TYPE, GtdChatView, GtdNextMoveView, NEXT_MOVE_VIEW_TYPE, FEEDS_VIEW_TYPE, GtdBrainstormView, GtdChecklistsView, GtdFeedsView, GtdInboxView, GtdProjectReviewView, GtdProjectsView, GtdSittingView, GtdSomedayReviewView, GtdStatisticsView, GtdTodayView, STATISTICS_VIEW_TYPE, TODAY_VIEW_TYPE, INBOX_VIEW_TYPE, SITTING_VIEW_TYPE, PROJECTS_VIEW_TYPE, REVIEW_VIEW_TYPE, SOMEDAY_VIEW_TYPE } from "./views";
 import { registerObsidianMarkdown } from "./adapter/obsidian-markdown";
-import { START_VIEW_KEY, VIEW_LINK_ACTION, VIEW_LINK_NAMES, captureRequest, startViewOn, viewLinkName, type ViewLinkName } from "./domain/view-links";
+import { CHECK_IN_LINK, START_VIEW_KEY, VIEW_LINK_ACTION, VIEW_LINK_NAMES, captureRequest, startViewOn, viewLinkName, type ViewLinkName } from "./domain/view-links";
 import { SittingService } from "./sitting/sitting-service";
 import { ChecklistService } from "./checklists/checklist-service";
 import { GithubService } from "./github/github-service";
@@ -61,6 +61,7 @@ import { parseChatSettings } from "./domain/chat";
 import { parseNextMoveSettings } from "./domain/next-move";
 import { ChatGptPlan } from "./ai/chatgpt-plan";
 import { ChatService } from "./chat/chat-service";
+import { CheckInReminder } from "./check-ins/check-in-reminder";
 import { CheckInService } from "./check-ins/check-in-service";
 import { CheckInModal } from "./ui/check-in-modal";
 import { readDayHealth } from "./next-move/day-context";
@@ -110,6 +111,7 @@ export default class DragonglassGtdPlugin extends Plugin {
   chatPlan!: ChatGptPlan;
   private chat!: ChatService;
   private checkIns!: CheckInService;
+  private checkInReminder!: CheckInReminder;
   private usageLog!: UsageLog;
   private services!: GtdServices;
   themes!: DragonglassThemes;
@@ -185,6 +187,11 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.chat = new ChatService(this.app, this.chatPlan, () => this.settings.chat, projectBriefReader(this.index, this.repository));
     this.register(this.chat.start());
     this.checkIns = new CheckInService(this.app, () => this.settings.nextMove);
+    this.checkInReminder = new CheckInReminder(this.app, this.checkIns, {
+      times: () => this.settings.nextMove.checkInReminders,
+      busy: () => this.sitting.isRunning(),
+      open: () => this.checkIn(),
+    });
     this.themes = new DragonglassThemes(this, LINKED_VIEWS, name => this.openNamedView(name), () => this.quickCapture(), this.sitting, {
       views: () => this.lifeAtlas?.views() ?? [],
       isReport: (path) => this.lifeAtlas?.isReport(path) ?? false,
@@ -257,7 +264,10 @@ export default class DragonglassGtdPlugin extends Plugin {
         processInbox: () => void this.processInbox(),
         openFeeds: () => void this.activateView(FEEDS_VIEW_TYPE),
         openActionBoard: (actionId) => void this.showOnBoard(actionId),
-        checkIn: (save, chatGptReads) => new CheckInModal(this.app, this.checkIns, { save, forSuggestions: { chatGptReads } }).open(),
+        checkIn: (save, chatGptReads) => {
+          this.checkInReminder.opened();
+          new CheckInModal(this.app, this.checkIns, { save, forSuggestions: { chatGptReads } }).open();
+        },
         openMissing: (detail) => void this.showMissing(detail),
       },
     }));
@@ -313,6 +323,7 @@ export default class DragonglassGtdPlugin extends Plugin {
 
   /** The check-in for its own sake: how the person is right now, for the timeline, the reports and the next suggestions. */
   private checkIn(): void {
+    this.checkInReminder.opened();
     new CheckInModal(this.app, this.checkIns, {
       save: async (said) => {
         await this.checkIns.recordMoment(said, readDayHealth(this.app, this.settings.nextMove, localDate()));
@@ -782,6 +793,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.register(this.checklists.start());
     this.register(this.physicalInbox.start());
     this.register(this.checkIns.start());
+    this.checkInReminder.start(this);
     void this.startSavedViews();
     this.register(this.mail.start());
     this.register(this.linear.start());
@@ -931,9 +943,10 @@ export default class DragonglassGtdPlugin extends Plugin {
   }
 
   private openViewLink(view: unknown): void {
+    if (typeof view === "string" && view.trim().toLowerCase() === CHECK_IN_LINK) return this.checkIn();
     const name = viewLinkName(view);
     if (!name) {
-      new Notice(`Dragonglass has no view called “${typeof view === "string" ? view : ""}”. Links can open: ${VIEW_LINK_NAMES.join(", ")}.`, 10_000);
+      new Notice(`Dragonglass has no view called “${typeof view === "string" ? view : ""}”. Links can open: ${[...VIEW_LINK_NAMES, CHECK_IN_LINK].join(", ")}.`, 10_000);
       return;
     }
     this.openNamedView(name);

@@ -1,3 +1,4 @@
+import { clockTimesOn, parseClockTimes } from "./clock-times";
 import { projectActionIssue } from "./project-board";
 import { isAllDaySchedule } from "./schedule";
 import type { Action, GtdSnapshot } from "./types";
@@ -64,18 +65,12 @@ export function nextFeedCheck(times: readonly string[], now = new Date()): Date 
 
 /** Reads check times from settings, keeping valid `HH:MM` times, sorted; the defaults if none is valid. */
 export function parseFeedCheckTimes(value: unknown): string[] {
-  const times = (Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : [])
-    .map((time) => (typeof time === "string" ? /^\s*(\d{1,2}):(\d{2})\s*$/.exec(time) : null))
-    .filter((match): match is RegExpExecArray => match !== null && Number(match[1]) < 24 && Number(match[2]) < 60)
-    .map((match) => `${match[1]!.padStart(2, "0")}:${match[2]}`);
-  return times.length ? [...new Set(times)].sort() : [...DEFAULT_FEED_CHECK_TIMES];
+  const times = parseClockTimes(value);
+  return times.length ? times : [...DEFAULT_FEED_CHECK_TIMES];
 }
 
 function feedChecksOn(times: readonly string[], now: Date, dayOffset: number): Date[] {
-  return parseFeedCheckTimes(times).map((time) => {
-    const [hours, minutes] = time.split(":").map(Number);
-    return new Date(now.getFullYear(), now.getMonth(), now.getDate() + dayOffset, hours, minutes);
-  });
+  return clockTimesOn(parseFeedCheckTimes(times), now, dayOffset);
 }
 
 /**

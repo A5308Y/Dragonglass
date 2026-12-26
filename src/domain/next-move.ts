@@ -9,6 +9,7 @@
 
 import { capacity, capacityLevel, type CheckInAnswers, type DayHealth, type EnergyNeed } from "./check-in";
 import { actionNeedsAttention } from "./attention";
+import { parseClockTimes } from "./clock-times";
 import { clock } from "./commitments";
 import { openFor } from "./action-age";
 import { focusAbove, type FocusedProject } from "./project-focus";
@@ -42,6 +43,8 @@ const BREAK_GAP_MINUTES = 15;
 export interface NextMoveSettings {
   /** The vault-relative JSON file holding the check-ins; Life Atlas reads it too. */
   checkInPath: string;
+  /** Local `HH:MM` times at which to ask for a check-in; empty never asks. */
+  checkInReminders: string[];
   /** The folder whose notes are lists to suggest from (books, podcasts, games…). */
   listsDirectory: string;
   /** The ChatGPT plan's model that ranks; empty uses the Chat's model. */
@@ -60,6 +63,7 @@ export interface NextMoveSettings {
 
 export const DEFAULT_NEXT_MOVE: NextMoveSettings = {
   checkInPath: "GTD/check-ins.json",
+  checkInReminders: ["10:00", "15:00", "20:00"],
   listsDirectory: "GTD/Lists",
   model: "",
   sendHealth: true,
@@ -75,6 +79,7 @@ export function parseNextMoveSettings(value: unknown): NextMoveSettings {
     typeof saved[key] === "string" ? (saved[key] as string).trim().replace(/^\/+|\/+$/g, "") : "";
   return {
     checkInPath: path("checkInPath") || DEFAULT_NEXT_MOVE.checkInPath,
+    checkInReminders: saved.checkInReminders === undefined ? [...DEFAULT_NEXT_MOVE.checkInReminders] : parseClockTimes(saved.checkInReminders),
     listsDirectory: path("listsDirectory") || DEFAULT_NEXT_MOVE.listsDirectory,
     model: typeof saved.model === "string" ? saved.model.trim() : DEFAULT_NEXT_MOVE.model,
     sendHealth: saved.sendHealth !== false,

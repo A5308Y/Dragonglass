@@ -6255,7 +6255,7 @@ body.is-phone .atlas-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   width: auto;
 }
 
-/* The check-in: five equal buttons from low to good, the star, three more scales, and today's check-ins like the day's tags. */
+/* The check-in: five equal buttons from low to good, stress, the star, the words, two more scales, and today's check-ins like the day's tags. */
 .modal.dg-check-in-modal { width: min(440px, calc(100vw - 32px)); }
 .dg-check-in-mood {
   display: grid;
@@ -6360,6 +6360,28 @@ body.is-phone .dg-check-in-row button.dg-check-in-choice, body.is-phone .dg-chec
 }
 
 body.is-phone .dg-check-in button.dg-check-in-picked { min-height: 38px; padding-inline: 14px; }
+
+/* The word cloud (Atlas.Words): the more often a word was picked lately, the larger it is. */
+.dg-check-in-words { margin-bottom: var(--dg-space-4); }
+.dg-check-in-cloud { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px var(--dg-space-1); }
+.dg-check-in button.dg-check-in-word {
+  height: auto;
+  min-height: 30px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  line-height: 1.2;
+}
+.dg-check-in button.dg-check-in-word.is-size-2 { font-size: calc(var(--font-ui-small) * 1.18); }
+.dg-check-in button.dg-check-in-word.is-size-3 { font-size: calc(var(--font-ui-small) * 1.38); }
+.dg-check-in button.dg-check-in-word.is-size-4 { font-size: calc(var(--font-ui-small) * 1.6); }
+.dg-check-in button.dg-check-in-word:hover { background: var(--background-modifier-hover) !important; color: var(--text-normal); }
+.dg-check-in button.dg-check-in-word.is-active,
+.dg-check-in button.dg-check-in-word.is-active:hover { background: var(--interactive-accent) !important; color: var(--text-on-accent); }
+body.is-phone .dg-check-in button.dg-check-in-word { min-height: 38px; }
+.dg-check-in-own { display: flex; gap: var(--dg-space-2); margin-top: var(--dg-space-2); }
+.dg-check-in-own input { flex: 1 1 auto; min-width: 0; }
 
 .dg-check-in-problem { margin-top: var(--dg-space-2); color: var(--text-error); }
 .dg-check-in h6 { margin: var(--dg-space-5) 0 var(--dg-space-1); }

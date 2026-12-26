@@ -1,16 +1,19 @@
 port module CheckInDialog exposing (main)
 
-{-| The one check-in: mood, the feelings on Stavemann's star (`Atlas.Star`), energy, tiredness and stress, the body,
-and a note. It opens the same way from the ribbon, from Life Atlas's timeline and from "What to do next?". Nothing has
+{-| The one check-in: mood and stress, the feelings on Stavemann's star (`Atlas.Star`) and in a word cloud
+(`Atlas.Words`), energy and tiredness, the body, and a note. It opens the same way from the ribbon, from Life Atlas's timeline and from "What to do next?". Nothing has
 to be answered: one tap and Save is a whole check-in. Runs inside an Obsidian modal; the host saves it.
 -}
 
 import Atlas.Moods as Moods exposing (Feeling)
 import Atlas.Star as Star
+import Atlas.Tags as Tags
+import Atlas.Words as Words
 import Browser
+import Dict exposing (Dict)
 import Html exposing (Html, button, details, div, form, input, span, summary, text)
 import Html.Attributes exposing (attribute, class, classList, disabled, id, placeholder, type_, value)
-import Html.Events exposing (on, onBlur, onClick, onFocus, onInput, onSubmit)
+import Html.Events exposing (on, onBlur, onClick, onFocus, onInput, onSubmit, preventDefaultOn)
 import Json.Decode as D
 import Json.Encode as E
 import Kit.Ui as Ui
@@ -43,6 +46,12 @@ type alias Scales =
 type alias Model =
     { scales : Scales
     , feelings : List Feeling
+
+    -- How often each feeling was in a recent check-in, for the size of the words.
+    , used : Dict String Int
+
+    -- A word of one's own, while it is typed.
+    , draft : String
 
     -- The feeling the keyboard is on.
     , focused : Maybe String
@@ -92,6 +101,9 @@ type Msg
     | TapName String
     | TapMiddle
     | TakeOff String
+    | FlipWord String
+    | SetDraft String
+    | AddDraft
     | Focused (Maybe String)
     | Flip Body
     | FlipAway String
@@ -104,9 +116,11 @@ type Msg
 init : D.Value -> ( Model, Cmd Msg )
 init flags =
     let
-        model today given =
+        model today used given =
             { scales = { mood = Nothing, energy = Nothing, tiredness = Nothing, stress = Nothing }
             , feelings = []
+            , used = used
+            , draft = ""
             , focused = Nothing
             , hungry = False
             , thirsty = False
@@ -120,8 +134,9 @@ init flags =
             }
 
         decoder =
-            D.map2 model
+            D.map3 model
                 (D.field "today" (D.list earlierDecoder))
+                usedDecoder
                 (D.map2 Flags (D.field "away" D.bool) (D.field "chatGptReads" D.bool))
     in
     case D.decodeValue decoder flags of
@@ -132,7 +147,7 @@ init flags =
             -- Only reachable through a host bug; show it rather than a blank dialog.
             let
                 blank =
-                    model [] { away = False, chatGptReads = False }
+                    model [] Dict.empty { away = False, chatGptReads = False }
             in
             ( { blank | problem = Just (D.errorToString err) }, Cmd.none )
 
@@ -159,17 +174,33 @@ update msg model =
         TapMiddle ->
             ( { model
                 | feelings =
+                    -- Goes with no ray, but words can stand beside it.
                     if isNeutral model then
-                        []
+                        wordsOf model
 
                     else
-                        [ { name = Star.neutral, strength = Nothing } ]
+                        { name = Star.neutral, strength = Nothing } :: wordsOf model
               }
             , Cmd.none
             )
 
         TakeOff name ->
             ( { model | feelings = List.filter (\f -> f.name /= name) model.feelings }, Cmd.none )
+
+        FlipWord word ->
+            ( if List.any (\f -> f.name == word) model.feelings then
+                { model | feelings = List.filter (\f -> f.name /= word) model.feelings }
+
+              else
+                addWord word model
+            , Cmd.none
+            )
+
+        SetDraft draft ->
+            ( { model | draft = draft }, Cmd.none )
+
+        AddDraft ->
+            ( addDraft model, Cmd.none )
 
         Focused name ->
             ( { model | focused = name }, Cmd.none )
@@ -199,19 +230,24 @@ update msg model =
             ( { model | note = note }, Cmd.none )
 
         Submit ->
-            if model.saving || saysNothing model then
+            let
+                -- A word still in its field was meant too.
+                complete =
+                    addDraft model
+            in
+            if model.saving || saysNothing complete then
                 ( model, Cmd.none )
 
             else
-                ( { model | saving = True, problem = Nothing }, checkInDialogToHost (E.object [ ( "save", encode model ) ]) )
+                ( { complete | saving = True, problem = Nothing }, checkInDialogToHost (E.object [ ( "save", encode complete ) ]) )
 
         Delete checkInId ->
             ( { model | problem = Nothing }, checkInDialogToHost (E.object [ ( "remove", E.string checkInId ) ]) )
 
         FromHost message ->
             case D.decodeValue hostDecoder message of
-                Ok (TodayChanged today) ->
-                    ( { model | today = today }, Cmd.none )
+                Ok (EntriesChanged today used) ->
+                    ( { model | today = today, used = used }, Cmd.none )
 
                 Ok (Failed problem) ->
                     ( { model | saving = False, problem = Just problem }, Cmd.none )
@@ -308,6 +344,45 @@ setFeeling name strength model =
     }
 
 
+{-| What is typed becomes a word, or several with commas between them.
+-}
+addDraft : Model -> Model
+addDraft model =
+    String.split "," model.draft
+        |> List.map Tags.normalizeType
+        |> List.filter (not << String.isEmpty)
+        |> List.foldl addWord { model | draft = "" }
+
+
+{-| Typing the name of a ray is the same as tapping it.
+-}
+addWord : String -> Model -> Model
+addWord word model =
+    if List.any (\f -> f.name == word) model.feelings then
+        model
+
+    else if List.member word Star.rays then
+        setFeeling word (Star.strongest // 2) model
+
+    else if word == Star.neutral then
+        { model | feelings = { name = word, strength = Nothing } :: wordsOf model }
+
+    else
+        { model | feelings = model.feelings ++ [ { name = word, strength = Nothing } ] }
+
+
+{-| The feelings that aren't on the star.
+-}
+wordsOf : Model -> List Feeling
+wordsOf model =
+    List.filter (not << isOnStar) model.feelings
+
+
+isOnStar : Feeling -> Bool
+isOnStar feeling =
+    feeling.name == Star.neutral || List.member feeling.name Star.rays
+
+
 strengthOf : String -> Model -> Int
 strengthOf name model =
     List.filter (\f -> f.name == name) model.feelings |> List.head |> Maybe.andThen .strength |> Maybe.withDefault 0
@@ -319,16 +394,21 @@ isNeutral model =
 
 
 type FromHost
-    = TodayChanged (List Earlier)
+    = EntriesChanged (List Earlier) (Dict String Int)
     | Failed String
 
 
 hostDecoder : D.Decoder FromHost
 hostDecoder =
     D.oneOf
-        [ D.field "today" (D.list earlierDecoder) |> D.map TodayChanged
+        [ D.map2 EntriesChanged (D.field "today" (D.list earlierDecoder)) usedDecoder
         , D.field "error" D.string |> D.map Failed
         ]
+
+
+usedDecoder : D.Decoder (Dict String Int)
+usedDecoder =
+    D.field "used" (D.dict D.int)
 
 
 earlierDecoder : D.Decoder Earlier
@@ -362,10 +442,11 @@ view model =
                     ]
                     :: scaleButtons Mood model.scales.mood
                 )
+            , scaleRow "stress" "Stress" ( "calm", "tense" ) Stress model.scales.stress
             , star model
+            , cloud model
             , scaleRow "energy" "Energy" ( "drained", "full" ) Energy model.scales.energy
             , scaleRow "tiredness" "Tiredness" ( "awake", "tired" ) Tiredness model.scales.tiredness
-            , scaleRow "stress" "Stress" ( "calm", "tense" ) Stress model.scales.stress
             , div [ class "dg-check-in-body", attribute "role" "group", attribute "aria-label" "Right now" ]
                 [ choice model.hungry (Flip Hungry) "Hungry"
                 , choice model.thirsty (Flip Thirsty) "Thirsty"
@@ -389,7 +470,7 @@ view model =
               else
                 text ""
             , div [ class "dg-modal-actions" ]
-                [ button [ type_ "submit", class "mod-cta", disabled (model.saving || saysNothing model) ] [ text "Save" ] ]
+                [ button [ type_ "submit", class "mod-cta", disabled (model.saving || saysNothing (addDraft model)) ] [ text "Save" ] ]
             ]
         , todayView model.today
         ]
@@ -622,12 +703,13 @@ slider model name =
         []
 
 
-{-| What is on the star so far; a tap takes one off again. Until there is something, how it works.
+{-| What is on the star so far; a tap takes one off again. Until there is something, how it works. The words aren't
+repeated here, since the cloud shows which are picked.
 -}
 picked : Model -> Html Msg
 picked model =
     div [ class "atlas-star-picked" ]
-        (if List.isEmpty model.feelings then
+        (if not (List.any isOnStar model.feelings) then
             [ span [ class "atlas-star-hint" ] [ text "Further out is stronger. Tap the middle if nothing much is going on." ] ]
 
          else
@@ -643,7 +725,63 @@ picked model =
                         , Ui.srOnly ", remove"
                         ]
                 )
-                model.feelings
+                (List.filter isOnStar model.feelings)
+        )
+
+
+{-| What the star has no ray for. A tap picks a word or takes it back; a word that isn't there can be typed.
+-}
+cloud : Model -> Html Msg
+cloud model =
+    let
+        picks =
+            List.map .name (wordsOf model)
+
+        word entry =
+            button
+                [ type_ "button"
+                , classList
+                    [ ( "dg-check-in-word dg-flat-button is-size-" ++ String.fromInt entry.size, True )
+                    , ( "is-active", List.member entry.word picks )
+                    ]
+                , attribute "aria-pressed" (Ui.boolAttribute (List.member entry.word picks))
+                , onClick (FlipWord entry.word)
+                ]
+                [ text entry.word ]
+    in
+    div [ class "dg-check-in-words" ]
+        [ div [ class "dg-check-in-cloud", attribute "role" "group", attribute "aria-labelledby" "dg-check-in-cloud" ]
+            (span [ id "dg-check-in-cloud", class "dg-sr-only" ] [ text "Words for how you feel" ] :: List.map word (Words.cloud model.used picks))
+        , div [ class "dg-check-in-own" ]
+            [ Ui.labelled "Another word"
+                (input [ type_ "text", placeholder "Another word…", value model.draft, onInput SetDraft, onEnter (String.trim model.draft /= "") AddDraft ] [])
+            , if String.trim model.draft == "" then
+                text ""
+
+              else
+                button [ type_ "button", onClick AddDraft ] [ text "Add" ]
+            ]
+        ]
+
+
+{-| Enter adds the word instead of saving the check-in. With ⌘ or Ctrl it still saves.
+-}
+onEnter : Bool -> Msg -> Html.Attribute Msg
+onEnter hasWord msg =
+    preventDefaultOn "keydown"
+        (D.map4 (\key meta ctrl composing -> hasWord && key == "Enter" && not (meta || ctrl || composing))
+            (D.field "key" D.string)
+            (D.field "metaKey" D.bool)
+            (D.field "ctrlKey" D.bool)
+            (D.oneOf [ D.field "isComposing" D.bool, D.succeed False ])
+            |> D.andThen
+                (\ours ->
+                    if ours then
+                        D.succeed ( msg, True )
+
+                    else
+                        D.fail "not ours"
+                )
         )
 
 
