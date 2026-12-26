@@ -1,6 +1,7 @@
 import { parseMiteSettings } from "../domain/mite";
 import { DEFAULT_TRANSCRIPTION } from "../domain/transcription";
 import { DEFAULT_GITHUB } from "../domain/github";
+import { DEFAULT_HANDOFF } from "../domain/handoff";
 import { DEFAULT_STEAM } from "../domain/steam";
 import { DEFAULT_LINEAR } from "../domain/linear";
 import { DEFAULT_CHAT } from "../domain/chat";
@@ -147,6 +148,7 @@ export function defaultSettings(): GtdSettings {
     },
     linear: { ...DEFAULT_LINEAR },
     github: { ...DEFAULT_GITHUB },
+    handoff: { ...DEFAULT_HANDOFF },
     steam: { ...DEFAULT_STEAM, leftOut: [] },
     mail: {
       enabled: false,

@@ -20,6 +20,7 @@ type Command
     | SetActionFocus ActionId Bool
     | TrashAction ActionId
     | DelegateActionByEmail ActionId
+    | DelegateActionToAgent ActionId
     | EditProjectModal ProjectId
     | SetProjectStatus ProjectId ProjectStatus
     | SetProjectFocus ProjectId Bool
@@ -111,6 +112,9 @@ toBase command =
 
         DelegateActionByEmail actionId ->
             Base.DelegateActionByEmail actionId
+
+        DelegateActionToAgent actionId ->
+            Base.DelegateActionToAgent actionId
 
         EditProjectModal projectId ->
             Base.EditProjectModal projectId

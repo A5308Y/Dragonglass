@@ -14,6 +14,7 @@
     "deploy": "node scripts/pull-main.mjs && obsidian-elm build --deploy",
     "deploy:vaults": "obsidian-elm deploy",
     "deploy:test-vault": "obsidian-elm deploy --test-vault-only",
+    "handoff:install": "node agent/handoff/install.mjs",
     "deploy:reload": "node scripts/pull-main.mjs && obsidian-elm build --deploy --reload",
     "typecheck": "obsidian-elm typecheck",
     "test": "obsidian-elm build-elm && npm run typecheck && vitest run && npm run test:elm",

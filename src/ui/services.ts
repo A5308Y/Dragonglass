@@ -1,6 +1,7 @@
 import type { App, TFile } from "obsidian";
 import type { ActionInput, ActionStatus, GtdSettings, ProjectStatus } from "../domain/types";
 import type { AgentService } from "../agent/agent-service";
+import type { HandoffService } from "../handoff/handoff-service";
 import type { LinearService } from "../linear/linear-service";
 import type { SteamService } from "../steam/steam-service";
 import type { TextReader } from "../inbox/text-reader";
@@ -18,6 +19,8 @@ export interface GtdServices {
   repository: GtdRepository;
   /** Runs delegated Project trees in the agent sandbox. */
   agent: AgentService;
+  /** Hands tasks to agents on another machine, from any device. */
+  handoff: HandoffService;
   /** Reads the person's Linear issues. */
   linear: LinearService;
   steam: SteamService;

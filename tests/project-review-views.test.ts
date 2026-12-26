@@ -38,7 +38,7 @@ describe("the Project page's image button", () => {
     const view = start(elm.Projects!, { snapshot: snapshotOf([], [project("P1", fields)]), projectMeta: [{ id: "P1", breadcrumb: "P1", activeSubprojects: 0, supportFiles: 0, imageUrl, actionIssue: null, blockers: [] }], isMac: true, initialProjectId: "P1" });
     const commands: unknown[] = [];
     view.ports.projectsToHost!.subscribe((value) => commands.push(value));
-    view.ports.projectsFromHost!.send({ type: "agent", agent: { available, creatingImages, runs: [], costs: [] } });
+    view.ports.projectsFromHost!.send({ type: "agent", agent: { available, handoff: false, creatingImages, runs: [], costs: [] } });
     drawFrame();
     return { page: view.page, commands };
   };

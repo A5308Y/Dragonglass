@@ -335,11 +335,11 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 
 ## JSON stores shared between devices
 
-- `GTD/feeds.json`, `GTD/mail.json`, `GTD/linear.json`, `GTD/github.json`, `GTD/steam.json`, `GTD/sittings.json`, `GTD/checklists.json`, `GTD/physical-inbox.json` and `GTD/views.json` are written by every
+- `GTD/feeds.json`, `GTD/mail.json`, `GTD/linear.json`, `GTD/github.json`, `GTD/steam.json`, `GTD/handoffs.json`, `GTD/sittings.json`, `GTD/checklists.json`, `GTD/physical-inbox.json` and `GTD/views.json` are written by every
   device through `SyncedJsonFile` (`src/state/synced-json-file.ts`): each write is a
   three-way merge of the file as last seen, this device's copy and the file now, and a
   change from sync is merged into the copy in memory. Never write these files directly.
-- The merges are pure (`mergeFeedStores`, `mergeMailStores`, `mergeLinearStores`, `mergeGithubStores`, `mergeSteamStores`, `mergeSittingStores`,
+- The merges are pure (`mergeFeedStores`, `mergeMailStores`, `mergeLinearStores`, `mergeGithubStores`, `mergeSteamStores`, `mergeHandoffStores`, `mergeSittingStores`,
   `mergeChecklistStores`, `mergeSavedViewStores`, tested in `tests/synced-stores.test.ts`): resolved and handled keys only grow, except
   where this device deliberately took them back (Undo, reopening a mail backlog).
   A new field in a store needs a rule there too, or one device's value silently wins.
@@ -937,6 +937,23 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   Actions board use it to show a drop before the host writes it and to recognise
   the confirming snapshot.
   Change both together, or dropped cards flicker until the next snapshot.
+
+## Handing over to another Mac
+
+- Agents on a Mac that never sees the vault get tasks through a private GitHub repository. Dragonglass's side is
+  `src/domain/handoff.ts` (pure), `src/handoff/handoff-service.ts` and `src/ui/handoff.ts`; the other Mac's is `agent/handoff/`,
+  plain Node without packages. `agent/README.md` explains the set-up. Both share `layout.mjs` and `repository.mjs`, whose types are
+  in `.d.mts` files beside them. Every file in the repository has one writer, so the two sides never conflict; keep it that way.
+- Nothing leaves the vault but the message, which the dialog shows, and the notes the person ticks. Notes stay in the repository
+  for the Project's next task, already ticked; sending without one removes it. `send` refuses a public repository every time.
+- The agent never holds a credential. The proxy puts the plan's token in place of a placeholder. The helper takes only tasks that
+  the account of its own token committed.
+- An Action handed over is Waiting with `delegated_to` “Claude on <device>”. `before` keeps what Waiting drops, and a failed or
+  stopped task puts it back; a finished one is Done and leaves its report in the Inbox. A Project's task gets an “Agent: …” Action like
+  a run here. An Action the person changed meanwhile is left alone.
+- Every device with the token looks, once a minute and only while something is under way. The one whose `received.json` is
+  committed first brings the results in, so they arrive once. What comes back is untrusted: `resultPath` keeps names inside the results' folder.
+- The settings and the token stay out of this public repository, as do the names of the person's machines: the helper says its own.
 
 ## Agent runtimes
 

@@ -1,5 +1,5 @@
 // A minimal MCP server (stdio, newline-delimited JSON-RPC) with one tool, ask_human, so Codex
-// can ask the person questions through the same files as every other runner:
+// (and Claude Code, in runner-claude) can ask the person questions through the same files as every other runner:
 // exchange/questions/<id>.json, answered by exchange/answers/<id>.json.
 // No dependencies: the protocol needs only initialize, tools/list and tools/call.
 
@@ -10,7 +10,7 @@ import readline from "node:readline";
 
 const EXCHANGE = path.join(process.env.AGENT_WORKSPACE || "/workspace", "exchange");
 const QUESTIONS = path.join(EXCHANGE, "questions");
-const ANSWERS = path.join(EXCHANGE, "answers");
+const ANSWERS = process.env.AGENT_ANSWERS || path.join(EXCHANGE, "answers");
 const ANSWER_TIMEOUT_MS = Number(process.env.AGENT_ANSWER_TIMEOUT_MINUTES || 240) * 60_000;
 
 const TOOL = {

@@ -2500,7 +2500,7 @@ cardContent model action =
           else
             text ""
         , if action.status == ActionStatus.Waiting then
-            Ui.maybeView action.delegatedTo (\to -> span [ class "dg-card-delegated" ] [ text ("✉ " ++ to) ])
+            Ui.maybeView action.delegatedTo (\to -> span [ class "dg-card-delegated" ] [ text (Data.delegatedLabel to) ])
 
           else
             text ""
@@ -3937,6 +3937,8 @@ actionMenu x y model action =
                     MenuItem "★ Put in focus" (Command.SetActionFocus action.id True)
                , MenuItem "Edit…" (Command.EditActionModal action.id)
                , MenuItem "Delegate by email…" (Command.DelegateActionByEmail action.id)
+               , -- The host leaves it out where no agent can be handed anything, and says "See the agent's progress…" for one at work.
+                 MenuItem "Delegate to agent…" (Command.DelegateActionToAgent action.id)
                , MenuItem "Move back to Inbox" (Command.MoveActionToInbox action.id)
                , MenuItem "Delete Action…" (Command.TrashAction action.id)
                ]

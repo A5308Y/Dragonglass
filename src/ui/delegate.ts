@@ -1,7 +1,10 @@
-import { Modal, Notice, Setting, type App, type ButtonComponent } from "obsidian";
+import { Modal, Notice, Setting, type ButtonComponent } from "obsidian";
 import { formatBytes, type AgentService, type CodeEffort, type DelegationPlan, type RerunDefaults } from "../agent/agent-service";
 import { codeTaskIdentifier, type AgentRuntime, type LocalHarness } from "../domain/delegation";
+import { agentLabel, type HandoffAgent } from "../domain/handoff";
 import type { AgentSettings } from "../domain/types";
+import { HandoffForm, handOverProject, handoffSubject } from "./handoff";
+import type { GtdServices } from "./services";
 
 let nextAgentChoiceId = 0;
 
@@ -14,22 +17,32 @@ let nextAgentChoiceId = 0;
  * access, or the whole vault without any: the more it sees, the less it can reach.
  * A code run is offered where the Project, or one above it, has a code repository:
  * it gets only the Project's own words, and changes that repository's code.
+ *
+ * An agent on another machine is one more choice here, and the only one on a device that can't run
+ * agents itself. It gets nothing but the notes the person ticks; see `handoff.ts`.
  */
 export async function delegateProject(
-  app: App,
-  agent: AgentService,
+  services: DelegateServices,
   projectId: string,
-  settings: AgentSettings,
   previous?: RerunDefaults,
 ): Promise<void> {
+  const { agent, handoff } = services;
   if (!agent.available()) {
+    if (handoff.ready()) return handOverProject(services, projectId);
     new Notice("Delegating to an agent needs the Obsidian desktop app on macOS.");
     return;
   }
+  // Known from an earlier look; the first time on this device GitHub has to be asked for them.
+  if (handoff.ready() && !handoff.agents().length) await handoff.overview().catch(() => undefined);
   // Running again starts from the earlier run's choices, with the material copied afresh.
   const plan = await agent.plan(projectId, previous?.runtime === "local" && previous.wholeVault);
-  new DelegateModal(app, agent, plan, settings, previous).open();
+  new DelegateModal(services, plan, previous).open();
 }
+
+type DelegateServices = Pick<GtdServices, "app" | "repository" | "agent" | "handoff" | "getSettings">;
+
+/** What does the work: a runtime on this Mac, or an agent of the hand-off repository. */
+type AgentChoice = AgentRuntime | HandoffAgent;
 
 class DelegateModal extends Modal {
   private starting = false;
@@ -40,8 +53,15 @@ class DelegateModal extends Modal {
   private continueCode: boolean;
   private readonly codeRepository: { name: string; fromProjectId: string } | null;
   private readonly agentChoiceId = ++nextAgentChoiceId;
-  private readonly agentChoices = new Map<AgentRuntime, { input: HTMLInputElement; option: HTMLElement }>();
+  /** Set while an agent on another machine is chosen. */
+  private remote: HandoffAgent | null = null;
+  private remoteForm: HandoffForm | null = null;
+  private readonly agent: AgentService;
+  private readonly settings: AgentSettings;
+  private readonly agentChoices = new Map<AgentChoice, { input: HTMLInputElement; option: HTMLElement }>();
   private summaryEl!: HTMLElement;
+  private remoteEl!: HTMLElement;
+  private instructionsEl!: HTMLTextAreaElement;
   private harnessSetting!: Setting;
   private budgetSetting!: Setting;
   private scopeSetting!: Setting;
@@ -51,13 +71,15 @@ class DelegateModal extends Modal {
   private limitEl!: HTMLElement;
 
   constructor(
-    app: App,
-    private readonly agent: AgentService,
+    private readonly services: DelegateServices,
     private plan: DelegationPlan,
-    private readonly settings: AgentSettings,
     private readonly previous?: RerunDefaults,
   ) {
-    super(app);
+    super(services.app);
+    const { agent } = services;
+    const settings = services.getSettings().agent;
+    this.agent = agent;
+    this.settings = settings;
     this.budget = previous?.budgetUsd ?? settings.defaultBudgetUsd;
     this.runtime = previous?.runtime ?? "claude";
     this.harness = previous?.harness ?? "loop";
@@ -84,6 +106,11 @@ class DelegateModal extends Modal {
       this.addAgentChoice(options, "lamdera", "Coding agent",
         `Changes “${this.codeRepository.name}” and opens a pull request.`);
     }
+    if (this.services.handoff.ready()) {
+      for (const agent of this.services.handoff.agents()) {
+        this.addAgentChoice(options, agent, agentLabel(agent), "Through your private GitHub repository; gets only the notes you tick.");
+      }
+    }
 
     this.harnessSetting = new Setting(contentEl)
       .setName("Local agent")
@@ -106,6 +133,8 @@ class DelegateModal extends Modal {
         .onChange((value) => void this.replan(value === "vault")));
 
     this.summaryEl = contentEl.createDiv();
+    const remoteEl = createDiv();
+    this.remoteEl = remoteEl;
 
     const instructionsId = "dg-delegate-instructions";
     contentEl.createEl("label", { text: "What should the agent do?", attr: { for: instructionsId }, cls: "dg-delegate-label" });
@@ -114,6 +143,9 @@ class DelegateModal extends Modal {
       attr: { id: instructionsId, rows: "6", placeholder: "For example: compare three tile suppliers near Berlin and draft an order." },
     });
     if (this.previous) instructions.value = this.previous.instructions;
+    contentEl.append(remoteEl);
+    this.instructionsEl = instructions;
+    instructions.addEventListener("input", () => this.remoteForm?.showMessage());
 
     let continueEarlier = Boolean(this.previous?.earlier);
     if (this.previous?.earlier) {
@@ -167,7 +199,10 @@ class DelegateModal extends Modal {
       error.setText("");
       startButton.setDisabled(true).setButtonText("Starting…");
       try {
-        if (this.runtime === "lamdera") {
+        if (this.remote) {
+          if (!this.remoteForm) throw new Error("Still collecting the Project's notes.");
+          await this.remoteForm.send(this.remote);
+        } else if (this.runtime === "lamdera") {
           await this.agent.delegateCode(this.plan.scope.root.id, instructions.value, { effort: this.effort, continuation: this.continueCode });
         } else {
           await this.agent.delegate(this.plan, instructions.value, {
@@ -177,7 +212,7 @@ class DelegateModal extends Modal {
             ...(continueEarlier && this.previous?.earlier ? { earlierAttempt: this.previous.earlier } : {}),
           });
         }
-        new Notice(`Starting the agent on “${this.plan.scope.root.title}”. Its progress shows on the Project's page.`);
+        new Notice(`${this.remote ? "Sent" : "Starting the agent on"} “${this.plan.scope.root.title}”${this.remote ? ` to ${agentLabel(this.remote)}` : ""}. Its progress shows on the Project's page.`);
         this.close();
       } catch (reason) {
         error.setText(reason instanceof Error ? reason.message : String(reason));
@@ -214,16 +249,20 @@ class DelegateModal extends Modal {
   /** What the agent gets and what it can reach, for the current choices. */
   private render(): void {
     const { plan } = this;
-    const local = this.runtime === "local";
-    const code = this.runtime === "lamdera";
+    const { remote } = this;
+    const local = !remote && this.runtime === "local";
+    const code = !remote && this.runtime === "lamdera";
     this.renderAgentChoices();
+    this.summaryEl.toggle(!remote);
+    this.remoteEl.toggle(Boolean(remote));
     this.harnessSetting.settingEl.toggle(local);
     this.scopeSetting.settingEl.toggle(local);
-    this.budgetSetting.settingEl.toggle(this.runtime === "claude");
-    this.earlierSetting?.settingEl.toggle(!code);
+    this.budgetSetting.settingEl.toggle(!remote && this.runtime === "claude");
+    this.earlierSetting?.settingEl.toggle(!remote && !code);
     this.effortSetting.settingEl.toggle(code);
     this.continueCodeSetting.settingEl.toggle(code && this.agent.hasCodeRuns(plan.scope.root.id));
-    this.limitEl.toggle(this.runtime !== "claude" && !code);
+    this.limitEl.toggle(!remote && this.runtime !== "claude" && !code);
+    if (remote) return;
     if (code) {
       this.renderCode();
       return;
@@ -273,9 +312,19 @@ class DelegateModal extends Modal {
     });
   }
 
+  /** Asks GitHub only once another machine is chosen. */
+  private async showRemote(): Promise<void> {
+    this.render();
+    if (this.remoteForm || this.remoteEl.childElementCount) return;
+    const loading = this.remoteEl.createEl("p", { cls: "dg-delegate-note", text: "Collecting the Project's notes…" });
+    const subject = await handoffSubject(this.services, { projectId: this.plan.scope.root.id });
+    loading.remove();
+    this.remoteForm = new HandoffForm(this.remoteEl, this.services, subject, () => this.instructionsEl.value);
+  }
+
   private renderAgentChoices(): void {
-    for (const [runtime, choice] of this.agentChoices) {
-      const selected = runtime === this.runtime;
+    for (const [choiceOf, choice] of this.agentChoices) {
+      const selected = choiceOf === (this.remote ?? this.runtime);
       choice.input.checked = selected;
       choice.option.classList.toggle("is-selected", selected);
     }
@@ -307,7 +356,7 @@ class DelegateModal extends Modal {
   }
 
   /** The consequential first choice stays visible; runtime-specific details follow it. */
-  private addAgentChoice(container: HTMLElement, runtime: AgentRuntime, name: string, description: string): void {
+  private addAgentChoice(container: HTMLElement, of: AgentChoice, name: string, description: string): void {
     const option = container.createEl("label", { cls: "dg-delegate-agent-option" });
     const input = option.createEl("input", {
       attr: { type: "radio", name: `dg-delegate-agent-${this.agentChoiceId}` },
@@ -315,16 +364,23 @@ class DelegateModal extends Modal {
     const text = option.createSpan({ cls: "dg-delegate-agent-copy" });
     text.createEl("strong", { text: name });
     text.createSpan({ text: description });
-    input.checked = runtime === this.runtime;
+    input.checked = of === this.runtime;
     input.addEventListener("change", () => {
       if (!input.checked) return;
+      if (typeof of !== "string") {
+        this.remote = of;
+        void this.showRemote();
+        return;
+      }
+      const runtime = of;
+      this.remote = null;
       this.runtime = runtime;
       this.renderAgentChoices();
       // Only a local run may read the whole vault.
       if (runtime !== "local" && this.plan.wholeVault) void this.replan(false);
       else this.render();
     });
-    this.agentChoices.set(runtime, { input, option });
+    this.agentChoices.set(of, { input, option });
   }
 }
 

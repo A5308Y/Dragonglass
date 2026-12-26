@@ -2,7 +2,7 @@ import { Modal, Setting, type App } from "obsidian";
 import {
   delegationBody, delegationKey, delegationSubject, isEmailAddress, mailtoUrl, recentRecipients,
 } from "../domain/email-delegation";
-import type { Action } from "../domain/types";
+import { beforeDelegation, takeBack } from "../domain/delegated-action";
 import { addLocalDays, localDate } from "../utils/date";
 import type { GtdServices } from "./services";
 import { showUndoNotice } from "./undo";
@@ -23,8 +23,9 @@ export async function delegateActionByEmail(services: GtdServices, actionId: str
   const project = action.projectId ? snapshot.projectsById.get(action.projectId) : undefined;
   const desiredOutcome = project ? await repository.readDesiredOutcome(project) : "";
   const key = delegationKey(action.id);
+  const before = beforeDelegation(action);
   new DelegateActionModal(services.app, {
-    to: action.delegatedTo ?? "",
+    to: action.delegatedTo && isEmailAddress(action.delegatedTo) ? action.delegatedTo : "",
     recipients: recentRecipients(snapshot.actions),
     subject: delegationSubject(action.title, key),
     body: delegationBody({ title: action.title, ...(project ? { projectTitle: project.title, desiredOutcome } : {}) }),
@@ -32,22 +33,8 @@ export async function delegateActionByEmail(services: GtdServices, actionId: str
   }, async (form) => {
     await repository.updateAction(action.id, { status: "waiting", followUp: form.followUp, delegatedTo: form.to });
     openMailto(mailtoUrl(form.to, delegationSubject(form.subject, key), form.body));
-    showUndoNotice(`Waiting for ${form.to}: “${action.title}”.`, () => restore(services, action));
+    showUndoNotice(`Waiting for ${form.to}: “${action.title}”.`, () => repository.updateAction(action.id, takeBack(before)));
   }).open();
-}
-
-/** Puts the Action back as it was before it was delegated. */
-async function restore(services: GtdServices, before: Action): Promise<void> {
-  await services.repository.updateAction(before.id, {
-    status: before.status,
-    followUp: before.followUp ?? "",
-    delegatedTo: before.delegatedTo ?? "",
-    ...(before.waitingSince ? { waitingSince: before.waitingSince } : {}),
-    ...(before.context ? { context: before.context } : {}),
-    ...(before.mode ? { mode: before.mode } : {}),
-    ...(before.energy ? { energy: before.energy } : {}),
-    ...(before.estimate ? { estimate: before.estimate } : {}),
-  });
 }
 
 /** Opens the link the way a `mailto:` link in a note opens: in the mail app. */

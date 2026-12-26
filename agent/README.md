@@ -246,6 +246,51 @@ and stops after five minutes. Dragonglass asks one at a time, in the Compose pro
 `outbox/image.png` out, as locked down as `ask` and stopped after ten minutes. Codex saves pictures
 under `CODEX_HOME/generated_images`; the runner moves the new one out and removes it there.
 
+## On another Mac, through GitHub
+
+Dragonglass can also hand a task to a Mac that never sees the vault, from any device, phones included. A
+private GitHub repository carries everything:
+
+```
+Dragonglass  →  task, message and the notes you ticked  →  private repository  →  helper  →  container with the agent
+             ←  questions, conversation and results     ←                      ←          ←
+```
+
+The helper (`handoff/`) runs on the other Mac. Every 30 seconds it looks for tasks, takes only those that your own
+GitHub account committed, and starts one container per task. The container sees the message, the notes shared for
+that Project and nothing else: not the repository, not the other Mac's files and no key. The proxy adds
+the token of your Claude plan to its requests on the way out, so the agent never holds it. Results come back as new files.
+The layout of the repository is described in `handoff/layout.mjs`.
+
+Claude works in Claude Code (`runner-claude/`), on your plan's usage limits. Another agent needs an entry in
+`handoff/providers.mjs` and a runner that keeps the contract below.
+
+### Setting it up, also on a new Mac
+
+1. Create a **private** repository on GitHub, with a README so that it isn't empty.
+2. On the Mac that does the work, install Docker Desktop, Node 22 or newer and Claude Code, clone this repository, and run
+
+   ```sh
+   npm run handoff:install
+   ```
+
+   It asks for the repository, for a GitHub token (fine-grained, only this repository, “Contents: Read and write”) and for
+   the token `claude setup-token` shows. Both stay in this Mac's Keychain. Then it builds the containers and starts the
+   helper, which also starts by itself after you sign in.
+3. In Dragonglass, under **Settings → Agents on another Mac**, enter the repository and a second GitHub token like the first.
+   Secrets don't sync, so every device needs its token once. **Test** shows which agents answer.
+
+Keep the Mac from sleeping while it should work. After an update of this repository, run the install command again; it
+asks for nothing it already knows. `npm run handoff:install -- --new-keys` replaces the tokens (Claude's lasts a year), and
+`-- --remove` switches the helper off. To retire a Mac, also revoke its tokens on GitHub and on claude.ai. The log is
+`~/.dragonglass-handoff/helper.log`.
+
+`settings.json` in the private repository is optional and holds nothing secret:
+
+```json
+{ "claude": { "model": "opus", "effort": "high" }, "maxRuns": 2, "maxMinutes": 60, "maxTurns": 150, "answerHours": 72 }
+```
+
 ## The contract, for other agents later
 
 Dragonglass only relies on the folder layout above: `input/brief.md` plus read-only

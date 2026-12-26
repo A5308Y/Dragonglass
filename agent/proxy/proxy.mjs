@@ -3,6 +3,7 @@
 // Three jobs on one port:
 //   - Claude API: the agent's ANTHROPIC_BASE_URL points here. Requests to /v1/... go to
 //     api.anthropic.com with the real key added; the agent only ever holds a placeholder.
+//     With CLAUDE_PLAN_TOKEN (from `claude setup-token`) Claude Code runs on a Claude plan instead.
 //   - A local model: requests to /local/... go to LOCAL_MODEL_UPSTREAM, the model server
 //     on your Mac (LM Studio). This is the one deliberate way to your Mac, and it goes to
 //     that address only.
@@ -25,6 +26,7 @@ import net from "node:net";
 
 const PORT = Number(process.env.PROXY_PORT || 8080);
 const API_KEY = process.env.ANTHROPIC_API_KEY || "";
+const PLAN_TOKEN = process.env.CLAUDE_PLAN_TOKEN || "";
 const LOG = process.env.PROXY_LOG || "/logs/requests.jsonl";
 const ALLOWED_PORTS = new Set((process.env.ALLOWED_PORTS || "80,443").split(",").map(Number));
 const LOCAL_MODEL_UPSTREAM = process.env.LOCAL_MODEL_UPSTREAM ? new URL(process.env.LOCAL_MODEL_UPSTREAM) : null;
@@ -96,7 +98,7 @@ function withoutHopHeaders(headers) {
 }
 
 function forwardToClaude(req, res) {
-  if (OFFLINE || !API_KEY) {
+  if (OFFLINE || !(API_KEY || PLAN_TOKEN)) {
     const refused = OFFLINE ? "offline run" : "no API key given to the proxy";
     res.writeHead(503, { "content-type": "text/plain" }).end(`Refused by the Dragonglass proxy: ${refused}\n`);
     log({ kind: "api", method: req.method, path: req.url, refused });
@@ -109,7 +111,9 @@ function forwardToClaude(req, res) {
   }
   const headers = withoutHopHeaders(req.headers);
   delete headers.authorization;
-  headers["x-api-key"] = API_KEY;
+  delete headers["x-api-key"];
+  if (PLAN_TOKEN) headers.authorization = `Bearer ${PLAN_TOKEN}`;
+  else headers["x-api-key"] = API_KEY;
   headers.host = "api.anthropic.com";
   const started = Date.now();
   const upstream = https.request(

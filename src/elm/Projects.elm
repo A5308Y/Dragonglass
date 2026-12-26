@@ -191,6 +191,7 @@ type alias Model =
 -}
 type alias AgentState =
     { available : Bool
+    , handoff : Bool
     , creatingImages : List ProjectId
     , runs : List AgentRun
     , costs : Dict ProjectId { own : Float, tree : Float }
@@ -233,7 +234,7 @@ type alias AgentQuestion =
 
 emptyAgent : AgentState
 emptyAgent =
-    { available = False, creatingImages = [], runs = [], costs = Dict.empty }
+    { available = False, handoff = False, creatingImages = [], runs = [], costs = Dict.empty }
 
 
 type Msg
@@ -3227,7 +3228,7 @@ viewAgent model project =
         cost =
             Dict.get project.id model.agent.costs
     in
-    if not model.agent.available && List.isEmpty runs then
+    if not (model.agent.available || model.agent.handoff) && List.isEmpty runs then
         text ""
 
     else
@@ -3236,14 +3237,14 @@ viewAgent model project =
             [ sectionHeading "Agent runs"
                 (List.length runs)
                 [ Ui.maybeView cost (\amounts -> span [ class "dg-agent-cost" ] [ text (costSummary amounts) ])
-                , if model.agent.available then
+                , if model.agent.available || model.agent.handoff then
                     button [ class "dg-quiet-button dg-flat-button", onClick (Send IgnoreReply (Command.DelegateProject project.id)) ] [ text "+ Delegate to agent…" ]
 
                   else
                     text ""
                 ]
             , if List.isEmpty runs then
-                p [ class "dg-list-none" ] [ text "None yet. An agent works on a copy of this Project's tree and adds its results to the Project Material." ]
+                p [ class "dg-list-none" ] [ text "None yet. An agent works on a copy of what you give it and adds its results to the Project Material." ]
 
               else
                 div [ class "dg-list dg-agent-runs" ] (List.map (viewAgentRun model) runs)
@@ -3256,10 +3257,17 @@ viewAgentRun model run =
         active =
             List.member run.status [ "queued", "starting", "running", "waiting" ]
 
+        -- This Mac has its run folder.
+        local =
+            model.agent.available && run.runtime /= "remote"
+
         -- A local run costs nothing, and a Codex run is paid by the ChatGPT plan; what matters there is
         -- which model it used and what it could reach.
         spent =
-            if run.runtime == "lamdera" then
+            if run.runtime == "remote" then
+                run.model
+
+            else if run.runtime == "lamdera" then
                 "Code: "
                     ++ run.repository
                     ++ (if String.isEmpty run.branch then
@@ -3344,13 +3352,13 @@ viewAgentRun model run =
                   if model.agent.available && run.runtime == "lamdera" && run.status == "finished" then
                     button [ class "dg-quiet-button dg-flat-button", onClick (Send IgnoreReply (Command.RerunAgentRun run.id)) ] [ text "Follow up…" ]
 
-                  else if model.agent.available && List.member run.status [ "failed", "stopped", "interrupted" ] then
+                  else if local && List.member run.status [ "failed", "stopped", "interrupted" ] then
                     button [ class "dg-quiet-button dg-flat-button", onClick (Send IgnoreReply (Command.RerunAgentRun run.id)) ] [ text "Run again…" ]
 
                   else
                     text ""
                 , -- Ended runs only; the host asks first, since the run folder has no trash.
-                  if model.agent.available && not active then
+                  if local && not active then
                     button [ class "dg-quiet-button dg-quiet-danger dg-flat-button", onClick (Send IgnoreReply (Command.DeleteAgentRun run.id)) ] [ text "Delete…" ]
 
                   else
@@ -3978,7 +3986,7 @@ viewActionRow place action =
                     ++ Ui.maybeList action.due (\due -> Ui.dueDate (not done && due < today) ("Due " ++ Date.display due))
                     ++ (if action.status == ActionStatus.Waiting then
                             Ui.maybeList action.waitingSince (\since -> span [] [ text ("Waiting since " ++ Date.display since) ])
-                                ++ Ui.maybeList action.delegatedTo (\to -> span [] [ text ("✉ " ++ to) ])
+                                ++ Ui.maybeList action.delegatedTo (\to -> span [] [ text (Data.delegatedLabel to) ])
                                 ++ Ui.maybeList action.followUp (Ui.followUp today)
 
                         else
@@ -4024,7 +4032,11 @@ actionRowMenu x y action =
             []
 
           else
-            [ MenuItem "Delegate by email…" (Command.DelegateActionByEmail action.id), MenuSeparator ]
+            [ MenuItem "Delegate by email…" (Command.DelegateActionByEmail action.id)
+            , -- As on the Action Board, the host decides whether it is there and what it says.
+              MenuItem "Delegate to agent…" (Command.DelegateActionToAgent action.id)
+            , MenuSeparator
+            ]
          )
             ++ [ MenuItem "Delete" (Command.TrashAction action.id) ]
         )
@@ -4528,7 +4540,7 @@ subprojectMenu x y model project =
 
 delegateEntry : Model -> Project -> List MenuEntry
 delegateEntry model project =
-    if model.agent.available then
+    if model.agent.available || model.agent.handoff then
         [ MenuItem "Delegate to agent…" (Command.DelegateProject project.id) ]
 
     else
@@ -4760,8 +4772,9 @@ flagsDecoder =
 
 agentDecoder : Decoder AgentState
 agentDecoder =
-    Decode.map4 AgentState
+    Decode.map5 AgentState
         (Decode.field "available" Decode.bool)
+        (Decode.field "handoff" Decode.bool)
         (Decode.field "creatingImages" (Decode.list Decode.string))
         (Decode.field "runs" (Decode.list agentRunDecoder))
         (Decode.field "costs"

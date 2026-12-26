@@ -1,4 +1,5 @@
 import { delegateActionByEmail } from "../ui/delegate-action";
+import { handOverAction, handOverLabel } from "../ui/handoff";
 import { Notice, Platform, TFile } from "obsidian";
 import { openWebLink } from "../ui/open-link";
 import { showUndoNotice, trashWithUndo } from "../ui/undo";
@@ -266,6 +267,8 @@ export class ElmActionBoardHost extends ElmSurface<ElmActionBoardEvent> {
       case "delegate-action":
         await delegateActionByEmail(this.services, command.actionId);
         return;
+      case "delegate-action-to-agent":
+        return handOverAction(this.services, command.actionId);
       case "move-action-to-inbox": {
         const action = this.services.repository.index.getSnapshot().actionsById.get(command.actionId);
         if (!action) throw new Error("This Action is missing or has a duplicate ID.");
@@ -309,7 +312,8 @@ export class ElmActionBoardHost extends ElmSurface<ElmActionBoardEvent> {
       if (entry.separator) {
         menu.addSeparator();
       } else if (entry.label && entry.command) {
-        menu.addItem((item) => item.setTitle(entry.label!).onClick(() => {
+        const label = entry.command.type === "delegate-action-to-agent" ? handOverLabel(this.services, entry.command.actionId) : entry.label;
+        if (label) menu.addItem((item) => item.setTitle(label).onClick(() => {
           void this.execute(entry.command!).catch((error: unknown) => {
             new Notice(error instanceof Error ? error.message : "The GTD operation failed.");
           });

@@ -29,6 +29,8 @@ import type DragonglassGtdPlugin from "./main";
 import { addImagePathSetting } from "./ui/image-input";
 import { describeImport, describeMailboxState, mailboxState, normalizeMailPort } from "./domain/mail";
 import { ATTACHMENT_LIMIT_MB, MAX_ATTACHMENTS_PER_MESSAGE } from "./domain/mail-attachments";
+import { repositoryName } from "../agent/handoff/repository.mjs";
+import { agentLabel, DEFAULT_HANDOFF, HANDOFF_NEW_TOKEN } from "./domain/handoff";
 import { DEFAULT_GITHUB, describeGithubSync, GITHUB_NEW_TOKEN } from "./domain/github";
 import { DEFAULT_STEAM, MOOD_HOURS, parseLeftOut, steamProfile } from "./domain/steam";
 import { DEFAULT_SETTINGS as DEFAULT_LIFE_ATLAS } from "../life-atlas/src/domain/settings";
@@ -55,6 +57,7 @@ export class GtdSettingTab extends PluginSettingTab {
   private mailExpanded = false;
   private linearExpanded = false;
   private githubExpanded = false;
+  private handoffExpanded = false;
   private steamExpanded = false;
   private calendarExpanded = false;
   private checklistsExpanded = false;
@@ -216,6 +219,7 @@ export class GtdSettingTab extends PluginSettingTab {
     this.displayGithub(containerEl);
     this.displaySteam(containerEl);
     this.displayAgent(containerEl);
+    this.displayHandoff(containerEl);
     this.displayCalendar(containerEl);
     this.displayLifeAtlas(containerEl);
     new Setting(containerEl).setName("Usage and timings").setHeading();
@@ -1237,6 +1241,74 @@ export class GtdSettingTab extends PluginSettingTab {
    * setting: it stays in the macOS Keychain and is read only when a run starts, so it
    * never lands in this plugin's data file, which syncs with the vault.
    */
+  /** Agents on another machine, reached through a private repository. The token is in each device's secret storage. */
+  private displayHandoff(containerEl: HTMLElement): void {
+    const { handoff: settings } = this.plugin.settings;
+    const save = () => this.plugin.saveSettings(false);
+    const section = containerEl.createEl("details", { cls: "dg-settings-section" });
+    section.open = this.handoffExpanded;
+    sectionSummary(section, "Agents on another Mac", () => (settings.repository ? onOff(true, this.plugin.handoff.ready()) : "Not set up"));
+    section.addEventListener("toggle", () => {
+      this.handoffExpanded = section.open;
+    });
+    const sectionEl = section.createDiv({ cls: "dg-settings-section-content" });
+    sectionEl.createEl("p", {
+      text: "Hand an Action or a Project's task to an agent on a Mac that never sees this vault. The message and the notes you tick travel through a private "
+        + "GitHub repository, and questions and results come back the same way. Works from the phone too. The other Mac needs the helper; see agent/README.md in the repository.",
+    });
+
+    new Setting(sectionEl)
+      .setName("Private repository")
+      .setDesc("As owner/name. Dragonglass sends nothing to a public one.")
+      .addText((text) => text.setPlaceholder("owner/name").setValue(settings.repository).onChange(async (value) => {
+        settings.repository = repositoryName(value);
+        await save();
+      }));
+
+    const token = new Setting(sectionEl)
+      .setName("Access token")
+      .setDesc("Pick or create a secret holding a fine-grained access token from GitHub. Choose “Only select repositories” with just this one. “Contents: Read and "
+        + "write” is the only permission it needs. Secrets stay on this device, so every device you hand tasks over from needs it."
+        + (settings.tokenSecret && this.app.secretStorage.getSecret(settings.tokenSecret) ? "" : " ⚠ Not set on this device."));
+    token.descEl.createEl("br");
+    token.descEl.createEl("a", { text: "Create a token on GitHub", href: HANDOFF_NEW_TOKEN });
+    token.addComponent((el) => new SecretComponent(this.app, el).setValue(settings.tokenSecret).onChange(async (value) => {
+      settings.tokenSecret = value ?? "";
+      await save();
+    }));
+
+    const test = new Setting(sectionEl)
+      .setName("Connection")
+      .setDesc("Asks the repository which agents take tasks.")
+      .addButton((button) => button.setButtonText("Test").onClick(async () => {
+        button.setDisabled(true);
+        test.setDesc("Asking GitHub…");
+        try {
+          const { agents } = await this.plugin.handoff.overview();
+          test.setDesc(agents.length ? `Works. Agents: ${agents.map(agentLabel).join(", ")}.` : "The repository can be reached, but no Mac takes tasks from it yet.");
+        } catch (error) {
+          test.setDesc(`⚠ ${error instanceof Error ? error.message : "GitHub could not be asked."}`);
+        }
+        button.setDisabled(false);
+      }));
+
+    new Setting(sectionEl)
+      .setName("Folder for results")
+      .setDesc("For Actions without a Project. A Project's results go to its Project Material.")
+      .addText((text) => text.setValue(settings.directory).onChange(async (value) => {
+        settings.directory = normalizeVaultPath(value) || DEFAULT_HANDOFF.directory;
+        await save();
+      }));
+
+    new Setting(sectionEl)
+      .setName("Status file")
+      .setDesc("Vault-relative JSON file that says which tasks are under way.")
+      .addText((text) => text.setValue(settings.storePath).onChange(async (value) => {
+        settings.storePath = normalizeVaultPath(value) || DEFAULT_HANDOFF.storePath;
+        await save();
+      }));
+  }
+
   private displayAgent(containerEl: HTMLElement): void {
     const section = containerEl.createEl("details", { cls: "dg-settings-section" });
     section.open = this.agentExpanded;

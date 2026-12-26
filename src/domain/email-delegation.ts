@@ -68,12 +68,12 @@ export function mailtoUrl(to: string, subject: string, body: string): string {
   return `mailto:${encodeURIComponent(to.trim()).replace(/%40/g, "@")}?subject=${encode(subject)}&body=${encode(body)}`;
 }
 
-/** Everyone Actions were delegated to, the most recent first, for picking again. */
+/** Everyone Actions were delegated to by email (not the agents), the most recent first, for picking again. */
 export function recentRecipients(actions: Iterable<Action>): string[] {
   const latest = new Map<string, string>();
   for (const action of actions) {
     const to = action.delegatedTo?.trim();
-    if (!to) continue;
+    if (!to || !isEmailAddress(to)) continue;
     const when = action.waitingSince ?? action.created;
     if ((latest.get(to) ?? "") < when) latest.set(to, when);
   }
