@@ -3817,6 +3817,11 @@ body:not(.is-mobile) .dg-brainstorm-inspiration > img { height: clamp(160px, 26v
 }
 .dg-brainstorm-inspiration-bar button { height: auto; padding: 2px 6px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .dg-brainstorm-inspiration-bar button:hover { color: var(--text-normal); background: var(--background-modifier-hover) !important; }
+/* Fingers: "Another" takes taps from around its word, and "Next image" is as high as its bar. */
+body.is-mobile .dg-brainstorm-another { position: relative; overflow: visible; }
+body.is-mobile .dg-brainstorm-another::after { content: ""; position: absolute; inset: -10px -8px; }
+body.is-mobile .dg-brainstorm-inspiration-bar { padding-block: 0; }
+body.is-mobile .dg-brainstorm-inspiration-bar button { flex: 0 0 auto; min-height: 44px; }
 
 /* A session's Project tree: each active sub-project under the one chosen, indented by
    its depth, with its Next Actions. */
@@ -6108,7 +6113,12 @@ body.is-phone .workspace-leaf-content[data-type^="atlas-"] .view-content {
 }
 
 body.is-phone .atlas-body {
-  padding: var(--dg-space-3) var(--dg-space-4) calc(max(var(--view-bottom-spacing, 0px), var(--safe-area-inset-bottom, 0px)) + 80px);
+  padding: var(--dg-space-3) var(--dg-space-4) calc(var(--safe-area-inset-bottom, 0px) + 80px);
+}
+/* Only here is Obsidian's offset a length. Otherwise it is a plain `0`, which `max()` refuses, and the whole padding,
+   the sides too, was lost. */
+body.is-phone:is(.is-floating-nav, .auto-full-screen) .atlas-body {
+  padding-bottom: calc(max(var(--view-bottom-spacing, 0px), var(--safe-area-inset-bottom, 0px)) + 80px);
 }
 
 /* Arrows to the day before and after. */
@@ -6170,6 +6180,7 @@ body.is-phone .dg-one-bar > button.atlas-step { padding: 0 10px; }
 /* The calorie log's day: "Today · Tue, 22.12.", on a phone "Today" or "21.12." */
 .atlas-day { white-space: nowrap; font-weight: var(--font-semibold); font-variant-numeric: tabular-nums; }
 body.is-phone .atlas-calories > .dg-one-bar > .atlas-day-back { margin-left: auto; }
+body.is-phone .atlas-calories > .dg-one-bar > button.atlas-step { min-width: 40px; }
 body.is-phone .atlas-day:not(.is-today) :is(.atlas-day-relative, .atlas-day-separator, .atlas-day-weekday),
 body.is-phone .atlas-day.is-today > :not(.atlas-day-relative) { display: none; }
 
@@ -7658,6 +7669,11 @@ body.is-mobile .atlas-calories button.grams-operators__button { height: 36px; }
 }
 
 .atlas-calories button.entry__delete:hover { color: var(--text-error); }
+
+/* Fingers: a favorite is as high as the other controls, and "×" takes taps on the whole height of its row. */
+body.is-mobile .atlas-calories button.preset { min-height: 40px; }
+body.is-mobile .atlas-calories button.entry__delete { position: relative; overflow: visible; }
+body.is-mobile .atlas-calories button.entry__delete::after { content: ""; position: absolute; inset: -11px -8px; }
 
 .atlas-calories :is(.weight-goal, .basal-estimate) {
     margin-bottom: var(--dg-space-3);
