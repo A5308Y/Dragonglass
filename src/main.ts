@@ -29,7 +29,7 @@ import { createDefaultViews, defaultSettings } from "./state/defaults";
 import { GtdSettingTab } from "./settings";
 import { ElmModal } from "./adapter/elm-modals";
 import { OpenProjectModal } from "./ui/open-project";
-import type { GtdServices } from "./ui/services";
+import type { GtdServices, NewActionDetails } from "./ui/services";
 import { localDate } from "./utils/date";
 import { normalizeVaultPath } from "./utils/path";
 import { createUlid } from "./utils/ulid";
@@ -220,7 +220,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       quickCapture: () => this.quickCapture(),
       openInbox: () => void this.activateView(INBOX_VIEW_TYPE),
       promptForText: (title, placeholder, value) => this.promptForText(title, placeholder, value),
-      createAction: (projectId) => this.createAction(projectId),
+      createAction: (projectId, details) => this.createAction(projectId, details),
       scheduleAction: (id) => this.scheduleAction(id),
       importActions: (projectId) => this.importActions(projectId),
       importSubprojects: (parentProjectId) => this.importSubprojects(parentProjectId),
@@ -290,6 +290,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       openSuggestion: (id) => void this.openNextMove(id),
       openContext: (context) => void this.showContext(context),
       processInboxItem: (itemId) => void this.processInbox(itemId),
+      openMissing: (detail) => void this.showMissing(detail),
     }));
     // Uncaught errors from Dragonglass's code show above its views, not only in the console.
     new ErrorBar(this.app, [...Object.values(LINKED_VIEWS), ...LIFE_ATLAS_VIEWS]).register(this);
@@ -887,8 +888,8 @@ export default class DragonglassGtdPlugin extends Plugin {
     }).open();
   }
 
-  private createAction(projectId = ""): void {
-    new ElmModal(this.services, { kind: "new-action", ...(projectId ? { projectId } : {}) }).open();
+  private createAction(projectId = "", details: NewActionDetails = {}): void {
+    new ElmModal(this.services, { kind: "new-action", ...details, ...(projectId ? { projectId } : {}) }).open();
   }
 
   private importActions(projectId = ""): void {

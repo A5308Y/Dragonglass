@@ -12,7 +12,7 @@ import { confirmCompleteProject } from "../ui/complete-project";
 import { confirmDeleteProject } from "../ui/delete-project";
 import { activationOptions, celebrateCompleted } from "../ui/project-moves";
 import { isVaultImage, resolveVaultImage } from "../ui/image-input";
-import type { GtdServices } from "../ui/services";
+import type { GtdServices, NewActionDetails } from "../ui/services";
 import { normalizeVaultPath } from "../utils/path";
 import { localDate, parseDateOnly } from "../utils/date";
 import { assertNever } from "./elm-host";
@@ -31,7 +31,7 @@ import {
 export type ElmModalForm =
   | { kind: "prompt"; title: string; placeholder: string; value?: string }
   | { kind: "capture" }
-  | { kind: "new-action"; projectId?: string; title?: string }
+  | ({ kind: "new-action"; projectId?: string; title?: string } & NewActionDetails)
   | { kind: "edit-action"; actionId: string; allowProjectConversion: boolean; status?: Action["status"] }
   | { kind: "schedule-action"; actionId: string }
   | { kind: "import-actions"; projectId?: string }

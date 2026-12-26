@@ -1,5 +1,5 @@
 import type { App, TFile } from "obsidian";
-import type { ActionStatus, GtdSettings, ProjectStatus } from "../domain/types";
+import type { ActionInput, ActionStatus, GtdSettings, ProjectStatus } from "../domain/types";
 import type { AgentService } from "../agent/agent-service";
 import type { LinearService } from "../linear/linear-service";
 import type { SteamService } from "../steam/steam-service";
@@ -8,6 +8,9 @@ import type { Transcriber } from "../inbox/transcriber";
 import type { GtdRepository } from "../repository/gtd-repository";
 import type { SavedViewService } from "../state/saved-view-service";
 import type { DragonglassThemes } from "./themes";
+
+/** Details a new Action can come with, to be changed in the form. */
+export type NewActionDetails = Pick<ActionInput, "energy" | "estimate">;
 
 export interface GtdServices {
   themes?: DragonglassThemes;
@@ -32,7 +35,8 @@ export interface GtdServices {
   /** Asks for one line of text, resolving to `""` when the prompt is dismissed. */
   /** `value` is what the field starts with. */
   promptForText: (title: string, placeholder: string, value?: string) => Promise<string>;
-  createAction: (projectId?: string) => void;
+  /** `details` are filled in already. */
+  createAction: (projectId?: string, details?: NewActionDetails) => void;
   scheduleAction: (id: string) => void;
   importActions: (projectId?: string) => void;
   importSubprojects: (parentProjectId?: string) => void;

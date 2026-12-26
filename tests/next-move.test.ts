@@ -9,7 +9,9 @@ import {
   keepOrder,
   minutesWithoutBreak,
   contextsInUse, modesInUse,
+  leadWith,
   todaySuggestions,
+  variedPick,
   parseListNote,
   parseNextMoveSettings,
   ruleRank,
@@ -407,7 +409,7 @@ describe("Today's two suggestions", () => {
 
   it("put what is in focus before what is overdue for the Sitting, however long it is", () => {
     const actions = [action("late", { due: "2026-12-01" }), action("big", { focus: true, estimate: 120 }), action("call", { estimate: 5 })];
-    expect(pick({ actions })).toEqual(["actions:big", "actions:call", "short"]);
+    expect(pick({ actions })).toEqual(["actions:big", "actions:call", "easy"]);
   });
 
   it("go by turns through the Projects in focus, after the Actions starred themselves", () => {
@@ -430,23 +432,57 @@ describe("Today's two suggestions", () => {
 
   it("leave the Sitting out when less than 25 minutes are left or one is running", () => {
     const actions = [action("a", { focus: true }), action("call", { energy: "low" })];
-    expect(pick({ actions, minutes: 24 })).toEqual([undefined, "actions:call", "short"]);
+    expect(pick({ actions, minutes: 24 })).toEqual([undefined, "actions:call", "easy"]);
     expect(pick({ actions, sitting: { running: { projectId: "", title: "x" }, minutesWithoutBreak: 0, recent: null } })[0]).toBeUndefined();
   });
 
   it("never use a short Action for a Sitting", () => {
-    expect(pick({ actions: [action("call", { focus: true, estimate: 15 })] })).toEqual([undefined, "actions:call", "short"]);
+    expect(pick({ actions: [action("call", { focus: true, estimate: 15 })] })).toEqual([undefined, "actions:call", "easy"]);
   });
 
   it("offer a break after long focus, and skip what was set aside", () => {
     const actions = [action("a", { focus: true }), action("b"), action("call", { estimate: 5 })];
     expect(pick({ actions, sitting: { running: null, minutesWithoutBreak: 55, recent: null } })).toEqual(["actions:a", "body:break", "break"]);
-    expect(pick({ actions }, {}, ["actions:a"])).toEqual(["actions:b", "actions:call", "short"]);
+    expect(pick({ actions }, {}, ["actions:a"])).toEqual(["actions:b", "actions:call", "easy"]);
+  });
+
+  it("call nothing easy that is long, heavy or doesn't say", () => {
+    const actions = [action("a", { focus: true }), action("long", { energy: "low", estimate: 60 }), action("heavy", { energy: "high", estimate: 5 }), action("unsaid")];
+    expect(pick({ actions })[2]).toBe("other");
+  });
+
+  it("find the easy one behind more Actions than the rules offer, and open on it", () => {
+    const actions = [...Array.from({ length: 40 }, (_, index) => action(`big${index}`, { due: "2026-12-08", estimate: 30 })), action("call", { estimate: 5 })];
+    expect(pick({ actions }).slice(1)).toEqual(["actions:call", "easy"]);
+    const given = input({ actions });
+    expect(leadWith(ruleRank(candidates(given)), given, "actions:call")[0]!.id).toBe("actions:call");
+  });
+
+  it("pick any easy one by chance, and keep it while it is among them", () => {
+    const easy = candidates(input({ actions: ["a", "b", "c"].map((id) => action(id, { estimate: 5 })) })).filter((entry) => entry.bucket === "actions");
+    expect([0, 0.5, 0.99].map((chance) => variedPick(easy, "", () => chance)?.id)).toEqual(easy.map((entry) => entry.id));
+    expect(variedPick(easy, "actions:b", () => 0.99)?.id).toBe("actions:b");
+    expect(variedPick(easy, "actions:gone", () => 0)?.id).toBe(easy[0]!.id);
+    expect(variedPick([], "actions:b")).toBeUndefined();
+  });
+
+  it("put the lightest first when the check-in says low energy or stress", () => {
+    const actions = [action("a", { focus: true }), action("quick", { estimate: 5, due: "2026-12-08" }), action("light", { energy: "low" })];
+    const fits = (answers: Partial<CheckInAnswers>, changes: Partial<NextMoveInput> = {}) => {
+      const given = input({ actions, ...changes }, answers);
+      const { sitting, other, easyFits } = todaySuggestions(given, ruleRank(candidates(given)));
+      return [sitting?.id, other?.id, easyFits];
+    };
+    expect(fits({})).toEqual(["actions:a", "actions:quick", false]);
+    expect(fits({ energy: 2, tiredness: 4 })).toEqual(["actions:a", "actions:light", true]);
+    expect(fits({ stress: 4 })).toEqual(["actions:a", "actions:light", true]);
+    // Only guessed from a poor night, which Today says in a line of its own.
+    expect(fits({ energy: 2, tiredness: 4 }, { guessedLow: true })).toEqual(["actions:a", "actions:light", false]);
   });
 
   it("go on with what was started", () => {
     const actions = [action("a", { focus: true }), action("b"), action("call", { estimate: 5 }), action("mail", { estimate: 5 })];
-    expect(pick({ actions, startedActionId: "b" }, {}, [], "actions:b")).toEqual(["actions:b", "actions:call", "short"]);
+    expect(pick({ actions, startedActionId: "b" }, {}, [], "actions:b")).toEqual(["actions:b", "actions:call", "easy"]);
     expect(pick({ actions, startedActionId: "mail" }, {}, [], "actions:mail")).toEqual(["actions:a", "actions:mail", "started"]);
   });
 });

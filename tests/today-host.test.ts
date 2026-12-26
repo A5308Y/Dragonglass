@@ -39,8 +39,8 @@ afterEach(() => vi.useRealTimers());
 const candidate = (id: string, title: string, fields: object = {}) => ({ id: `actions:${id}`, act: { kind: "open-action", actionId: id }, title, facts: [], ...fields });
 const suggestions = (fields: object = {}) => ({
   sitting: { candidate: candidate("N1", "Prune the roses", { project: "Garden > Beds", context: "Outside", facts: ["in focus", "due today"], focus: true }), minutes: 25 },
-  other: { candidate: candidate("N2", "Order seeds", { context: "Laptop" }), minutes: 5, kind: "short" },
-  startedId: "", poorNight: null, ...fields,
+  other: { candidate: candidate("N2", "Order seeds", { context: "Laptop", minutes: 5 }), minutes: 5, kind: "easy" },
+  easyFits: false, startedId: "", poorNight: null, ...fields,
 });
 
 /** Looked at this week, unless a test says otherwise. */
@@ -137,7 +137,7 @@ function world(records: { horizon?: boolean; actions?: Action[]; projects?: Proj
   let tray = records.tray === undefined ? "empty" as const : records.tray as PhysicalInboxState | null;
   const trayListeners = new Set<() => void>();
   const setTray = (next: PhysicalInboxState) => { tray = next; for (const listener of trayListeners) listener(); };
-  const opened = { suggestion: vi.fn(), view: vi.fn(), overview: vi.fn(), context: vi.fn(), item: vi.fn(), project: vi.fn() };
+  const opened = { suggestion: vi.fn(), view: vi.fn(), overview: vi.fn(), context: vi.fn(), item: vi.fn(), project: vi.fn(), missing: vi.fn() };
   const quiet = () => () => undefined;
   const createAction = vi.fn();
   const textReader = { read: vi.fn(async (_file: TFile) => "Pay 80 €") };
@@ -165,7 +165,7 @@ function world(records: { horizon?: boolean; actions?: Action[]; projects?: Proj
     calendar: { subscribe: quiet, refresh: async () => undefined, getEvents: () => [], problem: () => "" },
     checklists: { subscribe: quiet }, feeds: { subscribe: quiet },
     attention: () => ({ inbox: false, board: false, projects: false, review: false, feeds: true, checklists: false }),
-    openOverview: opened.overview, openView: opened.view, openContext: opened.context, processInboxItem: opened.item,
+    openOverview: opened.overview, openView: opened.view, openContext: opened.context, processInboxItem: opened.item, openMissing: opened.missing,
   });
   const settle = async () => { await vi.advanceTimersByTimeAsync(400); drawFrame(); };
   /** Taps the control whose text starts with `label`. */
@@ -287,12 +287,12 @@ describe("Today", () => {
 
   const roses = () => ({ actions: [next(), next("N2")], projects: [project("P1", { title: "Garden" })] });
 
-  it("suggests a Sitting and something short, and opens What to do next? on the one tapped", async () => {
+  it("suggests a Sitting and something easy, and opens What to do next? on the one tapped", async () => {
     const { node, tap, settle, opened } = world(roses());
     await settle();
     expect(node.content.indexOf("Prune the roses")).toBeLessThan(node.content.indexOf("What I can do here"));
     expect(node.content).toContain("In focus: Prune the rosesGarden, Outside, due today");
-    expect(node.content).toContain("Or something short");
+    expect(node.content).toContain("Or something easy");
     await tap("Order seeds5 min, Laptop");
     expect(opened.suggestion).toHaveBeenLastCalledWith("actions:N2");
     await tap("Sitting★ In focus: Prune the roses");
@@ -346,8 +346,50 @@ describe("Today", () => {
     expect(node.content).not.toContain("Mark “Take a break” done");
     await suggest(suggestions({ poorNight: 58 }));
     expect(node.content).toContain("Lighter things first: your sleep score is 58.");
-    await suggest(suggestions({ sitting: null, other: null }));
-    expect(node.content).toContain("Nothing to suggest right now");
+    const bare = world({});
+    await bare.settle();
+    await bare.suggest(suggestions({ sitting: null, other: null }));
+    expect(bare.node.content).toContain("Nothing to suggest right now");
+  });
+
+  const nothingEasy = (fields: object = {}) => suggestions({ other: null, ...fields });
+
+  it("offers one piece of upkeep when nothing is easy: first a decision, asked right here", async () => {
+    const { node, tap, settle, suggest } = world({ ...roses(), inbox: [inboxItem("Inbox/Kettle.md")] });
+    await settle();
+    await suggest(nothingEasy());
+    expect(node.content).toContain("Prune the roses");
+    await tap("Decide on “Kettle”");
+    expect(node.content).toContain("It whistles when it’s windy.");
+  });
+
+  it("then a Project due for a look, then Actions that don't say how easy they are, then writing an easy step", async () => {
+    const due = world({ actions: [next()], projects: [project("P1", { title: "Garden", reviewed: "2026-12-01" })] });
+    await due.settle();
+    await due.suggest(nothingEasy());
+    await due.tap("Look at the Project “Garden”");
+    expect(due.opened.view).toHaveBeenCalledWith("review");
+
+    const bare = world({ actions: [next(), next("N2"), { ...next("N3"), energy: "high" as const }], projects: [project("P1", { title: "Garden" })] });
+    await bare.settle();
+    await bare.suggest(nothingEasy());
+    await bare.tap("Say how long a few Actions take");
+    expect(bare.opened.missing).toHaveBeenCalledWith("estimate");
+
+    const clear = world(roses());
+    await clear.settle();
+    // A long Action isn't offered in its place.
+    await clear.suggest(nothingEasy({ other: { candidate: candidate("N2", "Order seeds"), minutes: 50, kind: "other" }, easyFits: true }));
+    expect(clear.node.content).toContain("Or something easy, which fits your check-in");
+    await clear.tap("Write one easy step for “Garden”");
+    expect(clear.createAction).toHaveBeenCalledWith("P1", { energy: "low", estimate: 5 });
+  });
+
+  it("offers no upkeep in place of an Action ticked off a moment ago", async () => {
+    const { node, tap, settle } = world(roses());
+    await settle();
+    await tap("Mark “Order seeds” done");
+    expect(node.content).not.toContain("Write one easy step");
   });
 
   it("starts the Sitting at once, and shows nothing else until it is over", async () => {

@@ -13,6 +13,7 @@ import { contextCounts, type Candidate } from "../domain/next-move";
 import {
   broughtAlong, focusAbove, focusedProjects, lastWorkedText, stalledProjects, type StalledProject,
 } from "../domain/project-focus";
+import type { MissingDetail } from "../domain/missing-details";
 import { reviewRoots } from "../domain/project-review";
 import { overviewDue } from "../domain/overview";
 import { projectBreadcrumb } from "../domain/project-hierarchy";
@@ -28,6 +29,7 @@ import { readPhotoText, readsPhotos } from "../ui/photo-text";
 import { openInMail } from "../ui/open-mail";
 import type { Action, GtdSnapshot, InboxItem } from "../domain/types";
 import { VIEW_GUIDE, type ViewLinkName } from "../domain/view-links";
+import { EASY_STEP, upkeepStep, type Upkeep } from "../domain/upkeep";
 import { dueReviews } from "../domain/weekly-review";
 import type { FeedService } from "../feeds/feed-service";
 import type { NextMoveSource } from "../next-move/next-move-source";
@@ -68,6 +70,8 @@ export interface TodayHooks {
   openSuggestion: (id: string) => void;
   openContext: (context: string) => void;
   processInboxItem: (itemId: string) => void;
+  /** The board's list of what lacks a detail. */
+  openMissing: (detail: MissingDetail) => void;
 }
 
 interface Made {
@@ -86,7 +90,7 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
   private readonly settling = new Set<string>();
   /** The texts of the Items asked about, by path and time of change. */
   private readonly notes = new Map<string, NotePreview>();
-  private suggestions: ElmTodayDto["suggestions"];
+  private suggestions: Omit<NonNullable<ElmTodayDto["suggestions"]>, "upkeep"> | undefined;
   /** The Sitting being filed: its Action is done a moment before the Sitting is over. */
   private finishing = false;
   private savingPhotos = 0;
@@ -137,7 +141,7 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
   /** What to sit down to now, and what else there is. */
   private suggest(): Promise<void> {
     return this.latest(async () => {
-      const { sitting, other, startedId, poorNight } = await this.hooks.suggestions.forToday();
+      const { sitting, other, easyFits, startedId, poorNight } = await this.hooks.suggestions.forToday();
       const shown = (candidate: Candidate, minutes: string) => ({
         id: candidate.id,
         actionId: candidate.act.kind === "open-action" ? candidate.act.actionId : "",
@@ -156,7 +160,12 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
       return {
         // Its minutes stand on the button.
         sitting: sitting && { ...shown(sitting.candidate, ""), minutes: sitting.minutes },
-        other: other && { ...shown(other.candidate, `${other.minutes} min`), kind: other.kind },
+        other: other && { ...shown(
+          other.candidate,
+          // A light Action without an estimate doesn't say how long it takes.
+          other.kind === "easy" && other.candidate.minutes === undefined ? "" : `${other.minutes} min`,
+        ), kind: other.kind },
+        easyFits,
         poorNight,
       };
     }, (suggestions) => {
@@ -185,8 +194,7 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
       this.made = [];
     }
     const snapshot = this.snapshot();
-    const { open, putOff } = askedToday(
-      decisions(snapshot, today).filter((decision) => !this.settling.has(decision.key)), readPutOff(this.services.app, DECISIONS_PUT_OFF_KEY), today);
+    const { open, putOff } = this.asked(snapshot, today);
     const settings = this.services.getSettings();
     // The Project Review's own rule and its own "Not now", so both say the same.
     const reviews = dueReviews(snapshot, readPutOff(this.services.app, REVIEW_PUT_OFF_KEY), today);
@@ -235,12 +243,32 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
     };
   }
 
-  /** The suggestions less an Action finished since they were gathered. */
+  /** The upkeep to offer when there is no easy Action. */
+  private upkeep(): Upkeep | null {
+    const snapshot = this.snapshot();
+    const today = localDate();
+    return upkeepStep({
+      snapshot, today,
+      decisions: this.asked(snapshot, today).open,
+      dueReviews: dueReviews(snapshot, readPutOff(this.services.app, REVIEW_PUT_OFF_KEY), today).due,
+      focusedProjects: focusedProjects(snapshot, this.hooks.sitting.getStore().sessions),
+      readingContext: this.services.getSettings().feeds.readingContext,
+    });
+  }
+
+  private asked(snapshot: GtdSnapshot, today: string): ReturnType<typeof askedToday> {
+    return askedToday(
+      decisions(snapshot, today).filter((decision) => !this.settling.has(decision.key)), readPutOff(this.services.app, DECISIONS_PUT_OFF_KEY), today);
+  }
+
+  /** The suggestions less an Action finished since they were gathered, and with upkeep where nothing easy was found. */
   private stillOpen(snapshot: GtdSnapshot): ElmTodayDto["suggestions"] {
     if (!this.suggestions) return undefined;
     const open = <T extends { actionId: string }>(entry: T | null): T | null =>
       entry && (!entry.actionId || isDoable(snapshot.actionsById.get(entry.actionId)?.status)) ? entry : null;
-    return { sitting: open(this.suggestions.sitting), other: open(this.suggestions.other), poorNight: this.suggestions.poorNight };
+    const { sitting, other, easyFits, poorNight } = this.suggestions;
+    const upkeep = !other || other.kind === "other" ? this.upkeep() : null;
+    return { sitting: open(sitting), other: upkeep ? null : open(other), upkeep, easyFits, poorNight };
   }
 
   private running(snapshot: GtdSnapshot, now: Date): ElmTodayDto["sitting"] {
@@ -419,6 +447,8 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
         return this.hooks.openOverview();
       case "open-today-suggestion":
         return this.hooks.openSuggestion(command.id);
+      case "open-upkeep":
+        return this.openUpkeep();
       case "start-action-sitting":
         return this.startSitting(this.action(command.actionId), command.minutes);
       case "finish-action-sitting":
@@ -443,6 +473,21 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
         return;
       default:
         return assertNever(command);
+    }
+  }
+
+  private openUpkeep(): void {
+    const upkeep = this.upkeep();
+    switch (upkeep?.step) {
+      case "review":
+        return this.hooks.openView("review");
+      case "details":
+        return this.hooks.openMissing(upkeep.missing);
+      case "write":
+        return this.services.createAction(upkeep.projectId, EASY_STEP);
+      default:
+        // Settled elsewhere a moment ago, or a decision, which stands on the page.
+        this.refresh();
     }
   }
 

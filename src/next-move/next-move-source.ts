@@ -9,7 +9,7 @@ import {
 import { clock, commitments, freeTime, type Commitments, type TimeSource } from "../domain/commitments";
 import { unreadItems } from "../domain/feed";
 import {
-  candidates, leadWith, minutesWithoutBreak, ruleRank, sliceMinutes, todaySuggestions, type Candidate, type NextMoveInput, type SittingFacts,
+  candidates, leadWith, minutesWithoutBreak, ruleRank, sliceMinutes, todaySuggestions, variedPick, type Candidate, type NextMoveInput, type SittingFacts,
   type TodaySuggestions,
 } from "../domain/next-move";
 import { focusedProjects } from "../domain/project-focus";
@@ -41,11 +41,15 @@ export interface Asked {
 export interface ForToday {
   sitting: { candidate: Candidate; minutes: number } | null;
   other: { candidate: Candidate; minutes: number; kind: TodaySuggestions["otherKind"] } | null;
+  easyFits: boolean;
   /** The Action being done from "What to do next?", or empty. */
   startedId: string;
   /** The sleep score they are light for, or `null`. */
   poorNight: number | null;
 }
+
+/** The easy Action Today suggests, kept until it is done or set aside. */
+const EASY_PICK_KEY = "dragonglass-easy-pick";
 
 /**
  * Where "What to do next?" gets its suggestions from: the vault, the check-ins, the Sittings, the
@@ -99,15 +103,25 @@ export class NextMoveSource {
     const input = await this.input(asked);
     const startedId = started?.chosen ? `${started.chosen.bucket}:${started.chosen.ref}` : "";
     const aside = new Set(started?.dismissed.map((pick) => `${pick.bucket}:${pick.ref}`));
-    const { sitting, other, otherKind } = todaySuggestions(input, ruleRank(candidates(input)), startedId, aside);
+    const { sitting, other, otherKind, easyFits } = todaySuggestions(input, ruleRank(candidates(input)), startedId, aside, (easy) => this.pickEasy(easy));
     // As long as a new Sitting is in the settings, unless something comes sooner.
     const length = Math.min(this.services.getSettings().sitting.focusMinutes, input.minutes);
     return {
       sitting: sitting && { candidate: sitting, minutes: Math.max(1, Math.floor(length)) },
       other: other && { candidate: other, minutes: sliceMinutes(other, answers, input.minutes), kind: otherKind },
+      easyFits,
       startedId,
       poorNight,
     };
+  }
+
+  /** Remembered on this device, so that opening Today again shows the same one. */
+  private pickEasy(easy: readonly Candidate[]): Candidate | undefined {
+    const { app } = this.services;
+    const kept: unknown = app.loadLocalStorage(EASY_PICK_KEY);
+    const picked = variedPick(easy, typeof kept === "string" ? kept : "");
+    if (picked && picked.id !== kept) app.saveLocalStorage(EASY_PICK_KEY, picked.id);
+    return picked;
   }
 
   isOpen(actionId: string): boolean {
