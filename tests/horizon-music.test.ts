@@ -7,7 +7,7 @@ const files: MusicFiles = {
   resolution: btoa("resolution"), pulse: btoa("pulse"),
 };
 
-function setup(imported = false) {
+function setup(imported = false, shelter = false) {
   function buffer(name: string) {
     return { name, duration: 6, length: 60, sampleRate: 10, numberOfChannels: 1, getChannelData: () => new Float32Array(60) };
   }
@@ -19,7 +19,7 @@ function setup(imported = false) {
     };
   }
   function gain() {
-    return { connect: vi.fn(), gain: { value: 0, setTargetAtTime: vi.fn<(target: number) => void>() } };
+    return { connect: vi.fn(), gain: { value: 0, setValueAtTime: vi.fn(), setTargetAtTime: vi.fn<(target: number) => void>() } };
   }
   const sources: ReturnType<typeof source>[] = [];
   const context = {
@@ -29,16 +29,19 @@ function setup(imported = false) {
     decodeAudioData: vi.fn(async (data: ArrayBuffer) => buffer(new TextDecoder().decode(data))),
   };
   const adapter = {
-    exists: async (path: string) => imported && path === "demo/score.wav",
+    exists: vi.fn(async (path: string) => imported && path === "demo/score.wav"),
     readBinary: vi.fn(async () => new TextEncoder().encode("custom").buffer),
     mkdir: vi.fn(), writeBinary: vi.fn(), getResourcePath: vi.fn(),
   };
   const report = vi.fn();
-  const audio = new HorizonAudio(adapter, "demo", report, undefined, () => context as unknown as AudioContext,
-    { music: true, effects: false }, undefined, files);
+  const player = { play: vi.fn(async () => undefined), pause: vi.fn() };
+  const makePlayer = vi.fn(() => player as unknown as HTMLAudioElement);
+  const audio = new HorizonAudio(adapter, "demo", report, makePlayer, () => context as unknown as AudioContext,
+    shelter ? { music: false, rain: true, effects: false } : { music: true, effects: false }, undefined,
+    shelter ? { ...files, lake: btoa("rain"), effects: { open: "o", confirm: "c", select: "s" } } : files);
   const settle = () => vi.advanceTimersByTimeAsync(0);
   return {
-    adapter, audio, report, context, sources, buffer, settle,
+    adapter, audio, report, context, sources, buffer, settle, player, makePlayer,
     count: (name: string) => sources.filter(s => s.buffer.name === name).length,
     level: (name: string) => sources.find(s => s.buffer.name === name)?.output.gain.setTargetAtTime.mock.lastCall?.[0] ?? 0,
     async start() { await audio.load(); audio.setActive(true); await settle(); },
@@ -49,6 +52,49 @@ function setup(imported = false) {
 describe("Horizon music", () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
+
+  it("plays Shelter rain independently, uses bundled effects, and silences the mix for a Sitting", async () => {
+    const { start, audio, makePlayer, player, adapter, count, level, context, settle } = setup(true, true);
+    await start();
+    expect(adapter.exists).not.toHaveBeenCalled();
+    expect(makePlayer).toHaveBeenCalledWith("data:audio/mpeg;base64,s");
+    expect(count("rain")).toBe(1);
+    expect(count("score")).toBe(0);
+    expect(audio.projectFinished()).toBe(false);
+    audio.toggle("effects");
+    expect(player.play).toHaveBeenCalledOnce();
+    audio.toggle("music");
+    await settle();
+    expect(level("score")).toBe(0.18);
+    expect(level("rain")).toBeGreaterThan(0);
+    audio.toggle("rain");
+    expect(level("rain")).toBe(0);
+    audio.toggle("rain");
+    audio.toggle("music");
+    expect(level("score")).toBe(0);
+    expect(level("rain")).toBe(0.24);
+    audio.setActive(false, "sitting");
+    await vi.advanceTimersByTimeAsync(900);
+    expect(context.suspend).toHaveBeenCalledOnce();
+    audio.setActive(true, "return");
+    await settle();
+    expect(count("resolution")).toBe(0);
+    expect(count("rain")).toBe(1);
+    expect(level("rain")).toBe(0.24);
+    audio.destroy();
+  });
+
+  it("mutes the suspended rain before resuming with music alone", async () => {
+    const { audio, start, settle, sources, level } = setup(false, true);
+    await start();
+    audio.toggle("rain");
+    audio.toggle("music");
+    await settle();
+    const rain = sources.find(s => s.buffer.name === "rain");
+    expect(rain?.output.gain.setValueAtTime).toHaveBeenCalledWith(0, 0);
+    expect(level("score")).toBeGreaterThan(0);
+    audio.destroy();
+  });
 
   it("uses the displayed state, including a zero count and a sunrise already in progress", () => {
     expect(musicScene(true)).toBe("projects");

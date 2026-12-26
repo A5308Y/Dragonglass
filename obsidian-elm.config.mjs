@@ -38,6 +38,13 @@ export default {
     __DRAGONGLASS_BUILD__: "build-time",
     __DRAGONGLASS_HORIZON__: artwork("horizon"),
     __DRAGONGLASS_SUNRISE__: artwork("horizon-sunrise"),
+    __DRAGONGLASS_SHELTER__: artwork("shelter"),
+    __DRAGONGLASS_SHELTER_CLEAR__: artwork("shelter-clear"),
+    __DRAGONGLASS_SHELTER_AUDIO__: {
+      score: track("shelter/lamplight"), projects: track("shelter/timber"),
+      lake: track("shelter/rain"), pulse: track("pulse"), resolution: track("shelter/hearth"),
+      effects: { open: track("shelter/open"), select: track("shelter/select"), confirm: track("shelter/confirm") },
+    },
     __DRAGONGLASS_MUSIC__: {
       score: track("horizon"), projects: track("under-the-ice"),
       lake: track("lake"), pulse: track("pulse"), resolution: track("resolution"),

@@ -213,7 +213,7 @@ export class ElmTodayHost extends ElmSurface<ElmTodayEvent> {
     const fixed = upcomingToday(snapshot.actions, this.hooks.calendar.getEvents(), now);
     const calendarProblem = this.hooks.calendar.problem();
     return {
-      horizon: this.services.themes?.current === "horizon" ? horizonSchedule(fixed, now, calendarProblem) : null,
+      horizon: this.services.themes && this.services.themes.current !== "plain" ? horizonSchedule(fixed, now, calendarProblem) : null,
       read: snapshot.revision > 0 && physicalInbox !== null,
       physicalInbox: physicalInbox ?? "ask",
       decisions: open,

@@ -9,13 +9,13 @@ const domOf = (menu: Menu) => (menu as Menu & { dom: HTMLElement }).dom;
 /** A menu in the theme's look. On a Mac Obsidian leaves menus to the system, which can't be styled. */
 export function themedMenu(themes: Pick<DragonglassThemes, "current"> | undefined): Menu {
   const menu = new Menu();
-  return themes?.current === "horizon" ? dress(menu) : menu;
+  return themes && themes.current !== "plain" ? dress(menu, themes.current === "shelter") : menu;
 }
 
 /** Turns an item of `menu` into a submenu with the same look. */
 export function submenuOf(menu: Menu, item: MenuItem): Menu {
   const submenu = (item as MenuItem & { setSubmenu(): Menu }).setSubmenu();
-  return domOf(menu).classList.contains(HORIZON) ? dress(submenu) : submenu;
+  return domOf(menu).classList.contains(HORIZON) ? dress(submenu, domOf(menu).classList.contains("dg-shelter")) : submenu;
 }
 
 let openedFor: HTMLSelectElement | null = null;
@@ -30,7 +30,7 @@ export function selectMenu(select: HTMLSelectElement): void {
   if (openedFor === select) return;
   openedFor = select;
   const doc = select.ownerDocument;
-  const menu = dress(new Menu());
+  const menu = dress(new Menu(), !!select.closest(".dg-shelter"));
   const dom = domOf(menu);
   for (const option of Array.from(select.options)) {
     menu.addItem((item) => item
@@ -64,7 +64,8 @@ export function selectMenu(select: HTMLSelectElement): void {
   menu.showAtPosition({ x: left, y: bottom + 4 }, doc);
 }
 
-function dress(menu: Menu): Menu {
+function dress(menu: Menu, shelter: boolean): Menu {
+  if (shelter) domOf(menu).classList.add("dg-shelter");
   domOf(menu).classList.add(HORIZON);
   return menu.setUseNativeMenu(false);
 }

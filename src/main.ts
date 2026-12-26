@@ -689,7 +689,7 @@ export default class DragonglassGtdPlugin extends Plugin {
   private registerCommands(): void {
     this.addCommand({
       // Preserve shortcuts assigned to the original demo command.
-      id: "toggle-horizon", name: "Switch between Plain and Horizon themes",
+      id: "toggle-horizon", name: "Cycle through Plain, Horizon and Shelter themes",
       callback: () => {
         this.themes.toggle();
         noticeUnlessSeen(`Dragonglass theme: ${THEMES[this.themes.current]}`, 1500);

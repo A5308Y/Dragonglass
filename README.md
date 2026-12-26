@@ -34,11 +34,23 @@ The local configuration is ignored by Git. `mise exec -- npm run deploy` pulls t
 
 ## Dragonglass themes
 
-Click the **palette icon** in any Dragonglass tab to switch between **Plain** and **Horizon**. You can also choose **Settings → Dragonglass GTD → Theme (this device)** or assign a hotkey to **Switch between Plain and Horizon themes**. The choice applies immediately to all Dragonglass tabs in this vault on this device. Switching keeps your edits and any running Sitting. It leaves Obsidian’s global theme alone.
+Click the **palette icon** in any Dragonglass tab to cycle through **Plain**, **Horizon** and **Shelter**. You can also choose **Settings → Dragonglass GTD → Theme (this device)** or assign a hotkey to **Cycle through Plain, Horizon and Shelter themes**. The choice applies immediately to all Dragonglass tabs in this vault on this device. Switching keeps your edits and any running Sitting. It leaves Obsidian’s global theme alone.
 
-**Plain** is the default and follows Obsidian’s appearance. If you enabled the earlier Horizon demo, that choice carries over. Switching to Plain removes Horizon’s navigation bar, background and timeline and silences its audio. Imported files are kept.
+**Plain** is the default and follows Obsidian’s appearance. If you enabled the earlier Horizon demo, that choice carries over. Switching to Plain removes the navigation bar, background and timeline and silences theme audio. Imported files are kept.
 
 **Horizon** adds a lake backdrop and a navigation bar. With Life Atlas switched on, it covers the personal timeline, the calorie log and the two reports as well; other notes keep Obsidian's look. When Today is **All clear**, the sun comes up over the mountain. The grid opens the complete view list, **+** captures an item, and the waveform menu includes **Switch to Plain theme**. Today shows decision counts and a timeline built from scheduled Actions and calendar events. Gaps open **What to do next?**. If the calendar reports a problem, the timeline omits free-time estimates. To try the original mockups with fictional data, open the [standalone concept study](examples/today/index.html).
+
+### Shelter
+
+Choose **Shelter** in the theme setting or from Horizon’s waveform menu. Shelter uses the same navigation, Today timeline and Life Atlas views as Horizon, with a rainy cabin, mint controls and warm lamplight. When Today is **All clear**, sunlight breaks through the trees.
+
+Open the waveform menu to choose any combination of three sounds. They work offline, start off and are remembered separately from Horizon on this device.
+
+- **Background music** plays *Lamplight* on Today and the board, crossfades to *Timber* for Projects and reviews, and adds a soft rhythm while processing decisions. The music rests periodically and when the queue clears. A short chord marks the return from a Sitting and a longer one marks a finished Project.
+- **Rain ambience** plays on its own or underneath the music. The rain comes forward when the music rests.
+- **Sound effects** adds soft wooden taps for navigation, selection and confirmation. No imports are needed.
+
+Starting a Sitting fades the mix to silence. Leaving Dragonglass, hiding the app or switching themes stops Shelter playback. Horizon’s imported WAVs stay with Horizon.
 
 ### Horizon music
 

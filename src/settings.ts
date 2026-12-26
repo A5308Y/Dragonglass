@@ -21,7 +21,7 @@ import type { MiteChoice } from "./sitting/mite-sync";
 import { displayDateTime, localDate } from "./utils/date";
 import { parseClockTimes } from "./domain/clock-times";
 import { parseFeedCheckTimes } from "./domain/attention";
-import { THEMES } from "./ui/themes";
+import { THEMES, themeFrom } from "./ui/themes";
 import { BUILD_TIME } from "./build-info";
 import { CodexLoginModal } from "./ui/codex-login";
 import { ACTION_STATUSES, type ActionStatus } from "./domain/types";
@@ -97,11 +97,11 @@ export class GtdSettingTab extends PluginSettingTab {
     }
     new Setting(containerEl)
       .setName("Theme (this device)")
-      .setDesc("Plain uses Obsidian’s appearance. Horizon adds the lake, navigation bar, timeline and optional audio. It covers Life Atlas too. Use the palette icon in any Dragonglass tab to switch instantly.")
+      .setDesc("Plain uses Obsidian’s appearance. Horizon adds a lake and Shelter adds a rainy forest cabin. Both include navigation, a timeline and optional audio, and cover Life Atlas too. Use the palette icon in any Dragonglass tab to switch instantly.")
       .addDropdown(dropdown => dropdown
         .addOptions(THEMES)
         .setValue(this.plugin.themes.current)
-        .onChange(value => this.plugin.themes.select(value === "horizon" ? "horizon" : "plain")));
+        .onChange(value => this.plugin.themes.select(themeFrom(value))));
 
     new Setting(containerEl)
       .setName("Open on start (this device)")
@@ -190,7 +190,7 @@ export class GtdSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Sound when something is done")
-      .setDesc("A soft chime when an Action is ticked off on the Action Board, a little brighter for the last open Action of a Project, and a longer one when a Project is completed. Horizon uses its own musical phrase or confirmation sound when enabled.")
+      .setDesc("A soft chime when an Action is ticked off on the Action Board, a little brighter for the last open Action of a Project, and a longer one when a Project is completed. Horizon and Shelter use their own musical phrase or confirmation sound when enabled.")
       .addToggle((toggle) => toggle.setValue(this.plugin.settings.doneSound).onChange(async (value) => {
         this.plugin.settings.doneSound = value;
         await this.plugin.saveSettings();

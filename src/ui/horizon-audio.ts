@@ -15,7 +15,8 @@ const originals = {
 type Clip = keyof typeof originals;
 type Effect = Exclude<Clip, "score">;
 /** What the person switched on; kept per device by the themes. */
-export interface HorizonSound { music: boolean; effects: boolean }
+export interface HorizonSound { music: boolean; effects: boolean; rain?: boolean }
+export type ShelterAudioFiles = MusicFiles & { effects: Record<Effect, string> };
 const clips = Object.keys(originals) as Clip[];
 
 export function horizonClip(name: string): Clip | undefined {
@@ -64,17 +65,23 @@ export class HorizonAudio {
     private readonly makeContext = () => new AudioContext({ sampleRate: 24000 }),
     private readonly sound: HorizonSound = { music: false, effects: false },
     private readonly remember: (sound: HorizonSound) => void = () => undefined,
-    private readonly files: MusicFiles | undefined = typeof __DRAGONGLASS_MUSIC__ === "undefined" ? undefined : __DRAGONGLASS_MUSIC__,
+    private readonly files: MusicFiles | ShelterAudioFiles | undefined = typeof __DRAGONGLASS_MUSIC__ === "undefined" ? undefined : __DRAGONGLASS_MUSIC__,
   ) {}
 
   private get hasScore(): boolean { return this.importedScore || (this.loaded && !!this.files); }
   get music(): boolean { return this.sound.music && !this.failed && this.hasScore; }
+  get rain(): boolean { return this.sound.rain === true && !this.failed && this.hasScore; }
   get effects(): boolean { return this.sound.effects && this.players.size > 0; }
 
   private path(key: Clip): string { return `${this.folder}/${key}.wav`; }
 
   async load(): Promise<void> {
-    await Promise.all(clips.map(async key => {
+    // Shelter ships all three effects. Never read or replace Horizon's imported WAVs.
+    if (this.files && "effects" in this.files) {
+      for (const key of ["open", "select", "confirm"] as const) {
+        this.setPlayer(key, "data:audio/mpeg;base64," + this.files.effects[key]);
+      }
+    } else await Promise.all(clips.map(async key => {
       if (!await this.adapter.exists(this.path(key)) || this.disposed) return;
       if (key === "score" ? this.importedScore : this.players.has(key)) return;
       const bytes = key === "select" ? await this.adapter.readBinary(this.path(key)).catch(() => undefined) : undefined;
@@ -100,6 +107,10 @@ export class HorizonAudio {
       this.clickUrl = click ? URL.createObjectURL(click) : undefined;
       url = this.clickUrl ?? url;
     }
+    this.setPlayer(key, url);
+  }
+
+  private setPlayer(key: Effect, url: string): void {
     const player = this.makePlayer(url);
     player.preload = "auto";
     player.volume = key === "select" ? 0.33 : 0.35;
@@ -124,13 +135,13 @@ export class HorizonAudio {
     this.report(imported.size ? `Horizon audio imported: ${[...imported].join(", ")}.` : "Choose the Horizon WAV files (score, open, select and confirm).");
   }
 
-  toggle(kind: "music" | "effects"): void {
-    if (kind === "music" ? !this.hasScore : !this.players.size) {
+  toggle(kind: keyof HorizonSound): void {
+    if (kind === "effects" ? !this.players.size : !this.hasScore) {
       this.report("Use Import Horizon audio to choose the downloaded WAV files first.");
       return;
     }
     this.sound[kind] = !this[kind];
-    if (kind === "music") this.failed = false;
+    if (kind !== "effects") this.failed = false;
     this.remember({ ...this.sound });
     void this.sync();
     if (kind === "effects" && this.effects) this.cue("open");
@@ -163,14 +174,14 @@ export class HorizonAudio {
   }
 
   private async sync(transition?: "sitting" | "return"): Promise<void> {
-    const playing = this.active && this.music;
+    const playing = this.active && (this.music || this.rain);
     if (this.disposed) return;
     let score = this.score;
     const fail = () => {
       if (this.score !== score) return;
       this.closeScore();
       this.failed = true;
-      this.report("Horizon music could not start. Try enabling it again from the sound menu.");
+      this.report("Audio could not start. Try enabling it again from the sound menu.");
     };
     try {
       if (!playing) {
@@ -191,7 +202,11 @@ export class HorizonAudio {
         } else await context.suspend();
         return;
       }
-      if (score?.playing) return;
+      const ambience = this.sound.rain === undefined || this.rain;
+      if (score?.playing) {
+        score.mixer.layers(this.music, ambience);
+        return;
+      }
       clearTimeout(this.fadeTimer);
       this.fadeTimer = undefined;
       const firstPlay = !score;
@@ -200,6 +215,7 @@ export class HorizonAudio {
           this.importedScore ? this.adapter.readBinary(this.path("score")) : musicBytes(this.files!.score), fail);
         this.score = score = { mixer, playing: true };
       }
+      score.mixer.layers(this.music, ambience);
       score.playing = true;
       await score.mixer.context.resume();
       if (this.score !== score || !score.playing) return;
