@@ -1,7 +1,7 @@
 import { Elm } from "../../.generated/elm-runtime.js";
 import { Modal, type App } from "obsidian";
 import type { CheckInService } from "../check-ins/check-in-service";
-import { AWAY_REASONS, SCALES, SCALE_MAX, saidScale, type CheckIn, type SaidAnswers } from "../domain/check-in";
+import { AWAY_REASONS, SCALES, SCALE_MAX, feelingUse, saidScale, type CheckIn, type SaidAnswers } from "../domain/check-in";
 import { localDate } from "../utils/date";
 
 /** A check-in before this hour still belongs to the evening before, as in Life Atlas. */
@@ -32,12 +32,12 @@ export class CheckInModal extends Modal {
     const { forSuggestions } = this.options;
     const elm = Elm.CheckInDialog.init({
       node: this.contentEl.createDiv(),
-      flags: { today: this.today(), away: forSuggestions !== undefined, chatGptReads: forSuggestions?.chatGptReads === true },
+      flags: { ...this.entries(), away: forSuggestions !== undefined, chatGptReads: forSuggestions?.chatGptReads === true },
     });
     const send = elm.ports.checkInDialogFromHost.send;
     const fromElm = (message: unknown) => void this.handle(message as FromElm, send);
     elm.ports.checkInDialogToHost.subscribe(fromElm);
-    const unsubscribe = this.checkIns.subscribe(() => send({ today: this.today() }));
+    const unsubscribe = this.checkIns.subscribe(() => send(this.entries()));
     void this.checkIns.load();
     this.cleanup = () => {
       elm.ports.checkInDialogToHost.unsubscribe(fromElm);
@@ -60,6 +60,11 @@ export class CheckInModal extends Modal {
     } catch (error) {
       reply({ error: `Could not save: ${error instanceof Error ? error.message : String(error)}` });
     }
+  }
+
+  /** What the dialog shows of the check-ins there are. */
+  private entries(): object {
+    return { today: this.today(), used: feelingUse(this.checkIns.getStore(), new Date()) };
   }
 
   /** The day's check-ins, newest first, so a slip can be taken back. */

@@ -34,10 +34,24 @@ export const AVAILABLE_MINUTES: Record<AvailableTime, number> = { "15m": 15, "1h
 export const SCALES = ["energy", "tiredness", "mood", "stress"] as const;
 export type Scale = (typeof SCALES)[number];
 
-/** The feelings from the star, as lower-case names, and how strong each ray was, 1 to 10. The same two fields as in Life Atlas's moods file. */
+/** The feelings from the star and the word cloud, as lower-case names, and how strong each ray was, 1 to 10 (a word has no strength). The same two fields as in Life Atlas's moods file. */
 export interface Feelings {
   feelings: string[];
   strengths: Record<string, number>;
+}
+
+/** How far back `feelingUse` looks: the word cloud follows how life is lately. */
+const FEELING_USE_DAYS = 90;
+
+/** How often each feeling was in a recent check-in, for the size of the words in the cloud. */
+export function feelingUse(store: CheckInStore, now: Date): Record<string, number> {
+  const since = now.getTime() - FEELING_USE_DAYS * 86_400_000;
+  const used = new Map<string, number>();
+  for (const entry of store.entries) {
+    if (entry.deleted || entry.quick || Date.parse(entry.at) < since) continue;
+    for (const name of entry.feelings) used.set(name, (used.get(name) ?? 0) + 1);
+  }
+  return Object.fromEntries(used);
 }
 
 /** What the check-in dialog sends: a scale nobody answered is `null`. */

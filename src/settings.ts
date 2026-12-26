@@ -18,6 +18,7 @@ import { START_VIEW_KEY, startView, startViewOn } from "./domain/view-links";
 import { projectBreadcrumbs } from "./domain/project-hierarchy";
 import type { MiteChoice } from "./sitting/mite-sync";
 import { displayDateTime, localDate } from "./utils/date";
+import { parseClockTimes } from "./domain/clock-times";
 import { parseFeedCheckTimes } from "./domain/attention";
 import { THEMES } from "./ui/themes";
 import { BUILD_TIME } from "./build-info";
@@ -761,7 +762,7 @@ export class GtdSettingTab extends PluginSettingTab {
       }));
   }
 
-  /** "What to do next?": where check-ins and lists live, and what the ranking model is sent. */
+  /** "What to do next?": where check-ins and lists live, when to ask for one, and what the ranking model is sent. */
   private displayNextMove(containerEl: HTMLElement): void {
     const settings = this.plugin.settings.nextMove;
     const section = containerEl.createEl("details", { cls: "dg-settings-section" });
@@ -784,6 +785,16 @@ export class GtdSettingTab extends PluginSettingTab {
       .setDesc("Vault-relative JSON file holding every check-in and what was chosen. The timeline and the day report read it too.")
       .addText((text) => text.setPlaceholder(DEFAULT_NEXT_MOVE.checkInPath).setValue(settings.checkInPath).onChange(async (value) => {
         settings.checkInPath = normalizeVaultPath(value) || DEFAULT_NEXT_MOVE.checkInPath;
+        await this.plugin.saveSettings(false);
+      }));
+
+    new Setting(sectionEl)
+      .setName("Check-in reminders")
+      .setDesc("Local times, comma-separated, at which Dragonglass asks how you are. It skips one if you checked in within the hour "
+        + "before, and waits for a running Sitting to end. Empty never asks. It can only ask while Obsidian is open. On an iPhone, let a "
+        + "Shortcuts automation open obsidian://dragonglass?view=check-in instead.")
+      .addText((text) => text.setPlaceholder("None").setValue(settings.checkInReminders.join(", ")).onChange(async (value) => {
+        settings.checkInReminders = parseClockTimes(value);
         await this.plugin.saveSettings(false);
       }));
 

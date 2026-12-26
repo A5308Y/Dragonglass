@@ -177,9 +177,10 @@ Sleep values are for the night *before* the day, as in the Oura app. Activity an
 
 **Dragonglass GTD: Check in** (or the smile icon in the ribbon and in the timeline's header) asks how you are right now. It is the same dialog as in [What to do next?](../README.md#what-to-do-next). Nothing in it has to be answered: one tap and **Save** is a whole check-in, and what you leave out counts nowhere.
 
-- **Mood** from 1 (low) to 5 (good).
+- **Mood** from 1 (low) to 5 (good), and below it **Stress** from 1 (calm) to 5 (tense).
 - Stavemann's **Gefühlsstern**, for what the number can't say: eight rays for Trauer, Scham, Freude, Zuneigung, Niedergeschlagenheit, Abneigung, Ärger and Angst. A tap on a ray sets the feeling and, by the distance from the middle, its strength from 1 to 10. Tap again elsewhere on the ray to correct it, or tap the feeling below the star to take it off. Several can go together. A tap in the middle (Gleichgültigkeit) means that nothing much is going on. With the keyboard, Tab goes from ray to ray and the arrow keys set the strength.
-- **Energy**, **Tiredness** and **Stress** from 1 to 5, **Hungry**, **Thirsty**, **Restless** and a note. A second tap takes an answer back.
+- **Words** for what the star has no ray for, half of them pleasant (ruhig, stolz, dankbar…) and half not (gestresst, erschöpft, einsam…). Tap as many as fit; a second tap takes one back. A word you miss can be typed under **Another word…** and stays in the cloud while you use it. The more often you picked a word in the last 90 days, the larger it is, but each keeps its place. Words have no strength.
+- **Energy** and **Tiredness** from 1 to 5, **Hungry**, **Thirsty**, **Restless** and a note. A second tap takes an answer back.
 
 It counts for the moment you save it. The dialog lists the day's check-ins below, where a slip can be deleted. Check-ins are saved to `GTD/check-ins.json` (**Check-in file** under **What to do next?** in the settings). From there they go to:
 
@@ -187,6 +188,15 @@ It counts for the moment you save it. The dialog lists the day's check-ins below
 - **Daily notes:** `atlas_energy`, `atlas_tiredness`, `atlas_mood` and `atlas_stress`, the day's averages, and `atlas_feelings`, the day's feelings. They are updated for today and yesterday whenever the file changes; **Update daily notes from Oura data** fills in earlier days. If you change the time or energy in **What to do next?** instead of checking in, the mood is carried over from the check-in before, so it only counts on days without any other.
 - **Day report:** energy, mood and stress by time of day, by weekday and after a good or a poor night, and under **How you felt** how often each feeling came up, how strong it was, at what time of day, and how strong it was after a good or a poor night. The feelings aren't part of the copied numbers.
 - **Days:** like meals, a check-in before 4:00 counts for the evening before.
+
+### Reminders
+
+Dragonglass asks how you are at 10:00, 15:00 and 20:00 (**Check-in reminders** under **What to do next?** in the settings; empty never asks). It leaves one out when you checked in within the hour before, on any device, and waits for a running Sitting to end. After two hours it lets it go.
+
+- **On a Mac,** a system notification and a notice in Obsidian, while Obsidian is open. macOS has to allow notifications from Obsidian (System Settings › Notifications).
+- **On an iPhone,** Obsidian can't send notifications, so a Shortcut does. Inside the open app there is a short notice.
+
+For the iPhone, make a shortcut in Apple's Shortcuts app with the one action **Open URLs** and `obsidian://dragonglass?view=check-in`, and give it a **Time of Day** automation for each time. Have it ask before running (**Confirm Before Run** in iOS 27, **Run After Confirmation** before that): then a notification comes at that time, and tapping it opens the check-in.
 
 **Earlier check-ins** all stay and count together with the new ones. The mood check-ins from Life Atlas's own dialog are in `Life Atlas/moods.json` (setting **Earlier moods file**), which is only read now, never written. The oldest keep the words they were saved with (happy, calm…), which have no strength.
 

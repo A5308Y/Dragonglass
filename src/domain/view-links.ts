@@ -4,12 +4,17 @@
  * `obsidian://dragonglass?capture=Call%20the%20dentist` files the text at once, so an
  * iOS Shortcut (Action Button, widget, Siri) can capture without opening anything first.
  *
+ * `obsidian://dragonglass?view=check-in` opens the check-in dialog, for a reminder on the phone.
+ *
  * Obsidian hands `obsidian://dragonglass` links to the plugin, so they work in any note
  * and from outside Obsidian; the views' own Markdown recognises them too, so a checklist
  * item can say "[Process the Inbox](obsidian://dragonglass?view=inbox)".
  */
 
 export const VIEW_LINK_ACTION = "dragonglass";
+
+/** The `view` that is a dialog over whatever is open: the check-in. */
+export const CHECK_IN_LINK = "check-in";
 
 export const VIEW_LINK_NAMES = [
   "today",

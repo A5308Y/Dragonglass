@@ -721,12 +721,18 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   of one sentence. Something worth doing is on screen before anything is asked; keep it that way.
 - There is one check-in dialog (`CheckInDialog.elm`, `src/ui/check-in-modal.ts`): from "Check in" in the view, the ribbon,
   the command `atlas-check-in-mood` (the id is from Life Atlas's old dialog, so hotkeys survive) and Life Atlas's
-  timeline. Don't add a second one. Mood, the star's feelings, energy, tiredness, stress, the body, a note: nothing is
+  timeline. Don't add a second one. Mood, the star's feelings, the word cloud, energy, tiredness, stress, the body, a note: nothing is
   preselected or required. Time, mode and contexts are only asked in the sentence.
 - A scale nobody answered is in the check-in's `unsaid`; its stored value is carried over for the rules only. Read a
   scale with `saidScale` wherever it is shown, averaged or sent. `moment: true` marks a check-in made outside "What to do
   next?": no suggestions followed, so it isn't among the past picks. The view starts from it, and an untouched view
   takes it on at once (`checkInsChanged`).
+- The cloud's words (`Atlas.Words`) are feelings without a strength in the same `feelings` list, since the star has only two
+  pleasant rays. Stored check-ins and suggestions know them by name, so add words but don't rename any. Typed words need no
+  store: the cloud reads them from the last 90 days' check-ins (`feelingUse`). A word's size may change, its place not.
+- The reminder (`src/check-ins/check-in-reminder.ts`, rules in `src/domain/check-in-reminder.ts`) asks at `checkInReminders`,
+  never during a Sitting, and never says that one was missed. Obsidian gives plugins no system notifications on a phone; an
+  iPhone Shortcut opens `obsidian://dragonglass?view=check-in` instead (`CHECK_IN_LINK`, a dialog, so not in `VIEW_LINK_NAMES`).
 - Feelings are never sent to the model, and neither is the note of a check-in made outside the view.
 - A quick look is recorded (`quick: true`) only once something is taken or set aside, and ChatGPT is asked about it
   only on "Ask ChatGPT", since the view can open by itself on every start; a check-in asks by itself. Reopening
