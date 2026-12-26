@@ -7,6 +7,7 @@
  * reorder them (`next-move-ranking.ts`). Everything here is pure: the host gathers the input.
  */
 
+import { DEFAULT_CLEANUP_EVERY_DAYS, DEFAULT_CLEANUP_SPOTS, parseCleanupEvery, parseCleanupSpots } from "./cleanup";
 import { capacity, capacityLevel, type CheckInAnswers, type DayHealth, type EnergyNeed } from "./check-in";
 import { actionNeedsAttention } from "./attention";
 import { parseClockTimes } from "./clock-times";
@@ -46,6 +47,9 @@ export interface NextMoveSettings {
   checkInPath: string;
   /** Local `HH:MM` times at which to ask for a check-in; empty never asks. */
   checkInReminders: string[];
+  /** Small spots to clean, one of which Today offers every `cleanupEveryDays` days; 0 never does. */
+  cleanupSpots: string[];
+  cleanupEveryDays: number;
   /** The folder whose notes are lists to suggest from (books, podcasts, games…). */
   listsDirectory: string;
   /** The ChatGPT plan's model that ranks; empty uses the Chat's model. */
@@ -65,6 +69,8 @@ export interface NextMoveSettings {
 export const DEFAULT_NEXT_MOVE: NextMoveSettings = {
   checkInPath: "GTD/check-ins.json",
   checkInReminders: ["10:00", "15:00", "20:00"],
+  cleanupSpots: [...DEFAULT_CLEANUP_SPOTS],
+  cleanupEveryDays: DEFAULT_CLEANUP_EVERY_DAYS,
   listsDirectory: "GTD/Lists",
   model: "",
   sendHealth: true,
@@ -81,6 +87,8 @@ export function parseNextMoveSettings(value: unknown): NextMoveSettings {
   return {
     checkInPath: path("checkInPath") || DEFAULT_NEXT_MOVE.checkInPath,
     checkInReminders: saved.checkInReminders === undefined ? [...DEFAULT_NEXT_MOVE.checkInReminders] : parseClockTimes(saved.checkInReminders),
+    cleanupSpots: parseCleanupSpots((Array.isArray(saved.cleanupSpots) ? saved.cleanupSpots : DEFAULT_CLEANUP_SPOTS).join("\n")),
+    cleanupEveryDays: parseCleanupEvery(saved.cleanupEveryDays),
     listsDirectory: path("listsDirectory") || DEFAULT_NEXT_MOVE.listsDirectory,
     model: typeof saved.model === "string" ? saved.model.trim() : DEFAULT_NEXT_MOVE.model,
     sendHealth: saved.sendHealth !== false,

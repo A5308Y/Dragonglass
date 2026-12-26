@@ -15,6 +15,7 @@ import { ageSuggestion, openFor } from "../domain/action-age";
 import { inboxCreatedTime } from "../domain/inbox-processing";
 import { isEstimate } from "../domain/estimate";
 import type { Upkeep } from "../domain/upkeep";
+import { CLEANUP_ANSWERS, type CleanupAnswer, type CleanupOffer } from "../domain/cleanup";
 import type { FeedStoreData } from "../domain/feed";
 import { SITTING_OUTCOMES, type SittingOutcome, type SittingStore } from "../domain/sitting";
 import { isSavedView } from "../domain/saved-views";
@@ -931,6 +932,8 @@ export type ElmNonMenuCommand =
   | { type: "open-today-suggestion"; id: string }
   /** Opens the piece of upkeep Today offers, other than a decision, which Today asks itself. */
   | { type: "open-upkeep" }
+  /** The spot Today offers to clean: cleaned, fine already, or left for tomorrow. */
+  | { type: "answer-cleanup"; spot: string; answer: CleanupAnswer }
   /** Starts the Sitting suggested on Today: the Action is what it is about. */
   | { type: "start-action-sitting"; actionId: string; minutes: number }
   /** Files the Sitting on one Action, and marks the Action done if it is. */
@@ -1102,7 +1105,7 @@ export const SURFACE_COMMANDS = {
     "open-file",
   ],
   nextMove: ["quick-look", "calm", "take-suggestion", "dismiss-suggestion", "finish-suggestion", "open-suggestion", "open-link", "open-note-link", "rank-again", "new-check-in", "open-fill-in", "dismiss-fill-in"],
-  today: ["create-action", "decide", "put-off-decision", "undo-decision", "answer-physical-inbox", "add-photos", "read-photo-text", "keep-photo-text", "open-file", "open-view", "open-overview", "open-today-suggestion", "open-upkeep", "start-action-sitting", "finish-action-sitting", "pause-sitting", "resume-sitting", "open-context", "capture-inbox-item", "set-action-status", "edit-action", "open-mail"],
+  today: ["create-action", "decide", "put-off-decision", "undo-decision", "answer-physical-inbox", "add-photos", "read-photo-text", "keep-photo-text", "open-file", "open-view", "open-overview", "open-today-suggestion", "open-upkeep", "answer-cleanup", "start-action-sitting", "finish-action-sitting", "pause-sitting", "resume-sitting", "open-context", "capture-inbox-item", "set-action-status", "edit-action", "open-mail"],
   modals: [
     "save-new-action", "save-action", "schedule-action", "convert-action-to-subproject", "save-new-project", "save-project",
     "trash-project", "add-project-tags", "set-projects-parent", "set-project-blockers", "parse-import-list",
@@ -1597,6 +1600,8 @@ function isNonMenuCommand(value: unknown): value is ElmNonMenuCommand {
     case "undo-decision":
     case "open-upkeep":
       return true;
+    case "answer-cleanup":
+      return typeof value.spot === "string" && CLEANUP_ANSWERS.includes(value.answer as CleanupAnswer);
     case "open-today-suggestion":
       return typeof value.id === "string";
     case "start-action-sitting":
@@ -1829,6 +1834,8 @@ export interface ElmTodaySuggestionsDto {
   other: { id: string; actionId: string; title: string; focus: boolean; detail: string; imageUrl: string; kind: TodaySuggestions["otherKind"] } | null;
   /** In place of `other` when nothing easy is open. */
   upkeep: Pick<Upkeep, "step" | "title" | "detail"> | null;
+  /** In place of both when it is time to clean something. */
+  cleanup: (Pick<CleanupOffer, "spot"> & { detail: string }) | null;
   /** The check-in says that something easy fits now. */
   easyFits: boolean;
   /** The sleep score they are light for, or `null`. */

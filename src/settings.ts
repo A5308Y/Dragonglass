@@ -1,4 +1,5 @@
 import { App, Notice, Platform, PluginSettingTab, SecretComponent, Setting } from "obsidian";
+import { parseCleanupEvery, parseCleanupSpots } from "./domain/cleanup";
 import { languageCode } from "./domain/transcription";
 import { confirmDialog } from "./ui/confirm";
 import { miteAccount } from "./domain/mite";
@@ -801,6 +802,26 @@ export class GtdSettingTab extends PluginSettingTab {
         + "Shortcuts automation open obsidian://dragonglass?view=check-in instead.")
       .addText((text) => text.setPlaceholder("None").setValue(settings.checkInReminders.join(", ")).onChange(async (value) => {
         settings.checkInReminders = parseClockTimes(value);
+        await this.plugin.saveSettings(false);
+      }));
+
+    new Setting(sectionEl)
+      .setName("Spots to clean")
+      .setDesc("One per line, worded as Today shows it, each small enough for five minutes: a drawer rather than a room. Today offers one as its easy "
+        + "suggestion, the one left alone for longest first. Empty never offers one.")
+      .addTextArea((area) => {
+        area.inputEl.rows = 8;
+        area.setPlaceholder("Clean a drawer").setValue(settings.cleanupSpots.join("\n")).onChange(async (value) => {
+          settings.cleanupSpots = parseCleanupSpots(value);
+          await this.plugin.saveSettings(false);
+        });
+      });
+
+    new Setting(sectionEl)
+      .setName("Days between cleanups")
+      .setDesc("How many days after a cleanup Today offers the next one. 1 is every day, 0 never.")
+      .addText((text) => text.setPlaceholder(String(DEFAULT_NEXT_MOVE.cleanupEveryDays)).setValue(String(settings.cleanupEveryDays)).onChange(async (value) => {
+        settings.cleanupEveryDays = parseCleanupEvery(value);
         await this.plugin.saveSettings(false);
       }));
 

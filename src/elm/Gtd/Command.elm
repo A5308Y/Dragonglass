@@ -174,6 +174,7 @@ type Command
     | DismissFillIn
       -- Today and Decide
     | OpenUpkeep
+    | AnswerCleanup { spot : String, answer : String }
     | Decide { key : String, choice : String, words : String, context : String }
     | PutOffDecision String
     | UndoDecision
@@ -926,6 +927,9 @@ encode command =
 
         OpenUpkeep ->
             object "open-upkeep" []
+
+        AnswerCleanup fields ->
+            object "answer-cleanup" [ ( "spot", Encode.string fields.spot ), ( "answer", Encode.string fields.answer ) ]
 
         OpenFillIn ->
             object "open-fill-in" []

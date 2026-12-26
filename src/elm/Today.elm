@@ -76,12 +76,19 @@ type alias Suggestions =
     -- In place of the other one when no easy Action is open.
     , upkeep : Maybe { step : String, title : String, detail : String }
 
+    -- In place of both when it is time to clean something.
+    , cleanup : Maybe Cleanup
+
     -- The check-in says that something easy fits now.
     , easyFits : Bool
 
     -- The sleep score they are light for, until the person says how they are.
     , poorNight : Maybe Int
     }
+
+
+type alias Cleanup =
+    { spot : String, detail : String }
 
 
 type alias Sitting =
@@ -985,7 +992,7 @@ placeButton ( name, count ) =
 
 
 {-| Something to sit down to, which starts from here, and something easy for a few minutes: an
-Action, or a piece of upkeep when none is open. A tap on an Action, beside its button or box, opens "What to do next?" on it.
+Action, a piece of upkeep when none is open, or every few days a spot to clean. A tap on an Action, beside its button or box, opens "What to do next?" on it.
 -}
 suggestionsView : Maybe Suggestions -> Html Msg
 suggestionsView gathered =
@@ -996,11 +1003,11 @@ suggestionsView gathered =
                         [ suggestionRow "" "" False "Looking for something that fits…" "" "" ]
 
                     Just suggestions ->
-                        case ( suggestions.sitting, suggestions.other, suggestions.upkeep ) of
-                            ( Nothing, Nothing, Nothing ) ->
+                        case ( suggestions.sitting, suggestions.other, [ Maybe.map upkeepRow suggestions.upkeep, Maybe.map cleanupRow suggestions.cleanup ] |> List.filterMap identity ) of
+                            ( Nothing, Nothing, [] ) ->
                                 [ suggestionRow "" "" False "Nothing to suggest right now" "Say how you are, and look again" "" ]
 
-                            ( sitting, other, upkeep ) ->
+                            ( sitting, other, standIn ) ->
                                 let
                                     second kind row =
                                         div []
@@ -1032,7 +1039,7 @@ suggestionsView gathered =
                                         second entry.kind
                                             (suggestionRow entry.id entry.actionId entry.focus entry.title entry.detail entry.imageUrl)
                                     )
-                                , Ui.maybeView upkeep (upkeepRow >> second "easy")
+                                , div [] (List.map (second "easy") standIn)
                                 ]
                )
         )
@@ -1052,6 +1059,27 @@ upkeepRow entry =
                 )
             ]
             [ titleLine False entry.title, aboutLine entry.detail, arrow ]
+        ]
+
+
+{-| Nothing opens from here: it is done away from the screen.
+-}
+cleanupRow : Cleanup -> Html Msg
+cleanupRow { spot, detail } =
+    let
+        answer name =
+            onClick (Send (Command.AnswerCleanup { spot = spot, answer = name }))
+    in
+    div [ class "dg-day-cleanup" ]
+        [ div [ class "dg-day-row" ]
+            [ button [ class "dg-flat-button dg-day-tick", answer "cleaned" ]
+                [ span [ class "dg-day-box", attribute "aria-hidden" "true" ] [], Ui.srOnly ("Mark “" ++ spot ++ "” done") ]
+            , div [ class "dg-day-spot" ] [ span [ class "dg-day-title" ] [ text spot ], aboutLine detail ]
+            ]
+        , div [ class "dg-day-steps" ]
+            [ button [ class "dg-flat-button", answer "fine" ] [ text "Already fine" ]
+            , button [ class "dg-flat-button", answer "not-today" ] [ text "Not today" ]
+            ]
         ]
 
 
@@ -1676,7 +1704,7 @@ suggestionsDecoder =
                     Decode.succeed Nothing
 
                 else
-                    Decode.map5 (\sitting other upkeep easyFits poorNight -> Just { sitting = sitting, other = other, upkeep = upkeep, easyFits = easyFits, poorNight = poorNight })
+                    Decode.map6 (\sitting other upkeep cleanup easyFits poorNight -> Just { sitting = sitting, other = other, upkeep = upkeep, cleanup = cleanup, easyFits = easyFits, poorNight = poorNight })
                         (Decode.at [ "suggestions", "sitting" ]
                             (Decode.nullable (entry (\id_ actionId title focused detail imageUrl minutes -> { id = id_, actionId = actionId, title = title, focus = focused, detail = detail, imageUrl = imageUrl, minutes = minutes }) "minutes" Decode.int))
                         )
@@ -1688,6 +1716,14 @@ suggestionsDecoder =
                                 (Decode.map3 (\step title detail -> { step = step, title = title, detail = detail })
                                     (Decode.field "step" Decode.string)
                                     (Decode.field "title" Decode.string)
+                                    (Decode.field "detail" Decode.string)
+                                )
+                            )
+                        )
+                        (Decode.at [ "suggestions", "cleanup" ]
+                            (Decode.nullable
+                                (Decode.map2 Cleanup
+                                    (Decode.field "spot" Decode.string)
                                     (Decode.field "detail" Decode.string)
                                 )
                             )

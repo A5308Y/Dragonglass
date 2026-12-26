@@ -23,6 +23,7 @@ type Command
     | OpenOverview
     | OpenSuggestion String
     | OpenUpkeep
+    | AnswerCleanup { spot : String, answer : String }
     | StartSitting { actionId : String, minutes : Int }
     | PauseSitting
     | ResumeSitting
@@ -75,6 +76,9 @@ encode command =
 
             OpenUpkeep ->
                 Base.OpenUpkeep
+
+            AnswerCleanup fields ->
+                Base.AnswerCleanup fields
 
             StartSitting fields ->
                 Base.StartActionSitting fields
