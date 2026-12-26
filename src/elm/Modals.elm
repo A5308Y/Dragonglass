@@ -288,7 +288,11 @@ buildForm snapshot images spec =
                             fields =
                                 newActionFields snapshot (project "projectId")
                          in
-                         { fields | title = stringField "title" }
+                         { fields
+                            | title = stringField "title"
+                            , energy = Decode.decodeValue (Decode.field "energy" Energy.decoder) spec |> Result.toMaybe
+                            , estimate = Decode.decodeValue (Decode.field "estimate" Decode.int) spec |> Result.toMaybe
+                         }
                         )
 
                 "edit-action" ->

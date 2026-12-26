@@ -67,10 +67,11 @@ function world(actions: Action[], events: CalendarEvent[] = []) {
     finish: (id: string, pick: CheckInPick) => saved(finishInCheckIn(store, id, pick, new Date())),
     unfinish: (id: string, pick: CheckInPick) => saved(unfinishInCheckIn(store, id, pick, new Date())),
   };
+  const stored = new Map<string, unknown>();
   const services = {
     app: {
       vault: { on: () => ({}), offref: () => undefined, getAbstractFileByPath: () => null, getMarkdownFiles: () => [] },
-      metadataCache: {}, loadLocalStorage: () => "2026-12-08", saveLocalStorage: () => undefined,
+      metadataCache: {}, loadLocalStorage: (key: string) => stored.get(key) ?? "2026-12-08", saveLocalStorage: (key: string, value: unknown) => { stored.set(key, value); },
     },
     getSettings: () => settings,
     steam: { subscribe: () => () => undefined, library: () => steam },
@@ -299,13 +300,26 @@ describe("What Today suggests", () => {
     action("A3", { title: "Lay the terrace", estimate: 120 }),
   ];
 
-  it("is a Sitting on what is in focus and something short", async () => {
+  it("is a Sitting on what is in focus and something easy", async () => {
     const vault = world(some());
     expect(await vault.today()).toMatchObject({
-      sitting: { candidate: { title: "Prune the roses" }, minutes: 25 }, other: { candidate: { title: "Order seeds" }, minutes: 5, kind: "short" },
+      sitting: { candidate: { title: "Prune the roses" }, minutes: 25 }, other: { candidate: { title: "Order seeds" }, minutes: 5, kind: "easy" },
     });
     vault.calendar([{ summary: "Dentist", start: at(10, 20), end: at(11), allDay: false }]);
     expect(await vault.today()).toMatchObject({ sitting: null, other: { candidate: { title: "Order seeds" } } });
+  });
+
+  it("keeps the easy one until it is set aside, then brings another", async () => {
+    const vault = world([...some(), ...["A4", "A5", "A6"].map((id) => action(id, { title: `Easy ${id}`, estimate: 5 }))]);
+    const first = (await vault.today()).other!.candidate.id;
+    for (let look = 0; look < 12; look += 1) expect((await vault.today()).other!.candidate.id).toBe(first);
+    const { host, press, settle } = await vault.open();
+    host.freshen(first);
+    await settle();
+    await press("Something else");
+    const second = (await vault.today()).other!.candidate.id;
+    expect(second).not.toBe(first);
+    expect((await vault.today()).other!.candidate.id).toBe(second);
   });
 
   it("goes on with what was started, until it is done", async () => {

@@ -22,6 +22,7 @@ type Command
       -- All active Projects on one page.
     | OpenOverview
     | OpenSuggestion String
+    | OpenUpkeep
     | StartSitting { actionId : String, minutes : Int }
     | PauseSitting
     | ResumeSitting
@@ -71,6 +72,9 @@ encode command =
 
             OpenSuggestion id ->
                 Base.OpenTodaySuggestion id
+
+            OpenUpkeep ->
+                Base.OpenUpkeep
 
             StartSitting fields ->
                 Base.StartActionSitting fields

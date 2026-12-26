@@ -173,6 +173,7 @@ type Command
     | OpenFillIn
     | DismissFillIn
       -- Today and Decide
+    | OpenUpkeep
     | Decide { key : String, choice : String, words : String, context : String }
     | PutOffDecision String
     | UndoDecision
@@ -922,6 +923,9 @@ encode command =
 
         NewCheckIn ->
             object "new-check-in" []
+
+        OpenUpkeep ->
+            object "open-upkeep" []
 
         OpenFillIn ->
             object "open-fill-in" []

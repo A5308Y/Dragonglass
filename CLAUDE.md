@@ -1001,8 +1001,14 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 - Today suggests a Sitting and one other thing, right below the headline (`todaySuggestions` in `src/domain/next-move.ts`).
   What stops the user from starting is deciding what a Sitting is about, so the Action is the intention and "Start" runs it
   at once: don't put a form, a choice or another view before it. In focus comes first, then the Project in focus whose turn it is; with nothing in focus the rules pick.
-  Less than `LEAST_SITTING_MINUTES` before the next commitment, there is no Sitting. The other one is short, or what was
-  started, or a break after long focus.
+  Less than `LEAST_SITTING_MINUTES` before the next commitment, there is no Sitting. The other one is easy (`isEasy`), or what was
+  started, or a break after long focus. The Sitting stays on top, also when the check-in calls for something easy: Andy doesn't
+  always want to warm up first.
+- There is always something easy (Andy's wish): without such an Action, `upkeepStep` (`src/domain/upkeep.ts`) offers one piece of
+  upkeep, at last writing an easy step. One small thing each, never a whole list. Don't fall back to a
+  long Action there.
+- Which easy Action it is, is chance (`variedPick`), kept per device until it is done or set aside, so that reloading isn't a way to
+  look for a nicer one. The Sitting has no chance in it, and Today doesn't ask what is in the way of one: Andy decided against that.
 - A tap on either opens "What to do next?" with it first (`lead`). `NextMoveSource` (`src/next-move/next-move-source.ts`)
   gathers for both views; change what goes into the suggestions there, never in one of the hosts.
 - A running Sitting stands in place of the rest of Today, with "Show the rest of Today" as the way out. One on a single Action

@@ -73,6 +73,12 @@ type alias Suggestions =
     { sitting : Maybe { id : String, actionId : String, title : String, focus : Bool, detail : String, imageUrl : String, minutes : Int }
     , other : Maybe { id : String, actionId : String, title : String, focus : Bool, detail : String, imageUrl : String, kind : String }
 
+    -- In place of the other one when no easy Action is open.
+    , upkeep : Maybe { step : String, title : String, detail : String }
+
+    -- The check-in says that something easy fits now.
+    , easyFits : Bool
+
     -- The sleep score they are light for, until the person says how they are.
     , poorNight : Maybe Int
     }
@@ -978,8 +984,8 @@ placeButton ( name, count ) =
         ]
 
 
-{-| Something to sit down to, which starts from here, and something else for a few minutes. A tap on
-either, beside its button or box, opens "What to do next?" on it.
+{-| Something to sit down to, which starts from here, and something easy for a few minutes: an
+Action, or a piece of upkeep when none is open. A tap on an Action, beside its button or box, opens "What to do next?" on it.
 -}
 suggestionsView : Maybe Suggestions -> Html Msg
 suggestionsView gathered =
@@ -990,11 +996,22 @@ suggestionsView gathered =
                         [ suggestionRow "" "" False "Looking for something that fits…" "" "" ]
 
                     Just suggestions ->
-                        case ( suggestions.sitting, suggestions.other ) of
-                            ( Nothing, Nothing ) ->
+                        case ( suggestions.sitting, suggestions.other, suggestions.upkeep ) of
+                            ( Nothing, Nothing, Nothing ) ->
                                 [ suggestionRow "" "" False "Nothing to suggest right now" "Say how you are, and look again" "" ]
 
-                            ( sitting, other ) ->
+                            ( sitting, other, upkeep ) ->
+                                let
+                                    second kind row =
+                                        div []
+                                            [ if sitting == Nothing then
+                                                text ""
+
+                                              else
+                                                p [ class "dg-day-question" ] [ text (otherwise suggestions.easyFits kind) ]
+                                            , row
+                                            ]
+                                in
                                 [ Ui.maybeView suggestions.poorNight
                                     (\score -> p [ class "dg-day-question" ] [ text ("Lighter things first: your sleep score is " ++ String.fromInt score ++ ".") ])
                                 , Ui.maybeView sitting
@@ -1012,22 +1029,34 @@ suggestionsView gathered =
                                     )
                                 , Ui.maybeView other
                                     (\entry ->
-                                        div []
-                                            [ if sitting == Nothing then
-                                                text ""
-
-                                              else
-                                                p [ class "dg-day-question" ] [ text (otherwise entry.kind) ]
-                                            , suggestionRow entry.id entry.actionId entry.focus entry.title entry.detail entry.imageUrl
-                                            ]
+                                        second entry.kind
+                                            (suggestionRow entry.id entry.actionId entry.focus entry.title entry.detail entry.imageUrl)
                                     )
+                                , Ui.maybeView upkeep (upkeepRow >> second "easy")
                                 ]
                )
         )
 
 
-otherwise : String -> String
-otherwise kind =
+upkeepRow : { step : String, title : String, detail : String } -> Html Msg
+upkeepRow entry =
+    div [ class "dg-day-row" ]
+        [ button
+            [ class "dg-flat-button dg-day-link"
+            , onClick
+                (if entry.step == "decide" then
+                    Show Decide
+
+                 else
+                    Send Command.OpenUpkeep
+                )
+            ]
+            [ titleLine False entry.title, aboutLine entry.detail, arrow ]
+        ]
+
+
+otherwise : Bool -> String -> String
+otherwise easyFits kind =
     case kind of
         "started" ->
             "Or go on with"
@@ -1035,8 +1064,12 @@ otherwise kind =
         "break" ->
             "Or take a break"
 
-        "short" ->
-            "Or something short"
+        "easy" ->
+            if easyFits then
+                "Or something easy, which fits your check-in"
+
+            else
+                "Or something easy"
 
         _ ->
             "Or something else"
@@ -1643,13 +1676,23 @@ suggestionsDecoder =
                     Decode.succeed Nothing
 
                 else
-                    Decode.map3 (\sitting other poorNight -> Just { sitting = sitting, other = other, poorNight = poorNight })
+                    Decode.map5 (\sitting other upkeep easyFits poorNight -> Just { sitting = sitting, other = other, upkeep = upkeep, easyFits = easyFits, poorNight = poorNight })
                         (Decode.at [ "suggestions", "sitting" ]
                             (Decode.nullable (entry (\id_ actionId title focused detail imageUrl minutes -> { id = id_, actionId = actionId, title = title, focus = focused, detail = detail, imageUrl = imageUrl, minutes = minutes }) "minutes" Decode.int))
                         )
                         (Decode.at [ "suggestions", "other" ]
                             (Decode.nullable (entry (\id_ actionId title focused detail imageUrl kind -> { id = id_, actionId = actionId, title = title, focus = focused, detail = detail, imageUrl = imageUrl, kind = kind }) "kind" Decode.string))
                         )
+                        (Decode.at [ "suggestions", "upkeep" ]
+                            (Decode.nullable
+                                (Decode.map3 (\step title detail -> { step = step, title = title, detail = detail })
+                                    (Decode.field "step" Decode.string)
+                                    (Decode.field "title" Decode.string)
+                                    (Decode.field "detail" Decode.string)
+                                )
+                            )
+                        )
+                        (Decode.at [ "suggestions", "easyFits" ] Decode.bool)
                         (Decode.at [ "suggestions", "poorNight" ] (Decode.nullable Decode.int))
             )
 

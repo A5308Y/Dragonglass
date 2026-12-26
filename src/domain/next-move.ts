@@ -317,12 +317,20 @@ export interface TodaySuggestions {
   /** The Action to spend a Sitting on. */
   sitting: Candidate | null;
   other: Candidate | null;
-  otherKind: "started" | "break" | "short" | "other";
+  /** `other` when nothing easy is open: Today then offers a piece of upkeep instead (`upkeep.ts`). */
+  otherKind: "fixed" | "started" | "break" | "easy" | "other";
+  /** The check-in says that something easy fits now: little energy, or much stress. */
+  easyFits: boolean;
 }
 
 /** Done in a few minutes: estimated so, or, without an estimate, light. */
 function isShort(candidate: Candidate): boolean {
   return candidate.minutes === undefined ? candidate.energy === "low" : candidate.minutes <= QUICK_WIN_MINUTES;
+}
+
+/** Short, and not heavy: what Today can always offer to start with. */
+function isEasy(candidate: Candidate): boolean {
+  return isShort(candidate) && candidate.energy !== "high";
 }
 
 /**
@@ -339,11 +347,12 @@ function sittingActions(input: NextMoveInput): Candidate[] {
 
 /**
  * Today's two suggestions, so that starting needs no deciding: a Sitting on what is in focus (an
- * Action, else the next step of the Project not worked on for longest, else the Action the rules put first), and something short for a few minutes. `ruled` is the rules'
+ * Action, else the next step of the Project not worked on for longest, else the Action the rules put first), and something easy for a few minutes: a light one when the check-in calls for it. `pickEasy` says which of the easy ones, all of them a good start. `ruled` is the rules'
  * order, `startedId` the Action being done from "What to do next?", `aside` what was set aside there.
  */
 export function todaySuggestions(
   input: NextMoveInput, ruled: readonly Candidate[], startedId = "", aside: ReadonlySet<string> = new Set(),
+  pickEasy: (easy: readonly Candidate[]) => Candidate | undefined = (easy) => easy[0],
 ): TodaySuggestions {
   const open = (candidate: Candidate) => candidate.id === startedId || (!aside.has(candidate.id) && !input.recentlyDismissed.has(candidate.id));
   const started = ruled.find((candidate) => candidate.id === startedId);
@@ -352,18 +361,35 @@ export function todaySuggestions(
   // The rules' own Sitting would be a second one.
   const rest = ruled.filter((candidate) => open(candidate) && candidate.id !== sitting?.id && candidate.bucket !== "sitting");
   const actions = rest.filter((candidate) => candidate.act.kind === "open-action" && candidate.bucket === "actions");
-  const pick = (other: Candidate | undefined, otherKind: TodaySuggestions["otherKind"]) => other && { sitting, other, otherKind };
-  return pick(actions.find((candidate) => candidate.fixed), "other")
+  const tense = input.answers.stress >= 4;
+  const low = capacityLevel(input.answers) === "low";
+  // All that fit, not only those among the rules' first `ACTION_LIMIT`.
+  const easy = [...actions, ...rankedActions(input).filter((candidate) => open(candidate) && candidate.id !== sitting?.id)]
+    .filter((candidate, index, all) => isEasy(candidate) && all.findIndex((other) => other.id === candidate.id) === index);
+  const light = low || tense ? easy.filter((candidate) => candidate.energy === "low") : [];
+  // A guess from a poor night has a line of its own on Today.
+  const easyFits = tense || (low && !input.guessedLow);
+  const pick = (other: Candidate | undefined, otherKind: TodaySuggestions["otherKind"]) => other && { sitting, other, otherKind, easyFits };
+  return pick(actions.find((candidate) => candidate.fixed), "fixed")
     ?? pick(started && started.id !== sitting?.id ? started : undefined, "started")
     ?? pick(input.sitting.minutesWithoutBreak >= BREAK_AFTER_MINUTES ? rest.find((candidate) => candidate.id === "body:break") : undefined, "break")
-    ?? pick(actions.find(isShort), "short")
+    ?? pick(pickEasy(light.length ? light : easy), "easy")
     ?? pick(actions[0] ?? rest[0], "other")
-    ?? { sitting, other: null, otherKind: "other" };
+    ?? { sitting, other: null, otherKind: "other", easyFits };
+}
+
+/**
+ * Any of the easy ones, by chance, so that Today doesn't start with the same thing every time. The one
+ * picked before (`kept`) stays while it is among them, until it is done or set aside: if looking again
+ * brought another, looking for a nicer one would be a way to put things off.
+ */
+export function variedPick(easy: readonly Candidate[], kept: string, random: () => number = Math.random): Candidate | undefined {
+  return easy.find((candidate) => candidate.id === kept) ?? easy[Math.floor(random() * easy.length)];
 }
 
 /** The rules' order with one suggestion first: the one tapped on Today, which the view opens on. */
 export function leadWith(ruled: readonly Candidate[], input: NextMoveInput, id: string): Candidate[] {
-  const lead = ruled.find((candidate) => candidate.id === id) ?? sittingActions(input).find((candidate) => candidate.id === id);
+  const lead = [ruled, sittingActions(input), rankedActions(input)].flat().find((candidate) => candidate.id === id);
   return lead ? [lead, ...ruled.filter((candidate) => candidate.id !== id)] : [...ruled];
 }
 
@@ -546,8 +572,12 @@ function heavyLast(input: NextMoveInput, left: Candidate, right: Candidate): num
   return heavy(left) - heavy(right);
 }
 
+function rankedActions(input: NextMoveInput): Candidate[] {
+  return inFocusFirst(input, withProjectSteps(input, fittingActions(input)));
+}
+
 function actionCandidates(input: NextMoveInput): Candidate[] {
-  return inFocusFirst(input, withProjectSteps(input, fittingActions(input)))
+  return rankedActions(input)
     .filter((candidate, index) => index < ACTION_LIMIT || candidate.along !== undefined || candidate.ref === input.startedActionId);
 }
 
