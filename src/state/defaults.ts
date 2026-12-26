@@ -1,6 +1,7 @@
 import { parseMiteSettings } from "../domain/mite";
 import { DEFAULT_TRANSCRIPTION } from "../domain/transcription";
 import { DEFAULT_GITHUB } from "../domain/github";
+import { DEFAULT_STEAM } from "../domain/steam";
 import { DEFAULT_LINEAR } from "../domain/linear";
 import { DEFAULT_CHAT } from "../domain/chat";
 import { DEFAULT_NEXT_MOVE } from "../domain/next-move";
@@ -146,6 +147,7 @@ export function defaultSettings(): GtdSettings {
     },
     linear: { ...DEFAULT_LINEAR },
     github: { ...DEFAULT_GITHUB },
+    steam: { ...DEFAULT_STEAM, leftOut: [] },
     mail: {
       enabled: false,
       storePath: "GTD/mail.json",

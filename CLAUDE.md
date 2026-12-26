@@ -335,11 +335,11 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
 
 ## JSON stores shared between devices
 
-- `GTD/feeds.json`, `GTD/mail.json`, `GTD/linear.json`, `GTD/github.json`, `GTD/sittings.json`, `GTD/checklists.json`, `GTD/physical-inbox.json` and `GTD/views.json` are written by every
+- `GTD/feeds.json`, `GTD/mail.json`, `GTD/linear.json`, `GTD/github.json`, `GTD/steam.json`, `GTD/sittings.json`, `GTD/checklists.json`, `GTD/physical-inbox.json` and `GTD/views.json` are written by every
   device through `SyncedJsonFile` (`src/state/synced-json-file.ts`): each write is a
   three-way merge of the file as last seen, this device's copy and the file now, and a
   change from sync is merged into the copy in memory. Never write these files directly.
-- The merges are pure (`mergeFeedStores`, `mergeMailStores`, `mergeLinearStores`, `mergeGithubStores`, `mergeSittingStores`,
+- The merges are pure (`mergeFeedStores`, `mergeMailStores`, `mergeLinearStores`, `mergeGithubStores`, `mergeSteamStores`, `mergeSittingStores`,
   `mergeChecklistStores`, `mergeSavedViewStores`, tested in `tests/synced-stores.test.ts`): resolved and handled keys only grow, except
   where this device deliberately took them back (Undo, reopening a mail backlog).
   A new field in a store needs a rule there too, or one device's value silently wins.
@@ -400,6 +400,17 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   clears finished Actions marked before that rule, and its message counts those apart from the open ones.
 - `updateAction` checks the context rule only when status or context change, so marking an Action
   that lacks a context doesn't fail.
+
+## Steam games
+
+- Rules in `src/domain/steam.ts` (tested in `tests/steam.test.ts`), reading in `src/steam/steam-service.ts`. The user wants only games
+  they own that fit their mood: without a check-in in the last `MOOD_HOURS` there are none, and a game without tags never shows.
+- They are candidates of the `list` bucket with the id `list:steam:<app id>`, so they count like the list notes (Already today, the
+  day report); `isGame` in `NextMove.elm` knows them by that prefix.
+- A new feeling in the check-in needs a line in `FEELINGS`, or it changes nothing. The facts name the game's tags, never the feeling:
+  ChatGPT sees them, and it is promised not to get the feelings.
+- The library comes from a documented call; the tags come from the store page's own calls (`IStoreBrowseService/GetItems`,
+  `IStoreService/GetTagList`), which aren't documented and may change.
 
 ## The reading list
 

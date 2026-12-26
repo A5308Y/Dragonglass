@@ -28,6 +28,7 @@ import { addImagePathSetting } from "./ui/image-input";
 import { describeImport, describeMailboxState, mailboxState, normalizeMailPort } from "./domain/mail";
 import { ATTACHMENT_LIMIT_MB, MAX_ATTACHMENTS_PER_MESSAGE } from "./domain/mail-attachments";
 import { DEFAULT_GITHUB, describeGithubSync, GITHUB_NEW_TOKEN } from "./domain/github";
+import { DEFAULT_STEAM, MOOD_HOURS, parseLeftOut, steamProfile } from "./domain/steam";
 import { DEFAULT_SETTINGS as DEFAULT_LIFE_ATLAS } from "../life-atlas/src/domain/settings";
 import { SETTINGS_SECTIONS } from "../life-atlas/src/settings";
 import type { LifeAtlasPart } from "./life-atlas-part";
@@ -41,6 +42,7 @@ export class GtdSettingTab extends PluginSettingTab {
   private unsubscribeMailStatus: (() => void) | undefined;
   private unsubscribeLinearStatus: (() => void) | undefined;
   private unsubscribeGithubStatus: (() => void) | undefined;
+  private unsubscribeSteamStatus: (() => void) | undefined;
   private feedsExpanded = false;
   private sittingExpanded = false;
   /** mite's projects and services, loaded on request while the settings are open. */
@@ -51,6 +53,7 @@ export class GtdSettingTab extends PluginSettingTab {
   private mailExpanded = false;
   private linearExpanded = false;
   private githubExpanded = false;
+  private steamExpanded = false;
   private calendarExpanded = false;
   private checklistsExpanded = false;
   private partnerExpanded = false;
@@ -78,6 +81,8 @@ export class GtdSettingTab extends PluginSettingTab {
     this.unsubscribeLinearStatus = undefined;
     this.unsubscribeGithubStatus?.();
     this.unsubscribeGithubStatus = undefined;
+    this.unsubscribeSteamStatus?.();
+    this.unsubscribeSteamStatus = undefined;
     const { containerEl } = this;
     containerEl.empty();
     containerEl.addClass("dg-settings");
@@ -207,6 +212,7 @@ export class GtdSettingTab extends PluginSettingTab {
     this.displayMail(containerEl);
     this.displayLinear(containerEl);
     this.displayGithub(containerEl);
+    this.displaySteam(containerEl);
     this.displayAgent(containerEl);
     this.displayCalendar(containerEl);
     this.displayLifeAtlas(containerEl);
@@ -1888,6 +1894,89 @@ export class GtdSettingTab extends PluginSettingTab {
     this.unsubscribeGithubStatus = github.subscribe(refresh);
   }
 
+  /** The person's Steam games as suggestions, read only. As with Linear, the key is in each device's secret storage. */
+  private displaySteam(containerEl: HTMLElement): void {
+    const { steam: settings } = this.plugin.settings;
+    const { steam } = this.plugin;
+    const save = () => this.plugin.saveSettings(false);
+    const section = containerEl.createEl("details", { cls: "dg-settings-section" });
+    section.open = this.steamExpanded;
+    sectionSummary(section, "Steam", () => onOff(settings.enabled, Boolean(settings.apiKeySecret && settings.profile)));
+    section.addEventListener("toggle", () => {
+      this.steamExpanded = section.open;
+    });
+    const sectionEl = section.createDiv({ cls: "dg-settings-section-content" });
+    sectionEl.createEl("p", {
+      text: "Suggests games you own in What to do next?, beside your lists, and only those that fit your last check-in. After "
+        + `${MOOD_HOURS} hours without a check-in there are none. Dragonglass only reads from Steam. If you ask ChatGPT there, it sees the suggested games like everything else on the list.`,
+    });
+
+    new Setting(sectionEl)
+      .setName("Suggest my Steam games")
+      .setDesc("Reads your library twice a day.")
+      .addToggle((toggle) => toggle.setValue(settings.enabled).onChange(async (value) => {
+        settings.enabled = value;
+        await save();
+        this.display();
+      }));
+    if (!settings.enabled) return;
+
+    const key = new Setting(sectionEl)
+      .setName("Web API key")
+      .setDesc("Pick or create a secret holding a Steam Web API key. Steam asks for a domain name: “localhost” will do. Made with your own account, it "
+        + "reads your games even when your profile is private. Secrets stay on this device, and one device with the key is enough."
+        + (settings.apiKeySecret && this.app.secretStorage.getSecret(settings.apiKeySecret) ? "" : " ⚠ Not set on this device."));
+    key.descEl.createEl("br");
+    key.descEl.createEl("a", { text: "Get a key from Steam", href: "https://steamcommunity.com/dev/apikey" });
+    key.addComponent((el) => new SecretComponent(this.app, el).setValue(settings.apiKeySecret).onChange(async (value) => {
+      settings.apiKeySecret = value ?? "";
+      await save();
+    }));
+
+    new Setting(sectionEl)
+      .setName("Your profile")
+      .setDesc("The address of your Steam profile page, or your SteamID.")
+      .addText((text) => text.setPlaceholder("https://steamcommunity.com/id/…").setValue(settings.profile).onChange(async (value) => {
+        // Half an address would be looked up as somebody else's name.
+        if (value.trim() && !steamProfile(value)) return;
+        settings.profile = value.trim();
+        await save();
+      }));
+
+    new Setting(sectionEl)
+      .setName("Never suggest")
+      .setDesc("Games you have finished or don't want to see, one name per line.")
+      .addTextArea((area) => area.setValue(settings.leftOut.join("\n")).onChange(async (value) => {
+        settings.leftOut = parseLeftOut(value);
+        await save();
+      }));
+
+    new Setting(sectionEl)
+      .setName("Games file")
+      .setDesc("Vault-relative JSON file with your games, their tags and how long you played them.")
+      .addText((text) => text.setValue(settings.storePath).onChange(async (value) => {
+        settings.storePath = normalizeVaultPath(value) || DEFAULT_STEAM.storePath;
+        await save();
+      }));
+
+    const now = new Setting(sectionEl)
+      .setName("Read now")
+      .addButton((button) => button.setButtonText("Read now").onClick(() => {
+        // The line beside the button says how it went.
+        void steam.sync().catch(() => undefined);
+      }));
+    const refresh = () => {
+      const { state, error } = steam.getStatus();
+      const { fetched, games } = steam.library();
+      const all = Object.values(games).filter((game) => !game.notAGame);
+      const tagged = all.filter((game) => game.tags.length > 0).length;
+      const known = fetched ? `Last read ${displayDateTime(new Date(fetched))}: ${all.length} ${all.length === 1 ? "game" : "games"}, ${tagged} with tags to match a mood.` : "Not read yet.";
+      now.setDesc(state === "syncing" ? "Reading…" : state === "error" ? `⚠ ${error} ${known}` : known);
+    };
+    refresh();
+    this.unsubscribeSteamStatus = steam.subscribe(refresh);
+  }
+
   /**
    * Email import.
    *
@@ -2214,6 +2303,8 @@ export class GtdSettingTab extends PluginSettingTab {
     this.unsubscribeLinearStatus = undefined;
     this.unsubscribeGithubStatus?.();
     this.unsubscribeGithubStatus = undefined;
+    this.unsubscribeSteamStatus?.();
+    this.unsubscribeSteamStatus = undefined;
     super.hide();
   }
 }

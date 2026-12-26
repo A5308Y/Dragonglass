@@ -13,6 +13,7 @@ import { clock } from "./commitments";
 import { openFor } from "./action-age";
 import { focusAbove, type FocusedProject } from "./project-focus";
 import { actionSchedule } from "./schedule";
+import { gameFacts, LEAST_GAME_MINUTES, sameName, STEAM_LIMIT, type FittingGame } from "./steam";
 import { plainTitle } from "./text";
 import type { Action, Project } from "./types";
 import { addLocalDays, displayDate, localDate } from "../utils/date";
@@ -104,6 +105,8 @@ export type CandidateAct =
   | { kind: "open-feeds" }
   | { kind: "checklist"; path: string }
   | { kind: "open-note"; path: string }
+  /** A game of the person's, by Steam's id. */
+  | { kind: "open-game"; appId: string }
   /** Nothing to open: a walk, a glass of water. Choosing it is recorded all the same. */
   | { kind: "none" };
 
@@ -183,6 +186,8 @@ export interface NextMoveInput {
   dailyChecklist: { path: string; title: string } | null;
   focusReset: { path: string; title: string } | null;
   lists: readonly ListNote[];
+  /** The person's Steam games that fit how they said they are, the best first; none without a check-in. */
+  games: readonly FittingGame[];
   /** Candidate ids set aside in the last few hours, which sink. */
   recentlyDismissed: ReadonlySet<string>;
   /** The Action chosen last in this check-in, or empty: it stays while it is open, though it may no longer fit the time left. */
@@ -200,6 +205,7 @@ export function candidates(input: NextMoveInput): Candidate[] {
     ...bodyCandidates(input),
     ...readingCandidates(input),
     ...listCandidates(input),
+    ...steamCandidates(input),
   ];
   return all.map((candidate) => (input.recentlyDismissed.has(candidate.id) ? { ...candidate, score: candidate.score - 25 } : candidate));
 }
@@ -839,6 +845,28 @@ function listCandidates(input: NextMoveInput): Candidate[] {
       score: score - index,
     } satisfies Candidate));
   });
+}
+
+/**
+ * The person's Steam games beside their lists. They are leisure, so working hours put them later and
+ * evenings and weekends sooner. One that stands on a list already isn't offered twice.
+ */
+function steamCandidates(input: NextMoveInput): Candidate[] {
+  if (input.minutes < LEAST_GAME_MINUTES) return [];
+  const hour = input.now.getHours();
+  const weekend = input.now.getDay() === 0 || input.now.getDay() === 6;
+  const score = weekend || hour >= 18 ? 30 : hour >= 9 && hour < 17 ? -5 : 15;
+  const listed = new Set(input.lists.flatMap((list) => list.items.slice(0, LIST_ITEM_LIMIT)).map((item) => sameName(plainTitle(item))));
+  return input.games.filter((game) => !listed.has(sameName(game.name))).slice(0, STEAM_LIMIT).map((game, index) => ({
+    id: `list:steam:${game.id}`,
+    bucket: "list",
+    label: "Steam",
+    ref: `steam:${game.id}`,
+    title: game.name,
+    facts: gameFacts(game),
+    act: { kind: "open-game", appId: game.id },
+    score: score - index,
+  } satisfies Candidate));
 }
 
 /**

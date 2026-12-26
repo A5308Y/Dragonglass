@@ -1,6 +1,7 @@
 import type { TFile } from "obsidian";
 import type { MiteSettings } from "./mite";
 import type { GithubSettings } from "./github";
+import type { SteamSettings } from "./steam";
 import type { LinearSettings } from "./linear";
 import type { TranscriptionSettings } from "./transcription";
 import type { ChatSettings } from "./chat";
@@ -328,6 +329,8 @@ export interface GtdSettings {
   linear: LinearSettings;
   /** Reading which GitHub pull requests wait for the person's review; see `github.ts`. */
   github: GithubSettings;
+  /** Suggesting the person's Steam games; see `steam.ts`. */
+  steam: SteamSettings;
   sitting: SittingSettings;
   checklists: ChecklistSettings;
   brainstorm: BrainstormSettings;

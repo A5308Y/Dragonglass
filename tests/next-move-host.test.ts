@@ -5,6 +5,7 @@ import {
   addCheckIn, chooseInCheckIn, dismissInCheckIn, emptyCheckInStore, findCheckIn, finishInCheckIn, newCheckIn, unfinishInCheckIn,
   type CheckInAnswers, type CheckInExtras, type CheckInPick, type SaidAnswers, type DayHealth,
 } from "../src/domain/check-in";
+import { emptySteamStore } from "../src/domain/steam";
 import type { Action } from "../src/domain/types";
 import { defaultSettings } from "../src/state/defaults";
 import { FakeNode, action, drawFrame, loadElm, project } from "./fake-elm";
@@ -43,6 +44,7 @@ function world(actions: Action[], events: CalendarEvent[] = []) {
   const projects = [project("P1", { title: "Garden" })];
   const settings = defaultSettings();
   let store = emptyCheckInStore();
+  const steam = emptySteamStore();
   const heard = { index: new Set<() => void>(), checkIns: new Set<() => void>(), calendar: new Set<() => void>() };
   const listen = (set: Set<() => void>) => (listener: () => void) => { set.add(listener); return () => set.delete(listener); };
   const tell = (set: Set<() => void>) => { for (const listener of set) listener(); };
@@ -71,6 +73,7 @@ function world(actions: Action[], events: CalendarEvent[] = []) {
       metadataCache: {}, loadLocalStorage: () => "2026-12-08", saveLocalStorage: () => undefined,
     },
     getSettings: () => settings,
+    steam: { subscribe: () => () => undefined, library: () => steam },
     repository: {
       index: {
         subscribe: listen(heard.index),
@@ -118,7 +121,7 @@ function world(actions: Action[], events: CalendarEvent[] = []) {
     return { page, host, title, press, settle, checkIn };
   };
   return {
-    open, today, opened, latest: () => store.entries[0], action: (id: string) => actions.find((entry) => entry.id === id)!,
+    open, today, opened, settings, steam, latest: () => store.entries[0], action: (id: string) => actions.find((entry) => entry.id === id)!,
     /** A check-in made outside this view. */
     moment: (answers: Partial<CheckInAnswers>, extras: CheckInExtras = {}) =>
       checkIns.record({ ...defaultAnswers(), ...answers }, {}, { ...extras, moment: true }),
@@ -461,5 +464,26 @@ describe("After a poor night", () => {
     await settle(5 * 60_000);
     expect(title()).toBe("Book the dentist");
     expect(page.withClass("dg-next-move-guess")).toHaveLength(1);
+  });
+});
+
+describe("Steam games in What to do next?", () => {
+  it("come with a check-in, say why they fit, and open in Steam", async () => {
+    const vault = world([]);
+    vault.settings.steam.enabled = true;
+    const game = { minutes: 0, recentMinutes: 0, tagsRead: "2026-12-08T00:00:00Z" };
+    vault.steam.games = { 7: { ...game, name: "Tea Garden", tags: ["Cozy"] }, 8: { ...game, name: "Doom Hall", tags: ["Horror", "Action"] } };
+    const { page, settle, checkIn } = await vault.open();
+    expect(page.content).not.toContain("Tea Garden");
+    await checkIn({ stress: 5 });
+    expect(page.content).toContain("Tea Garden");
+    expect(page.content).toContain("Cozy · never played");
+    expect(page.content).not.toContain("Doom Hall");
+    const open = vi.fn();
+    vi.stubGlobal("open", open);
+    page.withClass("dg-next-move-option-button").find((row) => row.content.includes("Tea Garden"))!.press();
+    await settle();
+    expect(open).toHaveBeenCalledWith("steam://nav/games/details/7");
+    expect(vault.latest()!.chosen).toMatchObject({ bucket: "list", ref: "steam:7", title: "Tea Garden" });
   });
 });

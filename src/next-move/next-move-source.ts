@@ -15,6 +15,7 @@ import {
 import { focusedProjects } from "../domain/project-focus";
 import { projectBreadcrumbs } from "../domain/project-hierarchy";
 import { focusedSeconds } from "../domain/sitting";
+import { fittingGames, moodCheckIn, wishes, type FittingGame } from "../domain/steam";
 import type { FeedService } from "../feeds/feed-service";
 import type { SittingService } from "../sitting/sitting-service";
 import type { GtdServices } from "../ui/services";
@@ -159,9 +160,17 @@ export class NextMoveSource {
       dailyChecklist: this.checklists.dailyDue(today) ? this.checklistNote(settings.checklists.daily) : null,
       focusReset: this.checklistNote(settings.checklists.focusReset),
       lists: await readListNotes(this.services.app, settings.nextMove),
+      games: this.fittingGames(answers, now),
       recentlyDismissed,
       startedActionId: this.checkIns.find(checkInId)?.chosen?.ref ?? "",
     };
+  }
+
+  /** The Steam games for how the person last said they are; the energy is what the view's sentence says now. */
+  private fittingGames(answers: CheckInAnswers, now: Date): FittingGame[] {
+    const { steam } = this.services.getSettings();
+    const mood = steam.enabled ? moodCheckIn(this.checkIns.getStore(), now) : null;
+    return mood ? fittingGames(this.services.steam.library(), wishes(mood, answers), steam.leftOut, now) : [];
   }
 
   /** A checklist named in the settings, if its note is there. */
