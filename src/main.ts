@@ -40,6 +40,8 @@ import { CHECK_IN_LINK, START_VIEW_KEY, VIEW_LINK_ACTION, VIEW_LINK_NAMES, captu
 import { SittingService } from "./sitting/sitting-service";
 import { ChecklistService } from "./checklists/checklist-service";
 import { GithubService } from "./github/github-service";
+import { SteamService } from "./steam/steam-service";
+import { parseSteamSettings } from "./domain/steam";
 import { LinearService } from "./linear/linear-service";
 import { describeGithubSync, parseGithubSettings } from "./domain/github";
 import { describeLinearSync, parseLinearSettings } from "./domain/linear";
@@ -104,6 +106,7 @@ export default class DragonglassGtdPlugin extends Plugin {
   mite!: MiteSync;
   linear!: LinearService;
   github!: GithubService;
+  steam!: SteamService;
   mailPasswords!: MailPasswords;
   calendarSecret!: CalendarSecret;
   agent!: AgentService;
@@ -167,6 +170,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     }, (message) => {
       new Notice(`${message} Reviews don't come in until there is a new one in Dragonglass settings.`, 15_000);
     });
+    this.steam = new SteamService(this.app, () => this.settings.steam);
     this.sitting = new SittingService(
       this.app,
       () => this.settings.sitting,
@@ -202,6 +206,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       repository: this.repository,
       agent: this.agent,
       linear: this.linear,
+      steam: this.steam,
       transcriber: new Transcriber(this.app, () => this.settings.transcription),
       textReader: new TextReader(this.app),
       getSettings: () => this.settings,
@@ -445,6 +450,7 @@ export default class DragonglassGtdPlugin extends Plugin {
       },
       linear: parseLinearSettings(saved?.linear),
       github: parseGithubSettings(saved?.github),
+      steam: parseSteamSettings(saved?.steam),
       sitting: {
         ...defaults.sitting,
         ...(saved?.sitting ?? {}),
@@ -600,6 +606,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.mail?.schedule(0);
     this.linear?.settingsChanged();
     this.github?.settingsChanged();
+    this.steam?.settingsChanged();
     if (!refreshViews) return;
     for (const leaf of this.app.workspace.getLeavesOfType(BOARD_VIEW_TYPE)) {
       if (leaf.view instanceof ActionBoardView) leaf.view.refresh();
@@ -798,6 +805,7 @@ export default class DragonglassGtdPlugin extends Plugin {
     this.register(this.mail.start());
     this.register(this.linear.start());
     this.register(this.github.start());
+    this.register(this.steam.start());
     this.register(this.agent.start());
     // Dots on the ribbon icons for views with something to do; the hourly pass catches a new day.
     this.register(this.index.subscribe(() => {

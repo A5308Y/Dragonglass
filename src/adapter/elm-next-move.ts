@@ -1,5 +1,5 @@
 import { Elm } from "../../.generated/elm-runtime.js";
-import { TFile, type TAbstractFile } from "obsidian";
+import { Platform, TFile, type TAbstractFile } from "obsidian";
 import { ElmSurface } from "obsidian-elm-kit";
 import type { CalendarReader } from "../calendar/calendar-reader";
 import type { ChatGptPlan } from "../ai/chatgpt-plan";
@@ -40,6 +40,7 @@ import {
   type Candidate,
 } from "../domain/next-move";
 import { actionLacks, fillInFor, type ActionDetail, type FillIn, type MissingDetail } from "../domain/missing-details";
+import { steamLink } from "../domain/steam";
 import { recentForRanking, type Ranking } from "../domain/next-move-ranking";
 import { isListNote } from "../next-move/day-context";
 import { NextMoveSource, type Asked } from "../next-move/next-move-source";
@@ -163,6 +164,7 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
     this.listen(sitting.subscribe(() => this.changedElsewhere()));
     this.listen(checklists.subscribe(() => this.changedElsewhere()));
     this.listen(calendar.subscribe(() => this.changedElsewhere()));
+    this.listen(services.steam.subscribe(() => this.changedElsewhere()));
     // Time passes too: a commitment starts, an Action no longer fits before the next one.
     const clockTimer = window.setInterval(() => {
       void this.calendar.refresh();
@@ -710,6 +712,10 @@ export class ElmNextMoveHost extends ElmSurface<ElmNextMoveEvent> {
         if (!(file instanceof TFile)) throw new Error("This list note no longer exists.");
         return this.services.openFile(file);
       }
+      case "open-game":
+        // Obsidian hands a `steam:` link to the system, which opens the game's page in Steam. Playing starts there.
+        window.open(steamLink(act.appId, Platform.isMobile));
+        return;
       case "none":
         return;
     }

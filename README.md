@@ -312,6 +312,17 @@ Drafts wait until they are ready. Requests to your teams count too; the settings
 
 It looks when Obsidian starts, every ten minutes, and with **GTD: Sync GitHub reviews**. `GTD/github.json` keeps which Action stands for which pull request.
 
+## Steam
+
+Suggests games you own in **What to do next?**, beside your lists, and only those that fit your last check-in. It never changes anything on Steam. Off by default. Turn it on in the settings under **Steam**, pick a secret holding a [Steam Web API key](https://steamcommunity.com/dev/apikey) and enter your profile's address. The key stays in the device's secret storage; one device with it is enough, since the games are kept in `GTD/steam.json`.
+
+- **When:** for three hours after a check-in that says something about your mood, feelings, stress, energy or restlessness. Without one there are no games. You need at least half an hour, and during working hours games come last.
+- **Which:** what the tags of Steam's players say about a game is compared with the check-in. With stress or Angst, for example, there is nothing tagged Horror, Difficult or Competitive, and the calm, light and cheerful ones come up. A low mood leaves out the grim ones, high energy brings the demanding ones in. The tags that made a game fit stand below its name. A game without tags is never suggested.
+- **In what order:** what you played in the last two weeks, then what fits best. Which of equally good ones you see changes daily.
+- **Never suggest** in the settings takes out games you have finished. One that is on a list of yours already isn't shown twice.
+
+**Start** opens the game's page in Steam, where you press Play, or on a phone its page in the store. The library is read twice a day. If you ask ChatGPT for its picks, it sees the suggested games like the rest of the list, but not your feelings.
+
 ## Google Calendar
 
 Google Calendar integration is an optional one-way mirror for Calendar Actions and scheduled Project activations. **What to do next?** also reads your events through it, to know how much time you have; they are kept in memory and never written to the vault. It uses a user-owned Apps Script bridge and a dedicated calendar, so Dragonglass never stores a Google OAuth refresh token. Configure the bridge using [the setup guide](integrations/google-calendar/README.md), then enter its deployment URL and shared secret in plugin settings.

@@ -741,11 +741,15 @@ optionRow session reason suggestion =
 
                   else
                     text ""
-                , if String.isEmpty reason then
-                    text ""
+                , if reason /= "" then
+                    span [ class "dg-next-move-reason" ] [ text reason ]
+
+                  else if isGame suggestion then
+                    -- Why it fits the mood, and how much it was played.
+                    span [ class "dg-next-move-reason" ] [ text (String.join " · " suggestion.facts) ]
 
                   else
-                    span [ class "dg-next-move-reason" ] [ text reason ]
+                    text ""
                 ]
             , span [ class "dg-next-move-option-end" ]
                 [ text
@@ -920,6 +924,13 @@ bucketIcon suggestion =
         ]
 
 
+{-| One of the person's Steam games (`steamCandidates` in `src/domain/next-move.ts`).
+-}
+isGame : Suggestion -> Bool
+isGame suggestion =
+    String.startsWith "list:steam:" suggestion.id
+
+
 bucketGlyph : Suggestion -> String
 bucketGlyph suggestion =
     case suggestion.id of
@@ -965,7 +976,11 @@ bucketGlyph suggestion =
                     "📖"
 
                 "list" ->
-                    "📝"
+                    if isGame suggestion then
+                        "🎮"
+
+                    else
+                        "📝"
 
                 "wildcard" ->
                     "✨"

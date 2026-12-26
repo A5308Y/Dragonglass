@@ -50,6 +50,7 @@ function input(changes: Partial<NextMoveInput> = {}, answers: Partial<CheckInAns
     dailyChecklist: null,
     focusReset: null,
     lists: [],
+    games: [],
     recentlyDismissed: new Set(),
     startedActionId: "",
     ...changes,
@@ -447,5 +448,22 @@ describe("Today's two suggestions", () => {
     const actions = [action("a", { focus: true }), action("b"), action("call", { estimate: 5 }), action("mail", { estimate: 5 })];
     expect(pick({ actions, startedActionId: "b" }, {}, [], "actions:b")).toEqual(["actions:b", "actions:call", "short"]);
     expect(pick({ actions, startedActionId: "mail" }, {}, [], "actions:mail")).toEqual(["actions:a", "actions:mail", "started"]);
+  });
+});
+
+describe("Steam games", () => {
+  const evening = new Date(2026, 11, 8, 20, 0);
+  const games = [{ id: "7", name: "Hades™", because: ["Action"], minutes: 0, recentMinutes: 0 }, { id: "8", name: "Tea Garden", because: ["Cozy"], minutes: 0, recentMinutes: 0 }];
+  const steam = (changes: Partial<NextMoveInput>) => candidates(input({ games, ...changes })).filter((candidate) => candidate.label === "Steam");
+
+  it("stand beside the lists, without those that are on one already", () => {
+    expect(steam({}).map(({ title }) => title)).toEqual(["Hades™", "Tea Garden"]);
+    const lists = [{ path: "GTD/Lists/Games.md", title: "Games", when: "any" as const, items: ["[[Hades]]"] }];
+    expect(steam({ lists }).map(({ title }) => title)).toEqual(["Tea Garden"]);
+  });
+
+  it("rise in the evening, sink during work, and need half an hour", () => {
+    expect(steam({ now: evening })[0]!.score).toBeGreaterThan(steam({})[0]!.score);
+    expect(steam({ minutes: 20 })).toEqual([]);
   });
 });
