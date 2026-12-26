@@ -53,7 +53,7 @@ function setup(storage = new Map<string, unknown>(), files = false, view = "toda
   let sync = () => {};
   const sitting = { subscribe: (fn: () => void) => { sync = fn; return () => {}; }, getStore: () => store };
   const themes = new DragonglassThemes(plugin as never, { today: "today", projects: "projects", inbox: "inbox" } as never, vi.fn(), vi.fn(), sitting as never,
-    { views: () => [], isReport: path => reports.has(path) });
+    { views: () => [], checkIn: vi.fn(), isReport: path => reports.has(path) });
   return { themes, store, sync, foreground: plugin.app.workspace.activeLeaf.view, unload: () => cleanups.forEach(fn => fn()) };
 }
 

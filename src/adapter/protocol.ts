@@ -1105,7 +1105,7 @@ export const SURFACE_COMMANDS = {
     "open-file",
   ],
   nextMove: ["quick-look", "calm", "take-suggestion", "dismiss-suggestion", "finish-suggestion", "open-suggestion", "open-link", "open-note-link", "rank-again", "new-check-in", "open-fill-in", "dismiss-fill-in"],
-  today: ["create-action", "decide", "put-off-decision", "undo-decision", "answer-physical-inbox", "add-photos", "read-photo-text", "keep-photo-text", "open-file", "open-view", "open-overview", "open-today-suggestion", "open-upkeep", "answer-cleanup", "start-action-sitting", "finish-action-sitting", "pause-sitting", "resume-sitting", "open-context", "capture-inbox-item", "set-action-status", "edit-action", "open-mail"],
+  today: ["create-action", "decide", "put-off-decision", "undo-decision", "answer-physical-inbox", "add-photos", "read-photo-text", "keep-photo-text", "open-file", "open-view", "open-overview", "open-today-suggestion", "open-upkeep", "new-check-in", "answer-cleanup", "start-action-sitting", "finish-action-sitting", "pause-sitting", "resume-sitting", "open-context", "capture-inbox-item", "set-action-status", "edit-action", "open-mail"],
   modals: [
     "save-new-action", "save-action", "schedule-action", "convert-action-to-subproject", "save-new-project", "save-project",
     "trash-project", "add-project-tags", "set-projects-parent", "set-project-blockers", "parse-import-list",
@@ -1891,6 +1891,8 @@ export interface ElmTodayDto {
   fixed: { time: string; title: string; when: string }[];
   /** Something to sit down to and something else, each `null` when there is nothing; missing while they are gathered. */
   suggestions?: ElmTodaySuggestionsDto;
+  /** When the last check-in of today was, `HH:MM`, or empty. */
+  checkedIn: string;
   /** The running Sitting, which takes the place of the rest. */
   sitting: ElmTodaySittingDto | null;
   /** Why Google Calendar couldn't be read, or empty. */

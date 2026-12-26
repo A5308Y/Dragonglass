@@ -128,6 +128,9 @@ type alias State =
     , horizon : Maybe (List Slot)
     , fixed : List Fixed
     , suggestions : Maybe Suggestions
+
+    -- When the last check-in of today was, or empty.
+    , checkedIn : String
     , sitting : Maybe Sitting
     , calendarProblem : String
     , contexts : List ( String, Int )
@@ -291,6 +294,7 @@ emptyState =
     , horizon = Nothing
     , fixed = []
     , suggestions = Nothing
+    , checkedIn = ""
     , sitting = Nothing
     , calendarProblem = ""
     , contexts = []
@@ -667,7 +671,7 @@ todayScreen model =
                 runningRow sitting
 
             Nothing ->
-                suggestionsView state.suggestions
+                suggestionsView state.checkedIn state.suggestions
         , Ui.maybeView state.horizon horizonSchedule
         , let
             rows =
@@ -993,11 +997,20 @@ placeButton ( name, count ) =
 
 {-| Something to sit down to, which starts from here, and something easy for a few minutes: an
 Action, a piece of upkeep when none is open, or every few days a spot to clean. A tap on an Action, beside its button or box, opens "What to do next?" on it.
+Beside the heading is the check-in they go by, so that the Sitting stays on top.
 -}
-suggestionsView : Maybe Suggestions -> Html Msg
-suggestionsView gathered =
+suggestionsView : String -> Maybe Suggestions -> Html Msg
+suggestionsView checkedIn gathered =
     section [ attribute "aria-labelledby" "dg-day-now" ]
-        (h3 [ id "dg-day-now", class "dg-day-heading" ] [ text "What to do next?" ]
+        (div [ class "dg-day-now-head" ]
+            [ h3 [ id "dg-day-now", class "dg-day-heading" ] [ text "What to do next?" ]
+            , if checkedIn == "" then
+                text ""
+
+              else
+                span [ class "dg-day-about" ] [ text ("Last at " ++ checkedIn) ]
+            , button [ onClick (Send Command.CheckIn) ] [ text "Check in" ]
+            ]
             :: (case gathered of
                     Nothing ->
                         [ suggestionRow "" "" False "Looking for something that fits…" "" "" ]
@@ -1656,6 +1669,7 @@ stateDecoder =
         |> with "horizon" (Decode.nullable (Decode.list (Decode.map4 Slot (Decode.field "time" Decode.string) (Decode.field "title" Decode.string) (Decode.field "minutes" Decode.int) (Decode.field "free" Decode.bool))))
         |> with "fixed" (Decode.list (Decode.map3 Fixed (Decode.field "time" Decode.string) (Decode.field "title" Decode.string) (Decode.field "when" Decode.string)))
         |> Decode.map2 (|>) suggestionsDecoder
+        |> with "checkedIn" Decode.string
         |> with "sitting" (Decode.nullable sittingDecoder)
         |> with "calendarProblem" Decode.string
         |> with "contexts" (pair "name" "count" Decode.int)

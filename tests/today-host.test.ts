@@ -4,6 +4,7 @@ import type { Action, ActionInput, ActionChanges, GtdSnapshot, InboxItem, InboxP
 import { defaultSettings } from "../src/state/defaults";
 import { finishSitting, pauseSitting, recordCompletedAction, resumeSitting, startSitting, emptySittingStore, type SittingStart, type SittingWrapUp } from "../src/domain/sitting";
 import { cleanupOffer, emptyCleanupStore, withCleaned, withNotToday, withFine } from "../src/domain/cleanup";
+import { defaultAnswers, emptyCheckInStore, type CheckIn } from "../src/domain/check-in";
 import type { PhysicalInboxState } from "../src/domain/physical-inbox";
 import { rememberNote } from "../src/ui/note-restore";
 import { showUndoNotice } from "../src/ui/undo";
@@ -50,7 +51,7 @@ const suggestions = (fields: object = {}) => ({
 const project = (id: string, fields: Partial<Project> = {}) => anyProject(id, { reviewed: "2026-12-21", ...fields });
 
 /** A vault of notes that hold their record as JSON, so putting a note back puts the record back. */
-function world(records: { horizon?: boolean; actions?: Action[]; projects?: Project[]; inbox?: InboxItem[]; unread?: boolean; tray?: PhysicalInboxState | null; spots?: string[] }) {
+function world(records: { horizon?: boolean; actions?: Action[]; projects?: Project[]; inbox?: InboxItem[]; unread?: boolean; tray?: PhysicalInboxState | null; spots?: string[]; checkIns?: CheckIn[] }) {
   const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).buffer as ArrayBuffer;
   const files = new Map<string, { file: TFile; data: ArrayBuffer }>();
   type Entry = Action | Project | InboxItem;
@@ -151,7 +152,8 @@ function world(records: { horizon?: boolean; actions?: Action[]; projects?: Proj
     fine: async (spot: string) => setCleaned(withFine(cleaned, spot, new Date())),
     notToday: async () => setCleaned(withNotToday(cleaned, new Date())),
   };
-  const opened = { suggestion: vi.fn(), view: vi.fn(), overview: vi.fn(), context: vi.fn(), item: vi.fn(), project: vi.fn(), missing: vi.fn() };
+  const opened = { suggestion: vi.fn(), view: vi.fn(), overview: vi.fn(), context: vi.fn(), item: vi.fn(), project: vi.fn(), missing: vi.fn(), checkIn: vi.fn() };
+  const checkIns = { ...emptyCheckInStore(), entries: records.checkIns ?? [] };
   const quiet = () => () => undefined;
   const createAction = vi.fn();
   const textReader = { read: vi.fn(async (_file: TFile) => "Pay 80 €") };
@@ -161,7 +163,7 @@ function world(records: { horizon?: boolean; actions?: Action[]; projects?: Proj
   const host = new ElmTodayHost(page as unknown as HTMLElement, {
     app, repository, themes, textReader, getSettings: () => settings, showProjectDetail: opened.project, editAction: vi.fn(), createAction,
   } as never, {
-    suggestions: { forToday: async () => shown as never, checkIns: { subscribe: (listener: () => void) => { heard.add(listener); return () => heard.delete(listener); } } },
+    suggestions: { forToday: async () => shown as never, checkIns: { subscribe: (listener: () => void) => { heard.add(listener); return () => heard.delete(listener); }, getStore: () => checkIns } },
     sitting: {
       subscribe: (listener: () => void) => { sat.add(listener); return () => sat.delete(listener); },
       getStore: () => sittings,
@@ -180,7 +182,7 @@ function world(records: { horizon?: boolean; actions?: Action[]; projects?: Proj
     calendar: { subscribe: quiet, refresh: async () => undefined, getEvents: () => [], problem: () => "" },
     checklists: { subscribe: quiet }, feeds: { subscribe: quiet },
     attention: () => ({ inbox: false, board: false, projects: false, review: false, feeds: true, checklists: false }),
-    openOverview: opened.overview, openView: opened.view, openContext: opened.context, processInboxItem: opened.item, openMissing: opened.missing,
+    openOverview: opened.overview, openView: opened.view, openContext: opened.context, checkIn: opened.checkIn, processInboxItem: opened.item, openMissing: opened.missing,
   });
   const settle = async () => { await vi.advanceTimersByTimeAsync(400); drawFrame(); };
   /** Taps the control whose text starts with `label`. */
@@ -220,6 +222,19 @@ describe("Today", () => {
     expect(standard.withClass("dg-horizon-track")).toHaveLength(0);
     expect(standard.withClass("dg-horizon-counts")).toHaveLength(0);
     expect(standard.content).toContain("Call Kim");
+  });
+
+  it("asks for a check-in beside the suggestions and says when the last one of today was", async () => {
+    const entry = (at: Date, more: Partial<CheckIn> = {}): CheckIn => ({ ...defaultAnswers(), id: at.toISOString(), at: at.toISOString(), health: {}, ...more } as CheckIn);
+    const now = Date.now();
+    const yesterday = world({ checkIns: [entry(new Date(now - 24 * 3_600_000))] });
+    expect(yesterday.node.withClass("dg-day-now-head")[0]?.content).toBe("What to do next?Check in");
+    await yesterday.tap("Check in");
+    expect(yesterday.opened.checkIn).toHaveBeenCalledOnce();
+
+    const earlier = new Date(now - 60_000);
+    const today = world({ checkIns: [entry(new Date(now), { quick: true }), entry(earlier)] });
+    expect(today.node.withClass("dg-day-now-head")[0]?.content).toContain(`Last at ${String(earlier.getHours()).padStart(2, "0")}:${String(earlier.getMinutes()).padStart(2, "0")}`);
   });
 
   it("says all clear when everything has its place", () => {

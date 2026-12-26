@@ -730,7 +730,8 @@ Use `Ui.onModEnter msg` (it listens for the `dg-mod-enter` event) and pass
   link `obsidian://dragonglass?view=next`) opens on a quick look: the rules' suggestions at once, from the last recent
   check-in's answers (or the middle), with energy (Low / Normal / High, `QUICK_ENERGY`), time, mode and contexts as words
   of one sentence. Something worth doing is on screen before anything is asked; keep it that way.
-- There is one check-in dialog (`CheckInDialog.elm`, `src/ui/check-in-modal.ts`): from "Check in" in the view, the ribbon,
+- There is one check-in dialog (`CheckInDialog.elm`, `src/ui/check-in-modal.ts`): from "Check in" in the view and on Today, the bar of the
+  themes (`themes.ts`), the ribbon,
   the command `atlas-check-in-mood` (the id is from Life Atlas's old dialog, so hotkeys survive) and Life Atlas's
   timeline. Don't add a second one. Mood, the star's feelings, the word cloud, energy, tiredness, stress, the body, a note: nothing is
   preselected or required. Time, mode and contexts are only asked in the sentence.
